@@ -1,0 +1,221 @@
+.\" @(#)write.1 1.25 92/09/14 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.nr X
+.TH write 1 "14 Sep 1992"
+.SH NAME
+write \- write to another user
+.SH SYNOPSIS
+\f3write \f2user\f1 [\f2line\f1]
+.SH AVAILABILITY
+.LP
+SUNWcsu
+.SH DESCRIPTION
+.IX "write" "" "\fLwrite\fP \(em write to another user"
+.IX "users" "write to another user" "" "write to another user \(em \fLwrite\fP"
+.IX "communications" "write to another user" "" "write to another user \(em \fLwrite\fP"
+\f3write\fP
+copies lines from your terminal to that of another user.
+When first called, it sends the message:
+.PP
+.RS
+\f3Message from \f1
+.I yourname 
+\f3(tty\f1??\f3)\f1
+[
+.I date
+]\f3\&.\|.\|.\f1
+.RE
+.PP
+to the person you want to talk to.  When it has successfully
+completed the connection, it also sends two bells to your own
+terminal to indicate that what you are typing is being sent.
+.PP
+The recipient of the message should write back at this point.
+Communication continues until an end of file is read from the
+terminal, an interrupt is sent, or the recipient has executed
+"mesg n".  At that point 
+\f3write\fP
+writes \f3\s-1EOT\s+1\fP on the other terminal and exits.
+.PP
+If you want to write to a user who is logged in more than once,
+the 
+\f3line\fP
+argument may be used to indicate which line or terminal
+to send to (for example,
+\f3term/12\f1);
+otherwise, the first writable instance of
+the user found in \f3/var/adm/utmp\f1
+is assumed and the
+following message posted:
+.PP
+.RS
+.nf
+\f3user is logged on more than one place.
+You are connected to "\f2terminal\fP\^".
+Other locations are:
+\f2terminal\f1
+.fi
+.RE
+.PP
+Permission to write may be denied or granted by use of the 
+\f3mesg\fP
+command.
+Writing to others is normally allowed by default.
+Certain commands,
+such as the
+\f3pr\fP command,
+disallow messages in order to prevent
+interference with their output.
+However, if the user has
+super-user privilege,
+messages can be forced onto a write-inhibited terminal.
+.PP
+If the character \f3!\fP is found at the beginning of a line, 
+\f3write\fP
+calls the shell to execute the rest of the line as a command.
+.PP
+\f3write\f1
+runs
+\f3setgid(\|)\f1
+[see
+.BR setuid (2)
+]
+to the group
+.SM ID
+\f3tty\f1,
+in order to have write permissions on other user's terminals.
+.PP
+\f3write\f1
+will detect non-printable characters before sending them to the
+user's terminal.
+Control characters will appear as a 
+\f1`\f3^\f1'
+followed by the appropriate
+.SM ASCII
+character; characters with the high-order bit set will appear in
+\(lqmeta\(rq notation. 
+For example,
+\f1`\f3\e003\f1'
+is displayed as
+\f1`\f3^C\f1'
+and 
+\f1`\f3\e372\f1'
+as 
+\f1`\f3M\-z\f1'.
+.PP
+The following protocol is suggested for using 
+\f3write\fP:
+when you first \f3write\fP to another user, wait for them to
+\f3write\fP back before starting to send.
+Each person should end a message with a distinctive
+signal
+(that is,
+\f3(o)\f1
+for ``over'') so that the other person knows when to reply.
+The signal
+\f3(oo)\f1
+(for ``over and out'') is suggested when conversation
+is to be terminated.
+.SH ENVIRONMENT
+.LP
+If any of the 
+.SB LC_* 
+variables (
+.SB "LC_CTYPE, LC_MESSAGES, LC_TIME, LC_COLLATE, LC_NUMERIC," 
+and 
+.SB LC_MONETARY
+) (see 
+.BR environ (5))
+are not set in the environment, the operational behavior of
+.B write
+for each corresponding locale category is determined by 
+the value of the 
+.SB LANG
+environment variable.  If
+.SB LC_ALL
+is set, its contents are used to override both the 
+.SB LANG
+and the other
+.SB LC_* 
+variables.  If none of the
+above variables is set in the environment, the "C"  (U.S. style)
+locale determines how
+.B write
+behaves.
+.TP
+.SB LC_CTYPE
+Determines how 
+.B write
+handles characters. When 
+.SB LC_CTYPE
+is set to a valid value, 
+.B write
+can display and handle text and
+filenames containing valid characters for that locale.  
+.B write 
+can display and handle Extended Unix Code (EUC) characters where any individual 
+character can be 1, 2, or 3 bytes wide. 
+.B write
+can also handle 
+EUC characters of 1, 2, or more column widths. In the 
+"C" locale, only characters from ISO 8859-1 are valid.
+.TP
+.SB LC_MESSAGES
+Determines how diagnostic and informative messages
+are presented. This includes the language and style of the messages,
+and the correct form of affirmative and negative responses.  In
+the "C" locale, the messages are presented in the default form
+found in the program itself (in most cases, U.S. English).
+.TP
+.SB LC_TIME
+Determines how 
+.B write
+handles date and time formats.  In 
+the "C" locale, date and time handling follows the U.S.
+rules. 
+.SH FILES
+.PD 0
+.TP 20
+.B /var/adm/utmp
+to find user
+.TP
+.B /usr/bin/sh
+to execute \f3!\fP
+.PD
+.SH SEE ALSO
+.BR mail (1),
+.BR mesg (1),
+.BR pr (1),
+.BR sh (1),
+.BR who (1),
+.BR setuid (2),
+.BR environ (5)
+.\".if n .ig IG
+.\".br
+.\".ne 4i 
+.\".IG
+.SH DIAGNOSTICS
+.TP 25
+.B "user is not logged on"
+The person you are trying to
+.B write
+to is not logged on.
+.TP
+.B "Permission denied"
+The person you are trying to
+.B write
+to denies that permission (with
+.BR mesg ).
+.TP
+.B "Warning: cannot respond, set mesg -y"
+Your terminal is set to
+.B mesg n
+and the recipient cannot respond to you.
+.TP
+.B "Can no longer write to user"
+The recipient has denied permission
+.RB ( "mesg n" )
+after you had started writing.
+.\"	@(#)write.1	6.3 of 9/2/83
+.\".Ee

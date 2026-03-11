@@ -1,0 +1,334 @@
+#
+#  @(#)Makefile.master	1.52 17 Sep 1992
+#
+#  Copyright (c) 1988-1991 Sun Microsystems, Inc.
+#  All Rights Reserved.
+
+#
+# Switch build environment based on OS.  Automatically switches
+# for 4.1.x or 5.X builds.  Override with:
+#
+# setenv TARGET_SYS SUNOS	-> SunOS 4.1.1 build
+# setenv TARGET_SYS SVR4	-> SunOS 5.0 build
+# setenv TARGET_SYS JLE		-> Sundae build
+# setenv TARGET_SYS XFP		-> Sundae 5.0 build
+#
+# Use $TARG_SYS for OS dependent variables
+#
+TARG_SYS:sh = \
+ (					\
+   case ${TARGET_SYS}			\
+   in ?*) echo ${TARGET_SYS};		\
+          exit 0;;			\
+   esac;				\
+   UNAME=` uname -r 2>/dev/null` ||.;	\
+   case $UNAME in			\
+   '') echo SUNOS;;			\
+   4.*) echo SUNOS;;			\
+   *)  echo SVR4;;			\
+   esac					\
+ )
+
+#
+# default flag indicating SVR4 (and SYSV), SUNOS, or SUNDAE build
+#
+SUNOS_TARG_FLAG		= -DSUNOS -DSUNOS41
+SVR4_TARG_FLAG		= -DSVR4 -DSYSV
+JLE_TARG_FLAG		= -DSUNOS -DOW_I18N -DSUNOS41
+XFP_TARG_FLAG		= -DSVR4 -DSYSV -DOW_I18N
+_TARG_FLAG		= $(SUNOS_TARG_FLAG)
+TARG_FLAG		= $($(TARG_SYS)_TARG_FLAG)
+
+#
+# Sparc Compiler build environment.
+#
+
+SUNOS_COMPILER_DIR	= /usr/local/lang/SC1.0/
+SVR4_COMPILER_DIR	= /opt/SUNWspro/bin/
+JLE_COMPILER_DIR	= /bin/
+XFP_COMPILER_DIR	= /opt/SUNWspro/bin/
+_COMPILER_DIR		= $(SUNOS_COMPILER_DIR)
+COMPILER_DIR		= $($(TARG_SYS)_COMPILER_DIR)
+
+# SVR4 has only acc but calls it cc.
+
+CC		= $(COMPILER_DIR)cc
+SUNOS_ACC	= $(COMPILER_DIR)acc
+SVR4_ACC	= $(COMPILER_DIR)cc
+JLE_ACC		= $(COMPILER_DIR)cc
+XFP_ACC		= $(COMPILER_DIR)cc
+_ACC		= $(SUNOS_ACC)
+ACC		= $($(TARG_SYS)_ACC)
+
+# note that the COMPILER_DIR scheme assumed all compilers in the same
+# directory, which was false at one point on SVR4, but is getting truer..
+
+SUNOS_CCC	= $(COMPILER_DIR)CC
+SVR4_CCC	= $(COMPILER_DIR)CC
+JLE_CCC		= /usr/local/lang/SC1.0/CC
+XFP_CCC		= $(COMPILER_DIR)CC
+_CCC		= $(SUNOS_CCC)
+CCC		= $($(TARG_SYS)_CCC)
+
+# need -lsocket and lelf on SVR4 machines
+SUNOS_LIB_SOCKET	=
+JLE_LIB_SOCKET		=
+SVR4_LIB_SOCKET		= -lsocket -lelf
+XFP_LIB_SOCKET		= -lsocket -lelf
+LIB_SOCKET		= $($(TARG_SYS)_LIB_SOCKET)
+
+# need -lnsl on SVR4 machines
+JLE_LIB_NSL	=
+SUNOS_LIB_NSL	=
+SVR4_LIB_NSL	= -lnsl
+XFP_LIB_NSL	= -lnsl
+LIB_NSL		= $($(TARG_SYS)_LIB_NSL)
+
+#
+# The following two lines overrides the rules in
+# /usr/include/make/default.mk for 4.1, because
+# 4.0 cc and ld don't have -target
+#
+COMPILE.c = $(CC) $(CFLAGS) $(CPPFLAGS) -c
+LINK.c    = $(CC) $(CFLAGS) $(CPPFLAGS) $(LDFLAGS)
+
+#
+# Commence XView stuff
+#
+.KEEP_STATE:
+# set BUILD_STATIC = -Bstatic if want static libs
+BUILD_STATIC	=
+
+ARCH:sh		= set `uname -m`;\
+		  case $1 in sun4*) echo sun4;; *) echo $1;; esac
+
+DESTDIR:sh	= echo ${DESTDIR:-${OPENWINHOME:?"Neither DESTDIR nor OPENWINHOME is set"}}
+GUIDEHOME:sh	= echo ${GUIDEHOME:-/usr/local/guide}
+DESKSET_LIB_DIR	= ../libdeskset
+DESKSET_SRC_DIR	= ../libdeskset
+LIB_REL_ROOT    = src/usr.lib
+MY_X_DIR	=
+#
+#  Added special INCLUDE directories for
+#  I18N level 4 builds
+#
+
+SUNOS_INCLUDE   = -I. \
+			-I${DESKSET_SRC_DIR} \
+			-I${DESTDIR}/include
+SVR4_INCLUDE    = -I. \
+			-I${DESKSET_SRC_DIR} \
+			-I${DESTDIR}/include
+JLE_INCLUDE	= -I. \
+			-I${DESKSET_SRC_DIR} \
+			-I${DESTDIR}/include \
+			-I${SUNDAEHOME}/include
+XFP_INCLUDE	= -I. \
+			-I${DESKSET_SRC_DIR} \
+			-I${DESTDIR}/include \
+			-I${SUNDAEHOME}/include
+_INCLUDE	= $(SUNOS_INCLUDE)
+INCLUDE		= ${${TARG_SYS}_INCLUDE}
+
+#C_LIBDIR	= -L${BUILDENV}/lib
+X_LIBDIR	=
+#
+#  Added special LIBDIR for I18N level 4 builds
+#
+
+SUNOS_XVIEW_LIBDIR	= -L${DESKSET_LIB_DIR} \
+                  	  -L${DESTDIR}/lib
+SVR4_XVIEW_LIBDIR	= -L${DESKSET_LIB_DIR} \
+                  	  -L${DESTDIR}/lib
+JLE_XVIEW_LIBDIR	= -L${DESKSET_LIB_DIR} \
+                  	  -L${DESTDIR}/lib \
+                  	  -L${SUNDAEHOME}/lib
+XFP_XVIEW_LIBDIR	= -L${DESKSET_LIB_DIR} \
+                  	  -L${DESTDIR}/lib \
+                  	  -L${SUNDAEHOME}/lib
+XVIEW_LIBDIR    	= ${${TARG_SYS}_XVIEW_LIBDIR}
+
+#
+#  Added special libraries for I18N level 4 builds
+#
+ 
+SUNOS_COMMON_LIBS  = -lxview -lolgx -ldeskset -ltt -lX11 -lrpcsvc $(LIB_SOCKET) -lc
+SVR4_COMMON_LIBS   = -lxview -lolgx -ldeskset -ltt -lX11 -lrpcsvc $(LIB_SOCKET) $(LIB_NSL) -lintl -ldl
+JLE_COMMON_LIBS	   = -lxview -lolgx -lmltext -lxim -ldeskset -ltt -lX11 \
+                     -lrpcsvc $(LIB_SOCKET) -lmle
+XFP_COMMON_LIBS	   = -lxview -lolgx -ldeskset -ltt -lX11 \
+                     -lrpcsvc $(LIB_SOCKET) -lintl -lw ${LIB_NSL}
+COMMON_LIBS	   = ${${TARG_SYS}_COMMON_LIBS}
+ 
+SUNOS_NODESKSET_LIBS	= -lxview -lolgx -lX11 $(LIB_SOCKET)
+SVR4_NODESKSET_LIBS	= -lxview -lolgx -lX11 $(LIB_SOCKET) -lintl
+JLE_NODESKSET_LIBS	= -lxview -lolgx -lmltext -lxim -lX11 $(LIB_SOCKET) -lmle
+XFP_NODESKSET_LIBS	= -lxview -lolgx -lX11 $(LIB_SOCKET) \
+			  -lintl -lw ${LIB_NSL}
+NODESKSET_LIBS		= ${${TARG_SYS}_NODESKSET_LIBS}
+
+PIXRECT_LIBS	= -lpixrect ${COMMON_LIBS}
+LIBS		= ${XVIEW_LIBDIR} \
+		  ${X_LIBDIR} \
+		  ${BUILD_STATIC} ${COMMON_LIBS}
+
+AR		= ar
+AWK		= /bin/awk
+CHOWN		= /etc/chown -f
+CTAGS		= /usr/ucb/ctags -w
+LINT		= lint
+MAKE		= make
+MANDIR		= ${DESTDIR}/share/man
+PRODBINDIR	= ${DESTDIR}/bin
+PRODLIBDIR	= ${DESTDIR}/lib
+PRODINCLUDEDIR	= ${DESTDIR}/include/xview
+PROFILE		=
+# ranlib does not exist in SVR4.
+SUNOS_RANLIB	= ranlib
+JLE_RANLIB	= ranlib
+SVR4_RANLIB	= true
+XFP_RANLIB	= true
+RANLIB		= $($(TARG_SYS)_RANLIB)
+TOUCH		= touch -cf
+TT_TYPE_COMP	= $(PRODBINDIR)/tt_type_comp -c
+CE_DB_MERGE	= $(PRODBINDIR)/ce_db_merge
+
+# **** Be sure to change install_dirs in Makefile if SRCDIR changes
+SRCDIR		= /usr/share/src/sun/xview
+
+CFLAGS		= -O
+CPPFLAGS	= $(TARG_FLAG) $(INCLUDE)
+LDFLAGS		=
+
+GPROFFILESALL	= ${CFILESALL:.c=.pg}
+LINTFILESALL	= ${CFILESALL:.c=.ln}
+LINTFLAGS	= huz
+PRIVATE_LIBS	=
+
+CFLAGS_NOT_ROI_DATA= $(CFLAGS) $(CPPFLAGS)
+
+# What about lint libs for pixrect and X?
+LINTLIBS	= ${DESTDIR}/${LIB_REL_ROOT}/libxview/llib-lxview.ln
+
+# What about gprof libs for pixrect and X?
+GPROF_LIBS	= ${DESTDIR}/${LIB_REL_ROOT}/libxview/libxview_p.a
+
+# BINS are the binaries that live in ${DESTDIR}/bin
+BASETOOLS_BIN	= suntools
+OTHERTOOLS_BIN	= othertools
+
+# add suffixes for lint and gprof
+.SUFFIXES: .ln .pg
+
+COMMONFLAGS= "INCLUDE=${INCLUDE}" "CC=${CC}" "DESTDIR=${DESTDIR}" \
+        "CFLAGS=${CFLAGS}" \
+	"PRODBINDIR=${PRODBINDIR}" "PRODLIBDIR=${PRODLIBDIR}" \
+	"MY_X_DIR=${MY_X_DIR}"  \
+        "X_LIBDIR=${X_LIBDIR}" "XVIEW_LIBDIR=${XVIEW_LIBDIR}" \
+	"COMMON_LIBS=${COMMON_LIBS}" "PIXRECT_LIBS=${PIXRECT_LIBS}" \
+	"BUILD_STATIC=${BUILD_STATIC}"  "NODESKSET_LIBS=${NODESKSET_LIBS}" \
+	"LIBS=${LIBS}" "MAKE=${MAKE}" "LD=${LD}" "AS=${AS}" \
+	"LINTFLAGS=${LINTFLAGS}" "MANDIR=${MANDIR}"
+
+#
+# For I18N string extraction
+#
+MSG_PATH = ../../../../locale/templates/LC_MESSAGES
+SUNOS_XGETTEXT_PATH = ${OWTOOLDIR}
+JLE_XGETTEXT_PATH   = ${OPENWINHOME}/bin
+SVR4_XGETTEXT_PATH  = /usr/bin
+XFP_XGETTEXT_PATH   = /usr/bin
+XGETTEXT_PATH       = ${TARGET_SYS}_XGETTEXT_PATH
+SUNOS_XGETTEXT_OPTS = -d -n -c STRING_EXTRACTION -p ${MSG_PATH} -
+JLE_XGETTEXT_OPTS   = -d -n -c STRING_EXTRACTION -p ${MSG_PATH} -
+#
+#
+SVR4_XGETTEXT_OPTS  = -j -n -c STRING_EXTRACTION -p ${MSG_PATH} -m "" -
+XFP_XGETTEXT_OPTS   = -j -n -c STRING_EXTRACTION -p ${MSG_PATH} -m "" -
+XGETTEXT_OPTS       = ${TARGET_SYS}_XGETTEXT_OPTS
+SUNOS_XGETTEXT_SINGLE_DOMAIN = -o ${TEXTDOMAIN}
+JLE_XGETTEXT_SINGLE_DOMAIN   = -o ${TEXTDOMAIN}
+#
+#
+SVR4_XGETTEXT_SINGLE_DOMAIN  = -d ${TEXTDOMAIN}
+XFP_XGETTEXT_SINGLE_DOMAIN   = -d ${TEXTDOMAIN}
+XGETTEXT_SINGLE_DOMAIN = ${TARGET_SYS}_XGETTEXT_SINGLE_DOMAIN
+XGETTEXT_S_D = ${${XGETTEXT_PATH}}/xgettext ${${XGETTEXT_SINGLE_DOMAIN}} ${${XGETTEXT_OPTS}}
+XGETTEXT     = ${${XGETTEXT_PATH}}/xgettext ${${XGETTEXT_OPTS}}
+
+strings_single_domain: ${CFILESALL}
+	echo "Extracting strings:"; \
+	for i in ${TEXTDOMAIN} ; do \
+		rm -f ${MSG_PATH}/$$i.po; \
+		echo "#" >${MSG_PATH}/$$i.po; \
+		echo "domain \"$$i\"" >> ${MSG_PATH}/$$i.po; \
+	done; \
+	for i in ${CFILESALL} ; do \
+		echo "$$i"; \
+		${CC} ${CFLAGS_NOT_ROI_DATA} -E -C $$i | ${XGETTEXT_S_D}; \
+	done
+
+strings_multi_domain: ${CFILESALL}
+	echo "Extracting strings:"; \
+	for i in ${TEXTDOMAIN} ; do \
+		rm -f ${MSG_PATH}/$$i.po; \
+	done; \
+	for i in ${CFILESALL} ; do \
+		echo "$$i"; \
+		${CC} ${CFLAGS_NOT_ROI_DATA} -E -C -DXGETTEXT $$i | ${XGETTEXT}; \
+	done
+
+
+.c.ln:
+	${LINT}  -${LINTFLAGS} $< ${LINTLIBS}
+	touch $*.ln
+
+.c.pg:
+	if [ -f $*.o ]; then \
+		mv $*.o $*.o.tmp; \
+	fi
+	${CC} ${CFLAGS_NOT_ROI_DATA} -pg -c $<
+	-mv $*.o $*.pg
+	if [ -f $*.o.tmp ]; then \
+		mv $*.o.tmp $*.o; \
+	fi
+
+install_bins::
+	-@for i in ${CMDS} ; do \
+	    echo "installing $$i"; \
+	    if [ -f ${PRODBINDIR}/$$i ]; then \
+	    rm ${PRODBINDIR}/$$i; \
+	    fi; \
+	    install -m 755 $$i ${PRODBINDIR}/$$i; \
+	done
+
+install_subdir_info::  ${INFOFILE}
+	-@if [ "${INFOFILE}"0 != 0 ]; then\
+		${MAKE} -s ${MFLAGS} "PRODLIBDIR=${PRODLIBDIR}" \
+		FILES_TO_INSTALL="${INFOFILE}"  infoinstall; \
+	fi
+
+infoinstall: ${FILES_TO_INSTALL}
+	-@for i in ${FILES_TO_INSTALL}; do \
+		rm -f ${PRODLIBDIR}/locale/C/help/$$i; \
+		install -m 644 $$i ${PRODLIBDIR}/locale/C/help/$$i; \
+	done
+
+lint:: ${LINTFILESALL}
+	if [ ! -f llib-lxview ]; then \
+		ln -s ${DESTDIR}/${LIB_REL_ROOT}/libsunwindow/llib-lxview .; \
+	fi
+	if [ ! -f llib-lxview-private ]; then \
+		ln -s ${DESTDIR}/${LIB_REL_ROOT}/libsunwindow/llib-lxview-private .; \
+	fi
+
+	if [ ! -f llib-lpixrect ]; then \
+		ln -s ${DESTDIR}/${LIB_REL_ROOT}/libpixrect/llib-lpixrect .; \
+	fi
+	if [ ! -f llib-lc ]; then \
+		ln -s /usr/lib/lint/llib-lc .; \
+	fi
+	@echo
+	@echo 'IF YOU CHANGE THE INTERFACE, PLEASE CHANGE THE LINT LIBRARY TO REFLECT THAT.'
+	@echo
+

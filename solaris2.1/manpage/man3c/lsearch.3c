@@ -1,0 +1,140 @@
+.\" @(#)lsearch.3c 1.21 92/09/18 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.nr X
+.TH lsearch 3C "4 Dec 1991"
+.SH NAME
+lsearch, lfind \- linear search and update
+.SH SYNOPSIS
+.LP
+.B
+#include <search.h>
+.LP
+.BI "void *lsearch(const void *" "key" ,
+.BI "void *" "base" ,
+.BI "size_t *" "nelp" ,
+.if n .ti +5n
+.BI "size_t " "width" ,
+.if t .ti +5n
+.BI "int (*" "compar" ") (const void *, const void *));"
+.LP
+.BI "void *lfind(const void *" "key" ,
+.BI "const void *" "base" ,
+.BI "size_t *" "nelp" ,
+.if n .ti +5n
+.BI "size_t " "width" ,
+.if t .ti +5n
+.BI "int (*" "compar" ")(const void *, const void *));"
+.SH DESCRIPTION
+.IX "linear search and update routine" "lsearch" "" "\(em \fLlsearch\fP"
+.IX "linear search and update routine" "lfind" "" "\(em \fLlfind\fP"
+.IX "search functions" "linear search and update routine" "" "linear search and update routine \(em \fLlsearch, lfind\fP"
+.B lsearch(\|)
+is a linear search routine generalized from Knuth (6.1) Algorithm S.
+(See \f2The Art of Computer Programming, Volume 3, Section 6.1, by Donald E. Knuth.\fP)
+It returns a pointer into a table indicating where a datum may be found.
+If the datum does not occur, it is added at the end of the table.
+.I key\^
+points to the datum to be sought in the table.
+.I base\^
+points to the first element in the table.
+.I nelp\^
+points to an integer containing the current number of 
+elements in the table.
+The integer is incremented if the datum is added to the table.
+.I \^ width 
+is the size of an element in bytes. 
+.I compar\^
+is a pointer to the comparison function that the user must supply
+(\f4strcmp\f1,
+for example).
+It is called with two arguments that point to the elements being compared.
+The function must return zero if the elements are equal and non-zero otherwise.
+.PP
+.B lfind(\|)
+is the same as 
+.B lsearch(\|)
+except that if the datum is not found, it is not added to the table. 
+Instead, a null pointer is returned.
+.LP
+Note that: 
+.LP
+.TP 3 
+\(bu
+the pointers to the key and the element at the base of the table may be pointers to any type.
+.PP
+.TP 3
+\(bu 
+The comparison function need not compare every byte,
+so arbitrary data may be contained in the elements
+in addition to the values being compared.
+.PP
+.TP 3
+\(bu 
+The value returned should be cast into type pointer-to-element.
+.SH EXAMPLE
+This program will read in less than
+.SB TABSIZE
+strings of length less than
+.SB ELSIZE
+and store them in a table, eliminating duplicates,
+and then will print each entry.
+.PP
+.RS
+.nf
+.ss 18
+.ft 4
+#include <search.h>
+#include <string.h>
+#include <stdlib.h>
+#include <stdio.h>
+
+#define TABSIZE 50
+#define ELSIZE 120
+
+main(\|)
+{
+	char line[ELSIZE];	/\(** buffer to hold input string \(**/
+	char tab[TABSIZE][ELSIZE];	/\(** table of strings \(**/
+	size_t nel = 0;		/\(** number of entries in tab \(**/
+	int i;
+
+	while (fgets(line, ELSIZE, stdin) != NULL &&
+		nel < TABSIZE)
+		(void) lsearch(line, tab, &nel, ELSIZE, mycmp);
+	for( i = 0; i < nel; i++ )
+		(void)fputs(tab[i], stdout);
+	return 0;
+}
+.ft 1
+.fi
+.RE
+.SH SEE ALSO
+.BR bsearch (3C),
+.BR hsearch (3C),
+.BR string (3C),
+.BR tsearch (3C)
+.br
+.LP
+.ft 2
+The Art of Computer Programming, Volume 3, Sorting and Searching by Donald E. Knuth,
+published by Addison-Wesley Publishing Company, 1973.
+.ft
+.SH NOTES
+If the searched-for datum is found, both 
+.B lsearch(\|)
+and 
+.B lfind(\|)
+return a pointer to it.
+Otherwise, 
+.B lfind(\|)
+returns
+.SB NULL
+and 
+.B lsearch(\|)
+returns a pointer to the newly added element.
+.PP
+Undefined results can occur if there is not enough room in the table to
+add a new item.
+.\"	@(#)lsearch.3c	6.3 of 10/20/83
+.\".Ee

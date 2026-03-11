@@ -1,0 +1,281 @@
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.nr X
+.TH close 9E "15 Sep 1992"
+.SH NAME
+close \- relinquish access to a device
+.SH "SYNOPSIS    [Block and Character]"
+.nf
+.na
+.ft 3
+#include <sys/types.h>
+#include <sys/file.h>
+#include <sys/errno.h>
+#include <sys/open.h>
+#include <sys/cred.h>
+#include <sys/ddi.h>
+#include <sys/sunddi.h>
+.ft 1
+.sp 0.5
+.BI "int " prefix "close(dev_t " dev ", int " flag\c
+.BI   ", int " otyp ", cred_t *" cred_p ");"
+.ad
+.fi
+.SH ARGUMENTS [Block and Character]
+.TP 10
+.I "dev"
+Device number.
+.TP
+.I "flag"
+File status flag, as set by the 
+.BR open (2)
+or modified by the 
+.BR fcntl (2)
+system calls.
+The flag is for information only\(emthe file should always be closed
+completely.
+.\" The flag is taken from the 
+.\" .B f_flag
+.\" member of the
+.\" .B file
+.\" structure which is in 
+.\" .BR file.h.
+Possible values
+are:  
+.BR FEXCL ,\0 FNDELAY ,\0 FREAD ,
+.BR FKLYR ,\0
+and 
+.BR FWRITE .
+Refer to
+.BR open (9E)
+for more information.
+.TP
+.I "otyp"
+Parameter supplied so that the driver can determine how many
+times a device was opened and for what reasons.  The flags assume
+the 
+.BR open (\|)
+routine may be called many times, but the 
+.BR close (\|)
+routine should only be called on the last 
+.B close
+of a device.
+.RS 10
+.TP 15
+.SB OTYP_BLK
+close was through block interface for the device 
+.TP
+.SB OTYP_CHR
+close was through the raw/character interface for the device
+.\" .TP
+.\" .B OTYP_MNT
+.\" close was called as a 
+.\" result of a 
+.\" .BR umount (2)
+.\" system call;
+.\" unmount the file system associated with the block device
+.\" .TP
+.\" .B OTYP_SWP
+.\" close a swapping device
+.TP
+.SB OTYP_LYR
+close a layered process (a higher-level driver called the
+.BR close (\|)
+routine of the device)
+.RE
+.TP
+.I "*cred_p"
+Pointer to the 
+.BR cred (9S)
+user credential structure.
+.SH "SYNOPSIS          [STREAMS]"
+.nf
+.na
+.ft 3
+#include <sys/types.h>
+#include <sys/stream.h>
+#include <sys/file.h>
+#include <sys/errno.h>
+#include <sys/open.h>
+#include <sys/cred.h>
+#include <sys/ddi.h>
+#include <sys/sunddi.h>
+.ft 1
+.sp 0.5
+.BI "int " prefix "close(queue_t *" q ", int " flag\c
+.BI ", cred_t *" cred_p ");"
+.ad
+.fi
+.SH ARGUMENTS [STREAMS]
+.TP
+.I "*q"
+Pointer to 
+.BR queue (9S)
+structure used to reference the read side of
+the driver.  (A queue is the central node of a collection of structures
+and routines pointed to by a queue.) 
+.TP
+.I "flag"
+File status flag.
+.TP
+.I "*cred_p"
+Pointer to the 
+.BR cred (9S)
+user credential structure.
+.SH "INTERFACE LEVEL"
+.LP
+Architecture independent level 1 (DDI/DKI).
+This entry point is
+.B Required
+for block devices.
+.SH "DESCRIPTION"
+.IX "Driver entry point routines" "close" "" "\(em \fLclose\fP"
+.IX "device access" "close" "" "\(em \fLclose\fP"
+For STREAMS drivers, the 
+.BR close (\|)
+routine is called
+by the kernel through the 
+.BR cb_ops (9S)
+table entry for the device.
+(Modules use the 
+.B fmodsw
+table.)
+A non-null value in the 
+.B d_str
+field of the 
+.B cb_ops 
+entry points to a 
+.B streamtab
+structure, which points to a
+.BR qinit (9S)
+containing a pointer to the 
+.B close
+routine.
+Non-STREAMS 
+.B close
+routines are called directly from
+the 
+.B cb_ops
+table.
+.LP
+.BR close (\|)
+ends the
+connection between the user process and the device, and prepares the
+device (hardware and software) so that it is ready to be opened again.
+.LP
+A device may be opened simultaneously by multiple processes and the
+.BR open (\|)
+driver routine is called for each open, but the kernel will
+only call the 
+.B close
+routine when the last process using the
+device issues a 
+.BR close (2)
+or 
+.B umount (2)
+system call or
+exits.  (An exception is a close occurring with the 
+.I "otyp"
+argument
+set to 
+.BR OTYP_LYR ,
+for which a close (also having
+.I "otyp"
+=
+.BR OTYP_LYR )
+occurs for each open.)
+.LP
+In general, a 
+.BR close (\|)
+routine should always check the validity of
+the minor number component of the 
+.I "dev"
+parameter.  The routine
+should also check permissions as necessary, by using the
+.BR cred (9S)
+structure (if pertinent), and the appropriateness of
+the 
+.I "flag"
+and 
+.I "otyp"
+parameter values.
+.LP
+.BR close (\|)
+could perform any of the following general
+functions:
+.LP
+.PD 0
+.RS 2n
+.TP 2
+\(bu
+disable interrupts
+.TP
+\(bu
+hang up phone lines
+.TP
+\(bu
+rewind a tape
+.TP
+\(bu
+deallocate buffers from a private buffering scheme
+.TP
+\(bu
+unlock an unsharable device
+(that was locked in the 
+.B open
+routine)
+.TP
+\(bu
+flush buffers
+.TP
+\(bu
+notify a device of the close
+.TP
+\(bu
+deallocate any resources allocated on open
+.RE
+.PD
+.LP
+The 
+.BR close (\|)
+routines of
+STREAMS drivers and modules are called
+when a stream is dismantled or a module popped.
+The steps for dismantling a stream are performed in the following
+order.
+First, any multiplexor links present are unlinked and the 
+lower streams are closed.
+Next, the following steps are performed for each module or driver
+on the stream, starting at the head and working toward the tail:
+.RS
+.TP 3
+1.
+The write queue is given a chance to drain.
+.TP
+2.
+The 
+.BR close (\|)
+routine is called.
+.TP
+3.
+The module or driver is removed from the stream.
+.RE
+.SH "RETURN VALUES"
+.BR close (\|)
+should return 0 for success, or the
+appropriate error number.
+Return errors rarely occur, but if a failure is
+detected, the driver should decide whether the severity of the problem
+warrants either displaying a message on the console or, in worst cases,
+triggering a system panic.  Generally, a failure in a 
+.BR close (\|)
+routine occurs because a problem occurred in the associated device.
+.SH "SEE ALSO"
+.BR close (2),
+.BR detach (9E),
+.BR open (9E),
+.BR cred (9S)
+.LP
+.TZ DRIVER
+.LP
+.TZ STREAMS

@@ -1,0 +1,310 @@
+.\" @(#)installf.1m 1.29 92/09/18 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.nr X
+.TH installf 1M "14 Sep 1992"
+.SH NAME
+installf \- add a file to the software installation database
+.SH SYNOPSIS
+installf
+[
+.BI \-c " class"
+]
+.I pkginst pathname
+.if n .ti +5n
+[
+.I ftype
+[ 
+.I major minor
+] [
+.I mode owner group
+] ]
+.br
+installf
+[
+.BI \-c " class"
+]
+.I pkginst
+.B \-
+.br
+installf
+.B \-f
+[
+.BI \-c " class"
+]
+.I pkginst
+.SH AVAILABILITY
+.LP
+SUNWcsu
+.SH DESCRIPTION
+.IX  "installf"  ""  "\fLinstallf\fP \(em add a file to software installation database"
+.IX  "system administration" "add a file to the software installation database" "" "add a file to the software installation database \(em \fLinstallf\fP"  
+.IX "software package" "add a file to the software installation database" "" "add a file to the software installation database \(em \fLinstallf\fP"
+.B installf
+informs the system that
+a pathname not listed in the
+.BR pkgmap (4)
+file is being created or modified.
+It should be invoked before any file modifications
+have occurred. 
+.LP
+When the second synopsis is used, the pathname
+descriptions will be read
+from standard input.
+These descriptions are the same as would be given in
+the first synopsis but the information is given in the
+form of a list.
+The descriptions should be in the form:
+.I pathname
+[
+.I ftype
+[\|
+.I major minor
+] [
+.I mode owner group
+]].
+.LP
+After all files have been appropriately created
+and/or modified,
+.B installf
+should be invoked with the
+.B \-f
+synopsis to indicate that installation
+is final.
+Links will be created at this time and,
+if attribute information for a pathname was
+not specified during the 
+original invocation of
+.BR installf ,
+or was not already stored on the system,
+the current attribute values for the pathname will be stored.
+Otherwise,
+.B installf
+verifies that attribute values match
+those given on the command
+line, making
+corrections as necessary.
+In all cases, the current content information
+is calculated and stored appropriately.
+.SH OPTIONS
+.TP 10
+.BI \-c " class"
+Class to which installed objects should be associated.
+Default class is
+.B none.
+.LP
+.TP 10
+.I pkginst
+Name of package instance with which the pathname
+should be associated.
+.LP
+.TP 10
+.I pathname
+Pathname that is being created or modified.
+.TP 10
+.I ftype
+A one-character field that indicates the file type.
+Possible file types include:
+.LP
+.RS 15
+.TP
+.B b
+block special device
+.TP
+.B c
+character special device
+.TP
+.B d
+directory
+.TP
+.B e
+a file to be edited upon installation or removal
+.TP
+.B f
+a standard executable or data file
+.TP
+.B l
+linked file
+.TP
+.B p
+named pipe
+.TP
+.B s
+symbolic link
+.TP
+.B v
+volatile file (one whose contents are expected to change)
+.TP
+.B x
+an exclusive directory
+.RE
+.TP 10
+.I major
+The major device number.
+The field is only specified for block
+or character special devices.
+.TP 10
+.I minor
+The minor device number.
+The field is only specified for block
+or character special devices.
+.br
+.ne 5
+.TP 10
+.I mode
+The octal mode of the file (for example, 0664).
+A question mark
+.RB ( ? )
+indicates that the mode will be left unchanged, implying
+that the file already exists on the target machine.
+This field is not used for linked or symbolically linked files.
+.TP 10
+.I owner
+The owner of the file (for example,
+.B bin
+or
+.BR root ).
+The field is limited to
+14 characters in length. 
+A question mark
+.RB ( ? )
+indicates that the owner will be left unchanged, implying
+that the file already exists on the target machine.
+This field is not used for linked or symbolically linked files.
+.TP 10 
+.I group
+The group to which the file belongs (for example,
+.B bin
+or
+.BR sys ).
+The field is limited to 14 characters in length.
+A question mark (?) indicates that the group will
+be left unchanged, implying
+that the file already exists on the target machine.
+This field is not used for linked or symbolically linked files.
+.TP 10
+.B \-f
+Indicates that installation is complete.
+This option is used with the final invocation of
+.B installf
+(for all files of a given class).
+.SH EXAMPLES
+The following example shows the use of
+.B installf,
+invoked from
+an optional preinstall or postinstall script:
+.LP
+.tr ?*
+.nf
+.ft 4
+#create /dev/xt directory
+#(needs to be done before drvinstall)
+installf $PKGINST /dev/xt d 755 root sys ||
+	exit 2
+majno=`/usr/sbin/drvinstall \-m /etc/master.d/xt
+     \-d $BASEDIR/data/xt.o \-v1.0` ||
+	exit 2
+i=00
+while [ $i \-lt $limit ]
+do
+\ \ \ \ for j in 0 1 2 3 4 5 6 7
+\ \ \ \ do
+\ \ \ \ \ \ \ \ echo /dev/xt$i$j c $majno `expr $i ? 8 + $j` 
+\ \ \ \ \ \ \ \ \ \ \ \ \ 644 root sys |
+\ \ \ \ \ \ \ \ echo /dev/xt$i$j=/dev/xt/$i$j 
+\ \ \ \ done
+\ \ \ \ i=`expr $i + 1`
+\ \ \ \ [ $i \-le 9 ] && i="0$i" #add leading zero
+done | installf $PKGINST - || exit 2
+# finalized installation, create links
+installf \-f $PKGINST || exit 2
+.ft 1
+.fi
+.tr ??
+.SH SEE ALSO
+.BR pkginfo (1),
+.BR pkgmk (1),
+.BR pkgparam (1),
+.BR pkgproto (1),
+.BR pkgtrans (1),
+.BR pkgadd (1M),
+.BR pkgask (1M),
+.BR pkgchk (1M),
+.BR pkgrm (1M),
+.BR removef (1M)
+.SH NOTES
+When
+.I ftype
+is specified,
+all applicable fields,
+as shown below, must be defined:
+.RS 10
+.LP 10
+.TP 20
+.B FTYPE
+.B REQUIRED FIELDS
+.LP 
+.TP 20 
+p, x, d, f, v, or e
+.B mode  owner  group
+.TP 20
+.LP
+.TP 20
+c  or  b
+.B major  minor
+.B mode  owner  group
+.RE
+.PD
+.IG
+.LP
+The
+.B installf
+command will create directories, named pipes and special
+devices on the original invocation.
+Links are created
+when
+.B installf
+is invoked with the
+.B \-f
+option to indicate
+installation is complete.
+.LP
+Links should be specified as
+.IB path1 = path2\f1.
+.I path1
+indicates the destination and
+.I path2
+indicates the source file.
+.LP
+Files installed with
+.B installf
+will be placed
+in the class
+.BR none ,
+unless a
+class is defined with the command.
+Subsequently, they will be removed
+when the associated package is deleted.
+If this file should not be deleted
+at the same time as the package, be certain to
+assign it to a class which is
+ignored at removal time.
+If special action is
+required for the file before removal, a
+class must be defined with
+the command and an appropriate class action
+script delivered with the package.
+.LP
+When classes are used,
+.B installf
+must be used in one of the following forms:
+.LP
+.ft 4
+.nf
+installf \-c class1 .\|.\|.\|
+installf \-f \-c class1 .\|.\|.\|
+installf \-c class2 .\|.\|.\|
+installf \-f \-c class2 .\|.\|.\|
+.fi
+.ft 1
+.\"	.Ee

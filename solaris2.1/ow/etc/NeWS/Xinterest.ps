@@ -1,0 +1,610 @@
+% Copyright (c) 1990, Sun Microsystems, Inc.  RESTRICTED RIGHTS LEGEND:
+% Use, duplication, or disclosure by the Government is subject to
+% restrictions as set forth in subparagraph (c)(1)(ii) of the Rights in
+% Technical Data and Computer Software clause at DFARS 52.227-7013 and
+% in similar clauses in the FAR and NASA FAR Supplement.
+%
+%	@(#)Xinterest.ps 1.13 92/05/06
+%
+
+% This file contains interests code associated with providing Reception
+% Service callbacks for X11 canvases for X11<->NeWS Drag and Drop
+% interoperability.
+
+% We assume that we are being loaded as part of the X11 package init.
+/TNTCore 3 0 findpackage beginpackage
+
+
+% ---------------------------------------------------------------------------
+% X11 windows may not be instances, so we can't rely on /deactivate
+% to remove them from the interest list.  This subclass of Class
+% Interest registers an interest with the Obsolete Service for
+% each client.
+/ClassX11Interest ClassInterest
+nullarray
+classbegin
+    % override
+    %
+    %	-  =>  -
+    /destroy {	%   -  =>  -
+	Canvas { self /removeclient ObsoleteService send } forall
+	/destroy super send
+    } def
+    
+    
+    %	canvas  =>  -
+    /addclient {    %	canvas  =>  -
+	Canvas 1 index known {
+	    pop
+	} {
+	    dup self /addclient ObsoleteService send
+	    /addclient super send
+	} ifelse
+    } def
+    
+    
+    %	target  =>  -
+    /HandleObsoleteTarget { %	target  =>  -
+	/removeclient self send
+    } def
+    
+classend def	    	%-% 	ClassX11Interest
+
+
+% ---------------------------------------------------------------------------
+
+% These are the services that handle the X11 drop and create events.
+% They will not get initialized until "initdropinterest" gets called.
+% This delayed initialization revolves several dependency cycles between
+% the X11 and TNTCore packages.
+
+/DropInterestService	    	%++%
+    growabledict    	    	    	    	%  canvases
+    [
+	% Define the /Action as an array so that it doesn't matter whether
+	% the server uses the atom number or name in the PropertyNotify event
+	% 
+	/_SUN_DRAGDROP_INTEREST
+	dup false XInternAtom	    		%  canvases  action
+    ]
+    1 dict dup begin
+	/PropertyNotify {	%  ev  =>  --
+	    % What to do with the property is in /ClientData
+	    dup /ClientData  get    	    	% event cd
+	    /NewValue eq {   	    	    	% event
+		begin
+		    Canvas  	    	    	% canvas
+		    dup isinstance? not {   	% canvas
+			{
+			    self /X11_DropSite_Mgr_Command null ?get
+			    null ne {
+				X11_DropSite_Mgr_Command
+				self /X11_DropSite_Mgr_Command undef
+				
+				%	There appears to be a bug in runprogram
+				% runprogram
+				pipe pop pop
+			    } if
+			} Interest send
+			
+			/new ClassXCanvas send  	% inst
+			
+			SharedEventMgr /activate 2 index send
+		    } if   	    	    	  	% instance
+		    /updatedropsites exch send  	% -
+		end
+	    } {	    	    	    	    	% event
+		% Otherwise it must be /Delete
+		/Canvas get		    	    	% canvas
+		dup isinstance? {
+		    false /setreceptible 3 -1 roll send	% -
+		} {
+		    pop
+		} ifelse
+	    } ifelse
+	} def
+    end	    	    	    	    	    	% canvases action name
+    /new ClassX11Interest send	    	    	% interest
+def 	%--%	    % DropInterestService
+
+
+% override
+%   When activated, we need to go ahead and convert any clients which
+%   already have _SUN_DRAGDROP_INTEREST properties.  (This interest
+%   won't be activated until a NeWS application registers with the
+%   Selection or Reception service.)
+%   
+/activate { %	event  =>  -
+    /activate super send    	    	    	    	    %  -
+    
+    Canvas {						    %  can can
+	isinstance? {					    %  can
+	    %	If it's already an instance, ignore it.
+	    pop			    	    	    	    %  -
+	} {					    	    %  can
+	    dup /_SUN_DRAGDROP_INTEREST xcheckproperty {    %  can
+		/new ClassXCanvas send			    %  inst
+		SharedEventMgr /activate 2 index send	    %  inst
+	    } if					    %  can|inst
+	    pop						    %  -
+	} ifelse    	    	    	    	    	    %  -
+    } forall
+} /installmethod DropInterestService send
+
+
+% override
+%   If we are active, check new clients to see if they should be converted.
+%   This isn't a problem if the canvas was created as a direct child of the
+%   framebuffer.  This is to catch the case where an X11 application creates
+%   a window as a child of an existing window, then sets the properties
+%   before reparenting it to the framebuffer.
+%   
+/addclient {    %	can  =>  -
+    %	If we aren't active yet, wait for the /activate.
+    /Active? self send {    	    	    	    	    %  can
+	%   If it's already an instance, leave it alone.
+	dup isinstance? not {				    %  can
+	    dup /_SUN_DRAGDROP_INTEREST xcheckproperty {    %  can
+		/new ClassCanvas send			    %  inst
+		SharedEventMgr /activate 2 index send	    %  inst
+	    } if					    %  can|inst
+	} if						    %  can|inst
+    } if						    %  can|inst
+    
+    /addclient super send   	    	    	    	    %  -
+} /installmethod DropInterestService send
+
+
+DropInterestService /X11_Dropsite_Mgr_Command null put
+
+
+% SubclassResponsability
+%
+%   -  =>  -
+/HandleDefaults {   %	-  =>  -
+    /OpenWindows.DropSiteMgrCommand
+    /tnt.dropSiteMgrCommand
+    /string /getvalue DefaultsService send {
+	self /X11_Dropsite_Mgr_Command known {
+	    /X11_Dropsite_Mgr_Command exch store
+	} if
+    } if
+} /installmethod DropInterestService send
+
+DropInterestService /addclient DefaultsService send
+
+
+
+% ---------------------------------------------------------------------------
+% The X11 Creation Service ensures that all top level X11 windows
+% are registered with the Drop Interest Service.  It isn't really
+% a service because individual objects cannot register with it.
+
+% There are two primary ways to find out when an X11 canvas has
+% been created, each with it's own drawbacks.  Both should have
+% rootcanvases for the Canvas field.  Only one should be chosen
+% below.
+%
+% /SubCreateNotify
+%   +	Occurs before properties have been set, so all we need
+%   	to do is register it with the DropInterestService.
+%   -	This event will occur for -every- (X11) canvas created
+%   	as a child of the framebuffer, even icons and windows
+%   	which are never mapped.
+%
+%
+% /MapRequest
+%   +	Only occurs when the application requests the top-level
+%   	canvas be mapped.
+%   -	Properties are already set.
+%   -	Will re-occur if application unmaps and remaps window.
+%   	(but not for open/close operations)
+%   -	Action is XId of window, not canvas itself.
+
+/X11CreationService
+rootcanvases
+null
+2 dict dup begin
+    %	Whenever an X11 application creates a top-level window, add it
+    %	to the client list for the DropInterestService.
+    /SubCreateNotify {	    	    	    	    	    	    %  event
+	dup /Action get	    	    	    	    	    	    %  ev can
+	dup isinstance? {					    %  ev can
+	    % If it is already an instance, then it isn't really an X
+	    % window, it was created via the newXcanvas operator from
+	    % NeWS and then NewMagic'd.
+	    %
+	    pop pop 	    	    	    	    	    	    %  -
+	} { 	    	    	    	    	    	    	    %  ev can
+	    exch /Interest get {				    %  can
+		self /X11_WinMgr_Command null ?get		    %  can str
+		null ne {   					    %  can
+		    X11_WinMgr_Command		      	    	    %  can str
+		    self /X11_WinMgr_Command undef		    %  can str
+		    
+		    %	There appears to be a bug in runprogram
+		    % runprogram				    %  can
+		    pipe pop pop				    %  can
+		} if
+	    } exch send						    %  can
+	    
+	    /addclient DropInterestService send	    	    	    %  -
+	} ifelse
+    } def
+    
+    %	Also catch pop-up windows created as children of the main window
+    %	then reparented to the framebuffer after the properties are set.
+    %
+    /SubReparentNotify {    	    	    	    	    	    %  event
+	/Action get	    	    	    	    	    	    %  can
+	dup XCanvas?						    %  cn bl
+	dup { pop dup isinstance? not } if			    %  cn b'
+	{							    %  cn
+	    /addclient DropInterestService send			    %  -
+	} {							    %  can
+	    %	If it isn't an X canvas, we're not interested.  If it is
+	    %	an X canvas, but it is already an instance, we also don't
+	    %	have to do anything.  (It's either been taken care of already;
+	    %	or it was created via the newXcanvas operator from NeWS and
+	    %	then NewMagic'd.
+	    %
+	    pop	    	    	    	    	    	    	    %  -
+	} ifelse
+    } def
+
+%%   /MapRequest {	    %  event  =>  -
+%%	console (MapRequest: %\n) [ 3 index ] fprintf
+%%	/Action get
+%%	dup type /integertype eq {
+%%	    % Translate XId into canvas...
+%%	    xlookupid {
+%%		/addclient DropInterestService send
+%%	    } if
+%%	    % REMIND: Check for existing dragdrop property
+%%	} {
+%%	    % Assume that if it isn't an XId, it is a canvas.
+%%	    /addclient DropInterestService send
+%%	} ifelse
+%%   } def
+end /new ClassInterest send def
+
+X11CreationService begin
+    /Priority	    	XPriority	def
+    /IsPreChild		true	     	def
+    
+    %	Default command to execute when the first X11 window is created.
+    %	Since the window manager is normally explicitly started from the
+    %	user's .xinitrc; we default to no special action.  The user may
+    %	specify an automatic window manager initialization by setting
+    %	OpenWindows.WindowMgrCommand to the unix command to execute.
+    %
+    %	This variable is undef'd after command is executed to prevent
+    %	multiple execution.  (We can't just set it back to null because
+    %	it may be re-set by the /HandleDefaults routine.)
+    %
+    /X11_WinMgr_Command	    	null	def
+end
+
+% override
+%
+%   -  =>  -
+/HandleDefaults {   %	-  =>  -
+    /OpenWindows.WindowMgrCommand
+    /tnt.windowMgrCommand
+    /string /getvalue DefaultsService send {
+	self /X11_WinMgr_Command known {
+	    /X11_WinMgr_Command exch store
+	} if
+    } if
+} /installmethod X11CreationService send
+
+X11CreationService /addclient DefaultsService send
+
+
+
+% ---------------------------------------------------------------------------
+%   Translate ClientMessage events from X11 clients into the appropriate
+%   NeWS event or TNT method invocation.
+%
+shareddict /__D&D_Previewing_In__ null put
+
+{ shareddict /__D&D_Previewing_In__ null put } nulldict
+/addclient StopService send
+
+/ClientMessageTranslator	    %++%
+    growabledict    	    	    	    	    	% canvases
+    null	    	    	    	    	    	% canvases action
+    2 dict dup begin
+	/ClientMessage {	%   event  =>  -
+	    dup /Action get 8 4 getinterval
+	    /ATOM XtoNeWS   	%  ev name
+	    
+	    {
+		/WM_PROTOCOLS {
+		    /Action get
+		    /WindowManagerProtocolsStruct ClassXCanvas send
+		    XtoNeWS begin
+			Request {
+			    /WM_TAKE_FOCUS {
+				Window /setfocus ClassFocus send
+			    } 
+			    /WM_DELETE_WINDOW {
+				[null /QuitFromUser Window] /sendmanager 
+				/eventmgr Window send send
+			    } 
+			    /WM_SAVE_YOURSELF {
+				/SaveYourselfHandler /where Window send {
+				    pop
+				    [/SaveYourselfHandler Window] 
+				    /sendmanager /eventmgr Window send send
+				} if
+			    }
+			} case
+		    end
+		}
+		/_SUN_DRAGDROP_TRIGGER {    	    	    	% ev
+		    /disarmpreview ReceptionService send	% ev
+		    
+		    /Action get	    	    	    	    	% string
+		    /DragDropTriggerStruct ClassXCanvas send	% string type
+		    XtoNeWS begin   	    	    	    	% -
+			% We really want the framebuffer of the source window
+			% (I think), but we have no way to get it.  Actually,
+			% I'm not sure it matters - I don't know if X11 can
+			% handle a drag across framebuffers...
+			%
+			/framebufferof Window send setcanvas
+			
+			createevent dup begin
+			    % Coord contains the drop coordinate in X11
+			    % framebuffer space.  This is Y inverted from
+			    % the default NeWS framebuffer coordinate space.
+			    %
+			    % The code below assumes that X11 operates in
+			    % device coordinates (and that the appropriate
+			    % framebuffer is the current canvas.)
+			    %
+			    Coord -16 bitshift 16#ffff and  	%  x
+			    Coord 16#ffff and	    	    	%  x y
+			    itransform	    	    	    	%  x' y'
+			    /YLocation	exch   	def 	    	%  x'
+			    /XLocation	exch   	def 	    	%  -
+			    
+			    /Name   /TransferSelection  	    	    def
+			    /Action
+			    SelectionName /getselection ClassSelection send
+			    def
+			    
+			    Action /DeleteSource?   	Flags 1 and 0 ne  put
+			    Action /AcknowledgeDrop?	Flags 2 and 0 ne  put
+			    Action /Transient?		Flags 4 and 0 ne  put
+			    
+			    % Since the X11 client doesn't know about
+			    % Receptible subcanvases, we will distribute the
+			    % /TransferSelection event by location.
+			    /Canvas 	null	    	    	    	def
+			end sendevent
+		    end
+		}
+		
+		% DragDrop Preview data format:
+		%    ATOM	    eventcode;	    	(data[0])   	[3]
+		%    TIMESTAMP 	    timestamp;	    	(data[1])    	[4]
+		%    INT32 	    coord;  	    	( (x<<16) | y )	[5]
+		%    INT32 	    site_id;	    	(data[3])      	[6]
+		%    INT32 	    reserved;	    	(data[4])      	[7]
+		%
+		%    We have to translate it into an /EnterEvent, /ExitEvent,
+		%    or /MouseDragged for the previewing.  Note that for
+		%    /EnterEvent and /ExitEvent we must set /Action to a
+		%    valid SubTreeAction to match the interest (this action
+		%    probably doesn't have to be correct, just a valid choice)
+		%    
+		%	event  =>  -
+		/_SUN_DRAGDROP_PREVIEW	{
+		    /Action get    	    	    	    	% string
+		    /PreviewEventStruct ClassXCanvas send	% string type
+		    XtoNeWS begin   	    	    	    	% -
+			% We really want the framebuffer of the source window
+			% (I think), but we have no way to get it.  Actually,
+			% I'm not sure it matters - I don't know if X11 can
+			% handle a drag across framebuffers...
+			%
+			/framebufferof Window send setcanvas
+			
+			createevent dup begin
+			    % Coord contains the drop coordinate in X11
+			    % framebuffer space.  This is Y inverted from
+			    % the default NeWS framebuffer coordinate space.
+			    %
+			    % The code below assumes that X11 operates in
+			    % device coordinates (and that the appropriate
+			    % framebuffer is the current canvas.)
+			    %
+			    Coord -16 bitshift 16#ffff and  	%  x
+			    Coord 16#ffff and	    	    	%  x y
+			    itransform	    	    	    	%  x' y'
+			    /YLocation	exch   	def 	    	%  x'
+			    /XLocation	exch   	def 	    	%  -
+			    
+			    %	These values were taken from the D&D protocol
+			    %	spec, and presumably correspond to standard
+			    %	X11 event codes
+			    %
+			    EventCode {
+				6   	    { /Motion   }
+				7	    { /Enter	}
+				8	    { /Exit     }
+				/Default    { EventCode }
+			    } case
+			    /Name      exch    	def
+			    
+			    % Bogus subtree action...
+			    /Action 	0   	def
+			    
+			    % Since the X11 client doesn't know about
+			    % Receptible subcanvases, we will distribute the
+			    % event by location.
+			    /Canvas 	null	def
+			end 	    	    	    	    	% event
+			
+			
+			%   There are all sorts of problems with trying
+			%   to (de)activate the Preview{Drag}Interest
+			%   and simply generate events for it.  So we need
+			%   to directly invoke SendDropPreview.  The
+			%   difficulty is in determining which canvas
+			%   to send it to.  The /Canvas key in the
+			%   ClientMessage event is probably the window, not
+			%   the Receptible child.
+			%
+			%   Groveling through canvasesunderpoint until we
+			%   find a Receptible isn't quite right because
+			%   it might not want the preview events; but one
+			%   of it's ancestors may be interested...
+			%
+			%   We could define a new event type and just
+			%   send it to whoever is interested; but that
+			%   would put it at the end of the event queue
+			%   which might increase visual lag.
+			%
+			null 1 index begin  	    	    	%  ev sel
+			    XLocation YLocation			%  ev sel x y
+			end canvasesunderpoint {		%  ev sel can
+			    dup isinstance? {	    	    	%  ev sel can
+				/Receptible? 1 index send {	%  ev sel can
+				    shareddict /__D&D_Previewing_In__ get
+				    2 copy ne {	    	    	%  ev sl cn cn'
+					dup null ne {		%  ev sl cn cn'
+					    /DropPreviewLevel 1 index send
+					    /None ne {
+						%   We need to create a new
+						%   event because we will be
+						%   changing the name below...
+						3 index createevent copy
+						dup /Name /Exit put
+						3 index 2 index
+						/SendDropPreview
+						ReceptionService send
+					    } if	    	%  ev sl cn cn'
+					} if			%  ev sl cn cn'
+					
+					shareddict /__D&D_Previewing_In__
+					3 index put 	    	%  ev sl cn cn'
+					
+					3 index /Name /Enter put
+				    } if			%  ev sl cn cn
+				    pop				%  ev sl cn
+				    
+				    /DropPreviewLevel 1 index send {
+					/All	{   	    	%  ev sel can
+					    3 copy /SendDropPreview
+					    ReceptionService send
+					}		     	%  ev sel can
+					
+					/Crossings  {	    	%  ev sel can
+					    2 index /Name get 	%  ev sel cn nm
+					    dup /Enter eq exch /Exit eq or {
+						3 copy /SendDropPreview
+						ReceptionService send
+					    } if    	    	%  ev sel can
+					}
+					
+					/None
+					/Default    {	}
+				    } case	    	    	%  ev sel can
+				    
+				    pop				%  ev sel
+				    
+				    1 index /Name get /Exit eq { % ev sel
+					shareddict /__D&D_Previewing_In__
+					null put
+				    } if		        %  ev sel
+				    
+				    exit        	    	%  ev sel
+				} if				%  ev sel can
+			    } if    	    	    	    	%  ev sel can
+			    pop					%  ev sel
+			} forall				%  ev sel
+			pop pop					%  -
+		    end
+		}
+		
+		% I haven't the foggiest idea what the parameters to
+		% this look like, or why it is used instead of the
+		% _SUN_DRAGDROP_TRIGGER message, so just fall into
+		% the default handling for now...
+		% 
+		%	event  =>  -
+		/XV_DO_DRAG_MOVE
+		
+		%	event  =>  -
+		/Default    {
+		    dup /Action get 0 get 16#7f and 16#1f eq {
+			%   It's not really a ClientMessage, it's a
+			%   SelectionNotify...
+			redistributeevent
+		    } {
+			console
+			(Unrecognized ClientMessage type: % [%]\n\tValue: )
+			[ 3 index /Action get 8 4 getinterval
+			    dup /ATOM XtoNeWS exch 0 getcard32 ]
+			fprintf 	    	    	    	    %  ev
+			
+			console
+			exch /Action get writehexstring 	    %  -
+			
+			console (\n) nullarray fprintf
+		    } ifelse
+		}
+	    } case
+	    
+	    % I'm not quite sure why the input queue is blocked at this
+	    % point, but the unblock appears to be necessary...
+	    % 
+	    unblockinputqueue
+	} def
+    end /new ClassInterest send
+def 	    	    	    %--%
+
+
+% ---------------------------------------------------------------------------
+%
+% Initialization code that must be done after both the TNTCore and X11 
+% packages are initialized.
+%
+/initdropinterest {
+    /TNTCore 3 0 findpackage beginpackage   	%++%
+	{
+	    % For XInternAtom, ClassXselection, etc.
+	    /X11     3 0 knownpackage not {
+		/X11     3 0 findpackage beginpackage
+	    } if
+	    
+	    currentprocess /XClientId xinitclientresources put
+	    currentprocess /XIdMonitor createmonitor put
+	} /callmanager GlobalEventMgr send
+	
+	%   Connect the Drop Interest Service interest to the Global
+	%   Event Manager, but don't activate the interest yet.  It
+	%   will be activated when the first TNT program registers
+	%   a client with the Selection or Reception Service.
+	%   
+	DropInterestService 	/Process GlobalEventMgr	  put
+	
+	ClientMessageTranslator /addclient GlobalEventMgr send
+	
+	{
+	    /X11 3 0 knownpackage not { 
+		/X11 3 0 findpackage beginpackage   	% For XInternAtom, etc.
+	    } if
+	    
+	    /TNTCore 3 0 knownpackage not {
+		/TNTCore 3 0 findpackage beginpackage  	% For ObsoleteService
+	    } if
+	} /callmanager GlobalSystemEventMgr send
+	X11CreationService /addclient GlobalSystemEventMgr send
+    endpackage	% /TNTCore  	    	    	%--%
+} def	    % initdropinterest
+
+endpackage  	%-% 	TNTCore

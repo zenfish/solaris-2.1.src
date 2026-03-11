@@ -1,0 +1,277 @@
+.\" @(#)rpc_svc_calls.3n 1.24 92/05/21 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.\" ident	"@(#)svid_rs:rs_lib/rpc_svc_reg	1.5"
+.\" @(#)rpc_svc_calls 1.5 89/07/25 SMI;
+'\" macro stdmacro
+.\" Copyright (c) 1988 Sun Microsystems, Inc. - All Rights Reserved.
+.nr X
+.TH rpc_svc_calls 3N "10 Dec 1991"
+.SH NAME
+rpc_svc_calls, svc_dg_enablecache, svc_exit, svc_fdset, svc_freeargs, svc_getargs, svc_getreq_common, svc_getreq_poll, svc_getreqset, svc_getrpccaller, svc_pollset, svc_run, svc_sendreply \- library routines for RPC servers
+.SH DESCRIPTION
+.IX "RPC servers library routines" "rpc_svc_calls" "" "\(em \fLrpc_svc_calls\fP"
+.IX "RPC servers library routines" "svc_dg_enablecache" "" "\(em \fLsvc_dg_enablecache\fP"
+.IX "RPC servers library routines" "svc_exit" "" "\(em \fLsvc_exit\fP"
+.IX "RPC servers library routines" "svc_fdset" "" "\(em \fLsvc_fdset\fP"
+.IX "RPC servers library routines" "svc_freeargs" "" "\(em \fLsvc_freeargs\fP"
+.IX "RPC servers library routines" "svc_getargs" "" "\(em \fLsvc_getargs\fP"
+.IX "RPC servers library routines" "svc_getreq_common" "" "\(em \fLsvc_getreq_common\fP"
+.IX "RPC servers library routines" "svc_getreq_poll" "" "\(em \fLsvc_getreq_poll\fP"
+.IX "RPC servers library routines" "svc_getreqset" "" "\(em \fLsvc_getreqset\fP".IX "RPC servers library routines" "svc_getrpccaller" "" "\(em \fLsvc_getrpccaller\fP"
+.IX "RPC servers library routines" "svc_pollset" "" "\(em \fLsvc_pollset\fP"
+.IX "RPC servers library routines" "svc_run" "" "\(em \fLsvc_run\fP"
+.IX "RPC servers library routines" "svc_sendreply" "" "\(em \fLsvc_sendreply\fP"
+.LP
+These routines are part of the
+.SM RPC
+library which allows C language programs to make procedure
+calls on other machines across the network.
+.PP
+These routines are associated with the server side of the
+.SM RPC
+mechanism.
+Some of them are called by the server side dispatch function,
+while others
+(such as
+.BR svc_run(\|) )
+are called when the server is initiated.
+.SS Routines
+.ig IG
+See
+.BR rpc (3N)
+for the definition of the
+.SB SVCXPRT
+data structure.
+.IG
+.sp
+.PP
+.B
+#include <rpc/rpc.h>
+.PP
+.BI "int svc_dg_enablecache(\s-1SVCXPRT\s+1 *" "xprt" ,
+.BI "const unsigned long " "cache_size" );
+.IP
+This function allocates a duplicate request cache for the
+service endpoint 
+.IR xprt ,
+large enough to hold 
+.I cache_size
+entries.
+Once enabled, there is no way to disable caching.
+This routine returns
+.I 0
+if space necessary for a cache of the given size was successfully allocated,
+and
+.I 1
+otherwise.
+.br
+.if t .ne 8
+.sp
+.LP
+.B "void svc_exit(void);"
+.IP
+This function when called by any of the RPC server procedure or
+otherwise, causes
+.B svc_run(\|)
+to return.
+.br
+.if t .ne 8
+.sp
+.LP
+.B "fd_set svc_fdset;"
+.IP 
+A global variable reflecting the
+.SM RPC
+server's read file descriptor bit mask; it is suitable as a parameter
+to the 
+.BR select (3C)
+system call.
+This is only of interest
+if service implementors do not call
+.BR svc_run(\|) ,
+but rather do their own asynchronous event processing.
+This variable is read-only (do not pass its address to
+.BR select (3C)!),
+yet it may change after calls to
+.B svc_getreqset(\|)
+or any creation routines.
+.sp
+.PP
+.BI "bool_t svc_freeargs(const \s-1SVCXPRT\s+1 *" "xprt" ,
+.BI "const xdrproc_t " "inproc" ,
+.if n .ti +5n
+.BI "caddr_t " in );
+.IP
+A function macro that frees any data allocated by the
+.SB RPC/XDR
+system when it decoded the arguments to a service procedure
+using
+.BR svc_getargs(\|) .
+This routine returns
+.SB TRUE
+if the results were successfully
+freed,
+and
+.SB FALSE
+otherwise.
+.sp
+.PP
+.BI "bool_t svc_getargs(const \s-1SVCXPRT\s+1 *" "xprt" ,
+.BI "const xdrproc_t " "inproc" ,
+.if n .ti +5n
+.BI "caddr_t " "in" );
+.IP
+A function macro that decodes the arguments of an
+.SM RPC
+request associated with the
+.SM RPC
+service transport handle
+.IR xprt .
+The parameter
+.I in
+is the address where the arguments will be placed;
+.I inproc
+is the
+.SM XDR
+routine used to decode the arguments.
+This routine returns
+.SB TRUE
+if decoding succeeds, and
+.SB FALSE
+otherwise.
+.br
+.ne 5
+.sp
+.LP
+.BI "void svc_getreq_common(const int " fd );
+.IP
+This routine is called to handle a request on the given
+file descriptor.
+.br
+.ne 8
+.sp
+.PP
+.BI "void svc_getreq_poll(struct pollfd *" pfdp ,
+.BI "const int " pollretval );
+.IP 
+This routine is only of interest if a service implementor
+does not call
+.BR svc_run(\|) ,
+but instead implements custom asynchronous event processing.
+It is called when
+.BR poll (2)
+has determined that an RPC request has arrived on some RPC
+file descriptors;
+.I pollretval
+is the return value from 
+.B poll(\|)
+and
+.I pfdp
+is the array of
+.I pollfd
+structures on which the
+.B poll(\|)
+was done.
+It is assumed to be an array large enough to
+contain the maximal number of descriptors allowed.
+.sp
+.PP
+.BI "void svc_getreqset(fd_set *" "rdfds" );
+.IP
+This routine is only of interest if a service implementor
+does not call
+.BR svc_run(\|) ,
+but instead implements custom asynchronous event processing.
+It is called when
+.B poll(\|)
+has determined that an
+.SM RPC
+request has arrived on some
+.SM RPC
+file descriptors;
+.I rdfds
+is the resultant read file descriptor bit mask.
+The routine returns when all file descriptors
+associated with the value of
+.I rdfds
+have been serviced.
+.sp
+.PP
+.BI "struct netbuf *svc_getrpccaller(const \s-1SVCXPRT\s+1 *" "xprt" );
+.IP
+The approved way of getting the network address of the caller
+of a procedure associated with the
+.SM RPC
+service transport handle
+.IR xprt .
+.br
+.ne 5
+.sp
+.LP
+.B "struct pollfd svc_pollset[FD_SETSIZE];"
+.IP
+.B svc_pollset
+is an array of
+.B pollfd 
+structures derived from 
+.BR svc_fdset[\|] .
+It is suitable as a parameter to the
+.BR  poll (2)
+system call.
+This is only of interest if a service implementor does not call
+.BR svc_run(\|) ,
+but rather does their own  asynchronous  event  processing.  
+.br
+.ne 5
+.sp
+.PP
+.B
+void svc_run(void);
+.IP
+This routine never returns.
+It waits for
+.SM RPC
+requests to arrive, and calls the appropriate service
+procedure using
+.B svc_getreq_poll(\|)
+when one arrives.
+This procedure is usually waiting for the
+.B poll(\|)
+library call to return.
+.sp
+.PP
+.br
+.ne 9
+.BI "bool_t svc_sendreply(const \s-1SVCXPRT\s+1 *" "xprt" ,
+.if n .ti +5n
+.BI "const xdrproc_t " "outproc" ,
+.if t .ti +5n
+.BI "const caddr_t *" "out" );
+.IP
+Called by an
+.SM RPC
+service's dispatch routine to send the results of a
+remote procedure call.
+The parameter
+.I xprt
+is the request's associated transport handle;
+.I outproc
+is the
+.SM XDR
+routine which is used to encode the results; and
+.I out
+is the address of the results.
+This routine returns
+.SB TRUE
+if it succeeds,
+.SB FALSE
+otherwise.
+.SH SEE ALSO
+.BR poll (2),
+.BR rpc (3N),
+.BR rpc_svc_create (3N),
+.BR rpc_svc_err (3N)
+.\".BR rpc_svc_calls (3N),
+.\"
+.\" from ~vipin/new_man_pages

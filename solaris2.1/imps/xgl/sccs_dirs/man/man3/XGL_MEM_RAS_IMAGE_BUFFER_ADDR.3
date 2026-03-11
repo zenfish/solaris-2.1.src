@@ -1,0 +1,109 @@
+.\" @(#)XGL_MEM_RAS_IMAGE_BUFFER_ADDR.3 2.13 92/10/22 SMI;
+.so man3/xgl.macs
+.TH XGL_MEM_RAS_IMAGE_BUFFER_ADDR 3 "7 December 1992" "XGL Release 3.0" "XGL Graphics Library"
+.SH NAME
+XGL_MEM_RAS_IMAGE_BUFFER_ADDR \- the address of the array of pixels used in a Memory Raster
+.SH SYNOPSIS
+.nf
+.B "#include\ <xgl/xgl.h>"
+.B "Xgl_mem_ras		ras;"
+.Bs "xgl_object_set(ras, " "XGL_MEM_RAS_IMAGE_BUFFER_ADDR\s+1,\s0" " Xgl_usgn32 *, 0);"
+.Bs "xgl_object_get(ras, " "XGL_MEM_RAS_IMAGE_BUFFER_ADDR\s+1,\s0" " Xgl_usgn32 **);"
+.br
+.fi
+.SH DESCRIPTION
+.\" indexing
+.IX XGL_MEM_RAS_IMAGE_BUFFER_ADDR
+.IX Attribute XGL_MEM_RAS_IMAGE_BUFFER_ADDR
+.\" also index on other Primary index terms
+.IX Raster XGL_MEM_RAS_IMAGE_BUFFER_ADDR
+.LP
+This attribute allows the application to set
+or get the starting address of the block of
+memory set aside for an \s-1XGL\s0 Memory Raster.
+It also allows the application to read and
+write pixel data directly.
+Currently 1-, 8-, and 32-bit deep Memory Rasters are
+supported (see
+.BR \s-2XGL_\%RAS_\%DEPTH (3)\s0
+).
+.LP
+\s-1XGL\s0 always allocates memory when creating
+a Memory Raster (a Memory Raster is created using
+.BR xgl_\%object_\%create (3)
+).
+Applications should try to avoid
+allocating their own memory for the Memory Raster and
+setting the memory address
+pointer in order to limit the number of memory allocation calls.
+It is important to note that the application programmer must
+know the depth (
+.BR \s-2XGL_\%RAS_\%DEPTH (3)\s0
+), width (
+.BR \s-2XGL_\%RAS_\%WIDTH (3)\s0
+), and height (
+.BR \s-2XGL_\%RAS_\%HEIGHT (3)\s0
+) of the Raster before accessing its pixel values.
+.LP
+\s-1XGL\s0 Memory Rasters are built as a collection of pixel rows.
+Each row begins at a short (16-bit) boundary;
+padding can be added to the least significant bits of
+the word at the end of a row.
+An application allocating its own memory to pass later
+to a Memory Raster must follow this rule to
+obtain correct rendering.
+.LP
+The allocation scheme for memory rasters is as follows:
+.nf
+
+	Xgl_sgn32	linebytes;
+	Xgl_usgn32	*mem32;
+	Xgl_usgn16	*mem16;
+	Xgl_usgn8	*mem8;
+
+	linebytes = ((((width * depth) + 15) >> 3) & ~1);
+	mem32 = (Xgl_usgn32 *)malloc(height * linebytes);
+	
+	if (depth == 1)
+		mem16 = (Xgl_usgn16 *)mem32;
+	else if (depth == 8)
+		mem8 = (Xgl_usgn8 *)mem32;
+
+.fi
+Once the memory is allocated, you can point to it with a
+character or short pointer depending on how your application
+accesses the actual data in the memory raster. 
+If the depth is 1, \s-1XGL\s0 accesses the memory as
+an unsigned short (Xgl_usgn16).
+If the depth is 8, \s-1XGL\s0 accesses the memory as an
+unsigned char (Xgl_usgn8).
+If the depth is 32,  \s-1XGL\s0 accesses
+the memory as an unsigned long (Xgl_usgn32).
+.LP
+The color values are stored in x\s-1RGB\s0 format \(em
+that is, the uppermost byte is unused,
+followed by one byte each of blue, green, and red intensity values.
+.nf
+
+	The size of the raster, in bytes, is:
+	    4 * raster_height * raster_width
+
+	The x,y pixel is stored in the word offset from the memory address:
+	    (Xgl_usgn32*)(mem_addr + y * raster_width + x)
+
+.fi
+.LP
+The default value is the address of the memory allocated at
+the creation of the Memory Raster.
+.SH "SEE ALSO"
+.nf
+.BR xgl_\%object_\%get (3)
+.BR xgl_\%object_\%set (3)
+.BR xgl_\%object_\%create (3)
+.fi
+.LP
+.nf
+.BR \s-2XGL_\%RAS_\%DEPTH (3)\s0
+.BR \s-2XGL_\%RAS_\%WIDTH (3)\s0
+.BR \s-2XGL_\%RAS_\%HEIGHT (3)\s0
+.fi

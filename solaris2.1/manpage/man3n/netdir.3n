@@ -1,0 +1,321 @@
+.\" @(#)netdir.3n 1.24 92/09/18 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.\" @(#)netdir.3n 1.8 89/05/01 SMI;
+.\" Copyright (c) 1988 Sun Microsystem's, Inc. - All Rights Reserved.
+.nr X
+.TH netdir 3N "3 Jul 1990"
+.SH NAME
+netdir, netdir_getbyname, netdir_getbyaddr, netdir_free, netdir_options, taddr2uaddr, uaddr2taddr, netdir_perror, netdir_sperror \- generic transport name-to-address translation
+.SH SYNOPSIS
+.LP
+.B
+#include <netdir.h>
+.LP
+.BI "int netdir_getbyname(const struct netconfig  *" "config" ,
+.if n .ti +5n
+.BI "const struct nd_hostserv *" "service" ,
+.if t .ti +5n
+.BI "struct nd_addrlist  **" "addrs" );
+.LP
+.BI "int netdir_getbyaddr(const struct netconfig  *" "config" ,
+.if n .ti +5n
+.BI "struct nd_hostservlist **" "service" ,
+.if t .ti +5n
+.BI "const struct netbuf  *" "netaddr" );
+.LP
+.BI "void netdir_free(void *" "ptr" ,
+.BI "const int " "struct_type" );
+.LP
+.BI "int netdir_options(const struct netconfig  *" "netconfig" ,
+.BI "const int  " "option" ,
+.if n .ti +5n
+.BI "const int " "fildes" ,
+.if t .ti +5n
+.BI "char  *" "point_to_args" );
+.LP
+.BI "char *taddr2uaddr(const struct netconfig  *" "config" ,
+.if n .ti +5n
+.BI "const struct netbuf  *" "addr" );
+.LP
+.BI "struct netbuf *uaddr2taddr(const struct netconfig  *" "config" ,
+.if n .ti +5n
+.BI "const char  *" "uaddr" );
+.LP
+.BI "void netdir_perror(char *" "s" );
+.LP
+.B "char *netdir_sperror(void);"
+.SH DESCRIPTION
+.LP
+These routines provide a generic interface
+for name-to-address mapping that will work with
+all transport protocols.  
+This interface provides a generic way for programs
+to convert transport specific addresses into common
+structures and back again.
+.LP
+The 
+.B netdir_getbyname(\|)
+routine maps the machine name and service name in the
+.B nd_hostserv
+structure to a collection of addresses of the type understood by the transport
+identified in the \f4netconfig\fP structure.
+This routine returns all addresses that are valid
+for that transport in the \f4nd_addrlist\fP structure.
+The \f4netconfig\fP structure is described on the
+.BR netconfig (4)
+manual page.
+The 
+.B nd_hostserv
+structure contains the following members:
+.PP
+.RS
+.ft 3
+.nf
+	char  *h_host;			/* host name */
+	char  *h_serv;			/* service name */
+.fi
+.ft 1
+.RE
+.LP
+The 
+.B nd_addrlist
+structure contains the following members:
+.PP
+.RS
+.ft 3
+.nf
+	int  n_cnt;\f1			/* number of addresses */\fP
+	struct netbuf  *n_addrs;
+.fi
+.ft 1
+.RE
+.LP
+.B netdir_getbyname(\|)
+accepts some special-case host names.
+The host names are defined in 
+\f4<netdir.h>\f1.
+The currently defined host names are:
+.sp .5
+.TP 20
+.SB HOST_SELF
+Represents the address to which local
+programs will bind their endpoints.
+.SB HOST_SELF
+differs from the host name provided by
+.BR gethostname (3B),
+which represents the address to which
+.I remote
+programs will bind their endpoints.
+.br
+.ne 4
+.TP
+.SB HOST_ANY
+Represents any host accessible by this transport
+provider. 
+.SB HOST_ANY
+allows applications to specify a required service
+without specifying a particular host name. 
+.br
+.ne 3
+.TP
+.SB HOST_SELF_CONNECT
+Represents the host address that can be used to connect to the local
+host.
+.TP
+.SB HOST_BROADCAST
+Represents the address for all hosts 
+accessible by this transport provider.
+Network requests to this address will be received by all machines.
+.LP
+All fields of the \f4nd_hostserv\fP structure must be initialized.
+.LP
+To find the address of given host and service all available transports,
+call the 
+.B netdir_getbyname(\|)
+routine with each
+\f4struct netconfig\f1
+structure returned by the
+.BR getnetpath (3N)
+or
+.BR getnetconfig (3N)
+call.
+.LP
+The
+.B netdir_getbyaddr(\|)
+routine maps addresses to service names.
+This routine returns a list of host and service
+pairs that would yield this address.
+If more than one tuple of host and service name is returned then
+the first tuple contains the preferred host and service names:
+.RS
+.PP
+.ft 4
+.nf
+struct nd_hostservlist {
+	int		*h_cnt;\f1	/* number of hostservs found */\fP
+	struct hostserv	*h_hostservs;
+}
+.fi
+.ft 1
+.RE
+.LP
+The 
+.B netdir_free(\|)
+structure is used to free the structures allocated by the
+name to address translation routines.
+.I ptr
+points to the structure that has to be freed.
+The 
+.B struct_type
+identifies the structure:
+.RS
+.PP
+.nf
+.ft 3
+struct netbuf		\s-1ND_ADDR\s0
+struct nd_addrlist	\s-1ND_ADDRLIST\s0
+struct hostserv		\s-1ND_HOSTSERV\s0
+struct nd_hostservlist	\s-1ND_HOSTSERVLIST\s0
+.fi
+.ft 1
+.RE
+.LP
+The universal address returned by
+.B taddr2uaddr(\|)
+should be freed by
+.BR free (\|).
+.PP
+The
+.B netdir_options(\|)
+routine is used to do all transport-specific setups and option
+management.
+.I fildes
+is the associated file descriptor.
+\f2option\fP, \f2fildes\fP, and \f2pointer_to_args\fP are passed to
+the
+.B netdir_options(\|)
+routine for the transport specified
+in 
+.IR config .
+Currently four values are defined for
+.IR option :
+.IP
+.nf
+.SB ND_SET_BROADCAST
+.SB ND_SET_RESERVEDPORT
+.SB ND_CHECK_RESERVEDPORT
+.SB ND_MERGEADDR
+.fi
+.LP
+.br
+.ne 6
+The
+.B taddr2uaddr(\|)
+and
+.B uaddr2taddr(\|)
+routines support translation between universal addresses and
+.SM TLI
+type 
+.BR netbufs .
+The
+.B taddr2uaddr(\|)
+routine 
+takes a 
+.B struct netbuf
+data structure and 
+returns a pointer to a string that contains the universal address. 
+It returns
+.SM NULL
+if the conversion is not possible.
+This is not a fatal condition as some
+transports may not suppose a universal address form.
+.PP
+.B uaddr2taddr(\|)
+is the reverse of
+.BR taddr2uaddr(\|) .
+It returns the 
+\f4struct netbuf\f1
+data structure for the given universal address.
+.LP
+If a transport provider does not support an option, \f4netdir_options\fP
+returns \f4\-1\fP and the error message can be printed through
+.B netdir_perror(\|)
+or
+.BR netdir_sperror(\|) .
+.PP
+The specific actions of each option follow.
+.TP 25
+.SB ND_SET_BROADCAST
+Sets the transport provider up to allow broadcast, if
+the transport supports broadcast.
+\f2fildes\fP is a file descriptor into the transport (i.e.,
+the result of a \f4t_open\fP of \f4/dev/udp\fP).
+\f2pointer_to_args\fP
+is not used.
+If this completes, broadcast operations may be performed
+on file descriptor \f2fildes\fP.
+.TP
+.SB ND_SET_RESERVEDPORT
+Allows the application to bind to a reserved port, if that concept
+exists for the transport provider.
+\f2fildes\fP is an unbound file descriptor into the transport.
+If \f2pointer_to_args\fP is \f4NULL\fP,
+\f2fildes\fP will be bound to a reserved port.
+If \f2pointer_to_args\fP
+is a pointer to a \f4netbuf\fP structure,
+an attempt will be made to bind to any reserved
+port on the specified address.
+.TP
+.SB ND_CHECK_RESERVEDPORT
+Used to verify that the address corresponds to
+a reserved port, if that concept exists for the transport
+provider.
+\f2fildes\fP is not used.
+\f2pointer_to_args\fP is a pointer to a \f4netbuf\fP structure
+that contains the address.
+This option returns \f40\fP only if the address specified
+in \f2pointer_to_args\fP is reserved.
+.TP
+.SB ND_MERGEADDR
+Used to take a ``local address'' (like the \f40.0.0.0\fP
+address that TCP uses) and return a ``real address'' that
+client machines can connect to.
+\f2fildes\fP is not used.
+\f2pointer_to_args\fP is a pointer to a \f4struct nd_mergearg\fP, which
+has the following members:
+.RS 20
+.nf
+.ft 4
+	char *\f2s_uaddr;\f1	/* server's universal address */\f3
+	char *\f2c_uaddr;\f1	/* client's universal address */\f3
+	char *\f2m_uaddr;\f1	/* the result */\f3
+.ft 1
+.fi
+.RE
+.LP
+If \f4s_uaddr\fP is something like \f40.0.0.0.1.12\fP, and, if the call
+is successful, \f4m_uaddr\fP will be set to something like
+\f4192.11.109.89.1.12\fP.
+For most transports, \f4m_uaddr\fP is
+exactly what \f4s_uaddr\fP is.
+.LP
+The
+.B netdir_perror(\|)
+routine prints an error message on the standard output stating why
+one of the name-to-address mapping routines failed.
+The error message is preceded by the string given as an argument.
+.LP
+The
+.B netdir_sperror(\|)
+routine returns a string containing an error message stating why
+one of the name-to-address mapping routines failed.
+.LP
+Warning:
+.B netdir_sperror(\|)
+returns a pointer to static data that is overwritten on each call.
+.SH SEE ALSO
+.BR gethostname (3B),
+.BR getnetconfig (3N),
+.BR getnetpath (3N),
+.BR netconfig (4)

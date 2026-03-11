@@ -1,0 +1,71 @@
+#	Copyright (c) 1988 AT&T
+#	  All Rights Reserved
+
+#	THIS IS UNPUBLISHED PROPRIETARY SOURCE CODE OF AT&T
+#	The copyright notice above does not evidence any
+#	actual or intended publication of such source code.
+
+#ident	"@(#)Makefile.common	1.5"
+
+ROOT	=
+GRP	= bin
+CC	= cc
+CFLAGS	= -O
+COMDIR	= ../common
+COMINC	= ../../inc/common
+DESTDIR = 
+HFILES	= $(COMDIR)/ldefs.c $(COMDIR)/once.h
+INC	= $(ROOT)/usr/include
+INSTALL	= install
+LIBELF=
+LINT	= lint
+LINTFLAGS=
+LEXDIR	= $(ROOT)/usr/ccs/lib/lex
+MACHINC	= ../../inc/common/sys
+OBJECTS	= main.o sub1.o sub2.o sub3.o header.o y.tab.o
+OWN	= bin
+PRODUCTS= lex
+SOURCES	= $(COMDIR)/main.c $(COMDIR)/sub1.c $(COMDIR)/sub2.c \
+	  $(COMDIR)/sub3.c $(COMDIR)/header.c $(COMDIR)/parser.y
+STRIP	= strip
+YACC	= yacc
+
+
+all:	$(PRODUCTS)
+
+lex:	$(OBJECTS)
+	$(CC) $(OBJECTS) -o lex -lw -lgen
+
+main.o:	$(COMDIR)/main.c $(COMDIR)/ldefs.c $(COMDIR)/once.h
+	$(CC) $(CFLAGS) -c -DCNAME=\"$(LEXDIR)/ncform\" \
+	-DRATNAME=\"$(LEXDIR)/nrform\" -I$(INC) -I$(COMINC) -I$(MACHINC) $(COMDIR)/main.c
+
+sub1.o:	$(COMDIR)/sub1.c $(COMDIR)/ldefs.c
+	$(CC) $(CFLAGS) -c -I$(INC) -I$(COMINC) -I$(MACHINC) $(COMDIR)/sub1.c
+
+sub2.o:	$(COMDIR)/sub2.c $(COMDIR)/ldefs.c
+	$(CC) $(CFLAGS) -c -I$(INC) -I$(COMINC) -I$(MACHINC) $(COMDIR)/sub2.c
+
+sub3.o:	$(COMDIR)/sub3.c $(COMDIR)/ldefs.c
+	$(CC) $(CFLAGS) -c -I$(INC) -I$(COMINC) -I$(MACHINC) $(COMDIR)/sub3.c
+
+header.o:	$(COMDIR)/header.c $(COMDIR)/ldefs.c
+	$(CC) $(CFLAGS) -c -I$(INC) -I$(COMINC) -I$(MACHINC) $(COMDIR)/header.c
+
+y.tab.o:	$(COMDIR)/parser.y
+		$(YACC) $(COMDIR)/parser.y
+		$(CC) $(CFLAGS) -c -I$(INC) -I$(COMINC) -I$(MACHINC) -I$(COMDIR) y.tab.c
+
+install_unbundled install:	all
+		$(INSTALL) -d $(DESTDIR)/tools
+		$(STRIP) lex
+		$(INSTALL) lex $(DESTDIR)/tools
+
+lintit:	$(SOURCES) y.tab.c
+	$(LINT) $(LINTFLAGS) -I$(INC) -I$(COMINC) -I$(MACHINC) -I$(COMDIR) $(SOURCES) y.tab.c
+
+clean:
+		-rm -f $(OBJECTS) y.tab.c core a.out
+
+clobber:	clean
+		-rm -f $(PRODUCTS)

@@ -1,0 +1,2287 @@
+% Copyright (c) 1989, Sun Microsystems, Inc.  RESTRICTED RIGHTS LEGEND:
+% Use, duplication, or disclosure by the Government is subject to
+% restrictions as set forth in subparagraph (c)(1)(ii) of the Rights in
+% Technical Data and Computer Software clause at DFARS 52.227-7013 and
+% in similar clauses in the FAR and NASA FAR Supplement.
+%
+%	@(#)Xwmclient.ps 23.3 92/05/06
+%
+%	Copyright (C) 1988 Sun Microsystems, Inc.
+%
+
+% ============================ ClassXWindow ================================
+%
+% This class contains low-level methods for manipulating X windows.  These
+% methods are necessary so that X windows can be manipulated as standard
+% instances of ClassCanvas.  The methods in this class account for border
+% widths and the X-style inverted coordinate system.
+
+/ClassXWindow ClassCanvas [ ] classbegin
+
+    % Class Variables.
+    %
+    % RootHeight: the height of the root window.
+    %
+MULTI? {
+    /RootHeight {
+        gsave
+          framebuffer setcanvas % REMIND use RootWindow
+          clippath pathbbox points2rect
+          4 1 roll
+          pop pop pop
+        grestore
+    } def
+} {
+    gsave
+	framebuffer setcanvas % REMIND use RootWindow
+	clippath pathbbox points2rect
+	/RootHeight exch def
+	pop pop pop
+    grestore
+} ifelse
+
+    % stack modes for ConfigureWindow requests
+    %
+    /SMAbove	0 def
+    /SMBelow	1 def
+    /SMTopIf	2 def
+    /SMBottomIf	3 def
+    /SMOpposite	4 def
+
+    % Turn off shared interests.
+    %
+    /SharedDamage?  false def
+    /SharedHelp?    false def
+    /SharedMenu?    false def
+
+    % Border size calculations
+    null { /Footer false } framebuffer /newdefault ClassBaseFrame send
+    { BorderTop BorderBottom BorderLeft BorderRight } exch send
+    null { /Footer true  } framebuffer /newdefault ClassBaseFrame send
+    { BorderBottom } exch send
+    % top bottom left right bottom_footer
+    5 array astore
+    /BorderSizes exch def
+
+    % Creation and destruction.
+    %
+    % To create a new object, we take an existing canvas (not a parent
+    % canvas) and turn it into an instance.  Therefore, we don't do
+    % "/newobject super send".
+    %
+    /newobject { % Canvas => CanvasInstance
+	/newmagic self send
+    } def
+
+    % Initialize the Width and Height of the canvas.
+    % Also put a property on it that contains border size information.
+    % This property contains five numbers:
+    % top border, bottom border, left border, right border, bottom w/footer
+    %
+    /newinit { % - => -
+	gsave
+	    Canvas setcanvas
+	    getcanvasshape setpath pathbbox points2rect
+	    /Height exch def
+	    /Width exch def
+	    pop pop
+	grestore
+	20 string				% str
+	0 1 4 {					% str i
+	    2 copy				% str i str i
+	    BorderSizes 1 index get		% str i str i frsize
+	    cvi					% str i str i size
+	    putcard32				% str i
+	    pop					% str
+	} for
+	Xcompat_private begin
+	    Canvas /_OL_BORDER_SIZES false XInternAtom 3 -1 roll /INTEGER false XInternAtom 32
+	    % cv atom str type format
+	    xsetproperty
+	end
+    } def
+
+    % Remove all instance variables.  REMIND: this is a hack, because
+    % we undef /ParentDictArray to make this no longer be an instance.
+    % This should be moved into class Object.  Watch out for instance
+    % variables that are magic dict keys, e.g. /Transparent.
+    %
+    /cleanoutinstance { % - => -
+	InstanceVars {
+	    pop currentdict exch undef
+	} forall
+	currentdict /ParentDictArray undef
+    } def
+
+    % ClassCanvas interface.
+    %
+    % These are implementations of the standard ClassCanvas interface
+    % that take into account the different transformation and origin
+    % of this canvas.
+    % 
+    % location
+    % move
+    % paint
+    % reshape
+    % size
+    %
+    % REMIND: these probably are not resolution-independent.
+    % They should be.
+
+    % /location
+    % Return the (x,y) location of the lower left-hand outer corner
+    % of the canvas.
+    %
+    /location { % - => x y
+	Canvas getcanvaslocation		% x' y'
+	exch BorderWidth sub			% y' x
+	exch BorderWidth add Height sub		% x y
+    } def
+
+    % /move
+    % Move the outer lower left corner of the canvas to (x,y) in
+    % NeWS coordinates.
+    %
+    /move { % x y => -
+	exch BorderWidth add			% y x'
+	exch BorderWidth sub Height add		% x' y'
+	/move super send
+    } def
+
+    % Repaint everything by using the damage-subtree primitive.
+    %
+    /paint { % - => -
+	gsave
+	    Canvas setcanvas
+	    initclip clippath
+	    extenddamageall
+	grestore
+    } def
+
+    % /size
+    % For now, the same as the standard size.  Note that Width and
+    % Height are the *outer* dimensions, which is what ClassCanvas
+    % expects.
+    %
+    /size { % - => w h
+	/size super send
+    } def
+
+    % /reshape
+    % Reshape the canvas, given NeWS-style x,y,w,h.  However, this
+    % must also preserve the canvas' transform, origin, and borderwidth.
+    %
+    /reshape { % x y w h => -
+	Height 1 index eq Width 3 index eq and {
+	    pop pop /move self send
+	} {
+	    gsave
+		2 copy /Height exch def /Width exch def	% x y w h
+		newpath 4 copy /path self send		% x y w h
+		pop pop					% x y
+		exch BorderWidth add			% y x'
+		exch BorderWidth sub Height add		% x' y'
+		translate
+		1 -1 scale
+		Canvas reshapecanvas
+	    grestore
+	} ifelse
+    } def
+
+    % X-style interface.
+    %
+    % These are implementations of the standard ClassCanvas interface
+    % that assume their arguments are given in an X-style coordinates
+    % system.
+    % 
+    % xlocation
+    % xmove
+    % xreshape
+    % xsize
+
+    % Set the current canvas to the logical parent canvas.
+    % This is provided for subclassers who may want to reparent
+    % the client canvas, yet who want to preserve the coordinate
+    % system of the logical parent.
+    %
+    /SetToParent { % - => -
+	Parent setcanvas
+    } def
+
+    % Gsave and set up the current graphics state the X style.
+    % Assumes the parent canvas is a NeWS canvas.
+    %
+    /gxsave { % - => -
+	gsave
+	SetToParent
+	initclip clippath pathbbox			% x1 y1 x2 y2
+	3 1 roll pop pop				% x1 y2
+	translate
+	1 -1 scale
+    } def
+
+    % Get the (x,y) location of the upper left outer corner of the canvas.
+    %
+    /xlocation { % - => x y
+	% ==================================================================
+	% REMIND: this should work, but there's a bug in getcanvaslocation
+	% gxsave
+	%     Canvas getcanvaslocation			% ix iy
+	%     exch BorderWidth sub exch BorderWidth sub	% x y
+	% grestore
+	% ==================================================================
+	gsave
+	    Parent setcanvas
+	    Canvas getcanvaslocation			% x y
+	    initclip clippath pathbbox points2rect	% x y x0 y0 w h
+	    4 1 roll pop pop pop			% x y h
+	    exch sub					% x' y'
+	    exch BorderWidth sub exch BorderWidth sub	% x" y"
+	grestore
+    } def
+
+    % Move the canvas' upper left, outer corner to (x,y).
+    %
+    /xmove { % x y => -
+	gxsave						% x y
+	    exch BorderWidth add exch BorderWidth add	% ix iy
+	    Canvas movecanvas
+	grestore
+    } def
+
+    % Reshape the canvas so its upper left, outer corner is at (x,y),
+    % its inner dimensions are w, h, and b is the borderwidth.
+    %
+    % Stack notes: ip = inner path, ow = outer width, oh = outer height
+    %
+    /xreshape {	% x y w h b => -
+	gxsave						% x y w h b
+	    newpath
+	    gsave
+		Canvas setcanvas
+		0 0 transform 
+		neg exch neg exch translate
+		dup dup					% x y w h b b b
+		4 index 4 index				% x y w h b b b w h
+		rectpath currentpath			% x y w h b ip
+	    grestore
+	    6 -2 roll translate				% w h b ip
+	    4 1 roll					% ip w h b
+	    dup 2 mul dup				% ip w h b 2b 2b
+	    5 -1 roll add exch				% ip h b ow 2b
+	    4 -1 roll add				% ip b ow oh
+	    0 0 4 2 roll				% ip b 0 0 ow oh
+	    2 copy /Height exch def /Width exch def	% ip b 0 0 ow oh
+	    rectpath					% ip b
+	    dup dup translate				% ip b
+	    Canvas 3 1 roll				% cv ip b
+	    reshapecanvas
+	grestore
+    } def
+
+    % Returns the inside size of the canvas.
+    %
+    /xsize { % - => w h
+	BorderWidth 2 mul				% 2bw
+	Width 1 index sub				% 2bw iw
+	Height 3 -1 roll sub				% iw ih
+    } def
+
+    % Return the X id of the canvas.
+    %
+    /xid { % - => xid
+	Canvas /XID get
+    } def
+
+% ==========================================================================
+
+    % ConfigureNotify events.
+    %
+    % Send a ConfigureNotify event, constructing the Action field
+    % from the argument.
+    %
+    /ConfigureNotify { % action => -
+	Canvas
+	createevent begin
+	    /Canvas exch def
+	    /Action exch def
+	    /Name /ConfigureNotify def
+	    /TimeStamp lasteventtime def
+	currentdict end sendevent
+    } def
+
+    % Send a "real" ConfigureNotify, letting the server fill everything in.
+    %
+    /realcfgnotify { % - => -
+	Canvas /ConfigureNotify self send
+    } def
+
+    % Send a synthetic ConfigureNotify event, taking an av-list of
+    % arguments for the ConfigureNotify event's Action dictionary.
+    % REMIND: this doesn't force the SendEvent bit.  It should.
+    %
+    /configurenotify { % [ key value ... ] => -
+	cvad					% acdict
+	/canvas self send			% acdict cv
+	2 copy /Window exch put pop		% acdict
+	/ConfigureNotify self send
+    } def
+
+    % Test if the named ConfigureWindow bit is on in Mask.  The name
+    % "Mask" must be defined somewhere on the dictstack.
+    % REMIND: this is somewhat bogus.
+    %
+    /Masked? { % name => bool
+	Xcompat_private begin		% name
+	    XResource exch get		% value
+	end
+	Mask and 0 ne
+    } def
+
+    % Handle a ConfigureRequest on a window that's a child of the root
+    % window but for which no instance has yet been created.
+    %
+    % REMIND: this must be expanded to handle all variations of 
+    % ConfigureRequests.  Can this be merged with the ConfigureRequest
+    % handler in XClientWindow?
+    %
+    % NOTE: can't assume anything about the contents of the Action dict
+    % unless the corresponding bit in Mask is set.
+    %
+    /configurerequest { % ev => -
+	20 dict begin
+	    /Action get /ac exch def
+	    /move? false def
+	    /reshape? false def
+	    /restack? false def
+
+	    % Store stuff into the action dictionary if the mask bit
+	    % isn't set.  This is so that we can use assume all the correct
+	    % data is there even if the bit for it isn't set.  Also set up
+	    % a couple booleans for further use.
+	    %
+	    ac begin
+		/CWX Masked? {
+		    /move?
+			X /xlocation self send pop ne
+		    store
+		} {
+		    /X /xlocation self send pop def
+		} ifelse
+
+		/CWY Masked? {
+		    /move?
+			Y /xlocation self send exch pop ne
+			move? or
+		    store
+		} {
+		    /Y /xlocation self send exch pop def
+		} ifelse
+
+		/CWWidth Masked? {
+		    /reshape? true store
+		} {
+		    /Width /xsize self send pop def
+		} ifelse
+
+		/CWHeight Masked? {
+		    /reshape? true store
+		} {
+		    /Height /xsize self send exch pop def
+		} ifelse
+
+		/CWBorderWidth Masked? {
+		    /reshape? true store
+		} {
+		    /Border Canvas /BorderWidth get def
+		} ifelse
+
+		/restack? /CWStackMode Masked? store
+	    end
+
+	    %
+	    % REMIND: ConfigureNotify events are sent even if the request
+	    % is a no-op.
+	    %
+	    reshape? {
+		ac begin
+		    X Y Width Height Border
+		    [ /X X /Y Y /Width Width /Height Height /Border Border ]
+		end
+		/configurenotify self send
+		/xreshape self send
+	    } {
+		move? restack? not and {
+		    ac begin
+			X Y [ /X X /Y Y ]
+		    end
+		    /configurenotify self send
+		    /xmove self send
+		} if
+		move? not restack? and {
+		    % REMIND: this is probably buggy in that we need to send
+		    % the ConfigureNotify first, but it probably has the wrong
+		    % Detail field at this point.  We should figure it out and
+		    % fill it in if restacking is being requested.
+		    %
+		    { } /configurenotify self send
+		    ac /Detail get
+		    [
+			SMAbove SMTopIf { /totop self send }
+			SMBelow SMBottomIf { /tobottom self send }
+		    ] case
+		} if
+		move? restack? and {
+		    ac begin
+			X Y Detail
+			[ /X X /Y Y ]
+		    end
+		    /configurenotify self send
+		    [
+			SMAbove SMTopIf { /totop self send }
+			SMBelow SMBottomIf { /tobottom self send }
+		    ] case
+		    /xmove self send
+		} if
+	    } ifelse
+	end
+    } def
+
+    % /fix and HandleFix should simply ignore requests, because
+    % an Exposure event has already been sent to the client.
+    %
+    /fix { % - => -
+    } def
+
+    % REMIND: make sure there's no interest in Damage in this canvas'
+    % event handler.  Do this by overriding /makeinterests?
+    %
+    /HandleFix { % event => -
+	pop
+    } def
+
+classend def
+
+% =========================== XClientWindow ================================
+%
+% XClientWindow implements the decentralized portions of the X11
+% window manager.  Each managed window is turned into an instance of
+% XClientWindow, which is in turn made a client of an instance
+% of ClassFrame.
+%
+% This class implements the notion of window state as defined by the ICCCM
+% and the OLXCI.  There are currently three states: Withdrawn, Iconic, and
+% normal.  Base windows can be moved amongst these states freely.  Doing so
+% will have the side effect of having their related pop-up windows track
+% changes from Iconic to Normal and vice-versa.  The term "window group" is
+% synonymous with a set of pop-up windows and their base window.
+%
+/XClientWindow ClassXWindow dictbegin
+
+    /Decorator null def
+    /DecorAdd null def
+    /DecorDel null def
+    /IconHeight 64 def
+    /IconPixmap null def
+    /IconWidth 64 def
+    /IconWindow null def
+    /IgnoreUnmapNotify? false def
+    /OldParent null def			% the original parent of this canvas
+    /State /Withdrawn def		% window state
+    /StatePrev /Withdrawn def		% previous window state
+    /WindowManager null def
+
+    % flags to control WM_PROTOCOLS behavior
+    %
+    /DeleteWindow?	false def
+    /SaveYourself?	false def
+    /SavePending?	false def
+    /SaveWaiter		null  def
+    /SaveMonitor	null  def
+    /SetFocusForClient? false def
+    /TakeFocus?		false def
+
+dictend classbegin
+
+    % Class Variables.
+    %
+    /SaveTimeout 0.1 def	% how long to wait after WM_SAVE_YOURSELF
+    /Warping? true def
+
+    % Instance variables for promotion.
+    %
+    /Attributes null def	% window attributes (incl decors)
+    /ClientDead? false def	% [for promotion]
+    /ColormapWindows null def	% [for promotion]
+    /GroupLeader null def	% group leader window [for promotion]
+    /GroupMembers nulldict def	% group member dictionary [for promotion]
+    /TransientFor null def
+    /WarpRect null def		% [for promotion]
+    /WarpDest null def		% [for promotion]
+    /WarpPrev null def		% [for promotion]
+    /WarpExitInterest null def	% [for promotion]
+
+    % Interned atoms.
+    % Several atoms are used by the X window manager.  These are all
+    % class variables.  By convention, they are named with the "_OL_"
+    % stripped from the front of that atom name.
+
+    % REMIND
+    %
+    % This is rather bizarre.  We want to intern a bunch of atoms at
+    % class creation time.  However, XInternAtom is defined inside
+    % of Xcompat_private.  So, we begin Xcompat_private and then
+    % begin the class dictionary again (by leaving currentdict on
+    % the stack).  This leaves Xcompat_private on the dictstack,
+    % but it leaves the class dictionary on the top of the dictstack
+    % so that def's go into the right place.
+
+    currentdict Xcompat_private begin begin
+
+    /NONE	    /_OL_NONE		false XInternAtom def
+
+    /WM_PROTOCOLS   /WM_PROTOCOLS	false XInternAtom def
+    /DELETE_WINDOW  /WM_DELETE_WINDOW	false XInternAtom def
+    /SAVE_YOURSELF  /WM_SAVE_YOURSELF	false XInternAtom def
+    /TAKE_FOCUS	    /WM_TAKE_FOCUS	false XInternAtom def
+    /WM_CHANGE_STATE /WM_CHANGE_STATE	false XInternAtom def
+    /WM_STATE	    /WM_STATE		false XInternAtom def
+
+    /_OL_PROTOCOLS  /_OL_PROTOCOLS	false XInternAtom def
+
+    /WIN_ATTR	    /_OL_WIN_ATTR	false XInternAtom def
+    /WIN_BUSY	    /_OL_WIN_BUSY	false XInternAtom def
+    /WIN_DISMISS    /_OL_WIN_DISMISS	false XInternAtom def
+
+    /WT_BASE	    /_OL_WT_BASE	false XInternAtom def
+    /WT_CMD	    /_OL_WT_CMD		false XInternAtom def
+    /WT_HELP	    /_OL_WT_HELP	false XInternAtom def
+    /WT_NOTICE	    /_OL_WT_NOTICE	false XInternAtom def
+    /WT_OTHER	    /_OL_WT_OTHER	false XInternAtom def
+
+    /MENU_FULL	    /_OL_MENU_FULL	false XInternAtom def
+    /MENU_LIMITED   /_OL_MENU_LIMITED	false XInternAtom def
+
+    /PIN_STATE	    /_OL_PIN_STATE	false XInternAtom def
+    /PIN_IN	    /_OL_PIN_IN		false XInternAtom def
+    /PIN_OUT	    /_OL_PIN_OUT	false XInternAtom def
+
+    /DECOR_ADD	    /_OL_DECOR_ADD	false XInternAtom def
+    /DECOR_DEL	    /_OL_DECOR_DEL	false XInternAtom def
+    /DECOR_CLOSE    /_OL_DECOR_CLOSE	false XInternAtom def
+    /DECOR_FOOTER   /_OL_DECOR_FOOTER	false XInternAtom def
+    /DECOR_RESIZE   /_OL_DECOR_RESIZE	false XInternAtom def
+    /DECOR_HEADER   /_OL_DECOR_HEADER	false XInternAtom def
+    /DECOR_PIN	    /_OL_DECOR_PIN	false XInternAtom def
+
+    /SCALESTATE	    /_OL_SCALESTATE	false XInternAtom def
+    /SCALE_SMALL    /_OL_SCALE_SMALL	false XInternAtom def
+    /SCALE_MEDIUM   /_OL_SCALE_MEDIUM	false XInternAtom def
+    /SCALE_LARGE    /_OL_SCALE_LARGE	false XInternAtom def
+    /SCALE_XLARGE   /_OL_SCALE_XLARGE	false XInternAtom def
+
+    /WINMSG_STATE   /_OL_WINMSG_STATE	false XInternAtom def
+    /WINMSG_ERROR   /_OL_WINMSG_ERROR	false XInternAtom def
+
+    /BORDER_SIZES   /_OL_BORDER_SIZES	false XInternAtom def
+
+    /DFLT_BTN	    /_OL_DFLT_BTN	false XInternAtom def
+
+    end end
+
+    % ===== Class variables =====
+    %
+    /MAXGROUPSIZE 100 def
+    /ZeroArray [ 0 0 0 0 0 ] def
+    /LongZero   0 def
+    /LongOne    1 def
+
+    % initial_state and WM_STATE constants
+    %
+    /WithdrawnState	0 def
+    /NormalState	1 def
+    /IconicState	3 def
+
+    % WM_HINTS.messages flags
+    %
+    /BangMessage	1 2 bitshift def	% 1L << 2
+    /FocusMessage	1 3 bitshift def	% 1L << 3
+
+    % stack modes for ConfigureWindow requests
+    %
+    /StackModes dictbegin
+	/Above		0 def
+	/Below		1 def
+	/TopIf		2 def
+	/BottomIf	3 def
+	/Opposite	4 def
+    dictend def
+
+    % An "X logo" icon for apps that don't have icons of their own.
+    % Note: the matrix is set up so that it looks like an X pixmap.
+    %
+    /Xicon
+	64 46 1
+	[64 0 0 -46 0 46]
+	{ <
+	    FF800FFFFFFFE1FFFFC007FFFFFFE1FFFFE003FFFFFFC3
+	    FFFFF001FFFFFF87FFFFF800FFFFFF0FFFFFF800FFFFFE
+	    1FFFFFFC007FFFFE1FFFFFFE003FFFFC3FFFFFFF001FFF
+	    F87FFFFFFF001FFFF0FFFFFFFF800FFFE1FFFFFFFFC007
+	    FFE1FFFFFFFFE003FFC3FFFFFFFFE003FF87FFFFFFFFF0
+	    01FF0FFFFFFFFFF800FE1FFFFFFFFFFC007E1FFFFFFFFF
+	    FC007C3FFFFFFFFFFE00387FFFFFFFFFFF0010FFFFFFFF
+	    FFFF8021FFFFFFFFFFFF8021FFFFFFFFFFFFC043FFFFFF
+	    FFFFFFE083FFFFFFFFFFFFE101FFFFFFFFFFFFC200FFFF
+	    FFFFFFFFC200FFFFFFFFFFFF84007FFFFFFFFFFF0E003F
+	    FFFFFFFFFE1F001FFFFFFFFFFC3F001FFFFFFFFFFC3F80
+	    0FFFFFFFFFF87FC007FFFFFFFFF0FFE003FFFFFFFFE1FF
+	    E003FFFFFFFFC3FFF001FFFFFFFFC3FFF800FFFFFFFF87
+	    FFFC007FFFFFFF0FFFFC007FFFFFFE1FFFFE003FFFFFFC
+	    3FFFFF001FFFFFFC3FFFFF800FFFFFF87FFFFF800FFFFF
+	    F0FFFFFFC007FFFFE1FFFFFFE003FFFFC3FFFFFFF001FF
+	> } buildimage
+    def
+
+% Property Access
+
+    % Test to see if a particular property exists.
+    %
+    /propexists? { % name => bool
+	Xcompat_private begin
+	    /canvas self send exch false XInternAtom xcheckproperty
+	end
+    } def
+
+    % Get the contents of the named property.
+    %
+    /getpropertydata { % name => data true ; get data for this property
+		       %      => false	   ; if nonexistent
+	Xcompat_private begin
+	    /canvas self send exch false XInternAtom	% cv atom
+	    0 32000 string xgetproperty			% data type fmt rem bool
+	    dup {
+		5 -4 roll pop pop pop
+		dup length string copy
+		exch					% data true
+	    } if
+	end
+    } def
+
+    % Get the contents of the WM_HINTS property.
+    %
+    /getwmhint { % name => value true ; get the WM_HINTS property
+		 %      => false      ; if nonexistent
+	/WM_HINTS /getpropertydata self send {		% name data
+	    /getwmhint ClassXPropertyUtilities send	% value true | false
+	} {						% name
+	    pop false
+	} ifelse
+    } def
+
+    % Get the contents of the WM_NORMAL_HINTS property.
+    %
+    /getwmnormalhint { % name => value true ; get the WM_NORMAL_HINTS property
+		       %      => false	    ; if nonexistent
+	/WM_NORMAL_HINTS /getpropertydata self send {	    % name data
+	    /getwmnormalhint ClassXPropertyUtilities send   % value true|false
+	} {
+	    pop false
+	} ifelse
+    } def
+
+    % Get the contents of the WM_NAME property.
+    %
+    /getwmname { % - => string ; get the WM_NAME property
+	/WM_NAME /getpropertydata self send not {
+	    () % REMIND: what should be the default value for WM_NAME?
+	} if
+    } def
+
+    % Get the contents of the WM_ICON_NAME property.
+    %
+    /getwmiconname { % - => string true || false
+	/WM_ICON_NAME /getpropertydata self send
+    } def
+
+    /testwmnormalhintsflag { % name => bool
+	/WM_NORMAL_HINTS /getpropertydata self send {	% name str
+	    0 getcard32					% name flags
+	    exch /wmnormalhintsflag ClassXPropertyUtilities send
+	    and 0 ne
+	} {						% name
+	    pop false
+	} ifelse
+    } def
+
+% Creation and Destruction.
+
+    % Initialize a new instance.
+    %
+    /newinit { % wmgr => - ; initialize a new instance
+	/WindowManager exch def
+	/OldParent /Parent self send def
+	/SaveMonitor createmonitor def
+	/newinit super send
+    } def
+
+    % Disengage the X client window from its decorator window,
+    % and clean everything up.  However, don't destroy the X window
+    % or kill its client; leave it as a child of root, possibly
+    % mapped.  This is used when the window manager is killed while
+    % there are still X clients being managed.  This function emulates
+    % the SaveSet behavior of X11.
+    %
+    % REMIND: not finished yet.
+    %
+    /disengage { % - => -
+	null /setxclient Decorator send
+	Decorator
+	    /Destroy self send % null out Decorator
+	/destroy exch send
+	/deactivate self send
+	/map self send
+	/cleanoutinstance self send
+    } def
+
+    /obsolete { % - => -
+	/shutdown self send
+    } def
+
+    /destroy { % - => -
+	ClientDead? not {
+	    % REMIND: should freeze the window here.
+	    /commandstring self send { pop } if
+	    /killclient self send
+	} if
+	/Destroy self send
+	/destroy super send
+    } def
+
+    % Intercept a /destroy call on the frame.  If appropriate,
+    % send a WM_DELETE_WINDOW ClientMessage; otherwise, do a
+    % KillClient.
+    %
+    /destroyfromuser { % - => -
+	DeleteWindow? {
+	    /WM_DELETE_WINDOW /sendwmprotocols self send
+	} {
+	    /killclient self send
+	} ifelse
+    } def
+
+    % Destroys the client's frame, which eventually destroys the client.
+    /shutdown { % - => -
+	/ClientDead? true promote
+	Decorator null ne {
+	    /destroy Decorator send
+	} if
+    } def
+
+    % Private destruction routine.  This is called by /destroy
+    % and /obsolete.  Unmap the canvas here, in case we get destroyed
+    % while we're still mapped.
+    %
+    /Destroy { % - => -
+	/unmap self send
+	IconWindow null ne {
+	    % First, remove it from the resource database.
+	    % REMIND: this should be done by ClassXWindow's /destroy method.
+	    /Icon /subframe Decorator send {
+		/removeresource WindowManager send
+	    } if
+	    null /setclient sendicon pop
+	    /destroy IconWindow send
+	    /IconWindow null def
+	} if
+	IconPixmap null ne {
+	    nullproc /setpaintproc sendicon
+	} if
+
+	% Dismantle window grouping stuff.
+	/GroupLeader promoted? {
+	    self /groupremove GroupLeader send
+	} if
+	/GroupMembers promoted? {
+	    % build an array of members
+	    [ GroupMembers { exch pop } forall ]
+	    {
+		/groupremove self send
+	    } forall
+	} if
+	CleanupColormapWindows
+
+	self /removewindow WindowManager send
+	/unparent self send
+	WarpDeactivate
+	CleanupDecorator
+	SetFocusForClient? {
+	    /canvas self send removefocusclient
+	} if
+	/Decorator null def
+    } def
+
+% Public Methods
+
+    % Make self be a client of its frame.
+    %
+    /enparent { % - => - ; become a client of the frame
+	/client Decorator send self ne {
+	    self soften /setclient Decorator send pop
+	    SetFocusForClient? TakeFocus? or {
+		self soften /setfocustarget Decorator send
+	    } if
+	    /ReparentNotify /sendnotify self send
+	    % REMIND: need to block the input queue around the validate call,
+	    % because it might block this process.  Reason: unknown.
+	    % Consequences: if we don't block the queue, it leaves a race
+	    % condition where the X process might go away, but where we still
+	    % map the window.  This leaves a dead window on the screen.
+	    null blockinputqueue
+	    /?validate Decorator send
+	    unblockinputqueue
+	} if
+    } def
+
+    % Make self no longer be a client of its frame.  Reparent to
+    % the original parent, and position its upper-left corner to
+    % the same location as the decorator's upper-left corner.
+    % REMIND: this uses movecanvas.  It should probably use a method
+    % from ClassXCanvas, but none of them work quite right.
+    %
+    /unparent { % - => - ; remove self from the frame
+	/client Decorator send self eq {
+	    /location Decorator send		% x y
+	    /size Decorator send		% x y w h
+	    exch pop add			% x y+h (UL corner)
+	    null /setfocustarget Decorator send
+	    null /setclient Decorator send pop
+	    false /setfocus Decorator send
+	    self /Parent OldParent put
+	    RootHeight exch sub			% x' y'
+	    /xmove self send
+	    /ReparentNotify /sendnotify self send
+	} if
+    } def
+
+    % Send a MapNotify event and then map self.
+    %
+    /map { % - => -
+	/MapNotify /sendnotify self send
+	/map super send
+    } def
+
+    % Unmap self.  If we really unmap the canvas, set a flag so we don't
+    % respond to the UnmapNotify event that gets generated because of this.
+    %
+    % REMIND: perhaps we don't need this.  We can listen for SubUnmapNotify
+    % on the Decorator window instead.  Also, remove extraneous stuff
+    % from /handleunmap.
+    %
+    /unmap { % - => -
+	Canvas /Mapped get {
+	    /IgnoreUnmapNotify? true def
+	    /unmap super send
+	} if
+    } def
+
+    % Get a bounding box for a frame so that it will fit a client with the
+    % specified bounding box.  This differ's from ClassFrame's /fitclient
+    % method in that this one translates as well as changes the size.
+    % REMIND: this gets private variables from ClassFrame.
+    %
+    /fitclient { % x y w h => x' y' w' h'
+	exch BorderWidth 2 mul add
+	exch BorderWidth 2 mul add
+	/fitclient Decorator send		% x y w' h'
+	4 2 roll				% w' h' x y
+	/BorderHeights Decorator send sub	% w' h' x' y'
+	4 2 roll				% x' y' w' h'
+    } def
+
+    % Change the size of the client.  To do this, calculate the proper
+    % size of the frame, and then send the /reshape to it.  The frame
+    % will end up calling our /reshape.
+    %
+    /resize { % w h => - ; resize the client
+	/fitclient Decorator send		% w' h'
+	/location Decorator send		% w' h' x y (LL corner)
+	/size Decorator send			% w' h' x y fw fh
+	exch pop add				% w' h' x y (UL corner)
+	2 index sub				% w' h' x' y'
+	4 2 roll				% x' y' w' h'
+	/reshape Decorator send
+    } def
+
+    % Send a Notify event of the given type.  This assumes that the
+    % X interpreter will fill in most fields of the event properly.
+    %
+    /sendnotify { % eventname => - ; send a notify event
+	% REMIND: do all fields for all events get filled in properly?
+	/canvas self send		% name cv
+	createevent begin
+	    /Action exch def
+	    /Canvas Action def
+	    /Name exch def
+	    /TimeStamp currenttime def
+	currentdict end sendevent
+    } def
+
+    % Send a ConfigureNotify event to the client window.  Fills in the
+    % X, Y, Width, and Height entries if given; otherwise uses the
+    % simpler ConfigureNotify form.  If X and Y are given, they are
+    % assumed to be in NeWS-style coordinates on the root window.
+    %
+    /sendconfigurenotify { % x y w h => - ; send a ConfigureNotify
+			   %    null => - ; send a simple ConfigureNotify
+	
+	dup null eq {
+	    /canvas self send		% canvas goes in the action field
+	} {
+	    % Create the dict for the Action field.
+	    10 dict begin
+		/Window Canvas def
+		/Border Canvas /BorderWidth get def
+		/Height exch Border 2 mul sub def
+		/Width exch Border 2 mul sub def	% x y
+		/cornerunoffset Decorator send
+		Height add
+		RootHeight exch sub			% x' y'
+		/Y exch def
+		/X exch def
+	    currentdict end		% actiondict
+	} ifelse
+
+	/canvas self send		% action canvas
+	createevent begin
+	    /Name /ConfigureNotify def
+	    /Canvas exch def
+	    /Action exch def
+	    /TimeStamp lasteventtime def
+	currentdict end sendevent
+    } def
+
+    % Send an event of type ClientMessage to this window.  If the array is
+    % given, fills in the data fields of the event with those numbers.  If
+    % the array is not given, zeroes are filled in.  REMIND: this routine
+    % should probably put a timestamp into one of the data fields.
+    %
+    /sendclientmessage { % atomname [ x x x x x ] => -
+			 % atomname => -
+	dup type /arraytype ne { ZeroArray } if
+	    
+	32 string 3			% 3 is starting index into string
+	3 -1 roll			% atom str 3 [.....]
+	{				% atom str i xi
+	    3 copy putcard32
+	    pop 1 add
+	} forall pop			% atom str
+
+	% The first byte of the message is the event code, and the second
+	% byte is the format code.  The third and fourth bytes are the
+	% sequence field.  REMIND: this relies on writeXevent to fill
+	% it in properly.
+
+	dup 0 0 putcard32		% clear the first word
+	dup 0 33 put			% RequestCode=33 (ClientMessage)
+	dup 1 32 put			% Format=32
+
+	% Put the client ID in the word #1 and the atom in word #2.
+
+	dup 1 XID putcard32	% atom str
+
+	dup 3 -1 roll			% str str /atom
+	Xcompat_private begin
+	    false XInternAtom
+	end				% str str atom#
+	2 exch putcard32		% str
+
+	/canvas self send		% str cv
+	createevent begin
+	    /Canvas exch def		% str
+	    /Name /ClientMessage def	% -
+	    /Action exch def
+	    /ClientData 0 def
+	    /TimeStamp lasteventtime def
+	currentdict end sendevent
+    } def
+
+    % Sends a WM_PROTOCOLS style ClientMessage.
+    %
+    /sendwmprotocols { % atom => -
+	Xcompat_private begin
+	    false XInternAtom
+	end				% atom#
+	/WM_PROTOCOLS mark 3 -1 roll	% /WM_PROTOCOLS [ atom#
+	lasteventtimems			% /WM_PROTOCOLS [ atom# time
+	0 0 0 ]				% /WM_PROTOCOLS [ atom# time 0 0 0 ]
+	/sendclientmessage self send
+    } def
+
+    % Finds the client that owns this window and kills its interpreter
+    % process.  The input agent for this client will detect that its
+    % interpreter has died and will clean up its resources and close its
+    % connection to the server.  This is the equivalent of the KillClient
+    % protocol request.
+    %
+    /killclient { % - => -
+	Decorator null ne { /unmap Decorator send } if
+	% NOTE: /unmap super send: do this to bypass setting of
+	% the IgnoreUnmapNotify? flag.
+	/unmap super send
+	Xcompat_private begin
+	    /XID self send
+	    dup null ne {
+	        xkillclient
+	    } {
+	        pop
+	    } ifelse
+	end
+    } def
+
+    % Get a suitable command string from this window, either by
+    % synthesizing a command string, or by asking for the WM_COMMAND
+    % property.
+    %
+    /commandstring { % - => string true || false
+	SaveYourself? {
+	    /getwmcommand self send dup null ne {
+		dup length 0 ne {
+		    true
+		} {
+		    pop false
+		} ifelse
+	    } {
+		pop false
+	    } ifelse
+	} {
+	    false
+	} ifelse
+    } def
+
+    % Get WM_COMMAND from the client.  WARNING: suspends the current
+    % process until one is received or until the timeout expires.
+    %
+    /getwmcommand { % - => str|null
+	SaveMonitor {
+	    /WM_SAVE_YOURSELF /sendwmprotocols self send
+	    /canvas self send
+	    createevent begin
+		/Canvas exch def
+		/Name /XClientDoit def
+		/Action /Timeout def
+		/TimeStamp currenttime SaveTimeout add def
+	    currentdict end sendevent
+	    /SaveWaiter { currentprocess waitprocess } fork def
+	    SaveWaiter waitprocess pop
+	    /WM_COMMAND /getpropertydata self send not {
+		null
+	    } if
+	} monitor
+    } def
+
+    % Signal that a WM_SAVE_YOURSELF request was answered with a
+    % WM_COMMAND or that it timed out.
+    %
+    /commandnotify { % - => -
+	SaveWaiter null ne {
+	    SaveWaiter killprocess
+	    /SaveWaiter null def
+	} if
+    } def
+
+% Event Handling Methods.
+
+    % Handle a notification from the frame.  This routine dispatches off
+    % the reason and typically calls a single routine to handle
+    % the notification.
+    %
+    /notifyhandler { % obj => -
+	/notifyreason 1 index send {
+	    /NotifyOpen {
+		/openhandler self send
+	    }
+	    /NotifyPin {
+		PutPushpinState
+	    }
+	    /Default {
+		/notifyreason 1 index send  % obj reason
+		1 array astore (Notify: %\n) exch % obj () []
+		console 3 1 roll fprintf
+	    }
+	} case
+	pop
+    } def
+
+    % Handle a ConfigureRequest event.  REMIND: for now, this handles only
+    % Height and Width requests.  Positioning information is ignored.  Also,
+    % changes in window size are made w.r.t. the LL corner,
+    % which is incorrect.  Changes should be made w.r.t. the UL corner.
+    %
+    /ConfigureRequest { % event => - ; handle a ConfigureRequest event
+	/Action get					% cfgdict
+
+	dup /Mask get XResource /CWX get and 0 ne	% cfgdict bool
+	1 index /Mask get XResource /CWY get and 0 ne or  % cfgdict bool
+	{
+	    dup begin
+		X Y
+	    end						% x y (X-style)
+	    gxsave transform grestore itransform	% x y (NeWS-style)
+	    Height sub
+	    /corneroffset Decorator send		% x' y' (LL corner)
+	    /move Decorator send
+	} if						% cfgdict
+
+	dup /Mask get XResource /CWWidth get and 0 ne	% cfgdict bool
+	1 index /Mask get XResource /CWHeight get and 0 ne or  % cfgdict bool
+	{						% cfgdict
+	    dup begin
+		Width Height
+	    end
+	    Canvas /BorderWidth get 2 mul dup		% w h 2bw 2bw
+	    4 -1 roll add				% h 2bw w+2bw
+	    3 1 roll add				% w+2bw h+2bw
+	    /resize self send
+	} if						% cfgdict
+
+	% REMIND: this handling of stack-mode is incomplete.
+	% It ignores siblings.  However, a reparenting WM will rarely get
+	% a ConfigureRequest with a sibling, since applications typically
+	% don't know any valid siblings after their windows have been
+	% reparented.
+	%
+	dup /Mask get XResource /CWStackMode get and 0 ne {
+	    StackModes begin
+	    dup /Detail get				% cfgdict stack-mode
+	    [
+		Above TopIf {
+		    /totop Decorator send
+		    /frametype Decorator send /HelpFrame ne {
+			WarpPointerTo
+		    } if
+		}
+		Below BottomIf { /tobottom Decorator send }
+		/Default {}
+	    ] case
+	    end
+	} if						% cfgdict
+	pop
+    } def
+
+    % Receive a ConfigureRequest event.  If the window is unparented,
+    % that is, a child of root, handle it as if there were no decorator.
+    %
+    /configurerequest { % ev => -
+	Parent OldParent eq {
+	    /configurerequest super send
+	} {
+	    ConfigureRequest
+	} ifelse
+    } def
+
+    % Handle a MapRequest event generated by the X interpreter.
+    % The event will be handled by the central X window manager,
+    % which will invoke this method on the right window instance.
+    %
+    % REMIND: test to see if the parent is the same as the window
+    % manager's root window.  If it isn't, then the window has
+    % been reparented during the transit of the MapRequest event.
+    % The request should be ignored, and the instance destroyed.
+    % 
+    % NOTE: /fitclient should be called on the decorator before
+    % any calculations based on the size of the decorator are done,
+    % because /fitclient validates the decorator's sizes.
+    %
+    /maprequest { % ev => - ; handle a MapRequest event
+	/mapped? self send not {
+MULTI? {
+         /framebuffer /root WindowManager send def
+         framebuffer setcanvas
+} if
+	    Decorator null eq {
+		InitialMapRequest
+	    } {
+		pop
+	    } ifelse
+
+	    {
+		/WM_COLORMAP_WINDOWS /WM_NAME /WM_ICON_NAME
+		/_OL_WINMSG_ERROR /_OL_WINMSG_STATE /_OL_WIN_BUSY
+	    } { UpdateProperty } forall
+	    UpdatePin
+
+	    /Normal
+	    /initial_state /getwmhint self send {
+		IconicState eq
+		State /Iconic ne and {
+		    pop /Iconic
+		} if
+	    } if
+	    /changestate self send
+	} {
+	    pop
+	} ifelse
+    } def
+
+    % Handle a PropertyNotify event.  The action field is a two-value
+    % array consisting of (0) the name of the property that changed, and
+    % (1) /NewValue or /Deleted.
+    %
+    /propertynotify { % event => -
+	dup /Action get 1 get /NewValue eq {	% event
+	    Xcompat_private begin
+	        /Action get 0 get XGetAtomName	% propname
+	        /UpdateProperty self send
+	    end
+	} {
+	    pop
+	} ifelse
+    } def
+
+    % Handle an UnmapNotify event.  When we get an UnmapNotify event, this
+    % means that the client has unmapped the canvas.  This means that the
+    % client has withdrawn the window.
+    %
+    /handleunmap { % - => -
+	IgnoreUnmapNotify? not			% bool
+	/IgnoreUnmapNotify? false def		% bool
+	{
+	    /Withdrawn /changestate self send
+	} if
+    } def
+
+    % Handle receipt of a ClientMessage event.  Word 2 of the string
+    % is the type atom, and words 3-7 are the data words.
+    %
+    /synthclientmessage { % string => -
+	dup 2 getcard32 WM_CHANGE_STATE eq	% s bool
+	exch 3 getcard32 IconicState eq and	% bool
+	State /Normal eq and {
+	    /Iconic /changestate self send
+	} if
+    } def
+
+    % Handle receipt of a synthetic UnmapNotify event.
+    %
+    /synthunmapnotify { % string => -
+	pop /handleunmap self send
+    } def
+
+    /handleenter { % event => -
+	pop
+	OldParent /Colormap get
+	Canvas /Colormap get ne {
+	    Canvas /Colormap get /Installed true put
+	} if
+    } def
+
+    /handleexit { % event => -
+	pop OldParent /Colormap get /Installed true put
+    } def
+
+    /handleentersub { % event => -
+	/Canvas get /Colormap get /Installed true put
+    } def
+
+    /handleobssub { % event => -
+	/ColormapWindows promoted? {
+	    /Action get ColormapWindows exch undef
+	} {
+	    pop % Eh? This shouldn't happen.
+	} ifelse
+    } def
+
+    % Send a WM_DELETE_WINDOW message if appropriate, and return
+    % whether one was sent.
+    %
+    /deletewindow { % - => bool
+	DeleteWindow? {
+	    /WM_DELETE_WINDOW /sendwmprotocols self send
+	    true
+	} {
+	    false
+	} ifelse
+    } def
+
+    % Handles notification from the frame that the window was closed or
+    % opened.
+    %
+    /openhandler { % - => -
+	/opened? Decorator send {
+	    /Normal
+	} {
+	    /frametype Decorator send /BaseFrame eq {
+		/Iconic
+	    } {
+		/Withdrawn
+	    } ifelse
+	} ifelse
+	/changestate self send
+    } def
+
+    % Dismiss all group followers in this window group.
+    % This works if sent to a group leader or a group follower.
+    %
+    /dismissall { % - => -
+	/GroupLeader promoted? {
+	    /dismissall GroupLeader send
+	} {
+	    /GroupMembers promoted? {
+		GroupMembers {			% xid client
+		    /dismiss exch send pop
+		} forall
+	    } if
+	} ifelse
+    } def
+
+    % Dismiss this window.
+    %
+    /dismiss { % - => -
+	Decorator null ne {
+	    false /open Decorator send
+	} if
+    } def
+
+% Window states.
+
+    /ToWithdrawn {
+	WithdrawnState PutWmState
+	WarpPointerBack
+	/frametype Decorator send /BaseFrame eq
+	StatePrev /Iconic eq and {
+	    /unmap sendicon
+	} {
+	    /unmap Decorator send
+	    /unmap self send
+	    /unparent self send
+	} ifelse
+    } def
+
+    /ToIconic {
+MULTI? {
+	gsave
+	/root WindowManager send setcanvas
+} if
+	IconicState PutWmState
+	/frametype Decorator send /BaseFrame eq {
+	    StatePrev /Normal eq {
+		false /open Decorator send
+		/unmap self send
+		/unparent self send
+	    } {
+		/map sendicon
+	    } ifelse
+	} {
+	    /unmap Decorator send
+	    /unmap self send
+	    /unparent self send
+	} ifelse
+MULTI? {
+	grestore
+} if
+    } def
+
+    /ToNormal {
+MULTI? {
+	gsave
+	/root WindowManager send setcanvas
+} if
+	NormalState PutWmState
+	StatePrev /Withdrawn eq {
+	    ResizeDecorator
+	    /canvas Decorator send /CanvasAbove Canvas put
+	} {
+	    /GroupMembers promoted? {
+		GroupMembers {			% xid client
+		    /Decorator exch send	% xid dec
+		    /totop exch send		% xid
+		    pop
+		} forall
+	    } if
+	} ifelse
+	/enparent self send
+	/map self send
+
+	% REMIND: why not "true /open" all the time?
+	/frametype Decorator send /BaseFrame eq
+	StatePrev /Iconic eq and {
+	    true /open Decorator send
+	} {
+	    /map Decorator send
+	} ifelse
+	StatePrev /Withdrawn eq {
+	    WarpPointerTo
+	} if
+MULTI? {
+	grestore
+} if
+    } def
+
+    /state { % - => state
+	State
+    } def
+
+    % Effect a change in window state.  Each time through here, check
+    % to see if this window is still a valid X resource.  If it isn't,
+    % shut ourself down.
+    %
+    % REMIND: should update WM_STATE.
+    %
+    /changestate { % newstate => -
+	XID /XLookupID XResource send null ne {
+	    State 1 index ne {
+		/StatePrev State def
+		/State exch def
+		State /Withdrawn eq {
+		    ToWithdrawn
+		} {
+		    % Request to go to iconic or normal.  Make sure
+		    % this matches the leader, if any.
+		    /GroupLeader promoted? {
+			/State /state GroupLeader send def
+		    } if
+		    State {
+			/Iconic { ToIconic }
+			/Normal { ToNormal }
+		    } case
+		} ifelse
+		State /propagatefollowers self send
+	    } {
+		pop
+	    } ifelse
+	} {
+	    pop /shutdown self send
+	} ifelse
+    } def
+
+    % Have the current window (implicitly assumed to be a pop-up, by
+    % virtue of the fact it's a group follower) track the state of
+    % the group leader.  Followers track the state of the leader when
+    % it's moving into Withdrawn, or moving between Iconic and Normal,
+    % but never moving out of Withdrawn.
+    %
+    /propagatestate { % newstate => -
+	dup /Withdrawn eq			% newstate bool
+	State /Withdrawn ne or {		% newstate
+	    /changestate self send
+	} {
+	    pop
+	} ifelse
+    } def
+
+% Window groups.
+
+    /leader { % - => leader|null
+	GroupLeader
+    } def
+
+    /setleader { % leader|null => -
+	dup null eq {
+	    pop /GroupLeader unpromote
+	} {
+	    soften /GroupLeader exch promote
+	} ifelse
+    } def
+
+    /ingroup? { % follower => bool
+	/xid exch send				% xid
+	GroupMembers exch known			% bool
+    } def
+
+    /groupadd { % follower => -
+	dup self ne {
+	    soften
+	    /GroupMembers promoted? not {
+		/GroupMembers growabledict promote
+	    } if					% win
+	    self /setleader 2 index send		% win
+	    GroupMembers exch /xid 1 index send	% gdict win xid
+	    exch put
+	} {
+	    pop
+	} ifelse
+    } def
+
+    /groupremove { % follower => -
+	dup /ingroup? self send {		% win
+	    null /setleader 2 index send	% win
+	    /xid exch send			% xid
+	    GroupMembers exch undef		% -
+	} {					% win
+	    pop					% -
+	} ifelse
+    } def
+
+    % Propagate a change of state to every follower in the window group.
+    %
+    /propagatefollowers { % newstate => -
+	GroupMembers {				% newst xid win
+	    2 index /propagatestate 2 index send
+	    pop pop
+	} forall				% msg
+	pop
+    } def
+
+% Private Methods.
+
+    % Create the interests on the client canvas.
+    % NOTE: these interests contain a hard reference to the Decorator.
+    % This is OK, since the references to the Decorator are cleaned
+    % up explicitly when the client canvas goes away.
+    %
+    /MakeInterests { % - => interests
+	/MakeInterests super send
+
+	Canvas /Color get {
+	    /EnterEvent					% name
+	    { /handleenter } self soften buildsend	% handler
+	    [ 0 1 2 3 4 ]				% action
+	    Canvas soften				% canvas
+	    eventmgrinterest
+
+	    /ExitEvent					% name
+	    { /handleexit } self soften buildsend	% handler
+	    [ 0 1 3 4 ]					% action
+	    Canvas soften				% canvas
+	    eventmgrinterest
+	} if
+
+	/PropertyNotify					% name
+	{ /propertynotify } self soften buildsend	% handler
+	null						% action
+	/canvas self send soften			% canvas
+	eventmgrinterest
+
+	/UnmapNotify					% name
+	{ pop /handleunmap } self soften buildsend	% handler
+	/canvas self send soften			% action
+	dup						% canvas
+	eventmgrinterest
+
+	/XClientDoit					% name
+	{ pop /commandnotify } self soften buildsend	% handler
+	/Timeout					% action
+	/canvas self send soften			% canvas
+	eventmgrinterest
+    } def
+
+    % Return the global X window manager event manager.
+    %
+    /EventMgr { % - => eventmgr
+	WindowManager
+    } def
+
+    % Create a decorator frame and install self and this frame as a client
+    % of the window manager.
+    %
+    /InitialMapRequest { % ev => - ; handle the initial MapRequest
+	% Create the decorator frame and then add ourself
+	% as a client of the window manager.
+	%
+	% We are given the event in order to get the XID out of it;
+	% however, since canvases already have an XID field in them,
+	% we don't need to do this anymore.
+	%
+	%% /Action get /XID exch def
+	pop
+
+	ReadConfigurationHints
+
+	WindowManager
+	null				% wmgr client
+	{ /Footer false }		% wmgr client avlist
+	/root WindowManager send	% wmgr client avlist root
+	/new DetermineWindowType	% wmgr client avlist root /new Class
+	send				% decorator
+	/Decorator exch def
+	self soften /setxclient Decorator send
+	self soften Decorator /addwindow WindowManager send
+	/activate Decorator send
+	/activate self send
+	InitializeDecorator
+
+	% Read all the hints.
+	InitHints
+	CustomizeDecorations
+	/_OL_WINMSG_ERROR /UpdateProperty self send
+	/_OL_WINMSG_STATE /UpdateProperty self send
+
+	ResizeDecorator
+    } def
+
+    % Size the decorator according to the client's size.
+    %
+    /ResizeDecorator {
+	/size self send					% w h
+	/fitclient Decorator send			% w' h'
+	/USPosition /testwmnormalhintsflag self send not
+	/PPosition /testwmnormalhintsflag self send not and
+	/frametype Decorator send /BaseFrame eq and {	% w' h'
+	    2 copy /DefaultPosition Decorator send	% w' h' x' y'
+	} {						% w' h'
+	    /location self send				% w' h' x y (inner LL)
+	    /corneroffset Decorator send		% w' h' x' y' (outer)
+	} ifelse					% w' h' x' y'
+	4 2 roll					% x' y' w' h'
+	/reshape Decorator send
+    } def
+
+    % Install the client's notification handler and override several
+    % frame methods.  If the 
+    %
+    /InitializeDecorator { % - => -
+	{ /notifyhandler } self soften buildsend
+	    /setnotifyproc Decorator send
+	/canvas Decorator send			    % dcv
+	dup /SubstructureRedirect		    % dcv dcv /SSR
+	/eventmgr Decorator send		    % dcv dcv /SSR eventmgr
+	/getprocess exch send			    % dcv dcv /SSR process
+	put					    % dcv
+	/TransientFor promoted?
+	SaveBehind or
+	{					    % dcv
+	    dup /SaveBehind true put		    % dcv
+	} if					    % dcv
+	pop					    % -
+    } def
+
+    % Remove all the things that were installed in InitializeDecorator.
+    %
+    /CleanupDecorator { % - => -
+	null /setnotifyproc Decorator send
+	/canvas Decorator send
+	/SubstructureRedirect null put
+    } def
+
+    % Determine which type of frame should be used.  First, look _OL_WIN_ATTR
+    % if it's available.  Then, if WM_TRANSIENT_FOR is present, or if the
+    % window is a group follower, coerce it into being a command window.
+    %
+    /DetermineWindowType { % - => frameclass
+	/Attributes promoted? {
+	    Attributes 0 getcard32 [
+		WT_BASE	    { XBaseFrame }
+		WT_CMD	    { XCommandFrame }
+		WT_HELP	    { XHelpFrame }
+		WT_NOTICE   { XNoticeFrame }
+		WT_OTHER    { XBaseFrame }  % REMIND NYI
+	    ] case
+	} {
+	    XBaseFrame
+	} ifelse				% class
+
+	/TransientFor promoted? /GroupLeader promoted? or	% class bool
+	1 index XBaseFrame eq and {
+	    pop XCommandFrame
+	} if
+    } def
+
+    % Reads the hints that have some influence on the type of decorator
+    % window that should be created.  These hints include the window group
+    % field of WM_HINTS, WM_TRANSIENT_FOR, and _OL_WIN_ATTR.
+    %
+    /ReadConfigurationHints {
+	/window_group /getwmhint self send {
+	    /XLookupID XResource send dup null ne {
+		dup isinstance? {
+		    /classname 1 index send /XClientWindow eq {
+			self /groupadd 3 -1 roll send
+		    } {
+			pop
+		    } ifelse
+		} {
+		    pop
+		} ifelse
+	    } {
+		pop
+	    } ifelse
+	} if
+
+	/_OL_WIN_ATTR /getpropertydata self send { % data
+	    /Attributes exch promote
+	} if
+
+	/WM_TRANSIENT_FOR /getpropertydata self send {
+	    dup length 4 eq {
+		0 getcard32 /TransientFor exch promote
+	    } {
+		pop
+	    } ifelse
+	} if
+    } def
+
+    % Go through the WM_HINTS property and set up state accordingly.
+    % REMIND: need to finish WM_HINTS and then do WM_NORMAL_HINTS.
+    %
+    /InitHints { % - => - ; read and process WM_HINTS and WM_NORMAL_HINTS
+
+	% REMIND: messages is obsolete; replaced by WM_PROTOCOLS
+	/messages /getwmhint self send {		% msgflags
+	    dup BangMessage  and 0 ne /SaveYourself? exch def
+	    dup FocusMessage and 0 ne /TakeFocus?    exch def
+	    pop
+	} if
+
+	/WM_PROTOCOLS /getpropertydata self send {	% data
+	    dup length 4 idiv 1 sub			% data n
+	    0 1 3 -1 roll				% data 0 1 n
+	    {						% data i
+		1 index exch getcard32			% data atom
+		[
+		    DELETE_WINDOW {
+			/DeleteWindow? true def
+		    }
+		    SAVE_YOURSELF {
+			/SaveYourself? true def
+		    }
+		    TAKE_FOCUS {
+			/TakeFocus? true def
+		    }
+		] case
+	    } for					% data
+	    pop
+	} if
+
+	/input /getwmhint self send {
+	    0 ne /SetFocusForClient? exch def
+	} {
+	    % The client hasn't given a value for the WM_HINTS input field.
+	    % We could set SetFocusForClient? to true here, so that dumb
+	    % X clients that don't set hints properly can still make use
+	    % of the keyboard.  However, this seems rather dubious.
+	    %
+	    /SetFocusForClient? false def
+	} ifelse
+
+	SetFocusForClient? TakeFocus? not and {
+	    /canvas self send addprechildfocusclient
+	} if
+
+	/frametype Decorator send /BaseFrame eq {
+	    /icon_window /getwmhint self send {
+		/XLookupID XResource send dup null ne {
+		    SetupIconWindow
+		} {
+		    pop
+		} ifelse
+	    } {
+		% if no icon window, try an icon pixmap
+		/icon_pixmap /getwmhint self send {
+		    /XLookupID XResource send dup null ne {
+			SetupIconPixmap
+		    } if
+		} {
+		    % if icon window or pixmap at all
+		    null SetupIcon
+		} ifelse
+	    } ifelse
+	} if
+    } def
+
+    % Set the pin state if this frame has a pin.
+    % Note: use /setvalue instead of /pin and /unpin, because
+    % the latter generate notify events as well.  We're initializing
+    % the pin here, not actually moving it.
+    %
+    % REMIND: we can't do this:
+    %   /Pin /framecontrol? Decorator send
+    % because the pin is no longer a direct client of the frame.
+    % This has been hacked around in the frame's /getbyname,
+    % so we use that instead of /framecontrol?.
+    %
+    % REMIND: includes backwards compatibility for _OL_PIN_IN and
+    % _OL_PIN_OUT.
+    %
+    /UpdatePin { % - => -
+	/Pin /getbyname Decorator send {	% pin
+	    pop
+	    /Attributes promoted? {
+		Attributes 2 getcard32		% pinval
+		dup 0 ne				% pinval bool
+		exch PIN_OUT ne and {
+		    true
+		} {
+		    false
+		} ifelse
+	    } {
+		true
+	    } ifelse
+	    /setvalue /Pin /sendclient Decorator send
+	    PutPushpinState
+	} if
+    } def
+
+    % Send a message to the Decorator's icon.
+    %
+    /sendicon { % args method => results
+	/Icon /sendsubframe Decorator send
+    } def
+
+    /SetupIcon { % cv|null => -
+	dup null ne {
+            gsave
+                setcanvas
+                clippath pathbbox points2rect 4 2 roll pop pop
+                /IconHeight exch def
+                /IconWidth exch def
+            grestore
+	} {
+	    pop
+	    /root WindowManager send /new ClassCanvas send
+	    [ Xicon ] {
+		StrokeColor setcolor
+		dup false getbbox scale pop pop imagecanvas
+	    } append cvx
+	    /setpaintproc 2 index send
+	    /setclient sendicon pop
+	    Xicon false getbbox			% x y w h
+	    /IconHeight exch def /IconWidth exch def pop pop
+	} ifelse
+
+	/WM_ICON_NAME UpdateProperty
+
+	% REMIND: IconWidth and IconHeight default to 64.  This probably
+	% isn't right.  Use minsize?
+	%
+	IconWidth IconHeight				    % w' h'
+	/fitclient sendicon				    % w h
+	/icon_x /getwmhint self send {			    % w h x'
+	    /icon_y /getwmhint self send {		    % w h x' y'
+		RootHeight exch sub			    % w h x y+h
+		2 index sub				    % w h x y
+		% offset its position up and to the left
+		/BorderEdge sendicon dup		    % w h x y e e
+		4 -1 roll exch sub 3 1  roll add	    % w h x-e y+e
+		false					    % w h x y false
+	    } {						    % w h x
+		pop true
+	    } ifelse
+	} {						    % w h
+	    true
+	} ifelse				% w h x y false || w h true
+	{
+	    2 copy /DefaultPosition sendicon
+	} if						    % w h x y
+	4 2 roll					    % x y w h
+	/reshape sendicon				    % -
+    } def
+
+    /SetupIconWindow { % cv => -
+	/IconWindow exch soften def
+	IconWindow SetupIcon
+	IconWindow /new ClassXWindow send pop
+	IconWindow /seticon Decorator send
+	/map IconWindow send
+
+	% Add it to the resource database.
+	% REMIND: this should really be done in ClassXWindow.
+	/Icon /subframe Decorator send pop	% IconFrame
+	dup /addresource WindowManager send
+	% position the icon properly within the IconFrame
+	/validate exch send
+    } def
+
+    /SetupIconPixmap { % cv => -
+	/IconPixmap exch soften def
+	IconPixmap SetupIcon
+	IconPixmap /seticon Decorator send
+	{ /imagepixmap } self soften buildsend
+	/setpaintproc /client sendicon send
+    } def
+
+    /imagepixmap { % - => -
+	gsave
+	    % clippath pathbbox points2rect 4 2 roll pop pop % w h
+	    % exch IconWidth div exch IconHeight div scale
+	    clippath pathbbox points2rect % x y w h
+	    0 exch translate pop pop pop
+	    1 -1 scale
+	    StrokeColor setcolor
+	    IconPixmap imagecanvas
+	grestore
+     } def
+
+    % Go through the _OL_DECOR_ADD and _OL_DECOR_DEL properties
+    % and set up customized decorations for this window.
+    %
+    /CustomizeDecorations { % - => - ; read and process decoration hints
+
+	/_OL_DECOR_ADD /getpropertydata self send {
+	    /DecorAdd exch def
+	    0 1 DecorAdd length 4 idiv 1 sub {
+		DecorAdd exch getcard32 [
+		    DECOR_CLOSE  {
+			/Close true  /setframeattribute Decorator send
+			/Pin   false /setframeattribute Decorator send
+		    }
+		    DECOR_FOOTER {
+			/Footer true /setframeattribute Decorator send
+		    }
+		    DECOR_RESIZE {
+			/Reshape true /setframeattribute Decorator send
+		    }
+		    DECOR_HEADER {
+			/Label true /setframeattribute Decorator send
+			/Close true /setframeattribute Decorator send
+		    }
+		    DECOR_PIN	 {
+			/Pin    true /setframeattribute Decorator send
+			/Close false /setframeattribute Decorator send
+		    }
+		] case
+	    } for
+	} if
+
+	/_OL_DECOR_DEL /getpropertydata self send {
+	    /DecorDel exch def
+	    0 1 DecorDel length 4 idiv 1 sub {
+		DecorDel exch getcard32 [
+		    DECOR_CLOSE  {
+			/Close false /setframeattribute Decorator send
+		    }
+		    DECOR_FOOTER {
+			/Footer false /setframeattribute Decorator send
+		    }
+		    DECOR_RESIZE {
+			/Reshape false /setframeattribute Decorator send
+		    }
+		    DECOR_HEADER {
+			/Label false /setframeattribute Decorator send
+			/Close false /setframeattribute Decorator send
+			/Pin   false /setframeattribute Decorator send
+		    }
+		    DECOR_PIN	 {
+			/Pin false /setframeattribute Decorator send
+		    }
+		] case
+	    } for
+	} if
+    } def
+
+    % Give the focus to the client or tell it to take the focus.
+    % REMIND should this be a public method?
+    %
+    /transferfocus { % canvas => -
+	SetFocusForClient? {
+	    setinputfocus
+	} {
+	    pop
+	} ifelse
+	TakeFocus? {
+	    /WM_TAKE_FOCUS /sendwmprotocols self send
+	} if
+    } def
+
+    % Write the state of the pushpin into the _OL_PIN_STATE property.
+    %
+    /PutPushpinState { % - => -
+	Xcompat_private begin
+	    4 string dup 0			% str str 0
+	    /pinned? Decorator send {
+		LongOne
+	    } {
+		LongZero
+	    } ifelse				% str str 0 value
+	    putcard32				% str
+	    /canvas self send			% str cv
+	    /_OL_PIN_STATE false XInternAtom 3 -1 roll % cv atom str
+	    /INTEGER false XInternAtom  32	% cv name str type 32
+	    xsetproperty
+	end
+    } def
+
+    % Write the WM_STATE property.
+    %
+    /PutWmState { % value => -
+	Xcompat_private begin
+	    4 string dup 0			% val str str 0
+	    4 -1 roll				% str str 0 val
+	    putcard32				% str
+	    /canvas self send			% str cv
+	    /WM_STATE false XInternAtom dup 4 -1 roll exch 32	% cv atom str type 32
+	    xsetproperty			% -
+	end
+    } def
+
+    % Respond to the client changing one of its properties.
+    %
+    /UpdateProperty { % propname => -
+	{
+	    /WM_COLORMAP_WINDOWS {
+		/WM_COLORMAP_WINDOWS /getpropertydata self send { % s
+		    /ColormapWindows promoted? not {
+			SetupColormapWindows
+		    } if
+		    ColormapWindows cleanoutdict
+
+		    dup length 4 idiv 1 sub			% s limit
+		    0 1 3 -1 roll {				% s i
+			2 copy getcard32			% s i xid
+			/XLookupID XResource send		% s i cv?
+			dup null ne {				% s i cv
+			    ColormapWindows exch soften dup put
+			} {
+			    pop
+			} ifelse				% s i
+			pop					% s
+		    } for
+		    pop
+		} if
+	    }
+
+	    /WM_NAME {
+		/getwmname self send			% string
+		% Split the label string into owner and title.
+		% Note that the owner string should contain a trailing ": ".
+		(: ) search {				% title (: ) owner
+		    exch append
+		    /setowner Decorator send
+		} {
+		    nullstring /setowner Decorator send
+		} ifelse				% title
+		/setlabel Decorator send
+	    }
+
+	    /WM_ICON_NAME {
+		/frametype Decorator send /BaseFrame eq {
+		    /getwmiconname self send {
+			% REMIND: If we're an OPEN LOOK app, do *not* set up
+			% an icon label.  This is because XView apps insist
+			% on drawing their icon label inside their icon
+			% image.
+			/Attributes promoted? not {
+			    /setlabel sendicon
+			} {
+			    pop null /seticonlabel Decorator send
+			} ifelse
+		    } {
+			null /seticonlabel Decorator send
+		    } ifelse
+		} if
+	    }
+
+	    /WM_COMMAND {
+		/commandnotify self send
+	    }
+
+	    /_OL_WIN_ATTR {
+		/_OL_WIN_ATTR /getpropertydata self send {
+		    /Attributes exch promote
+		    UpdatePin
+		} if
+	    }
+
+	    /_OL_WIN_BUSY {
+		/_OL_WIN_BUSY /getpropertydata self send {
+		    dup length 4 eq {
+			0 getcard32 0 ne
+			/setbusy Decorator send
+		    } if
+		} if
+	    }
+
+	    /_OL_WINMSG_STATE { % set right footer
+		/_OL_WINMSG_STATE /getpropertydata self send { % str
+		    null exch /setfooter Decorator send
+		} if
+	    }
+
+	    /_OL_WINMSG_ERROR { % set left footer
+		/_OL_WINMSG_ERROR /getpropertydata self send { % str
+		    null /setfooter Decorator send
+		} if
+	    }
+	} case
+    } def
+
+    % Colormap stuff.
+
+    /SetupColormapWindows {
+	/ColormapWindows growabledict promote
+
+	/ColormapInterests [
+	    /EnterEvent						% name
+	    { /handleentersub } self soften buildsend		% handler
+	    [ 0 1 2 3 4 ]					% action
+	    ColormapWindows					% canvas
+	    eventmgrinterest
+
+	    % REMIND
+	    % Can't use eventmgrinterest here, because we need
+	    % a dictionary in the action field.  Eventmgrinterest
+	    % creates its *own* dict to put in the action field,
+	    % along with the executable match.
+	    %
+	    createevent begin
+		/Name 1 dict begin
+		    /Obsolete { /handleobssub } self soften buildsend def
+		currentdict end def
+		/Action ColormapWindows def
+	    currentdict end
+	] promote
+
+	ColormapInterests /addclients /eventmgr Decorator send send
+    } def
+
+    /CleanupColormapWindows {
+	ColormapWindows promoted? {
+	    ColormapInterests /removeclients /eventmgr Decorator send send
+	    ColormapWindows cleanoutdict
+	    /ColormapWindows unpromote
+	} if
+    } def
+
+    % Synthesize a command string for this window.
+    % REMIND: this is a complete and total hack.  Not used anymore,
+    % but preserved ... just in case.
+    %
+    /SynthesizeCommandString { % - => string
+	% first, generate position args
+	/location Decorator send	% x' y'
+	/size Decorator send		% x' y' w h
+	exch pop add			% x' y'
+	RootHeight exch sub		% x y
+	/size self send			% x y w h
+
+	/_OL_WIN_ATTR /getpropertydata self send {
+	    pop (xview_app)
+	    5 1 roll 5 array astore
+	    (% -Wp % % -Ws % %) exch sprintf
+	} {
+	    (x_app)
+	    5 1 roll 4 2 roll	% str w h x y
+	    5 array astore
+	    (% -g %x%+%+%) exch sprintf
+	} ifelse
+    } def
+
+    % Set the current canvas to be the original parent.
+    %
+    /SetToParent {
+	OldParent setcanvas
+    } def
+
+    % Pointer warping.
+
+    % If we're a Help frame, set up the warp to the frame's pin.  Otherwise,
+    % see if the client has set up default button information.  
+    %
+    /UpdateWarpInfo { % - => -
+	/frametype Decorator send /HelpFrame eq {
+	    UpdateHelpPinInfo
+	} {
+	    UpdateDefaultButtonInfo
+	} ifelse
+    } def
+
+    % Get warp information about the Help frame's pin.  Note: WarpRect and
+    % WarpDest are in the coordinate system of the client canvas.
+    %
+    /UpdateHelpPinInfo { % - => -
+	/Pin /getbyname Decorator send {	% pincanvas
+	    gsave
+		Canvas setcanvas
+		false getbbox			% x y w h
+		4 copy 4 array astore		% x y w h [xywh]
+		/WarpRect exch promote		% x y w h
+		2 div 3 -1 roll add		% x w y+h/2
+		3 1 roll 2 div add exch		% x+w/2 y+h/2
+		2 array astore			% [xc yc]
+		/WarpDest exch promote		% -
+	    grestore
+	} {
+	    WarpDeactivate
+	} ifelse
+    } def
+
+    % Read the _OL_DFLT_BTN property and save the information in
+    % WarpRect and WarpDest.  Note: WarpRect and WarpDest are in
+    % X-style coordinates.
+    %
+    /UpdateDefaultButtonInfo { % - => -
+	/_OL_DFLT_BTN /getpropertydata self send {	% str
+	    dup length 24 eq {				% str
+		0 1 5 {					% ... str i
+		    1 index exch getcard32		% ... str str[i]
+		    exch				% ... str[i] str
+		} for
+		pop					% str[0] ... str[5]
+		4 array astore /WarpRect exch promote
+		2 array astore /WarpDest exch promote
+	    } {
+		WarpDeactivate
+	    } ifelse
+	} {
+	    WarpDeactivate
+	} ifelse
+    } def
+
+    % Warp the pointer to the desired destination.  Before warping,
+    % save the current cursor location (in root space) in WarpPrev.
+    % Express interest in exit events to disable warping back if the
+    % mouse ever exits the window.
+    %
+    /WarpPointerTo { % - => -
+	UpdateWarpInfo
+	Warping? /WarpDest promoted? and {
+	    gsave
+		Canvas setcanvas
+		WarpDest aload pop setcursorlocation
+		/root WindowManager send setcanvas
+		/WarpPrev [ currentcursorlocation ] promote
+	    grestore
+	    /WarpExitInterest
+		/ExitEvent					% name
+		{ pop /WarpDeactivate } self soften buildsend	% handler
+		[0 1 3 4]					% action
+		/canvas Decorator send				% canvas
+	    eventmgrinterest promote
+	    WarpExitInterest /addclient EventMgr send
+	} if
+    } def
+
+    % Warp the pointer back to its original location.  Don't warp if
+    % any of the warp info (WarpPrev, or WarpRect) has been unpromoted.
+    % This will occur of the warp has been deactivated by the user moving
+    % out of the window.  Then, check the current location against the
+    % button rectangle.  If the mouse never left the window, and it's
+    % in this rectangle, then warp it back.
+    %
+    /WarpPointerBack { % - => -
+	Warping? /WarpPrev promoted? and /WarpRect promoted? and {
+	    gsave
+		Canvas setcanvas
+		currentcursorlocation			% cx cy
+		WarpRect aload pop			% cx cy x y w h
+		rect2points				% cx cy x1 y1 x2 y2
+		4 index ge				% cx cy x1 y1 x2 ?
+		exch 5 index ge and			% cx cy x1 y1 ?
+		exch 3 index le and			% cx cy x1 ?
+		exch 3 index le and			% cx cy ?
+		3 1 roll pop pop			% ?
+	    grestore
+	    {
+		gsave
+		    /root WindowManager send setcanvas
+		    WarpPrev aload pop setcursorlocation
+		grestore
+	    } if
+	} if
+	WarpDeactivate
+    } def
+
+    % Deactivate the return warp.  Remove all warp information, and
+    % remove the interest in exit events.
+    %
+    /WarpDeactivate { % - => -
+	/WarpDest unpromote
+	/WarpPrev unpromote
+	/WarpRect unpromote
+	/WarpExitInterest promoted? {
+	    WarpExitInterest /removeclient EventMgr send
+	    /WarpExitInterest unpromote
+	} if
+    } def
+
+classend def	% XClientWindow

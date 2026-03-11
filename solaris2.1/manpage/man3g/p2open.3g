@@ -1,0 +1,103 @@
+.\" @(#)p2open.3g 1.19 92/05/21 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.\"'''	ident	"@(#)libgen:doc/p2open.3G	1.1"
+.nr X
+.TH p2open 3G "5 Jul 1990"
+.SH NAME
+p2open, p2close \- open, close pipes to and from a command
+.SH "SYNOPSIS"
+.LP
+.B cc
+.RI "[ " "flag" " \|.\|.\|. ] " "file" " \|.\|.\|."
+.B \-lgen
+.RI "[ " "library" " \|.\|.\|. ]"
+.LP
+.B
+#include <libgen.h>
+.LP
+.BI "int p2open(const char *" "cmd" ,
+.BI "FILE *" "fp" "[2]);"
+.LP
+.BI "int p2close(FILE *" "fp" "[2]);"
+.SH DESCRIPTION
+.IX "p2open" "" "\fLp2open\fP \(em open pipes to and from a command"
+.IX "p2close" "" "\fLp2close\fP \(em close pipes to and from a command"
+.IX "pipes" "open, close to and from a command" "" "open, close to and from a command \(em \fLp2open, p2close\fP" 
+.IX "commands" "open, close to and from a command" "" "open, close to and from a command \(em \fLp2open, p2close\fP" 
+.B p2open(\|)
+forks and execs a shell running the command line
+pointed to by \f2cmd\f1.
+On return, \f4fp[0]\f1 points to a
+.SB FILE
+pointer to write the command's standard input and \f4fp[1]\f1 
+points to a
+.SB FILE
+pointer to read from the command's 
+standard output.  In this way the program has control over the
+input and output of the command. 
+.PP
+The function returns 0
+if successful; otherwise it returns \-1.
+.PP
+.B p2close(\|)
+is used to close the file pointers that
+.B p2open(\|)
+opened.  It waits for the process to terminate
+and returns the process status.
+It returns 0 if successful; otherwise it returns \-1.
+.SH EXAMPLES
+.ft 4
+.nf
+#include <stdio.h>
+#include <libgen.h>
+.sp 0.5
+main(argc,argv)
+int argc;
+char \(**\(**argv;
+{
+	FILE \(**fp[2];
+	pid_t pid;
+	char buf[16];
+.sp 0.5
+	pid=p2open("/usr/bin/cat", fp);
+	if ( pid =\^= 0 ) {
+		fprintf(stderr, "p2open failed\\n");
+		exit(1);
+	}
+	write(fileno(fp[0]),"This is a test\\n", 16);
+	if(read(fileno(fp[1]), buf, 16) <=0)
+		fprintf(stderr, "p2open failed\\n");
+	else
+		write(1, buf, 16);
+	(void)p2close(fp);
+}
+.fi
+.ft
+.SH "RETURN VALUES"
+A common problem is having too few file descriptors.
+.B p2close(\|)
+returns \-1 if the two file pointers are not
+from the same
+.BR p2open(\|) .
+.SH "SEE ALSO"
+.BR fclose (3S),
+.BR popen (3S),
+.BR setbuf (3S)
+.SH NOTES
+Buffered writes on
+\f4fp[0]\f1
+can make it appear that the command is not listening.
+Judiciously placed
+.B fflush(\|)
+calls or unbuffering
+.B fp[0]
+can be a big help; see
+.BR fclose (3S).
+.PP
+Many commands use buffered output when connected to a pipe.
+That, too, can make it appear as if things are not working.
+.PP
+Usage is not the same as for
+.BR popen(\|) ,
+although it is closely related.

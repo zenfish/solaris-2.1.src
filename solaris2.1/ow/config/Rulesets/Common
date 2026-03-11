@@ -1,0 +1,578 @@
+#ident @(#)Common	1.2 92/02/01
+
+#
+# Copyright (c) 1987 by Sun Microsystems, Inc.
+#
+
+#
+# Common macros, targets, and rules
+#
+
+l.ALLFILES	= ${SOURCES} ${HEADERS} ${HEADERS.public} \
+		  ${MANPAGE} ${FILE} ${HELP} \
+		  ${PUBLICSOURCE} ${SCRIPT} \
+		  ${PSFILE} ${PSHFILE} ${POSTSCRIPT} ${FONTS}
+
+# Make sure all "sources" are checked out of SCCS
+
+all install \
+optimized debug gprof \
+lint installlint::	$${l.ALLFILES}
+
+##########      Public targets  		##########
+# Aliases:
+
+opt::			optimized
+installtool::		optimized
+tool::			optimized
+galactic::		production
+deliverable::		production
+production::		install \
+			installlint
+#
+##########################################################
+
+# Public targets supported in all Makefiles
+
+all::			# Build the basic end component
+install::		# Install the result(s) of all::
+populate::		# Make sure all "source" is checked out
+depopulate::		# remove any "checkout-able" source
+
+huh::			# Provide "interesting" info about build system
+checkmakefile::		# Provide maintenance info about build system
+
+tags::			# Create tags files out of SOURCES and HEADERS
+etags::			# Create emacs tags files out of SOURCES and HEADERS
+
+do_cmd::		# Execute $CMD in this and all child dirs
+
+default::		# Consult the database to see what to build
+installdefault::	# Consult the database to see what to install
+
+i18n::			# Do message extraction ....
+
+install_h::		# Install Header files
+install_help::		# Install *.info files
+install_publicsource::	# Install sourcecode
+install_man::		# Install man pages
+install_script::	# Install shell scripts
+install_psfile::	# Install PostScript (*.ps) files
+install_pshfile::	# Install NeWS (*.psh) files
+install_file::		# Install "other" files
+
+##########	Command and Library specific targets
+
+optimized::		# Build an optimized version
+debug::			# Build a debug version
+gprof::			# Build a profiled version
+
+installoptimized::	# Install an optimized version
+installdebug::		# Install a debug version
+installgprof::		# Install a profiled version
+
+lint::			# lint the source code
+lintlib::		# Build a lint library
+installlint::		# Install a lint library
+
+##########	Library specific targets
+
+static::		# Build a static library, if appropriate
+shared::		# Build a shared library, if appropriate
+
+installstatic::		# Install a static library
+installshared::		# Install a shared library
+
+##########################################################
+
+# Make sure subdirs are created to hold desired objects
+
+optimized::		$${DIR.optimized}
+reordered::		$${DIR.reordered.so} $${DIR.reordered.sa}
+debug::			$${DIR.debug}
+gprof::			$${DIR.gprof}
+shared::		$${DIR.shared}
+lint::			$${DIR.lint}
+lintlib::		$${DIR.targetarch}
+
+# Make sure the prototype install tree is created
+
+installoptimized::	DESTDIR
+installdebug::		DESTDIR
+installgprof::		DESTDIR
+installlint::		DESTDIR
+
+tags::
+	${CTAGS} ${CTAGSFLAGS} ${SOURCES} ${HEADERS}
+
+etags:: ${SOURCES} ${HEADERS}
+	${ETAGS} -a -f TAGS ${SOURCES} ${HEADERS}
+
+# remove all "derived" files, as well as other "crud"...
+# Does NOT remove the results of the builds (libs, cmds...)
+clean:: commonclean
+
+# remove the results of the builds, too
+clobber:: commonclean
+	@${RM} ${FILES.clobber}
+	@if [ -d ${DIR.targetarch} ]; then ${RMRECURSE} ${DIR.targetarch}; fi
+
+commonclean::
+	@${RM} ${FILES.junk} ${DERIVEDFILES}
+	@if [ -d ${DIR.optimized} ];    then ${RMRECURSE} ${DIR.optimized};   fi
+	@if [ -d ${DIR.reordered.so} ]; then ${RMRECURSE} ${DIR.reordered.so};fi
+	@if [ -d ${DIR.reordered.sa} ]; then ${RMRECURSE} ${DIR.reordered.sa};fi
+	@if [ -d ${DIR.debug} ];        then ${RMRECURSE} ${DIR.debug};       fi
+	@if [ -d ${DIR.gprof} ];        then ${RMRECURSE} ${DIR.gprof};       fi
+	@if [ -d ${DIR.lint} ];         then ${RMRECURSE} ${DIR.lint};        fi
+
+# and also remove all files that can be recreated by checking them
+# out of the SCCS source management? system...
+depopulate:: clobber
+	${SCCSCLEAN}
+
+# make sure things are checked out
+populate::   $${l.ALLFILES}
+
+# provide information about the current build configuration
+huh::
+	@${ECHO} "Common:		====["`date`"]===="
+	@${ECHO} "   .  :		Config         =" ${SOURCEDIR}/config/Templates/${OWCONFIG}.cfg
+	@${ECHO} "   .  :		Database       =" ${CONFIG.DB}
+	@${ECHO} "   .  :		CONFIG.XNeWS   =" ${CONFIG.XNeWS}
+	@${ECHO} "   .  :		CONFIG.OS      =" ${CONFIG.OS}
+	@${ECHO} "   .  :		CONFIG.Compiler=" ${CONFIG.Compiler}
+	@${ECHO} "   .  :		     directory =" ${COMPILERDIR}
+	@${ECHO} "   .  :		DIR.targetarch =" ${DIR.targetarch}
+	@${ECHO} "   .  :		CONFIG.Destdir =" ${CONFIG.Destdir}
+
+# More in depth "debugging" support for constructing Makefiles
+checkmakefile::
+
+do_cmd:: FRC
+	-@for i in . ${SUBDIRS}; do \
+		if [ "x$$i" = "x." ]; then \
+			${CMD} ; \
+		else \
+			( \
+			  cd $$i;  ${ECHO} "----["`${PWDCMD}`"]----"; \
+			  ${MAKE} do_cmd CMD='${CMD}'        \
+			) ; \
+		fi \
+	done
+
+FRC::
+
+#
+# Prototype install hierarchy construction rules
+#
+DESTDIR:: isdestdirOK ${DEST.DIRS} ${DEST.SYMLINKS}
+
+isdestdirOK::
+	@if [ "x${CONFIG.Destdir}" = "x" ] ; \
+	then \
+	    ${ECHO} "Fatal Error: CONFIG.Destdir not set in either"; \
+	    ${ECHO} "        ${SOURCEDIR}/config/${OWCONFIG}.cfg or"; \
+	    ${ECHO} "        in your environment.  OpenWindows will not"; \
+	    ${ECHO} "        install without it being set."; \
+	    ${FALSE}; \
+	fi   
+
+# Create "install" directories and tell the user they were created
+
+${DEST.DIRS}		\
+${INSTALL.directory}	\
+${INSTALL.headers.dir}	\
+${INSTALL.help.dir}	\
+${INSTALL.publicsource.dir}	\
+${INSTALL.manpage.dir}	\
+${INSTALL.script.dir}	\
+${INSTALL.psfile.dir}	\
+${INSTALL.pshfile.dir}	\
+${INSTALL.file.dir}::
+	@if [ \! -d $@ ] ; then \
+		${DINSTALL} $@ ; \
+		${ECHO} "created [" $@ "]"; \
+	fi 
+
+# Create Object File storage directories - quietly
+${DIR.targetarch}	\
+${DIR.optimized}	\
+${DIR.reordered.so}	\
+${DIR.reordered.sa}	\
+${DIR.debug}		\
+${DIR.gprof}		\
+${DIR.shared}		\
+${DIR.shared.sa}	\
+${DIR.lint}::
+	@if [ \! -d $@ ] ; then \
+		${DINSTALL} $@ ; \
+	fi 
+
+${DEST.include.sym}: ${DEST.include}
+	@if [ ! -h $@ ] ; then \
+	    ${RMRECURSE} $@; \
+	    cd ${@D}; ${LN} ${DEST.include.link} .; \
+	    ${ECHO} "created [" $@ "->" ${DEST.include.link} "]"; \
+	fi
+
+${DEST.etc.sym}: ${DEST.etc}
+	@if [ ! -h $@ ] ; then \
+	    ${RMRECURSE} $@; \
+	    cd ${@D}; ${LN} ${DEST.etc.link} .; \
+	    ${ECHO} "created [" $@ "->" ${DEST.etc.link} "]"; \
+	fi
+
+${DEST.root}/include/Xau : ${DEST.root}/include/X11
+	if [ ! -h $@ ] ; then \
+	    ${RMRECURSE} $@; \
+	    cd ${@D}; echo XX ${LN} X11 Xau; \
+	    ${ECHO} "created [" $@ "->" ${DEST.etc.link} "]"; \
+	fi
+
+${DEST.man.sym}: ${DEST.man}
+	@if [ ! -h $@ ] ; then \
+	    ${RMRECURSE} $@; \
+	    cd ${@D}; ${LN} ${DEST.man.link} .; \
+	    ${ECHO} "created [" $@ "->" ${DEST.man.link} "]"; \
+	fi
+
+${DEST.help.sym}: ${DEST.help}
+	@if [ ! -h $@ ] ; then \
+	    ${RMRECURSE} $@; \
+	    cd ${@D}; ${LN} ${DEST.help.link} .; \
+	    ${ECHO} "created [" $@ "->" ${DEST.help.link} "]"; \
+	fi
+
+${DEST.xview.sym}: ${DEST.xview}
+	@if [ ! -h $@ ] ; then \
+	    ${RMRECURSE} $@; \
+	    cd ${@D}; ${LN} ${DEST.xview.link} ${@F} ; \
+	    ${ECHO} "created [" $@ "->" ${DEST.xview.link} "]"; \
+	fi
+
+${DEST.image.sym}: ${DEST.image}
+	@if [ ! -h $@ ] ; then \
+	    ${RMRECURSE} $@; \
+	    cd ${@D}; ${LN} ${DEST.image.link} .; \
+	    ${ECHO} "created [" $@ "->" ${DEST.image.link} "]"; \
+	fi
+
+#######################################################################
+
+# Common targets used to install files...
+# Code to change permissions, filenames, and contents goes here
+
+#
+# Install public header (*.h) files
+#
+#	Define:	HEADERS.public		to be the *.h files to install
+#	and:    INSTALL.headers.dir	where to install them
+#
+install_h::	$${INSTALL.headers.dir} $${HEADERS.public}
+	@for file in ${HEADERS.public} ; do \
+	  if ${CMP} $$file ${INSTALL.headers.dir}/$$file ; \
+	    then : ; \
+	    else \
+		${ECHO} "$$file 	=> ${INSTALL.headers.dir}/$$file" ; \
+		${TINSTALL} $$file ${INSTALL.headers.dir} ; \
+	  fi \
+	done
+
+#
+# Install help (*.info) files
+#
+#	in:	HELP			.info files to install
+#		INSTALL.help.dir	where to install
+#
+install_help::	$${INSTALL.help.dir} ${HELP}
+	@for file in ${HELP} ; do \
+	  if ${CMP} $$file ${INSTALL.help.dir}/$$file ; \
+	    then : ; \
+	    else \
+		${ECHO} "$$file 	=> ${INSTALL.help.dir}/$$file" ; \
+		${TINSTALL} $$file ${INSTALL.help.dir} ; \
+	  fi \
+	done
+
+#
+# Install source files
+#
+#	in:	PUBLICSOURCE
+#		INSTALL.publicsource.dir	where to install
+#
+install_publicsource::	$${INSTALL.publicsource.dir} ${PUBLICSOURCE}
+	@if [ ! -d ${INSTALL.publicsource.dir} ] ; then \
+	    ${ECHO} "created [" ${INSTALL.publicsource.dir} "]"; \
+	    ${DINSTALL} ${INSTALL.publicsource.dir} ; \
+	fi
+	@for file in ${PUBLICSOURCE} ; do \
+	    if [ "x$$file" = "xMakefile.customer" ] ; then \
+	        DESTfile=Makefile ; \
+	    else \
+	        DESTfile=$$file ; \
+	    fi; \
+	    if ${CMP} $$file ${INSTALL.publicsource.dir}/$$DESTfile ; \
+	    then \
+		:; \
+	    else \
+	        ${ECHO} "$$file 	=> ${INSTALL.publicsource.dir}/$$DESTfile" ; \
+	        ${TINSTALL} $$file ${INSTALL.publicsource.dir}/$$DESTfile ; \
+	    fi \
+	done
+
+#
+# Install Man Pages
+#
+#	in:	MANPAGE			man pages to install
+#		INSTALL.manpage.dir	where to install
+#
+install_man::	$${INSTALL.manpage.dir} $${MANPAGE}
+	@for file in ${MANPAGE} ; do \
+	  if ${CMP} $$file ${INSTALL.manpage.dir}/$$file ; \
+	    then : ; \
+	    else \
+		${ECHO} "$$file 	=> ${INSTALL.manpage.dir}/$$file";\
+		${TINSTALL} $$file ${INSTALL.manpage.dir} ; \
+	  fi \
+	done
+
+#
+# Install Executable Shell Scripts
+#
+#	in:	SCRIPT			scripts to install
+#		INSTALL.script.dir	where to install them
+#
+install_script::	$${INSTALL.script.dir} $${SCRIPT}
+	@for file in ${SCRIPT} ; do \
+	  if ${CMP} $$file ${INSTALL.script.dir}/$$file ; \
+	    then : ; \
+	    else \
+		${ECHO} "$$file 	=> ${INSTALL.script.dir}/$$file" ; \
+		${BINSTALL} $$file ${INSTALL.script.dir} ; \
+	  fi \
+	done
+
+#
+# Install PostScript files
+#
+#	in:	PSFILE			NeWS files to install
+#		INSTALL.psfile.dir	where to install them
+#
+install_psfile::	$${INSTALL.psfile.dir} ${PSFILE}
+	@for file in ${PSFILE} ; do \
+	  if ${CMP} $$file ${INSTALL.psfile.dir}/$$file ; \
+	    then : ; \
+	    else \
+		${ECHO} "$$file 	=> ${INSTALL.psfile.dir}/$$file" ; \
+		${TINSTALL} $$file ${INSTALL.psfile.dir} ; \
+	  fi \
+	done
+
+#
+# Install psh-able PostScript files
+#
+#	in:	PSHFILE			NeWS files to install
+#		INSTALL.pshfile.dir	where to install them
+#
+install_pshfile::	$${INSTALL.pshfile.dir} ${PSHFILE}
+	@for file in ${PSHFILE} ; do \
+		(${ECHO} "#!/bin/sh" ; \
+		 ${ECHO} "psh << '--PSH_EOF--'" ; \
+		 ${CAT}   $$file ; \
+		 ${ECHO} "" ; \
+		 ${ECHO} "--PSH_EOF--" ) > $$file.tmp; \
+	  if ${CMP} $$file.tmp ${INSTALL.pshfile.dir}/$$file ; \
+	    then : ; \
+	    else \
+		${ECHO} "$$file 	[Encapsulated] => ${INSTALL.pshfile.dir}/$$file" ; \
+		${TINSTALL} $$file.tmp ${INSTALL.pshfile.dir}/$$file ; \
+	  fi ; \
+	  ${RM} $$file.tmp; \
+	done
+
+#
+# Install generic file
+#
+#	in:	FILE			file to install
+#		INSTALL.file.dir	where to install
+#
+install_file::	$${INSTALL.file.dir} $${FILE}
+	@for file in ${FILE} ; do \
+	  if ${CMP} $$file ${INSTALL.file.dir}/$$file ; \
+	    then : ; \
+	    else \
+		${ECHO} "$$file 	=> ${INSTALL.file.dir}/$$file" ; \
+		${TINSTALL} $$file ${INSTALL.file.dir} ; \
+	  fi \
+	done
+
+#
+# Install binary scripts - OBSOLETE - use install_script
+#
+# install_bin:	$${INSTALL.headers.dir} ${HEADERS.public}
+# 	@${ECHO} "REMIND: The install_bin target is obsolete.  -John Plocher"
+# 	@for file in ${HEADERS.public} ; do \
+# 	  if ${CMP} $$file ${INSTALL.headers.dir}/$$file ; \
+# 	    then : ; \
+# 	    else \
+# 		${ECHO} "$$file 	=> ${INSTALL.headers.dir}" ; \
+# 		${BINSTALL} $$file ${INSTALL.headers.dir} ; \
+# 	  fi \
+# 	done
+
+# Force an abnormal build failure
+
+install_bin::
+	@${ECHO} "Error: The install_bin target is no longer supported"
+	@${ECHO} "       Use install_script instead"
+	@${ECHO} "       Refer to Rulesets/SunPro/common"
+	${FALSE}
+
+#######################################################################
+#
+# ${GBT} parses the ${SOURCEDIR}/config/${CONFIG}.db file
+# to see if the library name or command has a special build type
+# specified.  If so, it is returned, else the default type is used.
+# A similar command is also used when linking commands
+#
+# The intention here is to allow the developer a mechanism whereby
+# the built-type of a library or command can be controlled by an
+# external file that contains "name value" pairs, where "name" is the
+# name of the library/command and "value" is one of "optimized", "debug",
+# or "gprof".
+#
+# When linking, the ${GBT} command  will modify the
+# command line to be sent to ld to change -lShapes into -lShapes_g
+# (For external libraries that are found in ${CONFIG.Destdir}),
+# or ...graphics/libShapes.a into ...graphics/${DIR.targetarch}/libShapes_g.a
+# (for explicitly referenced files), if the external database includes
+# a "Shapes debug" tuple.
+#
+
+GBT		= ${GBTDIR}/getbuildtype
+GBTDIR		= ${SOURCEDIR}/tools/getbuildtype
+${GBT}:
+		(cd ${GBTDIR}; ${MAKE} optimized)
+
+
+db_lookup.build    = ${GBT} -g
+db_lookup.link     = ${GBT} -p
+db_lookup.depend   = ${GBT} -l
+db_lookup.lint     = ${GBT} -L
+
+
+#
+# Tell SunPro Make to keep its own dependency database for
+# header file and build command tracking
+#
+.KEEP_STATE:
+
+#######################################################################
+########################## End of Common ##############################
+#######################################################################
+
+
+#
+#	Start of Swet/Hindsight
+#
+
+#
+#	Preconditions
+#		SOURCES
+#		HEADERS
+#		HINDSIGHT_bin		# from ${SOURCEDIR}/config/OS/SunOS41
+#		HINDSIGHT_environ_lm
+#		HINDSIGHT_environ
+#	Exports:
+# 		%.ana
+# 		analyze analyzeall analyzeclean
+#	Defines:
+#		.ana
+#
+
+ANALYZE.dir.name	= analyze
+ANALYZE.dir		= ${DIR.targetarch}/${ANALYZE.dir.name}
+
+# --- Hindsight/Analyzer ---
+ANALYZER		= ${HINDSIGHT_bin}/analyzer
+ANALYZEROPTS		= -f -r -g -c -n -m -v -d
+ANALYZEROPTS		= ${ANALYZEROPTS}
+ANALYZER.c		= ${ANALYZER} ${ANALYZEROPTS}
+
+.SUFFIXES:      .ana
+
+HINDSIGHT.setup		= ${HINDSIGHT.macrofile} ${ANALYZE.dir} 
+SOURCES.analyze		= ${SOURCES:%.c=${ANALYZE.dir}/%.ana}
+
+${HINDSIGHT.macrofile}:
+	{					\
+		${ECHO} ${CONFIG.XNeWS};	\
+		${ECHO} ${CFLAGS.DEFINE};	\
+		${ECHO} ${DEFINES};		\
+		${ECHO} ${INCLUDE};		\
+		${ECHO} ${local.OPTIONS};	\
+	} > $@
+
+${ANALYZE.dir}:
+	@if [ \! -d $@ ] ; then \
+		${DINSTALL} $@ ; \
+	fi 
+
+%.ana:			${ANALYZE.dir}/%.ana
+
+${ANALYZE.dir}/%.ana:	${HINDSIGHT.setup} ${HEADERS} %.c
+	(eval ${HINDSIGHT_environ_lm}; ${ANALYZER.c} -o $@ $<)
+
+analyze::		${SOURCES.analyze}
+analyzeall::		analyze analyzelib
+
+analyzeclean::
+	@if [ -d ${ANALYZE.dir} ]; then ${RMRECURSE} ${ANALYZE.dir}; fi
+	@if [ -f ${HINDSIGHT.macrofile} ]; \
+		then ${RM} ${HINDSIGHT.macrofile}; fi
+
+analyzecheckmakefile::
+	@${ECHO} "LIBRARY = ${LIBRARY}"
+	@${ECHO} "SOURCES = ${SOURCES}"
+	@${ECHO} "HEADERS = ${HEADERS}"
+	@${ECHO}
+	@${ECHO}
+	@${ECHO} "HINDSIGHT = ${HINDSIGHT}"
+	@${ECHO} "HINDSIGHT_bin = ${HINDSIGHT_bin}"
+	@${ECHO} "HINDSIGHT_environ_lm = ${HINDSIGHT_environ_lm}"
+	@${ECHO} "HINDSIGHT_environ = "
+	-(	eval ${HINDSIGHT_environ}; \
+		${ECHO} PATH=$${PATH}; \
+		${ECHO}; \
+		${ECHO} GKSDIR=$${GKSDIR}; \
+		${ECHO}; \
+		${ECHO} FONTPATH=$${FONTPATH}; \
+		${ECHO}; \
+		${ECHO} ASA_LM_HOST=$${ASA_LM_HOST}; \
+		${ECHO}; \
+		LD_LIBRARY_PATH=${OPENWINHOME}/lib xset q | tail -2)
+	@${ECHO} "ANALYZER.c = ${ANALYZER.c}"
+	@${ECHO}
+	@${ECHO} "ANALYZE.dir = ${ANALYZE.dir}"
+	@${ECHO} "HINDSIGHT.macrofile = ${HINDSIGHT.macrofile}"
+	@${ECHO} "SOURCES.analyze = ${SOURCES.analyze}"
+	@${ECHO} "LIBRARY.analyze = ${LIBRARY.analyze}"
+
+
+#
+#	End of Swet/Hindsight
+#
+
+#
+#	locale (I18N) additions
+#
+
+.SUFFIXES:      .po .mo
+
+%.mo:	%.po
+	${MSGFMT} $<
+
+#
+#	End of locale (I18N) additions
+#

@@ -1,0 +1,236 @@
+.\" @(#)resolver.3n 1.21 92/05/21 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.\" Copyright (c) 1985 Regents of the University of California.
+.\" All rights reserved.  The Berkeley software License Agreement
+.\" specifies the terms and conditions for redistribution.
+.\"
+.\"	@(#)resolver.3 1.12 88/10/18 SMI; from UCB 1.5 3/21/86
+'\" macro stdmacro
+.\" Copyright (c) 1988 Sun Microsystems, Inc. - All Rights Reserved.
+.\"
+.\"
+.nr X
+.TH resolver 3N "28 Oct 1991"
+.SH NAME
+resolver, res_mkquery, res_send, res_init, dn_comp, dn_expand \- resolver routines
+.SH SYNOPSIS
+.LP
+.B cc
+.RI "[ " "flag" " \|.\|.\|. ] " "file" " \|.\|.\|."
+.B "\-lresolv \-lsocket \-lnsl"
+.RI "[ " "library" " \|.\|.\|. ]"
+.LP
+.nf
+.ft 3
+#include <sys/types.h>
+#include <netinet/in.h>
+#include <arpa/nameser.h>
+#include <resolv.h>
+.ft
+.fi
+.LP
+.BI "int res_mkquery(int " "op" ,
+.BI "char *" "dname" ,
+.BI "int " "class" ,
+.BI "int " "type" ,
+.if n .ti +5n
+.BI "char *" "data" ,
+.BI "int " "datalen" ,
+.if t .ti +5n
+.BI "struct rrec *" "newrr" ,
+.BI "char *" "buf" ,
+.if n .ti +5n
+.BI "int " "buflen" );
+.LP
+.BI "int res_send(char *" "msg" ,
+.BI "int " "msglen" ,
+.BI "char *" "answer" ,
+.BI "int " "anslen" );
+.LP
+.B
+int res_init(void);
+.LP
+.BI "int dn_comp(char *" "exp_dn" ,
+.BI "char *" "comp_dn" ,
+.BI "int " "length" ,
+.if n .ti +5n
+.BI "char **" "dnptrs" ,
+.BI "char **" "lastdnptr" );
+.LP
+.BI "int dn_expand(char *" "msg" ,
+.BI "char *" "comp_dn" ,
+.BI "char " "exp_dn" ,
+.BI "int  " "msglen" ,
+.if n .ti +5n
+.BI "int " "length" );
+.SH DESCRIPTION
+.PP
+These routines are used for making, sending and interpreting packets to
+Internet domain name servers.
+Global information that is used by the resolver routines is kept in
+the variable \f4_res\fP.
+Most of the values have reasonable defaults and can be ignored.
+Options are a simple bit mask and are
+.SM OR\s0'ed
+in to enable.
+Options stored in
+\f4_res.options\fP
+are defined in
+\f4<resolv.h>\f1
+and are as follows.
+.TP 20
+.SB RES_INIT
+True if the initial name server address
+and default domain name are initialized (that is,
+.B res_init(\|)
+has been called).
+.TP
+.SB RES_DEBUG
+Print debugging messages.
+.TP
+.SB RES_AAONLY
+Accept authoritative answers only.
+.B res_send(\|)
+will continue until it finds an authoritative
+answer or finds an error.
+Currently this is not implemented.
+.TP
+.SB RES_USEVC
+Use
+.SM TCP
+connections for queries instead of
+.SM UDP\s0.
+.TP
+.SB RES_PRIMARY
+Query primary server only.
+.br
+.ne 5
+.TP
+.SB RES_IGNTC
+Unused currently (ignore truncation errors,
+that is, do not retry with
+.SM TCP\s0).
+.TP
+.SB RES_RECURSE
+Set the recursion desired bit in queries.
+This is the default.
+.B res_send(\|)
+does not do iterative queries and expects the name server
+to handle recursion.
+.TP
+.SB RES_DEFNAMES
+Append the default domain name to single label queries.
+This is the default.
+.TP
+.SB RES_STAYOPEN
+Used with
+.SB f4RES_USEVC
+to keep the
+.SM TCP
+connection open between queries.
+This is useful only in programs that regularly do many queries.
+.SM UDP
+should be the normal mode used.
+.TP
+.SB RES_DNSRCH
+Search up local domain tree.
+.PP
+.B res_init(\|)
+reads the initialization file to get the default
+domain name and the Internet address of the initial hosts
+running the name server.
+If this line does not exist, the host running the resolver is tried.
+.B res_mkquery(\|)
+makes a standard query message and places it in
+.IR buf .
+.B res_mkquery(\|)
+will return the size of the query or \-1 if the query is
+larger than
+.IR buflen .
+.I op
+is usually
+.SB QUERY
+but can be any of the query types defined in
+\f4<arpa/nameser.h>\f1.
+.I dname
+is the domain name.
+If
+.I dname
+consists of a single label and the
+.SB RES_DEFNAMES
+flag is enabled (the default),
+.I dname
+will be appended with the current domain name.
+The current domain name is defined in a system
+file and can be overridden by the environment variable
+.BR \s-1LOCALDOMAIN\s+1 .
+.I newrr
+is currently unused but is intended for making update messages.
+.PP
+.B res_send(\|)
+sends a query to name servers and returns an answer.
+It will call
+.B res_init(\|)
+if
+.SB RES_INIT
+is not set, send the query to the local
+name server, and handle timeouts and retries.
+The length of the message is returned or
+\-1 if there were errors.
+.PP
+.B dn_expand(\|)
+expands the compressed domain name
+.I comp_dn
+to a full domain name.
+Expanded names are converted to upper case.
+.I msg
+is a pointer to the beginning of the message,
+.I exp_dn
+is a pointer to a buffer of size
+.I length
+for the result.
+The size of compressed
+name is returned or \-1 if there was an error.
+.PP
+.B dn_comp(\|)
+compresses the domain name
+.I exp_dn
+and stores it in
+.IR comp_dn .
+The size of the compressed name is returned or \-1
+if there were errors.
+.I length
+is the size of the array pointed to by
+.IR comp_dn .
+.I dnptrs
+is a list of pointers to previously compressed
+names in the current message.
+The first pointer points to to the beginning of the message
+and the list ends with
+.BR \s-1NULL\s+1 .
+.I lastdnptr
+is a pointer to the end of the array pointed to
+.IR dnptrs .
+A side effect is to update the list of pointers for
+labels inserted into the message by
+.B dn_comp(\|)
+as the name is compressed.
+If
+.I dnptr
+is
+.BR \s-1NULL\s+1 ,
+do not try to compress names.
+If
+.I lastdnptr
+is
+.BR \s-1NULL\s+1 ,
+do not update the list.
+.br
+.ne 7
+.SH FILES
+.B 
+/etc/resolv.conf
+.PD
+.SH "SEE ALSO"
+.BR resolv.conf (4)

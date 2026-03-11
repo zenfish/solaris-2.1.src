@@ -1,0 +1,80 @@
+.\" @(#)XGL_CTX_PLANE_MASK.3 2.11 92/10/22 SMI;
+.so man3/xgl.macs
+.TH XGL_CTX_PLANE_MASK 3 "7 December 1992" "XGL Release 3.0" "XGL Graphics Library"
+.SH NAME
+XGL_CTX_PLANE_MASK \- defines the pixel plane mask
+.SH SYNOPSIS
+.nf
+.B "#include\ <xgl/xgl.h>"
+.LP
+.B "Xgl_ctx		ctx;"
+.LP
+.Bs "xgl_object_set(ctx, " XGL_CTX_PLANE_MASK ", Xgl_usgn32, 0);"
+.br
+.Bs "xgl_object_get(ctx, " XGL_CTX_PLANE_MASK ", Xgl_usgn32 *);"
+.br
+.fi
+.SH DESCRIPTION
+.\" indexing
+.IX XGL_CTX_PLANE_MASK
+.IX Attribute XGL_CTX_PLANE_MASK
+.\" also index on other Primary index terms
+.IX "Plane Mask" XGL_CTX_PLANE_MASK
+.LP
+This attribute specifies the enable mask for writing
+to pixel bit planes.
+Each bit in the mask corresponds to a bit plane of the pixel.
+For example, an 8-bit-deep frame buffer would have 8 bit
+planes and 8 corresponding bits in \s-2XGL_\%CTX_\%PLANE_\%MASK\s0.
+If a bit is \fB0\fP in the plane mask, writing to that plane
+is disabled.
+If a bit is \fB1\fP, writing to the plane
+is typically enabled, although contingent upon the restrictions
+described below.
+.LP
+Using a plane mask is well defined for indexed Rasters
+on indexed hardware.
+With other combinations, the plane mask may not work as expected
+(see \s-2NOTES\s0 below).
+In general, the hardware raster pixel values are masked
+with the source pixel in the hardware
+.br
+format.
+.LP
+For each bit in each pixel of the Destination Raster,
+the following expression defines how the pixel color is
+computed using the plane mask and the color map:
+.IP
+((rop(\fIsrc\fP,\fIdst\fP) AND (plane_mask AND (color map size-1)))
+OR (\fIdst\fP AND (NOT (plane_mask AND (color map size-1))))
+.IP
+where \fIsrc\fP = source from user
+.br
+           \fIdst\fP = pixel value in frame buffer
+.IP
+This is done in hardware for accelerated window rasters.
+.LP
+The default value is (Xgl_usgn32)-1 (all bits set to 1).
+.LP
+This attribute is pushed by
+.BR xgl_\%context_\%push (3) .
+.SH "SEE ALSO"
+.nf
+.BR xgl_\%object_\%set (3)
+.BR xgl_\%object_\%get (3)
+.BR xgl_\%context_\%push (3)
+.fi
+.LP
+.SH NOTE
+.BR \s-2XGL_\%CTX_\%PLANE_\%MASK (3)\s0
+is not supported for the
+following configurations:
+.sp .3v
+.RS
+.nf
+\s-1RGB\s0 on 8-bit rasters
+\s-1RGB\s0 on memory rasters
+.fi
+.RE
+.LP
+For accelerated \s-1RGB\s0 devices, refer to your accelerator guide.

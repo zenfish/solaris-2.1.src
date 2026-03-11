@@ -1,0 +1,201 @@
+.\" @(#)getservbyname.3n 1.26 92/05/21 SMI; from SVr4
+.\" @(#)getservbyname.3n 1.26 92/05/21 SMI; from UCB 4.3
+.\" Copyright 1989 AT&T
+.\" Copyright (c) 1988 Sun Microsystems, Inc. - All Rights Reserved.
+.\" Copyright (c) 1983 Regents of the University of California.
+.\" All rights reserved.  The Berkeley software License Agreement
+.\" specifies the terms and conditions for redistribution.
+.nr X
+.TH getservbyname 3N "24 Feb 1992"
+.SH NAME
+getservbyname, getservbyport, getservent, setservent, endservent \- get service entry
+.SH SYNOPSIS
+.LP
+.B cc
+.RI "[ " "flag" " \|.\|.\|. ] " "file" " \|.\|.\|."
+.B \-lsocket -lnsl
+.RI "[ " "library" " \|.\|.\|. ]"
+.LP
+.B
+#include <netdb.h>
+.LP
+.BI "struct servent *getservbyname(const char *" "name" ,
+.BI "char *" "proto" );
+.LP
+.BI "struct servent *getservbyport(int " "port" ,
+.BI "char *" "proto" );
+.LP
+.B
+struct servent *getservent(void);
+.LP
+.BI "int setservent(int " "stayopen" );
+.LP
+.B
+int endservent(void);
+.SH DESCRIPTION
+.IX "Internet service entry" "getservbyname" "" "\(em \fLgetservbyname\fP"
+.IX "Internet service entry" "getservbyport" "" "\(em \fLgetservbyport\fP"
+.IX "Internet service entry" "getservent" "" "\(em \fLgetservent\fP"
+.IX "Internet service entry" "setservent" "" "\(em \fLsetservent\fP"
+.IX "Internet service entry" "endservent" "" "\(em \fLendservent\fP"
+.P
+.BR getservent(\|) ,
+.BR getservbyname(\|) ,
+and
+.B getservbyport(\|)
+each return a service entry.
+.LP
+The entry may come from one of the following sources: the services file
+(see
+.BR services (4)),
+the
+.SM NIS
+map ``services.byname'', and the
+.SM NIS\s0+
+table ``services''.
+.LP
+.B getservbyname(\|)
+searches for a service entry with a given service name.
+.LP
+.B getservbyport(\|)
+searches for a service entry with a given port
+number and, if the protocol name is non-\s-1NULL\s0, the protocol.
+.LP
+.B getservent(\|)
+enumerates service entries:  successive calls to
+.B getservent(\|)
+will return either successive service entries or
+.SM NULL\s0.
+Enumeration may not be supported by some sources.
+.LP
+.B setservent(\|)
+``rewinds'' to the beginning of the enumeration of service
+entries. If the
+.I stayopen
+flag is non-zero, resources such as
+open file descriptors are not deallocated after each call to
+.B getservbyport(\|)
+and
+.BR getservbyname(\|) .
+Calls to
+.B getservbyname(\|)
+and
+.B getservbyport(\|)
+may leave the enumeration in an indeterminate state, so
+.B setservent(\|)
+should be called before the first
+.BR getservent(\|) .
+.LP
+.B endservent(\|)
+may be called to indicate that service processing is
+complete; the system may then close any open services file, deallocate
+storage, and so forth.  It is legitimate, but possibly less efficient,
+to call more service routines after
+.BR endservent(\|) .
+.LP
+The internal representation of a service entry is a 
+.B servent
+structure defined in <netdb.h> with the following members:
+.ft 4
+.nf
+.\"struct	servent {
+	char	*s_name;
+	char	**s_aliases;
+	int	s_port;
+	char	*s_proto;
+.\"};
+.ft 1
+.br
+.ne 8
+.SH "RETURN VALUES"
+.B getservbyname(\|)
+and
+.B getservbyport(\|)
+return a pointer to a
+.B "struct servent"
+if they successfully locate the requested entry; otherwise they return
+.SM NULL\s0.
+.LP
+.B getservent(\|)
+returns a pointer to a
+.B "struct servent"
+if it successfully enumerates an entry; otherwise it returns
+.SM NULL\s0,
+indicating the end of the enumeration.
+.SH FILES
+.PD 0
+.TP 20
+.B /etc/services
+.TP
+.B /etc/netconfig
+.TP
+.B /etc/nsswitch.conf
+.TP
+.B /usr/lib/switch.so
+.PD
+.SH "SEE ALSO"
+.BR netdir (3N),
+.BR netconfig (4),
+.BR nsswitch.conf (4),
+.BR services (4)
+.SH NOTES
+All information is contained in a static area, so it must be
+copied if it is to be saved.
+.LP
+.B getservbyname(\|)
+performs much the same function as
+.BR netdir_getbyname (\|).
+To ensure that the two produce consistent
+results,
+.B getservbyname(\|)
+is implemented in terms of
+.BR netdir_getbyname(\|) .
+Their behavior is controlled by the
+.BR netconfig (4)
+entries for the ``inet'' family of transports.
+If these entries include ``switch.so'', then the entry for
+``services'' in
+.B nsswitch.conf
+will also be used; otherwise
+.B nsswitch.conf
+will not be consulted.
+.LP
+Similarly,
+.B getservbyport(\|)
+performs much the same function as
+.BR netdir_getbyaddr (\|)
+and is implemented in terms of it.
+.LP
+There is no analogue of
+.B getservent(\|)
+in the
+.B netdir
+routines, so
+.B getservent(\|)
+goes straight to the ``services'' entry in
+.BR nsswitch.conf .
+It may thus produce results that are inconsistent with the results of
+.B getservbyname(\|)
+and
+.BR getservbyport(\|) .
+.LP 
+Even without this inconsistency, the
+use of
+.B getservent(\|)
+is deprecated; enumeration is well-defined for
+the services file and is supported (albeit inefficiently) for
+.SM NIS
+and
+.SM NIS\s0+,
+but in general may not be well-defined.
+The semantics of enumeration are discussed in
+.BR nsswitch.conf (4).
+.SH BUGS
+.LP
+Programs that call 
+.B getservbyname(\|)
+or
+.B getservbyport(\|)
+routines cannot be linked statically since the implementation
+of these routines requires dynamic linker functionality to
+access shared objects at run time.

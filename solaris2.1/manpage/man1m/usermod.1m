@@ -1,0 +1,270 @@
+.\" @(#)usermod.1m 1.26 92/09/19 SMI; from SVr4
+.\" Copyright 1989 AT&T
+.TH usermod 1M "14 Sep 1992"
+.SH NAME
+usermod \- modify a user's login information on the system
+.SH SYNOPSIS
+.B usermod
+[
+.BI \-u " uid"
+[
+.B \-o
+] ]
+[
+.BI \-g " group"
+]
+.if n .ti +5n
+[
+.BI \-G " group"
+[
+.BI , " group"
+\&.\|.\|. ] ]
+[
+.BI \-d " dir"
+[
+.B \-m
+] ]
+.if n .ti +5n
+[
+.BI \-s " shell"
+]
+.if t .ti +.5i
+[
+.BI \-c " comment"
+]
+[
+.BI \-l " new_logname"
+]
+.if n .ti +5n
+[
+.BI \-f " inactive"
+] [
+.BI \-e " expire"
+]
+.I login
+.fi
+.SH AVAILABILITY
+.LP
+SUNWcsu
+.SH DESCRIPTION
+.IX "usermod" "" "\fLusermod\fP \(em modify a user's login information on the system"
+.LP
+.B usermod
+modifies a user's login definition on the system.
+It changes the definition of the specified login and makes the
+appropriate login-related system file and file system changes.
+.P
+The system file entries created with this command have a limit of 512
+characters per line.
+Specifying long arguments to several options may exceed this limit.
+.LP
+.I login
+is a string of printable characters that specifies the existing login name
+of the user.
+It must exist and may not contain a colon 
+.RB ( : ),
+or a newline
+.RB ( \\n ).
+.SH OPTIONS
+.TP 15
+.BI \-u " uid"
+Specify a new UID
+for the user.
+It must be a non-negative decimal integer below \f4MAXUID\f1 as defined in 
+.BR <param.h> .
+Note:
+the UID associated with the user's home directory is not 
+modified with this option;
+a user will not have access to their home directory
+until the UID is manually reassigned using
+.BR chown (1M).
+.TP
+.B \-o
+This option allows the specified UID to be duplicated (non-unique).
+.TP
+.BI \-g " group"
+Specify an existing group's integer ID
+or character-string name.
+It redefines the user's primary group membership.
+.TP
+.BI \-G " group"
+Specify an existing group's integer "ID" ","
+or character string name.
+It redefines the user's supplementary group membership.
+Duplicates between
+.B group
+with the 
+.B \-g
+and 
+.B \-G
+options are ignored.
+No more than \f4NGROUPS_UMAX\f1 groups may be specified as defined in 
+.BR <param.h> .
+.TP
+.BI \-d " dir"
+Specify the new home directory of the user.
+It defaults to 
+.IR base_dir/login ,
+where 
+.I base_dir
+is the base directory for new login home directories,
+and 
+.I login
+is the new login.
+.TP
+.B \-m
+Move the user's home directory to
+the new directory specified with the 
+.B \-d
+option.
+If the directory already exists,
+it must have permissions read/write/execute by 
+.IR group ,
+where 
+.I group
+is the user's primary group.
+.TP
+.BI \-s " shell"
+Specify the full pathname of the program that is used as the user's
+shell on login.
+The value of 
+.I shell
+must be a valid executable file.
+.TP
+.BI \-c " comment"
+Specify a comment string.
+.I comment
+can be any text string.
+It is generally a short description of the login, and
+is currently used as the field for the user's full name.
+This information is stored in the user's 
+.B /etc/passwd
+entry.
+.TP
+.BI \-l " new_logname"
+Specify a string of printable characters that specifies the new login name for
+the user.
+It may not contain a colon
+.RB ( : )
+or a newline
+.RB ( \|\en ).
+.TP
+.BI \-e " expire"
+Specify the date on which a login can no longer be used;
+after this date,
+no user will be able to access this login.
+This option is useful for creating temporary logins.
+You may type the value of the argument 
+.I expire
+(which is a date) in any format you like
+(except a Julian date).
+For example, you may enter
+.B 10/6/90
+or 
+.BR "October 6, 1990" .
+A value of \f4`` ''\f1 defeats
+the status of the expired date.
+.TP
+.BI \-f " inactive"
+Specify the maximum number of days allowed 
+between uses of a login
+\f4ID\f1 before that login \f4ID\f1 is declared valid.
+Normal values are positive integers.
+A value of \f40\f1 defeats the status.
+.SH FILES
+.PD 0
+.TP 20
+.B /etc/passwd
+.TP
+.B /etc/shadow
+.TP
+.B /etc/group
+.PD
+.SH SEE ALSO
+.BR passwd (1),
+.BR users (1B),
+.BR chown (1M),
+.BR groupadd (1M),
+.BR groupdel (1M),
+.BR groupmod (1M),
+.BR logins (1M),
+.BR useradd (1M),
+.BR userdel (1M),
+.BR passwd (4)
+.SH EXIT CODES
+.LP
+In case of an error, 
+.B usermod
+prints an error message and
+exits with one of the following values:
+.TP
+.B 2
+The command syntax was invalid.
+A usage message for the 
+.B usermod
+command is displayed.
+.TP
+.B 3
+An invalid argument was provided to an option.
+.TP
+.B 4
+The 
+.I uid
+given with the 
+.B \-u
+option is already in use.
+.TP 5
+The password files contain an error.
+.BR pwconv (1M)
+can be used to correct possible errors.
+See
+.BR passwd (4).
+.TP
+.B 6
+The login to be modified does not exist or 
+.I group
+does not exist.
+.TP
+.B 8
+The login to be modified is in use.
+.TP
+.B 9
+The 
+.I new_logname
+is already in use.
+.TP
+.B 10
+Cannot update the 
+.B /etc/group
+file.
+Other update requests will be implemented.
+.TP
+.B 11
+Insufficient space to move the home directory
+.RB ( \-m
+option).
+Other update requests will be implemented.
+.TP
+.B 12
+Unable to complete the move
+of the home directory to the new home directory.
+.SH NOTES
+.LP
+.B usermod
+only modifies passwd definitions in the local
+.B /etc/passwd
+and
+.B /etc/shadow
+files.
+If a network nameservice such as
+.B NIS
+or
+.B NIS+
+is being used to supplement the local
+files with additional entries,
+.B usermod
+cannot change information supplied by the network nameservice.
+However
+.B usermod
+will verify the uniqueness of user name and user id against the
+external nameservice.

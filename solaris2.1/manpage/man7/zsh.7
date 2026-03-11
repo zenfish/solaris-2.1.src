@@ -1,0 +1,196 @@
+.\" @(#)zsh.7 1.15 92/09/18 SMI;
+.TH zsh 7 "29 Sep 1991"
+.SH NAME
+zsh \- on-board serial HDLC interface
+.SH SYNOPSIS
+.ft 3
+.nf
+#include <fcntl.h>
+open(/dev/zsh\f2n\f3, mode);
+.ft 1
+.fi
+.SH DESCRIPTION
+.IX  "zsh device"  ""  "\fLzsh\fP \(em On-board serial HDLC interface."  ""  PAGE START
+.IX "STREAMS" "on-board serial HDLC interface" "" "on-board serial HDLC interface \(em \fLzsh\fP"
+.LP
+The 
+.B zsh
+module is a loadable STREAMS driver that implements the sending
+and receiving of data packets as HDLC frames over synchronous serial lines.
+The module is not a standalone driver, but instead depends upon the \f3zs\f1
+module for the hardware support required by all on-board serial devices.
+When loaded this module acts as an extension to the
+.BR zs (7)
+driver, providing
+access to an HDLC interface through character-special devices.
+.LP
+When used in synchronous modes, the Z8530 SCC supports several options for
+.B clock sourcing
+and data encoding.
+Both the transmit and receive clock sources
+can be set to transmitter clock (TRxC), receiver clock (RTxC), or the internal
+baud rate generator (BRG).  Use of the Z8530 Digital Phase-Lock Loop (DPLL)
+option as a clock source is not supported on this interface.
+.LP
+The
+.B baud rate generator
+is a programmable divisor that derives a clock frequency from PCLK.
+A programmed baud rate is translated into a 16-bit
+.B time constant
+that is stored in the SCC.  When using the BRG as a clock source the driver may
+answer a query of its current speed with a value different from the one
+specified.
+This is because baud rates translate into time constants in discrete
+steps, and reverse translation shows the change.  If an exact baud rate is
+required that cannot be obtained with the BRG, an external clock source must
+be selected.
+.\".LP
+.\"A 
+.\".B local loopback mode
+.\"is available, primarily for use by the
+.\".BR syncinit (1M)
+.\"utility for testing purposes, and should not be confused with
+.\".BR "SDLC loop mode" ,
+.\"which is not supported on this interface.
+.LP
+The
+.B zsh
+driver keeps running totals of various hardware generated events 
+for each channel.  These include numbers of packets and characters
+sent and received, abort conditions detected by the receiver, receive CRC
+errors, transmit underruns, receive overruns, input errors and output errors.
+Input errors are logged whenever an incoming message must be discarded, such as
+when an abort or CRC error is detected, a receive overrun occurs, or when no
+message block is available to store incoming data.  Output errors are logged
+when the driver has given up trying to restart a transmission after several
+watchdog timeouts.
+.SH IOCTLS
+.LP
+The
+.B zsh
+driver supports four 
+.BR ioctl (2)
+commands:
+.TP 18
+.SB S_IOCGETMODE
+Return a 
+.B struct scc_mode
+containing parameters currently in use.  These include the transmit
+and receive clock sources, boolean loopback and 
+NRZI mode flags and the integer baudrate.
+.TP 18
+.SB S_IOCSETMODE
+The argument is a 
+.B struct scc_mode
+from which the Z8530 channel will be programmed.
+.br
+.ne 5
+.TP 18
+.SB S_IOCGETSTATS
+Return a 
+.B struct sl_stats
+containing the current totals of hardware-generated events.  These
+include numbers of packets and characters sent and received by the
+driver, aborts and CRC errors detected, transmit underruns, and
+receive overruns.
+.TP 18
+.SB S_IOCCLRSTATS
+Clear the hardware statistics for this channel.
+.LP
+The following structures are used with
+.B zsh
+.B ioctl(\|)
+commands:
+.RS 5
+.ft 3
+.nf
+.sp
+struct scc_mode {
+	char	sm_txclock;	/* transmit clock sources */
+	char	sm_rxclock;	/* receive clock sources */
+	char	sm_loopback;	/* boolean - internal loopback */
+	char	sm_nrzi;	/* boolean - use NRZI */
+	int	sm_baudrate;	/* real baud rate */
+};
+.sp
+struct sl_stats {
+	long	ipack;		/* input packets */
+	long	opack;		/* output packets */
+	long	ichar;		/* input bytes */
+	long	ochar;		/* output bytes */
+	long	abort;		/* abort received */
+	long	crc;		/* CRC error */
+	long	cts;		/* CTS timeouts */
+	long	dcd;		/* Carrier drops */
+	long	overrun;	/* receive overrun */
+	long	underrun;	/* transmit underrun */
+	long	ierror;		/* input error */
+	long	oerror;		/* output error */
+};
+.SH ERRORS
+.LP
+An
+.B open(\|)
+will fail if a STREAMS message block cannot be allocated, or:
+.TP 18
+.SM ENXIO
+The unit being opened does not exist.
+.TP 18
+.SM EBUSY
+The device is in use as an asynchronous (\f3tty\f1 or \f3cua\f1) device.
+.LP
+An
+.B ioctl(\|)
+will fail if:
+.TP 18
+.SM EINVAL
+An attempt was made to select an invalid clocking source.
+.TP 18
+.SM EINVAL
+The baud rate specified for use with the baud rate generator
+would translate to
+a null time constant in the Z8530 registers.
+.SH FILES
+.PD 0
+.TP
+.B /dev/zsh[0-1]
+character-special devices
+.TP
+.B <sys/ser_sync.h>
+header specifying synchronous serial communication definitions
+.PD
+.SH "SEE ALSO"
+.BR ioctl (2),
+.BR open (2),
+.BR zs (7)
+.\".BR syncinit (1M),
+.\".BR syncloop (1M),
+.\".BR syncstat (1M)
+.LP
+Refer to the \f2Zilog Z8530 SCC Serial Communications
+Controller Technical
+Manual\f1 for details of the SCC's operation and capabilities.
+.SH DIAGNOSTICS
+.TP
+.BI zsh n "\|: unable to send up message of size \f2s\f3, freeing."
+A message \f2s\f1 bytes in length could not be sent up from the driver during a
+close() and had to be discarded.
+.TP
+.BI zsh n "\|: transmit hung in state \f2x\f1."
+The transmitter was not successfully restarted after the watchdog timer
+expired.  The meaning of the hexadecimal state number is defined in
+.B "<sys/ser_sync.h>."
+.TP
+.B zsh_open: open fails, can't alloc message block
+The
+.BR open (2)
+could not proceed because
+.B allocb(\|)
+failed to return an initial
+message block for received messages.
+.SH BUGS
+.LP
+Because of the way interface signals are internally routed to the Z8530 chip 
+on SPARCstation IPC systems, synchronous communications with externally
+supplied receive clocks cannot be supported on these systems.
+.IX  "zsh device"  ""  "\fLzsh\fP \(em On-board serial HDLC interface."  ""  PAGE END

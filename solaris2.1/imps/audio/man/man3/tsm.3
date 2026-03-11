@@ -1,0 +1,93 @@
+.\"@(#)tsm.3	1.2	91/05/02 SMI"
+.ds Dc 91/05/02
+.TH TSM 3 "\*(Dc" ""  "AUDIO DIGITAL SIGNAL PROCESSING UTILITIES"
+.SH NAME
+tsm, tsm_create_state, tsm_init_state, tsm_destroy_state,
+tsm_outbuf_leng
+\- functions for time scale modification of audio
+file for fast and slow play back.
+.SH SYNOPSIS
+.nf
+.B #include <multimedia/tsm.h>
+.LP
+.B unsigned int tsm(in_buf, size, ratio, state_ptr, out_buf)
+.B short \(**in_buf;
+.B unsigned int \(**size;
+.B double ratio;
+.B TSM_STATE \(**state_ptr;
+.B short \(**out_buf;
+.LP
+.B TSM_STATE *tsm_create_state(sampling_rate)
+.B unsigned int sampling_rate;
+.LP
+.B void tsm_init_state(state_ptr)
+.B TSM_STATE *state_ptr;
+.LP
+.B void tsm_destroy(state_ptr)
+.B TSM_STATE *state_ptr;
+.LP
+.B unsigned int tsm_outbuf_leng(size, ratio, state_ptr)
+.B unsigned int size;
+.B double ratio;
+.B TSM_STATE *state_ptr;
+.LP
+.fi
+.SH DESCRIPTION
+.LP
+.B tsm(\|)
+does the time-scale modification on audio data for variable playing speed
+(fast or slow) without changing its pitch values.
+No audible discontinuities are introduced in the output waveform.
+This implementation is a modification for real time processing of
+SOLA (Synchronous OverLap Add)
+presented in the paper "\fIHigh Quality Time-Scale Modification for Speech\fP"
+by S. Roucos and A. Wilgus on IEEE ICASSP 85 preceedings.
+.LP
+.B tsm(\|)
+reads linear PCM audio data from the input buffer \fIin_buf\fP
+of \fIsize\fP short integers.
+.IR ratio
+is the desired ratio of the sizes of the output buffer \fIout_buf\fP and
+the input buffer \fIin_buf\fP.
+For time-scale compression (fast forward), \fIratio\fP < 1 and for time-scale
+expansion (slow play) \fIratio\fP > 1.
+.IR state_ptr
+points to the state structure used for saving state information between
+repetitive calls of \fBtsm(\|)\fP.
+.IR out_buf
+points to the array of output data.
+The actual number of samples returned in \fIout_buf\fP
+is returned through the \fBtsm(\|)\fP function value.
+.LP
+.B tsm_create_state(\|)
+allocates and initializes the required memory space.
+.B tsm_init_state(\|)
+re-initializes the state variables.
+.B tsm_destroy_state(\|)
+releases the memory space when it is no longer needed.
+.B tsm_outbuf_leng(\|)
+pre-computes the output buffer size needed for accommodating the output
+data for the current state and \fIratio\fP.
+.LP
+The algorithm takes overlapped blocks of input sample data, and
+repositions them based on the \fIratio\fP and pitch values.
+If the available input data is less than the pre-defined block size,
+the input data is saved in the state structure and 0 output sample is returned.
+In normal conditions the last portions of input and output data are
+saved in the state structure since they will be needed in overlapping with
+data in next \fBtsm(\|)\fP call.
+Because of these reasons and the integer sizes of the in_buf and out_buf,
+the actual buffer size ratio may deviate from the \fIratio\fP passed.
+.B tsm(\|)
+with \fIsize\fP = 0 will flush the output data stored in the state structure
+to \fIout_buf\fP. This is recommended as the last call after all input data
+has been exhausted.
+.LP
+.SH RETURN VALUE
+.LP
+.B tsm(\|)
+returns the number of samples in the output buffer \fIout_buf\fP.
+.B tsm_create_state(\|) 
+returns
+.B NULL
+if memory allocation to tsm states failed.

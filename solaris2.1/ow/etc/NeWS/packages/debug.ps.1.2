@@ -1,0 +1,2422 @@
+%                            ; -*- PostScript -*-
+% Copyright (c) 1990, Sun Microsystems, Inc.  RESTRICTED RIGHTS LEGEND:
+% Use, duplication, or disclosure by the Government is subject to
+% restrictions as set forth in subparagraph (c)(1)(ii) of the Rights in
+% Technical Data and Computer Software clause at DFARS 52.227-7013 and
+% in similar clauses in the FAR and NASA FAR Supplement.
+%
+%		@(#)debug.ps.1.2 1.29 91/12/04
+
+/X11 3 0 findpackage beginpackage
+/NeWS 3 0 findpackage beginpackage
+debugdict 
+begin
+    % Lets JUST make sure (can't hurt)
+    getprocesses {
+	{
+	    mark exch {
+		dup /PID undef
+		/name undef
+	    } stopped cleartomark
+	} forall
+    } forall
+
+    /debug
+    dictbegin
+	/PackageType 1 def
+	/PackageName /debug def
+	/MajorVersion 1 def
+	/MinorVersion 2 def
+
+	% This is where debugger state lives.
+	%
+	/DbgState ClassObject 
+	dictbegin
+	dictend
+	classbegin
+	    /DbgState currentdict def % Allow stuff in here to ref itself
+	    /stopped_processes 100 dict def
+	    /debuggers 100 dict def
+	    /snap_dict 100 dict def
+	    /snap_cnt 0 def
+	    /default_process null def
+	    /is_installed false def
+	    /installed_debuggers 0 def
+	    /current_pid 1 def
+	    /log_file null def
+	    /psformat-raw (%3N %!-10S %3z %-!25p %R %B %C\n) def
+	    /psformat-put null def
+	    /?zombies false def
+	    /break_style 2 def
+	    /rebuild_info null def
+	    /clump_name null def
+	    /clump_data null def
+	    /clump_cnt 0 def
+	    /status_info 40 dict def
+	    /status_cnt 1 def
+	    /blanks (                                                        ) def
+	    /ticks (----+----+----+----+----+----+----+----+----+----+----+----+) def
+
+	    /debugger_starter {
+		//DbgState /is_installed get not {
+		    //DbgState /is_installed true put
+
+		    DbgPolicy {
+			null 3 1 roll {
+			    /catch {
+				dup /bld_break //DbgState send seterrorbreakpoint
+			    }
+			    /unstopped {
+				dup /bld_unstopped //DbgState send seterrorbreakpoint
+			    }
+			    /Default {
+				pop pop
+			    }
+			} case
+		    } forall
+
+		    getprocesses {
+			{
+			    dup /name known {
+				/stopped_processes //DbgState send exch dup /name get put
+			    } {
+				pop
+			    } ifelse
+			} forall
+		    } forall
+		} if
+	    } def
+
+	    /gui_start {
+		/debugger_starter //DbgState send
+		
+		true setdebugger
+		
+		currentprocess /ProcessName (GUI debugger )
+		//DbgState /installed_debuggers get 255 string cvs append put
+		//DbgState /installed_debuggers //DbgState /installed_debuggers get 1 add put
+		currentprocess null null seterrorbreakpoint
+		
+		//DbgState /debuggers get currentprocess dup put
+	    } def
+
+	    /save_default {
+		/default_process exch def
+	    } def
+
+	    /stoppedpending? {
+		{
+		    .stopped_cont
+		} 0 get
+		false currentprocess /ExecutionStack get {
+		    2 index eq {
+			pop true exit
+		    } if
+		} forall exch pop
+	    } def
+
+	    /enter {
+		setup_break {
+		    dup /State get /zombie ne {
+			dup type /processtype eq {
+			    [
+				{
+				    /stdout           % Make it easy to find
+				    newprocessgroup
+				    currentprocess /Stdout 2 index put % Get the correct Stdout
+				    //PackageName //MajorVersion //MinorVersion findpackage beginpackage
+				    (Process entered... type "executive" to protect yourself\n) print
+				    cvx stopped pop
+				    ExecutiveErrorHandler { 
+					(Exiting entered process\n) print 
+				    }
+				} 
+				aload length array astore cvx /fork cvx
+			    ] cvx bind
+			    dup 0 get 0 currentprocess /Stdout get put
+			    1 index /execprocess self send
+			    dup /debugger_slave 4 -1 roll put
+			} {
+			    /snapshot_enter self send
+			} ifelse
+			waitprocess exec
+		    } {
+			(Thats a zombie process\n) print
+		    } ifelse
+		} {
+		    (I cannot figure out who you want me to enter\n) print
+		} ifelse
+	    } def
+
+	    /snapshot_enter { % process1 => process2
+		10 dict 
+		begin
+		    /self_io currentprocess /Stdout get def
+		    /old_proc exch def
+		    {
+			newprocessgroup clear
+			old_proc /OperandStack get aload pop
+			old_proc /GraphicsState get setstate
+			currentprocess /debugger_slave old_proc put
+			self_io old_proc clearpackagestack clearsendcontexts
+			{
+			    currentdict userdict eq 
+			    end 
+			    {
+				exit
+			    } if
+			} loop
+			/DictionaryStack get dup length 1 sub 1 exch getinterval 
+			{
+			    begin
+			} forall
+			//PackageName //MajorVersion //MinorVersion findpackage beginpackage
+			(Process entered... type "executive" to protect yourself\n) print
+			cvx stopped pop
+			ExecutiveErrorHandler { 
+			    (Exiting entered process\n) print 
+			}
+		    } fork 
+		end
+	    } def
+
+	    /step {
+		setup_break {
+		    dup type /dicttype ne {
+			dup /State get /zombie ne {
+			    % Lets set some breakpoints!
+			    dup [ exch dup null 0 null 5 -1 roll null null 1 ]
+			    dup { 
+				{
+				    clearbreakpoint
+				} stopped {
+				    pop pop
+				} if 
+				{
+				    clearbreakpoint
+				} stopped {
+				    pop pop
+				} if
+			    } append cvx
+			    exch aload pop 8 index /step bld_break append cvx bind
+			    setbreakpoint
+			    5 -1 roll /step bld_break append cvx bind setbreakpoint
+			    continueprocess 
+			} {
+			    (Hmmm.. that is a zombie process you want me to step... can't do that.\n) print
+			} ifelse
+		    } {
+			pop (Doesn't work on a snapshot\n) print
+		    } ifelse
+		} {
+		    (I cannot figure out who you are talking about\n) print
+		} ifelse
+	    } def
+
+	    /next {
+		setup_break {
+		    dup type /dicttype ne {
+			dup
+			trimmer dup length 1 sub -1 0 
+			{ 
+			    dup 2 index exch get is_array_exec? {
+				exit
+			    } {
+				pop
+			    } ifelse 
+			} for
+			dup type /integertype eq {
+			    get 1 get % p a
+			    /do_next self send
+			} {
+			    pop pop
+			    (I don't know how to step this\n) print
+			} ifelse
+		    } {
+			pop (Doesn't work on a snapshot\n) print
+		    } ifelse
+		} {
+		    (Not quite sure who you are talking about\n) print
+		} ifelse
+	    } def
+
+	    /do_next { % p a
+		exch dup [ exch dup 4 index 0 null 5 -1 roll 8 -1 roll null 1 ]
+		dup {
+		    {
+			clearbreakpoint
+		    } stopped {
+			pop pop
+		    } if 
+		    {
+			clearbreakpoint
+		    } stopped {
+			pop pop
+		    } if
+		} append cvx
+
+		exch aload pop 8 index /step bld_break append cvx bind
+		setbreakpoint
+		5 -1 roll /step bld_break append cvx bind setbreakpoint
+		continueprocess 
+	    } def
+
+	    /stepup { % int proc
+		dup /ExecutionStack get 3 -1 roll get dup is_array_exec? {
+		    1 get /do_next self send
+		} {
+		    pop pop (I don't know how to stop there\n) print
+		} ifelse
+	    } def
+
+	    /clump_start { % [rebuild-array] {clump-name} => -
+		clump_cnt 0 eq {
+		    /clump_name exch def
+		    /rebuild_info exch def
+		    /clump_data [] def
+		    /clump_cnt clump_cnt 1 add def
+		} {
+		    pop pop
+		} ifelse
+	    } def
+
+	    /clump_add { % process array start length obj => -
+		5 copy [ 6 1 roll ] clump_data exch arrayappend /clump_data exch def
+	    } def
+
+	    /clump_end { % - => -
+		/clump_cnt clump_cnt 1 sub def
+		clump_cnt 0 eq {
+		    status_info status_cnt 25 string cvs cvn 
+		    [ clump_name clump_data rebuild_info ] put
+		    (breakpoint % set\n) [status_cnt] printf
+		    /status_cnt status_cnt 1 add def
+		} if
+	    } def
+
+	    % name array dict off
+	    /set_break {
+		exch dup /ParentDictArray known {
+		    255 string cvs (.) append
+		} {
+		    pop ()
+		} ifelse
+		4 -1 roll 255 string cvs append cvn
+		/bld_break self send 
+		1 exch
+		null 5 1 roll
+		clump_add
+		setbreakpoint 
+	    } def
+
+	    % name array dict off
+	    /set_trace {
+		exch dup /ParentDictArray known {
+		    ClassDecode (.) append
+		} {
+		    pop ()
+		} ifelse
+		exch dup 0 eq {
+		    pop
+		    3 -1 roll 255 string cvs append
+		    dup (\\In  ) exch append /bld_trace self send
+		    null 3 index 0 1 5 -1 roll
+		    clump_add setbreakpoint 
+		    (-/Out ) exch append 
+		    /bld_trace self send
+		    null 3 1 roll null 1 3 -1 roll
+		    clump_add setbreakpoint 
+		} {
+		    pop pop pop pop
+		} ifelse
+	    } def
+
+	    % This removes the top object under the .debug.cont statement.
+	    % We do this to kill the
+            %     [.object_exec {/foo 'standarderroraction' 'stop'}]
+	    % action for errors.
+	    %
+	    /cut_top_obj {
+		currentprocess {
+		    10 dict 
+		    begin
+			/cur exch def
+			true setdebugger
+			{
+			    .debug_cont
+			} 0 get
+			cur /ExecutionStack get dup length 1 sub -1 0 {
+			    2 copy get 3 index eq {
+				1 sub cur /EStackEdit [ 1 5 -1 roll ] put
+				exit
+			    } {
+				pop
+			    } ifelse
+			} for
+			pop pop
+			cur continueprocess
+		    end
+		} fork pop pop breakpoint
+	    } def
+
+	    /bld_break { % name => array
+		[
+		    {
+			/NeWS 3 0 knownpackage false eq {
+			    /NeWS 3 0 findpackage beginpackage
+			} if
+		    } /exec cvx
+
+		    (DbgSuspend) break_style 3 string cvs append cvn load /exec cvx
+		    6 -1 roll /dbgbreakpoint load /exec cvx 
+		    (DbgResume) break_style 3 string cvs append cvn load /exec cvx
+		] cvx bind
+	    } def
+
+	    /bld_catch {
+		[ 
+		    /pop cvx
+		    /cut_top_obj //DbgState /send cvx
+		    6 -1 roll /bld_break self send aload pop
+		] cvx bind
+	    } def
+
+	    /bld_unstopped {
+		[ /stoppedpending? load /exec cvx false /eq cvx 6 -1 roll bld_catch /if cvx ] cvx bind
+	    } def
+
+	    /bld_trace { %  str => array
+		[
+		    {
+			/NeWS 3 0 knownpackage false eq {
+			    /NeWS 3 0 findpackage beginpackage
+			} if
+			currentprocess /ExecutionStack get length 10 sub
+			dup 0 lt { 
+			    pop 1 
+			} if
+			dup //DbgState /ticks get length gt {
+			    pop //DbgState /ticks get
+			} {
+			    //DbgState /ticks get 0 3 -1 roll getinterval
+			} ifelse
+		    } aload length 2 add -1 roll (:) append
+		    {
+			append currentprocess /OperandStack get dup 
+			length 3 sub 0 exch getinterval
+			dup length 0 eq {
+			    pop ( Empty stack)
+			} {
+			    () exch {
+				exch ( ) append exch
+				dup type {
+				    /stringtype {
+					(\() exch /Dbg_fixstring //DbgState send append (\)) append
+				    }
+				    /nametype {
+					dup xcheck not {
+					    (/) exch 255 string cvs append
+					} {
+					    255 string cvs 
+					} ifelse
+					append
+				    } def
+				    /Default {
+					255 string cvs append 
+				    }
+				} case
+			    } forall
+			} ifelse
+			append (\n) append 
+		    } aload pop /do_printf self /send cvx
+		] cvx bind
+	    } def
+
+	    /?installed {
+		is_installed
+	    } def
+
+	    /set_installed {
+		/is_installed exch def
+	    } def
+
+	    /get_procs {
+		/?zombies self send not {
+		    default_process type /processtype eq {
+			default_process /State get /zombie eq {
+			    /default_process null store
+			} if
+		    } if
+		} if
+
+		[
+		    getprocesses {
+			{
+			    dup /debugger_slave known not {
+				dup /Execee get {
+				    .X11_exec
+				} 0 get eq 
+				{ 
+				    pop 
+				} if
+			    } {
+				pop
+			    } ifelse
+			} forall
+		    } forall
+		]
+	    } def
+
+	    /do_stop { % - => -
+		/?debugger self send
+		{
+		    debuggers currentprocess /Stdout get undef
+		    debuggers currentprocess undef
+
+		    debuggers length 0 eq {
+			/do_reset self send
+		    } {
+			currentprocess null {
+			    clearerrorbreakpoint
+			} stopped { 
+			    pop pop 
+			} if
+		    } ifelse
+		    (debugger removed\n) print
+		} if
+	    } def
+
+	    % Reset the debugger state.
+	    %
+	    % Order is important here!
+	    %
+	    /do_reset {
+		% first, reset all the error handlers so if anything strange happens,
+		% they can deal with them on their own.
+		%
+		geterrorbreakpoints {
+		    aload pop pop clearerrorbreakpoint
+		} forall
+
+		getbreakpoints {
+		    aload pop pop clearbreakpoint
+		} forall
+
+		% clear the status info
+
+		/clump_data null def
+		/clump_name null def
+		/status_info 40 dict def
+		/status_cnt 1 def
+		/clump_cnt 0 def
+		/rebuild_info null def
+		/snap_cnt 0 def
+		/snap_dict 100 dict def
+
+		% clear lots of other things
+
+		getprocesses {
+		    {
+			dup /debugger_slave known {
+			    dup killprocess
+			} {
+			    dup /BreakName known {
+				dup continueprocess
+			    } if
+			} ifelse
+			pop
+		    } forall
+		} forall
+
+		/stopped_processes 100 dict def
+		/debuggers 100 dict def
+		/default_process null def
+		false /set_installed self send
+
+		log_file null ne {
+		    log_file closefile
+		    /log_file null def
+		} if
+	    } def
+
+	    /setup_break {  % [process|name|PID|null] => -
+		/?debugger self send {
+		    dup type /processtype ne {
+			dup null eq {
+			    pop default_process dup null eq {
+				pop false
+			    } {
+				true
+			    } ifelse
+			} {
+			    dup type /integertype eq {
+				/get_procs self send {
+				    dup /PID known {
+					dup /PID get 2 index eq {
+					    exch pop true exit
+					} {
+					    pop
+					} ifelse
+				    } {
+					pop
+				    } ifelse
+				} forall
+			    } {
+				dup type /nametype eq {
+				    { 
+					dup 255 string cvs cvi 
+				    } stopped {
+					pop /get_procs self send {
+					    dup /name known {
+						dup /name get 2 index eq { 
+						    exch pop true exit 
+						} { 
+						    pop 
+						} ifelse
+					    } {
+						pop
+					    } ifelse
+					} forall
+				    } {
+					{
+					    exch pop snap_dict exch get true 
+					} stopped {
+					    pop pop false
+					} if
+				    } ifelse
+				} if
+			    } ifelse
+			    dup true ne { 
+				pop false 
+			    } if
+			} ifelse
+		    } {
+			true
+		    } ifelse
+		} {
+		    (no debugger installed\n) print 
+		    pop false
+		} ifelse
+	    } def
+
+	    /save_self { % process => -
+		stopped_processes exch 
+		dup /name known {
+		    dup /name get
+		} {
+		    1
+		} ifelse
+		put
+	    } def
+
+	    /unsave_self {
+		stopped_processes exch undef
+	    } def
+
+	    /do_printf {
+		/default_process currentprocess def
+		dup type /arraytype eq {
+		    [ 3 1 roll ]
+		} {
+		    [ exch ]
+		} ifelse
+		
+		debuggers length 0 ne {
+		    createevent dup begin
+			/Name /debugger def
+			/Action /printf def
+			/ClientData 2 index def
+		        /whoami currentprocess def
+		    end	sendevent
+		    
+		    debuggers {
+			pop
+			dup type /processtype eq {
+			    pop
+			} {
+			    1 index aload pop 
+			    dup type /stringtype eq {
+				1 index exch writestring flushfile
+			    } {
+				fprintf
+			    } ifelse
+			} ifelse
+		    } forall
+		    log_file null ne {
+			log_file 1 index aload pop 
+			dup type /stringtype eq {
+			    1 index exch writestring flushfile
+			} {
+			    fprintf
+			} ifelse
+			
+		    } if
+		    pop
+		} { 
+		    log_file null ne {
+			log_file 1 index aload pop 
+			dup type /stringtype eq {
+			    1 index exch writestring flushfile
+			} {
+			    fprintf
+			} ifelse
+			
+		    } if
+		    console exch aload pop fprintf
+		} ifelse
+	    } def
+
+	    /?debugger { % - => bool
+		debuggers currentprocess known {
+		    true 
+		} {
+		    debuggers currentprocess /Stdout get known {
+			debuggers currentprocess /Stdout get get currentprocess eq
+		    } {
+			currentprocess /debugger_bypass known
+		    } ifelse
+		} ifelse
+	    } def
+
+	    /check_pid { % process => process
+		dup /PID known not {
+		    ?zombies {
+			dup /save_self self send
+		    } if
+		    dup /PID current_pid {put} stopped {
+			pop pop pop
+		    } if
+		    /current_pid current_pid 1 add def
+		} if
+	    } def
+
+	    /first_num { % str => -
+		dup mark exch {
+		    dup dup (0) 0 get ge exch (9) 0 get le and {
+			exit
+		    } {
+			pop
+		    } ifelse
+		} forall
+		dup type /marktype eq {
+		    pop false
+		} {
+		    exch pop 1 string dup 0 4 -1 roll put search
+		} ifelse
+	    } def
+
+	    /first_alpha { % str  => -
+		dup mark exch {
+		    dup dup (a) 0 get ge exch dup (z) 0 get le 3 -1 roll and 
+		    exch dup (A) 0 get ge exch (Z) 0 get le and or {
+			exit
+		    } {
+			pop
+		    } ifelse
+		} forall
+		dup type /marktype eq {
+		    false
+		} {
+		    exch pop 1 string dup 0 4 -1 roll put search
+		} ifelse
+	    } def
+
+	    /format-comp {
+		10 dict 
+		begin
+		    /str () def
+		    {
+			(%) search
+			{
+			    /str str ( \() append 3 -1 roll append (\) append ) append def
+			    pop first_alpha {
+				/fmt exch def
+				0 get
+				dup comp-progs exch known {
+				    comp-progs exch get exec
+				    bld_fmt append
+				    /str str 3 -1 roll append def
+				} {
+				    (unknown formatting option\n) print exit
+				} ifelse
+			    } {
+				(syntax error\n) print exit
+			    } ifelse
+			} {
+			    exit
+			} ifelse
+		    } loop
+
+		    % remind... merge this two statements
+		    /str str ( \() append 3 -1 roll append (\) append ) append def
+		    /str ({ 0 string ) str append ( exch pop }) append def
+		    str cvx exec
+		end
+	    } def
+
+	    /comp-progs 
+	    dictbegin
+		(B) 0 get {
+		    ( 1 index /BreakName known {1 index /BreakName get 99 string cvs} {\(\)} ifelse )
+		} def
+		(C) 0 get {
+		    ( 1 index ClassDecode )
+		} def
+		(D) 0 get {
+		    ( 1 index /DictionaryStack get length 99 string cvs )
+		} def
+		(E) 0 get {
+		    ( 1 index /ExecutionStack get length 99 string cvs )
+		} def
+		(N) 0 get {
+		    ( 1 index /PID known { 1 index /PID get 99 string cvs} { \(\) } ifelse )
+		} def
+		(O) 0 get {
+		    ( 1 index /OperandStack get length 99 string cvs )
+		} def
+		(P) 0 get {
+		    ( 1 index 99 string cvs )
+		} def
+		(R) 0 get {
+		    ( 1 index /name known {1 index /name get 99 string cvs } {\(\)} ifelse )
+		} def
+		(S) 0 get {
+		    ( 1 index /State get 99 string cvs )
+		} def
+		(V) 0 get {
+		    ( 1 index /EventQueue get length 99 string cvs )
+		} def
+		(c) 0 get { % current canvas
+		    ( gsave 1 index /GraphicsState get setstate currentcavas grestore 99 string cvs )
+		} def
+		(d) 0 get { % top object on dstack
+		    ( 1 index /DictionaryStack get dup length 1 sub get 99 string cvs )
+		} def
+		(e) 0 get { % top object on estack
+		    ( 1 index /ExecutionStack get dup length 1 sub get 99 string cvs )
+		} def
+		(i) 0 get { % sys id of process
+		    ( 1 index 255 string cvs \(,\) search pop \(\\\(\) search pop pop pop 3 1 roll pop pop )
+		} def
+		(o) 0 get { % top object on ostack
+		    ( 1 index /OperandStack get dup length 1 sub get 99 string cvs )
+		} def
+		(p) 0 get {
+		    ( 1 index /ProcessName get )
+		} def
+		(s) 0 get { % current send target
+		    ( 1 index /SendStack get dup length 0 ne { 0 get 255 string cvs } { pop \(\)} ifelse)
+		} def
+		(v) 0 get {
+		    ( 1 index /EventQueue get 99 string cvs )
+		} def
+		(z) 0 get { 
+		    ( 1 index /Priority get 25 string cvs )
+		} def
+	    dictend 
+	    def
+
+	    /bld_fmt { % - => str
+		fmt () ne {
+		    10 dict 
+		    begin
+			/q fmt (?) search {
+			    pop pop pop true
+			} {
+			    pop false
+			} ifelse 
+			def
+			/f fmt (!) search {
+			    pop pop pop true
+			} {
+			    pop false
+			} ifelse 
+			def
+			/r fmt (-) search {
+			    pop pop pop true
+			} {
+			    pop false
+			} ifelse 
+			def
+			/n fmt first_num {
+			    pop exch append cvi
+			} {
+			    pop 0
+			} ifelse 
+			def
+
+			()
+			n 0 eq {
+			    q {
+				( dup length 0 eq {pop} {append} ifelse ) append
+			    } if
+			} {
+			    q {
+				( dup length 0 eq { pop } \{ ) append
+			    } if
+
+			    r {
+				(dup length % lt {dup length % exch sub blanks 0 3 -1 roll getinterval append}if )
+			    } {
+				(dup length % lt {dup length % exch sub blanks 0 3 -1 roll getinterval exch append}if )
+			    }
+			    ifelse 
+			    [n n] sprintf append
+
+			    f {
+				r {
+				    (dup length % gt { 0 % getinterval  } if ) [ n n ]
+				} {
+				    (dup length % gt { dup length % sub % getinterval } if ) [n n n]
+				} ifelse 
+				sprintf append
+			    } if
+
+			    ( append ) append
+
+			    q { 
+				( \} ifelse ) append 
+			    } if
+			} ifelse
+		    end
+		} {
+		    ( append )
+		} ifelse
+	    } def
+
+	    /psformat-out psformat-raw format-comp def
+
+	    /ClassDecode { % obj => str
+		dup /ParentDictArray known {
+		    dup /ParentDictArray get dup type /arraytype eq {
+			pop 
+			dup /ClassName get 255 string cvs
+			exch /ObjectName exch send 255 string cvs
+			2 copy eq { 
+			    pop 
+			} { 
+			    exch (, name\() append exch append (\)) append
+			} ifelse
+			(class\() exch append (\)) append
+		    } {
+			dup /ClassName get 255 string cvs 
+			exch /ObjectName exch send 255 string cvs
+			2 copy eq { 
+			    pop 
+			} { 
+			    exch (, name\() append exch append (\)) append
+			} ifelse
+			(instance\(class\() exch append (\)\)) append exch pop
+		    } ifelse
+		} {
+		    pop ()
+		} ifelse
+	    } def
+
+	    /is_array_exec? { % array => bool
+		dup type /arraytype eq {
+		    0 get {
+			.array_exec_cont {
+			    true
+			}
+			.array_exec_unbind_cont {
+			    true
+			}
+			.array_exec_unbind_debug_cont {
+			    true
+			}
+			.packedarray_exec_cont {
+			    true
+			}
+			.packedarray_exec_unbind_cont {
+			    true
+			}
+			.packedarray_exec_unbind_debug_cont {
+			    true
+			}
+			/Default {
+			    false
+			}
+		    } case
+		} {
+		    pop false
+		} ifelse
+	    } def
+
+	    /get_executer { % array => obj
+		dup is_array_exec? {
+		    dup 2 get 1 sub exch 1 get exch get
+		} {
+		    pop null
+		} ifelse
+	    } def
+
+	    % This trims the estack down to something the user might want to see
+	    %
+	    /trimmer { % process => trimmed_estack
+		/debug 1 1 knownpackage not {
+		    /debug 1 1 findpackage beginpackage
+		} if
+		/ExecutionStack get dup length 0 1 3 -1 roll 1 sub {
+		    dup 2 index exch get dup type /arraytype eq {
+			0 get
+		    } if
+		    {
+			.debug_cont
+		    } 0 get eq { 
+			exit 
+		    } { 
+			pop 
+		    } ifelse
+		} for
+		dup type /integertype eq 
+		{
+		    0 exch getinterval
+		} {
+		    dup length 1 sub -1 0 { % estack index
+			dup 2 index exch get dup is_array_exec? {
+			    1 get /dbgbreakpoint load eq {
+				1 sub exit
+			    } {
+				pop
+			    } ifelse
+			} {
+			    pop pop
+			} ifelse
+		    } for
+		    dup type /integertype eq {
+			1 add 0 exch getinterval
+		    } if
+		} ifelse
+	    } def
+
+	    /top_estack { % process => -
+		trimmer dup length 1 sub -1 0 {
+		    1 index exch get dup is_array_exec? {
+			array_dump
+			exit
+		    } {
+			pop
+		    } ifelse
+		} for
+		exch pop
+	    } def
+
+	    /go_up { % proc 
+	    } def
+
+	    /go_down {
+	    } def
+
+	    /whereproc { % proc => -
+		setup_break {
+		    10 dict 
+		    begin
+			/estack_off 0 def
+			trimmer
+			dup length 20 gt {
+			    true exch
+			    dup length 20 sub 
+			    dup /estack_off exch def
+			    20 getinterval
+			} { 
+			    false exch 
+			} ifelse
+			dup length 1 sub -1 0
+			{
+			    dup estack_off add 255 string cvs dup print length 1 eq 
+			    {
+				(  )
+			    } {
+				( )
+			    } ifelse 
+			    print
+
+			    1 index exch get
+			    dup type /arraytype eq {
+				dup is_array_exec? {
+				    array_dump print
+				} {
+				    dup 0 get {
+					.parse_token { 
+					    (at: ) print 0 2 getinterval == 
+					}
+					.loop_cont { 
+					    (at: [% %]\n) exch printf 
+					}
+					.send_cont { 
+					    (at: ['.send_cont' from %]\n) exch 1 get [ exch ] printf 
+					}
+					.for_integer_cont {
+					    (at: [% next: % by: % end: % for %]\n) exch printf
+					}
+					.for_real_cont {
+					    (at: [% next: % by: % end: % for %]\n) exch printf
+					}
+					.repeat_cont {
+					    (at: [% % interations left for %]\n) exch printf
+					}
+					/Default { 
+					    (at: ) print == 
+					}
+				    } case
+				} ifelse
+			    } {
+				(at: ) print ==
+			    } ifelse
+			} for
+			pop {
+			    (   at: ... \(omitted\)\n) print
+			} if
+		    end
+		} {
+		    (not quite sure who you want me to look at\n) print
+		} ifelse
+	    } def
+
+	    /array_dump {
+		dup 1 get rcheck {
+		    1 2 getinterval aload pop 1 sub dup 6 gt {
+			(at: \{... ) 3 1 roll dup 6 sub
+		    } {
+			(at: \{) 3 1 roll 0
+		    } ifelse 
+		    1 3 index length 1 sub 
+		    dup 4 index sub 6 gt {
+			pop 2 index 6 add (...\}\n) 
+		    } {
+			(\}\n) 
+		    } ifelse 
+		    7 1 roll {
+			() exch
+			dup 3 index eq {
+			    exch (*) append exch
+			} if
+			3 index exch get dup type {
+			    /stringtype {
+				Dbg_fixstring (\)) append (\() exch append append
+			    }
+			    /nametype {
+				dup xcheck not exch 255 string cvs exch {
+				    (/) exch append
+				} if
+				append
+			    } 
+			    /Default {
+				255 string cvs append
+			    }
+			} case
+			( ) append 4 -1 roll exch append 3 1 roll
+		    } for
+		    pop pop exch append 
+		} {
+		    1 get 20 string cvs (\n) append (at: ) exch append
+		} ifelse
+	    } def
+
+	    /Dbg_string_magic
+	    dictbegin
+		(\b) 0 get (\\b) def
+		(\f) 0 get (\\f) def
+		(\n) 0 get (\\n) def
+		(\r) 0 get (\\r) def
+		(\t) 0 get (\\t) def
+		(\() 0 get (\\\() def
+		(\)) 0 get (\\\)) def
+		(\\) 0 get (\\\\) def
+	    dictend 
+	    def
+
+	    /Dbg_fixstring {
+		() exch {
+		    dup Dbg_string_magic exch known {
+			Dbg_string_magic exch get
+		    } {
+			(0) dup 0 4 -1 roll put
+		    } ifelse
+		    append
+		} forall
+	    } def
+
+	    % This is a general utility to execute a object in another process
+	    % and return the top object left on the stack.
+	    %
+	    % For clarity, I decided to use a dictionary to make it a bit more obvious
+	    % what was happening (a older version is included below).
+	    %
+	    % This will fall apart on a version of NeWS where pause is a noop.  
+	    % A monitor would have to be correctly (ab)used in that case.  TBD
+	    %
+	    /execprocess {  % object process => obj
+		10 dict 
+		begin
+		    /proc exch def
+		    proc /State get /zombie ne {
+			/obj exch def
+			/state proc /State get def
+			/mon createmonitor def
+			proc suspendprocess                       % Slow it down
+			proc /EStackEdit [ 
+			    0                                     % insert
+			    proc /ExecutionStack get length 1 sub % where
+			    [
+				{
+				    .object_exec
+				} 0 get
+				
+				[ 
+				    mon 
+				    {
+					/obj stopped pop
+				    } aload length array astore
+				    { 
+					monitor breakpoint {pop} stopped pop breakpoint 
+				    } aload pop 
+				] cvx bind
+				dup 1 get 0 /obj load put  % fill it in...
+			    ]
+			] put
+			proc continueprocess pause
+			mon {} monitor  % We want to let whatever it was complete
+			proc /State get /zombie ne {
+			    proc /OperandStack get dup length 1 sub dup 0 ge {
+				get  % Top obj
+			    } {
+				pop pop null
+			    } ifelse
+			    proc continueprocess pause    % Let it remove the top obj
+			    state /suspended eq {
+				proc /EStackEdit [ 
+				    1                                     % delete
+				    proc /ExecutionStack get length 1 sub % where
+				] put
+			    } {
+				proc continueprocess
+			    } ifelse
+			} {
+			    null
+			} ifelse
+		    } {
+			(that is a zombie process!\n) print
+			pop
+		    } ifelse
+		end
+	    } def
+	    currentdict /DbgState undef % Avoid ref-loops
+	classend 
+	def
+
+	/Dbg_setup_break {
+	    /setup_break //DbgState send
+	} def
+
+	/DbgPolicy 
+	dictbegin
+	    currentprocess /errordict get { 
+		pop dup /handleerror ne {/unstopped def} {pop} ifelse
+	    } forall
+	    /killprocess /pass def
+	dictend 
+	def
+
+	/DbgPreferences 
+	dictbegin
+	    % Load in users .user.ps after all the system settings
+	    %
+	    mark {
+		(HOME) getenv (/.debug.ps) append file cvx exec
+	    } stopped cleartomark
+	dictend 
+	def
+
+	%  Controlling the debugger
+
+	/dbgsnap { % Snapshot current execution state
+	    /?installed //DbgState send {
+		dictbegin
+		    currentprocess /check_pid //DbgState send { 
+			def 
+		    } forall
+		    /DictionaryStack [ DictionaryStack aload pop pop ] def 
+		    % Lets avoid a reference loop
+		    /ExecutionStack [ ExecutionStack aload pop pop pop ] def 
+		    % Make dbgwhere's job easier
+		    /Stdout null def
+		dictend
+		//DbgState dup /snap_dict get exch
+		dup /snap_cnt get 1 add dup 3 -1 roll /snap_cnt 3 -1 roll put 3 -1 roll put
+		(Snapshot % saved\n) [//DbgState /snap_cnt get] /do_printf //DbgState send
+	    } {
+		(dbgsnap incountered with no debugger installed\n) /do_printf //DbgState send
+	    } ifelse
+	} def
+
+	/dbglistsnaps {
+	    /?debugger //DbgState send {
+
+		//DbgState /snap_dict get dup length 0 eq {
+		    pop
+		    (no snapshots saved\n) print
+		} {
+		    {
+			(snapshot #% of PID %\n) [ 4 2 roll /PID get ] printf
+		    } forall
+		} ifelse
+	    } {
+		(You are not a debugger\n) print
+	    } ifelse
+	} def
+
+	/dbgdeletesnap {
+	    /?debugger //DbgState send {
+		255 string cvs cvi //DbgState /snap_dict get exch undef
+	    } {
+		(You are not a debugger\n) print
+	    } ifelse
+	} def
+
+
+	/dbgstart {
+	    /NeWS 3 0 knownpackage not {
+		/NeWS 3 0 findpackage beginpackage
+	    } if
+	    //DbgState /debuggers get currentprocess /Stdout get known not {
+
+		/debugger_starter //DbgState send
+
+		true setdebugger
+
+		currentprocess /ProcessName (debugger )
+		//DbgState /installed_debuggers get 255 string cvs append put
+		//DbgState /installed_debuggers //DbgState /installed_debuggers get 1 add put
+		currentprocess null null seterrorbreakpoint
+
+		//DbgState /debuggers get currentprocess /Stdout get currentprocess put
+
+		(debugger installed\n) print
+	    } if
+	} def
+
+	/dbgstop {
+	    /do_stop //DbgState send
+	} def
+
+	/dbgreset {   % - => -
+	    /do_reset //DbgState send
+	} def
+
+	/dbgopenlog {  % str => -
+	    /?debugger //DbgState send {
+		(w) file //DbgState /log_file 3 -1 roll put
+	    } {
+		(You are not a debugger\n) print
+	    } ifelse
+	} def
+
+	/dbgcloselog { % - => -
+	    /?debugger //DbgState send {
+
+		//DbgState /log_file get dup null ne {
+		    closefile
+		    //DbgState /log_file null put
+		} if
+	    } {
+		(You are not a debugger\n) print
+	    } ifelse
+	} def
+
+	/dbglogfile { % - => -
+	    /?debugger //DbgState send {
+
+		//DbgState /log_file get
+	    } {
+		(You are not a debugger\n) print
+	    } ifelse
+	} def
+
+	%  Client Utilities
+
+	/dbgregister {
+	    true
+	    //DbgState /stopped_processes get {
+		3 index eq {
+		    dup currentprocess ne {
+			dup /name undef
+			dup (Process unregistered\n) exch /psformat-out //DbgState send
+			append /do_printf //DbgState send
+			//DbgState /stopped_processes get exch 1 put
+		    } {
+			pop pop false exit
+		    } ifelse
+		} {
+		    pop
+		} ifelse
+	    } forall
+	    {
+		currentprocess dup /name 3 index put
+		/check_pid //DbgState send 
+		//DbgState /stopped_processes get exch 3 -1 roll put
+		/?installed //DbgState send {
+		    (Process registered\n) currentprocess /psformat-out //DbgState send append 
+		    /do_printf //DbgState send
+		} if
+	    } {
+		pop
+	    } ifelse
+	} def
+
+	/dbgbreakpoint {
+	    /?installed //DbgState send {
+		currentprocess /check_pid //DbgState send
+		dup /save_self //DbgState send
+		dup /BreakName 4 -1 roll put
+		dup (process stopped ) exch
+		/top_estack //DbgState send append exch
+		/psformat-out //DbgState send append /do_printf //DbgState send
+		breakpoint
+		/?zombies //DbgState send false eq {
+		    currentprocess /unsave_self //DbgState send
+		} if
+		currentprocess /BreakName undef
+		/?zombies //DbgState send
+		false eq {
+		    currentprocess /unsave_self //DbgState send 
+		} if
+	    } {
+		pop (dbgbreakpoint encountered with no debugger installed!\n) 
+		/do_printf //DbgState send
+	    } ifelse
+	} def
+
+	/dbgprintf {
+	    (Message from:\n) currentprocess /psformat-out //DbgState send append /do_printf //DbgState send
+	    /do_printf //DbgState send
+	} def
+
+	%     This has several properties and several problems.
+	%
+	%     Pros:
+	%       1) Events remain in the inputqueue and new events 
+	%          that come in while suspended get handled correctly.
+	%
+	%       2) The system doesn't block the input queue while the 
+	%          process is stopped when a sync event comes in.
+	%
+	%       3) Resuming will return that process back to exactly 
+	%          the state it was in before it hit the breakpoint
+	%           (and correctly update any new events that have come in)
+	%
+	%     Cons:
+	%       1) Things might run out of order (since the 
+	%          inputqueue is unblocked)
+	%
+
+	/DbgSuspend2 {
+	    currentprocess /EventQueue get {
+		/Interest get /Synchronous get {
+		    unblockinputqueue
+		} if
+	    } forall
+
+	    currentprocess /sync_interests [
+		currentprocess /Interests get {
+		    dup /Synchronous get {
+			dup revokeinterest
+			dup /Synchronous false put
+			dup expressinterest
+		    } {
+			pop
+		    } ifelse
+		} forall 
+	    ] put
+	} def
+
+	/DbgResume2 {
+	    currentprocess /sync_interests known {
+		currentprocess /sync_interests get {
+		    dup revokeinterest
+		    dup /Synchronous true put
+		    expressinterest
+		} forall
+		currentprocess /sync_interests undef
+
+		currentprocess /EventQueue get {
+		    /Interest get /Synchronous get {
+			null blockinputqueue
+		    } if
+		} forall
+	    } if
+	} def
+
+	/DbgSuspend1 {
+	} def
+	/DbgResume1 {
+	} def
+
+	% Debugger Status
+
+	/dbgstatus {
+	    /?debugger //DbgState send {
+
+		//DbgState /status_info get length 0 eq {
+		    (nothing to show\n) print
+		} {
+		    //DbgState /status_info get {
+			0 get [ 3 1 roll ] (%\t%\n) exch printf
+		    } forall
+		} ifelse
+	    } {
+		(You are not a debugger\n) print
+	    } ifelse
+	} def
+
+	/dbgdelete {
+	    /?debugger //DbgState send {
+		25 string cvs cvn
+		dup //DbgState /status_info get exch 2 copy known {
+		    get 1 get {
+			aload pop pop clearbreakpoint 
+		    } forall
+		    //DbgState /status_info get exch undef
+		} {
+		    (Unknown breakpoint\n) print
+		    pop pop pop
+		} ifelse
+	    } {
+		(You are not a debugger\n) print
+	    } ifelse
+	} def
+
+	/dbglistbreaks {
+	    /?debugger //DbgState send {
+
+		[
+		    /get_procs //DbgState send {
+			dup /BreakName known not {
+			    pop 
+			} if
+		    } forall
+		] dup length 0 eq {
+		    pop
+		    (no processes stopped in a breakpoint\n) print
+		} {
+		    {
+			/check_pid //DbgState send
+			/psformat-out //DbgState send print
+		    } forall
+		} ifelse
+	    } {
+		(You are not a debugger\n) print
+	    } ifelse
+	} def
+
+	/dbgps {
+	    /?debugger //DbgState send {
+		/get_procs //DbgState send {
+		    /check_pid //DbgState send
+		    /psformat-out //DbgState send print
+		} forall
+	    } {
+		(You are not a debugger\n) print
+	    } ifelse
+	} def
+
+	/dbgcleanzombies {
+	    /?debugger //DbgState send {
+		//DbgState /stopped_processes 100 dict put
+		getprocesses {
+		    {
+			dup /name known {
+			    /stopped_processes //DbgState send exch dup 
+			    /name get put
+			} {
+			    pop
+			} ifelse
+		    } forall
+		} forall
+
+		//DbgState /default_process get dup null ne {
+		    /State get /zombie eq {
+			//DbgState /default_process null put
+		    } if
+		} {
+		    pop
+		} ifelse
+		//DbgState /?zombies get {
+		    /get_procs //DbgState send { 
+			/save_self //DbgState send 
+		    } forall
+		} if
+	    } {
+		(You are not a debugger\n) print
+	    } ifelse
+	} def
+
+	/dbgsetkeepzombies {
+	    /?debugger //DbgState send {
+
+		//DbgState /?zombies 3 -1 roll put
+		dbgcleanzombies
+	    } {
+		(You are not a debugger\n) print
+	    } ifelse
+	} def
+
+	/dbgkeepzombies {
+	    /?debugger //DbgState send {
+
+		//DbgState /?zombies get
+	    } {
+		(You are not a debugger\n) print
+	    } ifelse
+	} def
+
+	/dbgsetpsformat {
+	    /?debugger //DbgState send {
+
+		//DbgState /psformat-raw 2 index put
+		//DbgState /psformat-out 3 -1 roll /format-comp //DbgState send put
+	    } {
+		(You are not a debugger\n) print
+	    } ifelse
+	} def
+
+	/dbgpsformat {
+	    /?debugger //DbgState send {
+
+		//DbgState /psformat-raw get
+	    } {
+		(You are not a debugger\n) print
+	    } ifelse
+	} def
+
+	/dbgsetbreakstyle {
+	    /?debugger //DbgState send {
+
+		//DbgState /break_style 3 -1 roll put
+	    } {
+		(You are not a debugger\n) print
+	    } ifelse
+	} def
+
+	/dbgbreakstyle {
+	    /?debugger //DbgState send {
+
+		//DbgState /break_style get
+	    } {
+		(You are not a debugger\n) print
+	    } ifelse
+	} def
+
+	% Controlling processes
+
+	/dbgcontproc {
+	    /?debugger //DbgState send {
+
+		Dbg_setup_break {
+		    dup type /dicttype ne {
+			continueprocess
+		    } {
+			pop (Doesn't work on a snapshot\n) print
+		    } ifelse
+		} if
+	    } {
+		(You are not a debugger\n) print
+	    } ifelse
+	} def
+
+	/dbgcont {
+	    /?debugger //DbgState send {
+
+		null dbgcontproc
+	    } {
+		(You are not a debugger\n) print
+	    } ifelse
+	} def
+
+	/dbgenterproc {
+	    /?debugger //DbgState send {
+
+		/enter //DbgState send
+	    } {
+		(You are not a debugger\n) print
+	    } ifelse
+	} def
+
+	/dbgenter {
+	    /?debugger //DbgState send {
+		null dbgenterproc
+	    } {
+		(You are not a debugger\n) print
+	    } ifelse
+	} def
+
+	/dbgstack {
+	    /?debugger //DbgState send {
+		null dbgstackproc
+	    } {
+		(You are not a debugger\n) print
+	    } ifelse
+	} def
+
+	/dbgstackproc {
+	    /?debugger //DbgState send {
+		Dbg_setup_break {
+		    /OperandStack get dup length 0 eq {
+                        (Empty stack\n) print
+			pop
+                    } { 
+                        {
+			    255 string cvs print ( ) print
+		        } forall
+		        (\n) print
+                    } ifelse
+		} if
+	    } {
+		(You are not a debugger\n) print
+	    } ifelse
+	} def
+
+	/dbgkillproc {
+	    /?debugger //DbgState send {
+		Dbg_setup_break {
+		    dup type /dicttype ne {
+			dup /State get /zombie ne {
+			    {
+				quit
+			    } exch /execprocess //DbgState send pop
+			} {
+			    (That process is a zombie.\n) print
+			} ifelse
+		    } {
+			pop (Doesn't work on a snapshot\n) print
+		    } ifelse
+		} {
+		    (I am not sure who you want me to kill.\n) print
+		} ifelse
+	    } {
+		(You are not a debugger\n) print
+	    } ifelse
+
+	} def
+
+	/dbgkill {
+	    /?debugger //DbgState send {
+
+		null dbgkillproc
+	    } {
+		(You are not a debugger\n) print
+	    } ifelse
+
+	} def
+
+	/dbgnextproc {
+	    currentprocess /debugger_slave known {
+		currentprocess /debugger_slave get /save_default //DbgState send
+		(exiting the entered process\n) print
+		[ exch /next //DbgState /send cvx ] cvx quit
+	    } {
+		/next //DbgState send
+	    } ifelse
+	} def
+
+	/dbgnext {
+	    null dbgnextproc
+	} def
+
+	/dbgstepup { % int
+	    /?debugger //DbgState send {
+		null dbgstepupproc
+	    } {
+		(You are not a debugger\n) print
+	    } ifelse
+	} def
+
+	/dbgstepupproc { % int proc
+	    /?debugger //DbgState send {
+
+		Dbg_setup_break {
+		    /stepup //DbgState send
+		} if
+	    } {
+		(You are not a debugger\n) print
+	    } ifelse
+
+	} def
+
+	/dbgstepproc { 
+	    currentprocess /debugger_slave known {
+		currentprocess /debugger_slave get /save_default //DbgState send
+		(exiting the entered process\n) print
+		[ exch /step //DbgState /send cvx ] cvx quit
+	    } {
+		/step //DbgState send
+	    } ifelse
+	} def
+
+	/dbgstep {
+	    null dbgstepproc
+	} def
+
+	/dbgexecproc {  %  obj proc => obj
+	    /?debugger //DbgState send {
+		Dbg_setup_break {
+		    dup type /dicttype ne {
+			/execprocess //DbgState send
+		    } {
+			pop (Doesn't work on a snapshot\n) print
+		    } ifelse
+		} {
+		    (Couldn't figure out who you were talking about...\n) print
+		} ifelse
+	    } {
+		(You are not a debugger\n) print
+	    } ifelse
+	} def
+
+	/dbgexec {
+	    /?debugger //DbgState send {
+
+		null dbgexecproc
+	    } {
+		(You are not a debugger\n) print
+	    } ifelse
+
+	} def
+
+	/dbgsuspendproc {
+	    /?debugger //DbgState send {
+
+		Dbg_setup_break {
+		    dup type /dicttype ne {
+			dup suspendprocess 
+			dup dup /ExecutionStack get length 1 sub [ 0 3 -1 roll 
+			    [{
+				    .array_exec
+				} 0 get 
+				{
+				    //PackageName //MajorVersion //MinorVersion knownpackage not {
+					//PackageName //MajorVersion //MinorVersion findpackage beginpackage
+				    } if
+				    /suspended dbgbreakpoint
+				}
+			    ] ] 
+			/EStackEdit exch put
+			continueprocess
+		    } {
+			pop (Doesn't work on a snapshot\n) print
+		    } ifelse
+		} {
+		    (Couldn't figure out what you were talking about...\n) print
+		} ifelse
+	    } {
+		(You are not a debugger\n) print
+	    } ifelse
+
+	} def
+
+	/dbgsuspend {
+	    /?debugger //DbgState send {
+
+		null dbgsuspendproc
+	    } {
+		(You are not a debugger\n) print
+	    } ifelse
+
+	} def
+
+	/dbgwhereproc {
+	    /?debugger //DbgState send {
+
+		/whereproc //DbgState send
+	    } {
+		(You are not a debugger\n) print
+	    } ifelse
+
+	} def
+
+	/dbgwhere {
+	    /?debugger //DbgState send {
+
+		null dbgwhereproc
+	    } {
+		(You are not a debugger\n) print
+	    } ifelse
+
+	} def
+
+	% Silly little utils that don't have a home
+
+	/dbgproc {
+	    /?debugger //DbgState send {
+
+		/setup_break //DbgState send not {
+		    (Couldn't figure out what you were talking about...\n) print
+		} if
+	    } {
+		(You are not a debugger\n) print
+	    } ifelse
+
+	} def
+
+	/dbgwhich {
+	    /?debugger //DbgState send {
+
+		1 index /where 3 -1 roll send {
+		    dup 3 -1 roll get true
+		} {
+		    pop false
+		} ifelse
+	    } {
+		(You are not a debugger\n) print
+	    } ifelse
+
+	} def
+
+	% Browsing/Editing a Process
+
+	/dbgexit {
+	    currentprocess /debugger_slave known {
+		{ 
+		    (Exiting process\n) print 
+		} quit
+	    } {
+		(Your not inside a process!\n) print
+	    } ifelse
+	} def
+
+	% error handlers
+
+	/dbgerrors {
+	    /?debugger //DbgState send {
+
+		10 dict 
+		begin
+		    DbgPolicy {
+			dup currentdict exch known {
+			    dup load 3 -1 roll arrayappend def
+			} {
+			    exch [ exch ] def
+			} ifelse
+		    } forall
+		    (handler        errors\n) print
+		    (=======        ======\n) print
+		    currentdict {
+			exch 255 string cvs dup length 15 exch sub /blanks //DbgState send 0 3 -1 roll getinterval append
+			print
+			==
+		    } forall
+		    (\n) print
+		end 
+	    } {
+		(You are not a debugger\n) print
+	    } ifelse
+
+	} def
+
+	/dbgcatch { 
+	    /?debugger //DbgState send {
+
+		dup DbgPolicy exch /catch put
+		dup null exch {
+		    clearerrorbreakpoint
+		} stopped {
+		    pop pop
+		} if
+		null exch dup /bld_break //DbgState send seterrorbreakpoint 
+	    } {
+		(You are not a debugger\n) print
+	    } ifelse
+
+	} def
+
+	/dbgpass {
+	    /?debugger //DbgState send {
+
+		dup DbgPolicy exch /pass put
+		null exch {
+		    clearerrorbreakpoint
+		} stopped { 
+		    pop pop 
+		} if
+	    } {
+		(You are not a debugger\n) print
+	    } ifelse
+
+	} def
+
+	/dbgunstopped {
+	    /?debugger //DbgState send {
+
+		dup DbgPolicy exch /unstopped put
+		dup null exch {
+		    clearerrorbreakpoint
+		} stopped { 
+		    pop pop 
+		} if
+		null exch dup /bld_unstopped //DbgState send seterrorbreakpoint
+	    } {
+		(You are not a debugger\n) print
+	    } ifelse
+
+	} def
+
+	% breakpoints
+
+
+	% dbgbreak     /name [class|inst|dict] [int] => -
+	%                     /name procedure [int] => -
+	%      /name procedure start length process => -
+	%    process array start length object => -
+
+	/dbgbreak {
+	    dup type /processtype eq 1 index null eq or
+	    {
+		null 5 index 255 string cvs /clump_start //DbgState send
+		4 1 roll 5 -1 roll /bld_break //DbgState send
+		/clump_add //DbgState send
+		setbreakpoint 
+	    } {
+		dup type /integertype ne { 
+		    0 
+		} if
+		3 copy [ 4 1 roll /dbgbreak ] dup (/% % % %) exch sprintf /clump_start //DbgState send
+		exch dup type /nametype eq {
+		    dup where {
+			dup 3 -1 roll get exch 3 -1 roll
+			/set_break //DbgState send
+		    } {
+			(I can't find the requested name\n) print
+		    } ifelse
+		} {
+		    2 index /where 3 -1 roll send {
+			dup 3 index get exch 3 -1 roll
+			/set_break //DbgState send
+		    } {
+			(I can't find the requested name\n) print
+		    } ifelse
+		} ifelse
+	    } ifelse
+	    /clump_end //DbgState send
+	} def
+
+	/dbgbreakclass { % [class|inst|dict] [off] => -
+	    /?debugger //DbgState send {
+		dup type /integertype ne { 
+		    0 
+		} if  % put that offset on the stack
+		2 copy [ 3 1 roll /dbgbreakclass ] dup (% % %) exch sprintf /clump_start //DbgState send
+		1 index {
+		    dup xcheck {
+			3 index 3 index /set_break //DbgState send
+		    } {
+			pop pop
+		    } ifelse
+		} forall
+		pop pop
+		/clump_end //DbgState send
+	    } {
+		(You are not a debugger\n) print
+	    } ifelse
+	} def
+
+	/dbgbreaksupers { % method [class|inst] [int] => -
+	    /?debugger //DbgState send {
+		dup type /integertype ne { 
+		    0 
+		} if
+		3 copy [ 4 1 roll /dbgbreaksupers ] dup (% % % %) exch sprintf /clump_start //DbgState send
+		/superclasses 2 index send 3 -1 roll arrayappend {  % method off dict
+		    dup 3 index known {
+			dup 3 index get    % method off dict array 
+			exch 2 index       % method off array dict off
+			4 index 4 1 roll   % method off method array dict off
+			/set_break //DbgState send
+		    } {
+			pop
+		    } ifelse
+		} forall
+		pop pop
+		/clump_end //DbgState send
+	    } {
+		(You are not a debugger\n) print
+	    } ifelse
+	} def
+
+	/dbgbreaksubclasses { % [class] [int] => -
+	    /?debugger //DbgState send {
+
+		dup type /integertype ne { 
+		    0 
+		} if
+		2 copy [ 3 1 roll /dbgbreakclass ] dup (% % %) exch sprintf /clump_start //DbgState send
+		2 copy dbgbreakclass
+		/subclasses 2 -1 roll send {
+		    pause
+		    1 index dbgbreaksubclasses
+		} forall
+		pop
+		/clump_end //DbgState send
+	    } {
+		(You are not a debugger\n) print
+	    } ifelse
+	} def
+
+	/dbgbreaksuperclasses {
+	    /?debugger //DbgState send {
+
+		dup type /integertype ne { 
+		    0 
+		} if
+		2 copy [ 3 1 roll /dbgbreaksuperclasses ] dup (% % %) exch sprintf /clump_start //DbgState send
+		2 copy dbgbreakclass
+		/superclasses 2 -1 roll send {
+		    pause
+		    1 index dbgbreakclass
+		} forall
+		pop
+		/clump_end //DbgState send
+	    } {
+		(You are not a debugger\n) print
+	    } ifelse
+	} def
+
+	% tracing
+
+	/dbgtrace {
+	    /?debugger //DbgState send {
+		dup type /processtype eq 1 index null eq or
+		{
+		    null 5 index 255 string cvs /clump_start //DbgState send
+		    4 1 roll 5 -1 roll /bld_trace //DbgState send
+		    /clump_add //DbgState send
+		    setbreakpoint 
+		} {
+		    dup type /integertype ne { 
+			0 
+		    } if
+		    3 copy [ 4 1 roll /dbgtrace ] dup (/% % % %) exch sprintf /clump_start //DbgState send
+		    exch dup type /nametype eq {
+			dup where {
+			    dup 3 -1 roll get exch 3 -1 roll
+			    /set_trace //DbgState send
+			} {
+			    (I can't find the requested name\n) print
+			} ifelse
+		    } {
+			2 index /where 3 -1 roll send {
+			    dup 3 index get exch 3 -1 roll
+			    /set_trace //DbgState send
+			} {
+			    (I can't find the requested name\n) print
+			} ifelse
+		    } ifelse
+		} ifelse
+		/clump_end //DbgState send
+	    } {
+		(You are not a debugger\n) print
+	    } ifelse
+	} def
+
+	/dbgtraceclass { % [class|inst|dict] [off] => -
+	    /?debugger //DbgState send {
+		dup type /integertype ne { 
+		    0 
+		} if  % put that offset on the stack
+		2 copy [ 3 1 roll /dbgtraceclass ] dup (/% % %) exch sprintf /clump_start //DbgState send
+		1 index {
+		    dup xcheck {
+			3 index 3 index /set_trace //DbgState send
+		    } {
+			pop pop
+		    } ifelse
+		} forall
+		pop pop
+		/clump_end //DbgState send
+	    } {
+		(You are not a debugger\n) print
+	    } ifelse
+	} def
+
+	/dbgtracesupers {
+	    /?debugger //DbgState send {
+		dup type /integertype ne { 
+		    0 
+		} if
+		3 copy [ 4 1 roll /dbgtracesupers ] dup (/% % % %) exch sprintf /clump_start //DbgState send
+		/superclasses 2 index send 3 -1 roll arrayappend {  % method off dict
+		    dup 3 index known {
+			dup 3 index get    % method off dict array 
+			exch 2 index       % method off array dict off
+			4 index 4 1 roll   % method off method array dict off
+			/set_trace //DbgState send
+		    } {
+			pop
+		    } ifelse
+		} forall
+		pop pop
+		/clump_end //DbgState send
+	    } {
+		(You are not a debugger\n) print
+	    } ifelse
+	} def
+
+	/dbgtracesubclasses {
+	    /?debugger //DbgState send {
+		dup type /integertype ne { 
+		    0 
+		} if
+		2 copy [ 3 1 roll /dbgtraceclass ] dup (/% % %) exch sprintf /clump_start //DbgState send
+		2 copy dbgtraceclass
+		/subclasses 2 -1 roll send {
+		    pause
+		    1 index dbgtracesubclasses
+		} forall
+		pop
+		/clump_end //DbgState send
+	    } {
+		(You are not a debugger\n) print
+	    } ifelse
+	} def
+
+	/dbgtracesuperclasses {
+	    /?debugger //DbgState send {
+		dup type /integertype ne { 
+		    0 
+		} if
+		2 copy [ 3 1 roll /dbgtracesuperclasses ] dup (/% % %) exch sprintf /clump_start //DbgState send
+		2 copy dbgtraceclass
+		/superclasses 2 -1 roll send {
+		    pause
+		    1 index dbgtraceclass
+		} forall
+		pop
+		/clump_end //DbgState send
+	    } {
+		(You are not a debugger\n) print
+	    } ifelse
+	} def
+
+	/dbghelp { % - => -
+	    /NeWS 3 0 knownpackage not {
+		/NeWS 3 0 findpackage beginpackage
+	    } if
+
+	    [
+		(use dbgtopic to get more information on these subjects\n)
+		(\n)
+		(  ex:  /other dbgtopic\n)
+		(\n)
+		(control - debugger control\n)
+		(client - commands from a debugger client\n)
+		(status - debugging status\n)
+		(process - PS process controls\n)
+		(psformat - ps formatting info\n)
+		(errors - commands related to errors\n)
+		(breakpoints - commands related to breakpoints\n)
+		(tracepoints - commands related to tracing\n)
+		(other - everything else\n)
+	    ] { 
+		print 
+	    } forall
+	} def
+
+	/dbgtopic { % name => -
+	    /NeWS 3 0 knownpackage not {
+		/NeWS 3 0 findpackage beginpackage
+	    } if
+	    (\n) print
+	    (--------------\n) print
+
+	    {
+		/control { 
+		    [
+			(dbgstart  - => -       % Establishes the connection as a debugger.\n)
+			(dbgstop - => -         % Terminates the connection as a debugger.\n)
+			(dbgreset - => -        % Resets the debugger state system wide.\n)
+			(dbgopenlog	string => - % Send a copy of all debugging info to a file.\n)
+			(dbgcloselog - => -     % Close the current log file.\n)
+			(dbglogfile	- => file   % return the current log file\n)
+		    ] { 
+			print 
+		    } forall
+		}
+		/client {
+		    [
+			(dbgregister   name => -         % Register this process with the debugger\n)
+			(dbgbreakpoint  name => -        % stop this process and notify the debugger\n)
+			(dbgprintf    string array => -  % Prints a message to all debuggers.\n)
+			(                   string => -\n)
+			(dbgsnap             - => -      % take a snapshot of the current process\n) 
+		    ] { 
+			print 
+		    } forall
+		} 
+		/status {
+		    [
+			(dbgstatus  - => -               % Print a list of all breakpoints and traces.\n)
+			(dbgdelete  number => -          % delete a trace or breakpoint by number.\n)
+			(dbglistbreaks   - => -          % Lists processes stopped at breakpoints\n)
+			(dbgps - => -                    % Prints a list of NeWS processes in the server\n)
+			(dbgcleanzombies  - => -         % clean zombies from debugger databases.\n)
+			(dbgsetkeepzombies  boolean => - % Sets the keepzombies flag\n)
+			(dbgkeepzombies  - => boolean    %  current setting of the keepzombies flag.\n)
+			(dbgsetpsformat  string => -     % Sets the psformat string \(see /psformat\)\n)
+			(dbgpsformat  - => string        % Returns the current psformat string.\n)
+			(dbgsetbreakstyle  int => -      % Sets the breakstyle.\n)
+			(dbgbreakstyle  - => int         % current setting of the breakstyle.\n)
+		    ] { 
+			print 
+		    } forall
+		}
+		/process {
+		    [
+			(dbgcont[proc]       [proc] => - % Continue execution of a process.\n)
+			(dbgenter[proc]       [proc] => - % enter the process\n)
+			(dbgkill[proc]        [proc] => - % kill the process\n)
+			(dbgnext[proc]        [proc] => - % Step the process in the current array\n)
+			(dbgstep[proc]        [proc] => - % Step the process in any array\n)
+			(dbgstepup[proc]  int [proc] => - % Step up to a level in the estack\n)
+			(dbgsuspend[proc]     [proc] => - % Suspend the process.\n)
+			(dbgwhere[proc]       [proc] => - % Print the execution stack of a process.\n)
+			(dbgstack[proc]       [proc] => - % Show the stack of the process.\n)
+			(dbgexec[proc]  obj [proc] => obj % execute the object in the process\n)
+			(dbglistsnaps          - => - % Lists all currently saved snapshots\n)
+			(dbgdeletesnap       num => - % Delete a saved snapshot\n)
+		    ] { 
+			print 
+		    } forall
+		}
+		/psformat {
+		    [
+			(This string is used to format a process description for dbgps,\n)
+			(dbgbreakpoint, dbgregister, dbgprintf, etc.\n)
+			(\n)
+			(The psformat string is composed of arbitrary characters, with a\n)
+			(percent sign \(%\) marking a data specifier.  The syntax for this is:\n)
+			(\n)
+			(    %[[-][!][?]n]f\n)
+			(\n)
+			(where n is a decimal number field width and f is a single character\n)
+			(data selector.  The `-' indicates that the data should be right\n)
+			(justified in the field, `!' indicates that the data should be\n)
+			(truncated if it doesn't fit in the field width, and `?' indicates\n)
+			(that if the data representation is a zero length string then the\n)
+			(item should be supressed.\n)
+			(\n)
+			(Data that is narrower than the specified field width will be padded\n)
+			(on the left or right as appropriate.  Data that is truncated will be\n)
+			(truncated on the right.\n)
+			(\n)
+			(Data selectors:\n)
+			(\n)
+			(   B - breakpoint label \(if process is stopped at a breakpoint\)\n)
+			(   C - class name if process is an instance of a class.\n)
+			(   D - depth of dstack\n)
+			(   E - depth of estack\n)
+			(   N - process number\n)
+			(   O - depth of ostack\n)
+			(   P - full process object \(decoded with cvs\)\n)
+			(   R - registered name\n)
+			(   S - Process State\n)
+			(   V - length of event queue\n)
+			(   c - current canvas \(decoded with cvs\)\n)
+			(   d - top object on dstack\n)
+			(   e - top object on estack\n)
+			(   i - sys id of process\n)
+			(   o - top object on ostack\n)
+			(   p - process name\n)
+			(   s - current send target \(decoded with cvs\)\n)
+			(   v - first event on event queue \(decoded with cvs\)\n)
+			(   z - priority of process\n)
+		    ] { 
+			print 
+		    } forall
+		}
+		/other {
+		    [
+			(dbgproc   proc => process % Returns the process\n)
+			(dbgwhich  /name [class|inst|dict] => dict procedure true\n)
+			(                                  => false\n)
+			(dbgexit  - => - % Exit the currently entered process.\n)
+		    ] { 
+			print 
+		    } forall
+		}
+		/errors {
+		    [
+			(dbgerrors   - => - % List what errors are currently caught.\n)
+			(dbgcatch name => - % Catch the error.\n)
+			(dbgpass  name => - % Don't catch the error.\n)
+			(dbgunstopped  name => - % Catch a unstopped error\n)
+		    ] { 
+			print 
+		    } forall
+		}
+		/breakpoints {
+		    [
+			(dbgbreak     /name [class|inst|dict] [int] => - % set a breakpoint\n)
+			(                     /name procedure [int] => -\n)
+			(      /name procedure start length process => -\n)
+			(dbgbreakclass           [class|inst|dict] [int] => -\n)
+			(             % Set a breakpoint on all procedures in the object.\n)
+			(dbgbreaksupers  /name [class|inst] [int] => -\n)
+			(      % Set a breakpoint on a proc and all it superclasses.\n)
+			(dbgbreaksubclasses              [class] [int] => -\n)
+			(   %  Set breakpoints on all procedures in a object and all that objects\n)
+			(   %  subclasses.\n)
+			(dbgbreaksuperclasses            [inst|class] [int] => -\n)
+			(   %  Set breakpoints on all procedures and all the procedures in the super\n)
+			(   %  classes.\n)
+		    ] { 
+			print 
+		    } forall
+		}
+		/tracepoints {
+		    [
+			(dbgtrace     /name [class|inst|dict] [int] => -\n)
+			(                     /name procedure [int] => -\n)
+			(      /name procedure start length process => -\n)
+			(\n)
+			(   % Add trace to a procedure with the specified name.\n)
+			(dbgtraceclass        [class|inst|dict] [int] => -\n)
+			(   % Trace all procs in a object.\n)
+			(dbgtracesupers      /name [class|inst|dict] [int] => -\n)
+			(   % Trace a method in a class and all its superclasses.\n)
+			(dbgtracesubclasses          [class]   [int]  => -\n)
+			(   % Trace a class and all its subclasses.\n)
+			(dbgtracesuperclasses        [inst|class] => -\n)
+			(   % Trace a class and all its superclasses.\n)
+		    ] { 
+			print 
+		    } forall
+		}
+		/Default {
+		    (Please type dbghelp for a list of valid help topics\n) print
+		}
+	    } case
+	    (--------------\n) print
+	} def
+
+	/dbgversion {
+	    (version 1.2 \(1.29 91/12/04\)\n) print
+	} def
+
+	% debugger local utils
+
+	/EndPackageProc {
+	    {
+		pop
+		/?debugger //DbgState send {
+		    currentprocess /debugger_bypass known not {
+			/do_stop //DbgState send
+			console (Shutting the debugger down\n) fprintf
+		    } if
+		} if
+	    } stopped pop
+	} def
+    dictend 
+    definepackage pop
+end
+endpackage endpackage 
+

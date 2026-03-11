@@ -1,0 +1,191 @@
+'\" te
+.\" @(#)mutex.9f 1.17 92/05/29 SMI; from SunSoft OS-MT
+.TH mutex 9F "15 Oct 1991"
+.SH NAME
+mutex, mutex_enter, mutex_exit, mutex_init, mutex_destroy, mutex_owned, mutex_tryenter \- mutual exclusion lock routines
+.SH SYNOPSIS
+.LP
+.nf
+.ft 3
+#include <sys/ksynch.h>
+.sp .5v
+.fi
+.BI "void\0mutex_init(kmutex_t *" mp ", char *" name ","
+.BI " kmutex_type_t " type ", void *" arg )
+.nf
+.sp .5v
+.BI "void\0mutex_destroy(kmutex_t *" mp )
+.sp .5v
+.BI "void\0mutex_enter(kmutex_t *" mp )
+.sp .5v
+.BI "void\0mutex_exit(kmutex_t *" mp )
+.sp .5v
+.BI "int\0mutex_owned(kmutex_t *" mp )
+.sp .5v
+.BI "int\0mutex_tryenter(kmutex_t *" mp )
+.ft 1
+.fi
+.SH "INTERFACE LEVEL"
+.LP
+SPARC architecture specific (SPARC DDI).
+.SH "ARGUMENTS"
+.TP 15
+.I mp
+Pointer to a kernel mutex lock
+.RB ( kmutex_t ).
+.TP 15
+.I name
+Character string describing lock for statistics and debugging.
+.TP 15
+.I type
+Type of mutex lock.
+.TP 15
+.I arg
+Type-specific argument for initialization routine.
+.SH DESCRIPTION
+.IX "mutual exclusion lock" "See mutex"
+.IX "mutex routines" "mutex" "" "\(em \fLmutex\fP"
+.IX "mutex routines" "mutex_enter" "" "\(em \fLmutex_enter\fP"
+.IX "mutex routines" "mutex_exit" "" "\(em \fLmutex_exit\fP"
+.IX "mutex routines" "mutex_init" "" "\(em \fLmutex_init\fP"
+.IX "mutex routines" "mutex_destroy" "" "\(em \fLmutex_destroy\fP"
+.IX "mutex routines" "mutex_owned" "" "\(em \fLmutex_owned\fP"
+.IX "mutex routines" "mutex_tryenter" "" "\(em \fLmutex_tryenter\fP"
+.LP
+A mutex enforces a policy of mutual exclusion.
+Only one thread at a time may hold a particular mutex.
+Threads trying to lock a held mutex will block
+until the mutex is unlocked.
+.LP
+Mutexes are strictly bracketing and may not be recursively locked.
+That is to say, mutexes should be exited in the opposite order they 
+were entered, and cannot be reentered before exiting.
+.LP
+.B mutex_init(\|)
+is used to initialize a mutex so that it is unlocked and has a particular
+variant type.
+The only DDI-compliant types provided are 
+.B MUTEX_DRIVER, 
+.B MUTEX_DRIVER_NOSTAT,
+and 
+.B MUTEX_DRIVER_STAT.
+Most of the time, the type 
+.B MUTEX_DRIVER 
+should be used. 
+.LP
+If the call is
+compiled with 
+.B _LOCKTEST 
+or 
+.B _MPSTATS 
+defined, statistics will be kept for
+.B MUTEX_DRIVER 
+mutexes.  Statistics are always maintained for type
+.B MUTEX_DRIVER_STAT, 
+and never maintained for 
+.B MUTEX_DRIVER_NOSTAT.  
+Note
+that statistics may incur a performance penalty.
+In addition, the system may need to allocate memory associated with the
+mutex, depending on the type.
+.LP
+.IR arg
+provides type-specific information for a given variant type of mutex.
+When
+.B mutex_init(\|)
+is called for driver mutexes, the arg should be the
+.B ddi_iblock_cookie
+returned from
+.BR ddi_add_intr (9F)
+if the mutex is used
+by the interrupt handler.  If the mutex is never used inside an interrupt
+handler, the argument should be NULL.
+.LP
+.B mutex_enter(\|)
+is used to acquire a mutex. If the mutex is already held, then the caller
+blocks.  After returning, the calling thread is the owner of the mutex.
+If the mutex is already held by the calling thread, a panic will ensue.
+.LP
+.B mutex_owned(\|)
+should only be used in ASSERTs, and may be enforced by not being
+defined unless the preprocessor symbol DEBUG is defined. Its return
+value is non-zero if the current thread (or, if that cannot
+be determined, at least some thread) holds the mutex pointed to by
+.IR mp .
+.LP
+.B mutex_tryenter(\|)
+is very similar to
+.B mutex_enter(\|)
+except that it doesn't block when the mutex is already held.
+.B mutex_tryenter(\|)
+returns non-zero when it acquired the mutex
+and 0 when the mutex is already held.
+.LP
+.B mutex_exit(\|)
+releases a mutex and will unblock another thread if any are blocked
+on the mutex.
+.LP
+.B mutex_destroy(\|)
+frees any storage associated with the mutex, which may have been allocated
+when 
+.B mutex_init(\|)
+was called.  This should be called before deallocating
+storage containing the mutex.  The caller must somehow be sure that no other
+thread will attempt to use the mutex.
+.SH "RETURN VALUES"
+.LP
+.B mutex_tryenter(\|)
+returns non-zero on success and zero of failure.
+.LP
+.B mutex_owned(\|)
+returns non-zero if the calling thread currently holds the mutex pointed to
+by
+.IR mp ,
+or when that cannot be determined, if any thread holds the mutex.
+.B mutex_owned(\|)
+returns zero otherwise.
+.SH "CONTEXT"
+These functions can be called from user or interrupt context, except for
+.B mutex_init(\|)
+and 
+.BR mutex_destroy(\|) ,
+which can be called from user context only.
+.SH EXAMPLES
+.SS Initialization
+.LP
+A driver might do this to initialize a mutex that is part of its unit
+structure and used in its interrupt routine:
+.LP
+.RS
+.ft 3
+.nf
+ddi_add_intr(dip, 0, &iblock, &dev_cookie, xxintr, (caddr_t)un);
+mutex_init(&un->un_lock, "xx unit lock", MUTEX_DRIVER, (void *)iblock);
+.fi
+.ft
+.RE
+.LP
+Also, a routine that expects to be called with a certain lock
+held might have the following ASSERT:
+.LP
+.RS
+.nf
+.ft 3
+xxstart(struct xxunit *un)
+{
+	ASSERT(mutex_owned(&un->un_lock));
+...
+.fi
+.ft
+.RE
+.IG
+.SH "SEE ALSO"
+.BR ddi_add_intr (9F),
+.BR condvar (9F),
+.BR rwlock (9F),
+.BR semaphore (9F)
+.LP
+.TZ DRIVER
+.SH BUGS
+.LP
+There is currently no product support for looking at lock statistics.

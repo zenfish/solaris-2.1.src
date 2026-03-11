@@ -1,0 +1,74 @@
+.\" @(#)nis_admin.3n 1.13 92/10/06 SMI; new for SunOS 5.0
+.TH nis_admin 3N "6 Oct 1992"
+.SH NAME
+nis_admin, nis_ping, nis_checkpoint \- misc NIS+ log administration functions
+.SH SYNOPSIS
+.LP
+.B #include <rpc/rpc.h>
+.br
+.B #include <rpcsvc/nis.h>
+.LP
+.BI "void nis_ping(const nis_name " dirname ,
+.BI "const u_long " utime ,
+.if n .ti +5n
+.BI "const nis_object *" dirobj );
+.LP
+.BI "nis_result *nis_checkpoint(const nis_name " dirname );
+.SH DESCRIPTION
+.IX NIS+ log administration functions" "nis_admin" "" "\(em \fLnis_admin\fP"
+.IX NIS+ log administration functions" "nis_ping" "" "\(em \fLnis_ping\fP"
+.IX NIS+ log administration functions" "nis_checkpoint" "" "\(em \fLnis_checkpoint\fP"
+.LP
+.B nis_ping(\|)
+is called by the master server for a directory
+when a change has occurred within that directory.
+The parameter 
+.I dirname
+identifies the directory with the change.
+If the parameter 
+.I dirobj
+is null, this function looks up the 
+directory object for 
+.I dirname
+and uses the list of replicas it contains.
+The parameter 
+.I utime
+contains the timestamp of the last
+change made to the directory.
+This timestamp is used by the replicas
+when retrieving updates made to the directory.
+.LP
+The effect of calling
+.B nis_ping(\|)
+is to schedule an update on the replica. A short time after a ping
+is received, typically about two minutes, the replica compares 
+the last update time for its databases to the timestamp sent by the ping.
+If the ping timestamp is later,
+the replica establishes a connection with the master 
+server and request all changes from the log that occurred after the 
+last update that it had recorded in its local log.
+.LP
+.B nis_checkpoint(\|)
+is used to force the service to checkpoint
+information that has been entered in the log but has
+not been checkpointed to disk.
+When called, this function checkpoints the database for each table in
+the directory, the database containing the directory
+and the transaction log.
+Care should be used in calling this function since directories
+that have seen a lot of changes may take several minutes to checkpoint.
+During the checkpointing process,
+the service will be unavailable for updates for all directories 
+that are served by this machine as master.
+.LP
+.B nis_checkpoint(\|)
+returns a pointer to a
+.I nis_result
+structure that is statically allocated by the routine.
+The only items of interest in the returned result are
+the status value and the statistics.
+.SH "SEE ALSO"
+.BR nislog (1M),
+.BR nis_names (3N),
+.BR nis_tables (3N),
+.BR nisfiles (4)

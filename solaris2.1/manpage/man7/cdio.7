@@ -1,0 +1,343 @@
+.\" @(#)cdio.7 1.10 92/09/18 SMI;
+.TH cdio 7 "24 May 1992"
+.SH NAME
+cdio \- CDROM control operations
+.SH SYNOPSIS
+.nf
+.B #include <sys/cdio.h>
+.fi
+.SH DESCRIPTION
+.IX "cdio" "" "\fLcdio\fP\(em CDROM control operations" ""
+.IX "CDROM control operations" "" "CDROM control operations \(em\fLcdio\fP"
+.LP
+The
+SCSI driver
+.RB sd (7)
+supports a set of
+.BR ioctl (2)
+commands for audio operations and 
+.SM CDROM 
+specific operations.
+Basic to these 
+.B cdio
+.B ioctl(\|)
+requests are the definitions in
+.B <sys/cdio.h>.
+.nf
+.sp
+.ft 3
+.SH IOCTLS
+.LP
+The following
+.B ioctl(\|)\s0s
+do not have any additional data passed into or received from them.
+.LP
+.TP 20
+.SB CDROMSTART 
+This
+.B ioctl(\|)
+spins up the disc and seeks to the last address requested.
+.LP
+.TP 20
+.SB CDROMSTOP
+This
+.B ioctl(\|)
+spins down the disc.
+.LP
+.TP 20
+.SB CDROMPAUSE
+This
+.B ioctl(\|)
+pauses the current audio play operation.
+.LP
+.TP 20
+.SB CDROMRESUME
+This
+.B ioctl(\|)
+resumes the paused audio play operation.
+.LP
+.TP 20
+.SB CDROMEJECT
+This
+.B ioctl(\|)
+ejects the caddy with the disc.
+.LP
+The following
+.B ioctl(\|)\s0s
+require a pointer to the structure for that ioctl, with
+data being passed into
+the ioctl.
+.LP
+.TP 20
+.SB CDROMPLAYMSF
+This
+.B ioctl(\|)
+requests the drive to output the audio signals
+at the specified starting address and continue the audio play until the
+specified ending address is detected.
+The address is in 
+.SB MSF
+(minute, second, frame) format.
+The third argument of the 
+.B ioctl(\|) 
+call is a pointer to the type
+.BR "struct cdrom_msf".
+.br
+.ne 12
+.LP
+.RS 20
+.nf
+.ft 3
+/* 
+ * definition of play audio msf structure 
+ */
+struct cdrom_msf {
+	unsigned char	cdmsf_min0;	/* starting minute */
+	unsigned char	cdmsf_sec0;	/* starting second */
+	unsigned char	cdmsf_frame0;	/* starting frame */
+	unsigned char	cdmsf_min1;	/* ending minute */
+	unsigned char	cdmsf_sec1;	/* ending second */
+	unsigned char	cdmsf_frame1;	/* ending frame */
+};
+.fi
+.ft 1
+.RE
+.TP 20
+.SB CDROMPLAYTRKIND
+This
+.B ioctl(\|)
+command is similar to 
+.BR \s-1CDROMPLAYMSF\s0 .
+The starting and ending address is in track/index format.
+The third argument of the 
+.B ioctl(\|) 
+call is a pointer to the type
+.BR "struct cdrom_ti" .
+.br
+.ne 12
+.LP
+.RS 20
+.nf
+.ft 3
+/*
+ * definition of play audio track/index structure 
+ */
+struct cdrom_ti {
+	unsigned char	cdti_trk0;	/* starting track */
+	unsigned char	cdti_ind0;	/* starting index */
+	unsigned char	cdti_trk1;	/* ending track */
+	unsigned char	cdti_ind1;	/* ending index */
+};
+.fi
+.ft 1
+.RE
+.LP
+.TP 20
+.SB CDROMVOLCTRL
+.B ioctl(\|)
+command controls the audio output level.
+The
+.SM SCSI
+command allows the control of up to 4 channels.
+The current implementation of the supported 
+.SB CDROM
+drive only uses channel 0 and channel 1.
+The valid values of volume control
+are between 0x00 and 0xFF, with a value of 0xFF indicating maximum volume.
+The third argument of the function call is a pointer to 
+.B struct cdrom_volctrl
+which contains the output volume values.
+.br
+.ne 12
+.LP
+.RS 20
+.nf
+.ft 3
+/* 
+ * definition of audio volume control structure 
+ */
+struct cdrom_volctrl {
+	unsigned char	cdvc_chnl0;
+	unsigned char	cdvc_chnl1;
+	unsigned char	cdvc_chnl2;
+	unsigned char	cdvc_chnl3;
+};
+.fi
+.ft 1
+.RE
+.LP
+The next group of
+.B ioctl(\|)
+calls take a pointer that will have data returned to the user program from 
+the CDROM driver.
+.LP
+.TP 20
+.SB CDROMREADTOCHDR
+This
+.B ioctl(\|)
+command returns the header of the 
+.SB TOC
+(table of contents).
+The header consists of the starting tracking number
+and the ending track number of the disc.
+These two numbers are returned through a pointer of 
+.BR "struct cdrom_tochdr" .
+While the disc can start at
+any number, all tracks between the first and last tracks are in 
+contiguous ascending order.
+.br
+.ne 12
+.LP
+.RS 20
+.nf
+.ft 3
+/* 
+ * definition of read toc header structure 
+ */
+struct cdrom_tochdr {
+	unsigned char	cdth_trk0;	/* starting track */
+	unsigned char	cdth_trk1;	/* ending track */
+};
+.fi
+.ft 1
+.RE
+.LP
+.TP 20
+.SBR CDROMREADTOCENTRY .
+This command returns the information of a specified track.
+The third argument of the function call is a pointer to the type
+.BR "struct cdrom_tocentry" .
+The caller need to supply the track number and the address format.
+This command will return a 4-bit 
+.B adr 
+field, a 4-bit 
+.B ctrl
+field, the starting address in
+.SB MSF
+format or
+.SB LBA
+format, and the data mode if the track is a data track.
+The
+.B ctrl
+field specifies whether the track is data or audio.
+To get information for the lead-out area, supply the 
+.B ioctl(\|)
+command with the track field set to 
+.SB CDROM_LEADOUT 
+(0xAA).
+.br
+.ne 12
+.LP
+.RS 20
+.nf
+.ft 3
+/* 
+ * definition of read toc entry structure 
+ */
+struct cdrom_tocentry {
+	unsigned char	cdte_track;
+	unsigned char	cdte_adr	:4;
+	unsigned char	cdte_ctrl	:4;
+	unsigned char	cdte_format;
+	union {
+		struct {
+			unsigned char	minute;
+			unsigned char	second;
+			unsigned char	frame;
+		} msf;
+		int	lba;
+	} cdte_addr;
+	unsigned char	cdte_datamode;
+};
+/*
+ * Bitmask for \s-1CDROM\s0 data track in the cdte_ctrl field
+ * A track is either data or audio.
+ */
+#define \s-1CDROM_DATA_TRACK\s0	0x04
+/*
+ * \s-1CDROM\s0 address format definition, for
+ * use with struct cdrom_tocentry 
+ */
+#define \s-1CDROM_LBA\s0	0x01
+#define \s-1CDROM_MSF\s0	0x02
+/*
+ * For \s-1CDROMREADTOCENTRY\s0, set the cdte_track to
+ * \s-1CDROM_LEADOUT\s0 to get the information for the leadout track.
+ */
+#define \s-1CDROM_LEADOUT\s0	0xAA
+.fi
+.ft 1
+.RE
+.LP
+.TP 20
+.SB CDROMSUBCHNL
+This
+.B ioctl(\|)
+command reads the Q sub-channel data of the current block.
+The sub-channel data includes track number, index number, absolute
+.SB CDROM
+address, track relative 
+.SB CDROM
+address, control data and audio status.
+All information is returned 
+through a pointer to 
+.BR "struct cdrom_subchnl" .
+The caller needs to supply
+the address format for the returned address.
+.br
+.ne 12
+.LP
+.RS 20
+.nf
+.ft 3
+struct cdrom_subchnl {
+	unsigned char	cdsc_format;
+	unsigned char	cdsc_audiostatus;	
+	unsigned char	cdsc_adr:	4;
+	unsigned char	cdsc_ctrl:	4;
+	unsigned char	cdsc_trk;
+	unsigned char	cdsc_ind;
+	union {
+		struct {
+			unsigned char	minute;
+			unsigned char	second;
+			unsigned char	frame;
+		} msf;
+		int	lba;
+	} cdsc_absaddr;
+	union {
+		struct {
+			unsigned char	minute;
+			unsigned char	second;
+			unsigned char	frame;
+		} msf;
+		int	lba;
+	} cdsc_reladdr;
+};
+/*
+ * Definition for audio status returned from Read Sub-channel
+ */
+#define \s-1CDROM_AUDIO_INVALID\s0     0x00
+/* audio status not supported */
+#define \s-1CDROM_AUDIO_PLAY\s0        0x11
+/* audio play operation in progress */
+#define \s-1CDROM_AUDIO_PAUSED\s0      0x12
+/* audio play operation paused */
+#define \s-1CDROM_AUDIO_COMPLETED\s0   0x13
+/* audio play successfully completed */
+#define \s-1CDROM_AUDIO_ERROR\s0       0x14
+/* audio play stopped due to error */
+#define \s-1CDROM_AUDIO_NO_STATUS\s0   0x15
+/* no current audio status to return */
+.fi
+.ft 1
+.RE
+.SH "SEE ALSO"
+.BR ioctl (2),
+.BR sd (7)
+.SH NOTES
+.LP
+The interface to this device is preliminary and subject to change
+in future releases.
+You are encouraged to write your programs in 
+a modular fashion so that you can easily incorporate future changes.

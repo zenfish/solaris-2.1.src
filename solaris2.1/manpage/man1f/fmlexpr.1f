@@ -1,0 +1,199 @@
+.\" @(#)fmlexpr.1f 1.17 92/05/21 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.nr X
+.TH fmlexpr 1F "5 Jul 1990"
+.SH NAME
+fmlexpr \- evaluate arguments as an expression
+.SH SYNOPSIS
+\f3fmlexpr\f1
+\f2arguments\f1
+.SH DESCRIPTION
+.IX "fmlexpr" "" "\fLfmlexpr\fP \(em (FMLI utility) evaluate arguments as an expression"
+.IX "FMLI" "fmlexpr" "" "\fLfmlexpr\fP \(em evaluate arguments as an expression"
+The \f3fmlexpr\f1 function evaluates its arguments as an expression.
+After evaluation, the result is written on the standard output.
+Terms of the expression must be separated by blanks.
+Characters special to FMLI
+must be escaped.
+.RB Note:\|\| 30
+is returned to indicate a zero value,
+rather than the null string.
+Strings containing blanks or other special characters should be quoted.
+Integer-valued arguments may be preceded by a unary minus sign.
+Internally, integers are treated as 32-bit, 2s complement numbers.
+.LP
+The operators and keywords are listed below.
+Characters that need to be escaped are preceded by \f3\\\fP.
+The list is in order of increasing precedence,
+with equal precedence operators grouped within \f3{\|}\fP symbols.
+.SH USAGE
+.SS Expressions
+.LP
+.TP 15
+\f2expr \f3\e\^\(bv\f2 expr\f1
+Returns the first
+\f2expr\f1
+if it is neither null nor \f30\fP, otherwise
+returns the second
+\f2expr\f1.
+.TP 15
+\f2expr \f3\e&\f2 expr\f1
+Returns the first
+\f2expr\f1
+if neither
+\f2expr\f1
+is null or \f30\fP, otherwise returns \f30\fP.
+.TP 15
+\f2expr \f1{ \f3=\f1, \f3\e>\f1, \f3\e>=\f1, \f3\e<\f1, \f3\e<=\f1, \f3!=\f1 } \f2expr\f1
+Returns the result of an integer comparison if both arguments are integers,
+otherwise returns the result of a lexical comparison.
+.TP 15
+\f2expr \f1{ \f3+\f1, \f3\- \f1} \f2expr\f1
+Addition or subtraction of integer-valued arguments.
+.TP 15
+\f2expr \f1{ \f3\(**\f1, \f3/\f1, \f3% \f1} \f2expr\f1
+Multiplication, division, or remainder of the integer-valued arguments.
+.TP 15
+\f2expr\f3 : \f2expr\f1
+The matching operator \f3:\fP compares the first argument
+with the second argument which must be a regular expression.
+Regular expression syntax is the same as that of
+.BR ed (1),
+except that all patterns are ``anchored'' (that is, begin with \f3^\fP)
+and, therefore, \f3^\fP is not a special character, in that context.
+Normally,
+the matching operator returns the number of bytes matched
+(\f30\fP on failure).
+Alternatively, the
+\f3\\(\|.\|.\|.\|\\)\fP
+pattern symbols can be used to return a portion of the
+first argument.
+.SH EXAMPLES
+.TP
+1.
+Add 1 to the variable \f3a\f1:
+.LP
+.RS
+.RS
+\f3example% `fmlexpr\| $a\| +\| 1 | set -l a`\f1
+.RE
+.RE
+.TP
+2.
+For $a equal to either "/usr/abc/file" or just "file":
+.LP
+.RS
+.RS
+\f3example% fmlexpr\  $a\  \f3:\fP\  \f3.\fP\(**/\e(\f3.\fP\(**\e)\  \e\^\(bv \ $a\f1
+.RE
+.RE
+.LP
+returns the last segment of a path name
+(that is,
+.IR file ).
+Watch out for \f3/\fP alone as an argument:
+\f3fmlexpr\f1
+will take it as the division operator
+(see
+.SB NOTES
+below).
+.br
+.ne 6
+.TP
+3.
+A better representation of example 2.
+.LP
+.RS
+.RS
+\f3example% fmlexpr\  //$a\  :\  .\(**/\e(.\(**\e)\f1
+.RE
+.RE
+.LP
+The addition of the
+\f3//\f1
+characters eliminates any ambiguity about the division operator
+(because it makes it impossible for the left-hand expression to
+be interpreted as the division operator), and simplifies
+the whole expression.
+.TP
+4.
+Return the number of characters in
+.SM
+\f3$VAR\f1.
+.LP
+.RS
+.RS
+\f3example% fmlexpr $VAR : .*\f1
+.RE
+.RE
+.SH "SEE ALSO"
+.BR ed (1),
+.BR expr (1),
+.BR set (1F),
+.BR sh (1)
+.SH DIAGNOSTICS
+.LP
+As a side effect of expression evaluation,
+\f3fmlexpr\f1
+returns the following exit values:
+.TP
+0
+if the expression is neither null nor
+.B 0
+(that is, TRUE)
+.TP
+1
+if the expression
+.I is
+null or
+.B 0
+(that is, FALSE)
+.TP
+2
+for invalid expressions (that is, FALSE).
+.LP
+.TP
+\f2syntax error\f1
+for operator/operand errors
+.TP
+\f2non-numeric argument\f1
+if arithmetic is attempted on such a string
+.PD
+.LP
+In the case of syntax errors and non-numeric arguments, an error
+message will be printed at the current cursor position.
+Use \f3refresh\f1 to redraw the screen.
+.SH NOTES
+After argument processing by FMLI,
+\f3fmlexpr\f1
+cannot tell the difference between an operator and an operand
+except by the value.
+If
+\f3$a\f1
+is an
+\f3=\f1,
+the command:
+.LP
+.RS
+.B example% fmlexpr \ $a \ = \ =
+.RE
+.LP
+looks like:
+.LP
+.RS
+.B example% fmlexpr \ = \ = \ =
+.RE
+.LP
+as the arguments are passed to
+\f3fmlexpr\f1
+(and they will all be taken as the
+\f3=\f1
+operator).
+The following works, and returns TRUE:
+.LP
+.RS
+.B example% fmlexpr \ X$a \ = \ X=
+.RE
+.\"	@(#)fmlexpr.1	6.2 of 9/2/83
+.\"	.Ee

@@ -1,0 +1,102 @@
+.\" @(#)ptem.7 1.21 92/09/18 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.nr X
+.TH ptem 7 "3 Jul 1990"
+.SH NAME
+ptem \- STREAMS Pseudo Terminal Emulation module
+.SH SYNOPSIS
+.B int ioctl(fd, I_PUSH, "ptem");
+.SH DESCRIPTION
+.IX "ptem" "" "\fLptem\fP \(em STREAMS Pseudo Terminal Emulation module"
+.IX "STREAMS Pseudo Terminal Emulation module" "" "STREAMS Pseudo Terminal Emulation module \(em \fLptem\fP"
+.IX "Pseudo Terminal Emulation module, STREAMS" "" "Pseudo Terminal Emulation module, STREAMS \(em \fLptem\fP"
+.LP
+\f4ptem\f1 is a \s-1STREAMS\s0 module that, when used in conjunction with a
+line discipline and pseudo terminal driver, emulates a terminal.
+.LP
+The \f4ptem\f1 module must be pushed (see 
+.BR I_PUSH ,
+.BR streamio (7))
+onto the slave side of a pseudo terminal \s-1STREAM\s+1, before the
+.BR ldterm (7)
+module is pushed.
+.LP
+On the write-side, the
+.BR TCSETA ,
+.BR TCSETAF ,
+.BR TCSETAW ,
+.BR TCGETA ,
+.BR TCSETS ,
+.BR TCSETSW ,
+.BR TCSETSF ,
+.BR TCGETS ,
+.BR TCSBRK ,
+.BR JWINSIZE ,
+.BR TIOCGWINSZ ,
+and
+.B TIOCSWINSZ
+.B termio
+.BR ioctl (2)
+messages are processed and acknowledged.
+If remote mode is not in effect, ptem handles the
+.B TIOCSTI 
+ioctl by copying the argument bytes into an 
+.B M_DATA
+message and passing it back up the read side. Regardless of the
+remote mode setting, ptem acknowledges the ioctl and passes a
+copy of it downstream for possible further processing.
+A hang up (that is,
+.BR "stty 0" )
+is converted to a zero length
+.B M_DATA
+message and passed downstream.
+Termio
+.B cflags
+and window row and column information are stored locally one per stream.
+.B M_DELAY
+messages are discarded.
+All other messages are passed downstream unmodified.
+.LP
+On the read-side all messages are passed upstream unmodified with the
+following exceptions.
+All
+.B M_READ
+and
+.B M_DELAY
+messages are freed in both directions.
+A
+.B TCSBRK ioctl
+is converted to an
+.B M_BREAK
+message and 
+passed upstream and an acknowledgement is returned downstream.
+An
+.B TIOCSIGNAL ioctl
+is converted into an
+.B M_PCSIG
+message, 
+and passed upstream and an acknowledgement is returned downstream.
+Finally an
+.B ioctl TIOCREMOTE
+is converted into an
+.B M_CTL
+message, acknowledged, and passed upstream; the resulting
+mode is retained for use in subsequent
+.B TIOCSTI
+parsing.
+.SH FILES
+.PD 0
+.TP
+.B <sys/ptem.h>
+.PD
+.SH SEE ALSO
+.BR stty (1),
+.BR ioctl (2),
+.BR ldterm (7),
+.BR pckt (7),
+.BR streamio (7),
+.BR termio (7)
+.LP
+.TZ STREAMS
+.\".Ee

@@ -1,0 +1,217 @@
+=========================================
+Using -DREF_TRACE in the X11/NeWS server:
+=========================================
+
+Building/Starting the Server:
+============================
+
+ 1) Compile the core, X11 and palloc libraries with the -DREF_TRACE flag:
+
+	xnews/server/Core/libcore.a 
+	xnews/server/X11/libX11.a
+	xnews/palloc/libpalloc.a
+
+    NOTE that the server must be compiled -DREFCOUNT_BY_FUNCTION.  This
+    flag is on by default in a debug server (-DDEBUG).  If building a
+    private or optimized server, this flag must be set. 
+
+ 2) Re-link the server.
+
+ 3) Start the server from dbx.  Once it has initialized, ctl-C and set up 
+    tracing information.  If you're running in a Sun4, you must set a
+    breakpoint to stop and set up the tracing information.
+
+    Sparc dbx notes:
+
+	Sparc dbx seems to have problems with making function calls if it's
+	interrupted during a system call.  Trying to do so results in the 
+	server crashing in an assertion in register_type(), apparently 
+	because of something bogus in the $pc.  The workaround is to always 
+	make the calls from a breakpoint, not just after an interrupt in dbx 
+	(which usually manages to land in the select() call).  There's no 
+	such trouble on a sun3.
+
+
+General Tracing Information:
+===========================
+
+Two categories of information can be traced: refcounting information and
+memory allocation (calls to palloc).
+
+All information is ouput to a log file.  The log file name is in the global
+variable 'ref_trace_fname'; the default name is 'trace-log-file'.  Setting  
+the log file name to 'stderr' will cause stderr to be used.
+
+All tracing is set up/changed via function calls made from dbx.
+
+
+Refcounting Trace:
+-----------------
+
+What can be traced:
+
+    - one or more types, all types, or specific entities (any number of them,
+      specified by address)
+
+    - calls to new(), incref(), decref(), harden(), soften(), obsolete(), 
+      and/or type-specific destruction processing;
+
+
+Each output entry in the log file contains the following information:
+
+    LABEL: (0xXXXXXXX) type tc,sc info |_function|DDD|_.......|
+
+    where
+	
+	LABEL:		identifies processing: New, Destroy, Incref, Harden,
+			Soften, Obsolete.		
+
+	(0xXXXXXXX)	is the address of the entity on which the operation
+			is performed.
+
+	type		is the entity type.
+
+	tc,sc		is the total refcount and soft count for the entity.
+
+	info		is additional information about the entity; varies by 
+			type; is basically the information obtained from
+			decode_object().  
+
+	|...|		is traceback information about the origins of the 
+			traced call.  Each function name is followed by a line
+			number within the file that indicates where the next
+			function was called.
+
+NOTE that information from calls to incref/decref/harden/soften is printed
+*before* the operation has been performed.  This means if a call to decref()
+is logged with the count 3,0, the count is 3,0 coming *in* to decref(), and
+will be 2,0 upon completion of the call.
+
+Because of this, the soft count can be off by one: if the count coming in
+to decref() is 4,2, the count going out could be 3,2 or 3,1, depending on
+whether the reference decremented is soft.
+
+
+Palloc Tracing:
+--------------
+
+Calls to memory allocation functions are traced: palloc(), prealloc(), and
+pfree().
+
+Each output entry in the log file contains the following information:
+
+    m XXXXXXX DDD |_function|DDD|_.......|
+
+    where 
+
+	m		is the single character 'm'.  Ignore.
+
+	XXXXXXX		is the address of memory allocated or freed.
+
+	DDD		is the number of bytes allocated or 'f' for freed.
+
+	|...|		is traceback information about the origins of the 
+			traced call.  Each function name is followed by a line
+			number within the file that indicates where the next
+			function was called.
+
+
+
+Setting Up Tracing:
+==================
+
+There are two functions to use to set up tracing.  Both have help information
+built in.  Multiple calls must be made to set up/change tracing.  Usage
+examples follow.
+
+    1) set_ref_trace(value)
+
+       where value is:
+
+		-4	Clear all flags.  Use this to turn off all tracing.
+
+		-3	Init all flags/get symbol table.  This *must* be called
+			first when initially setting up tracing.
+
+		-2	Open (and purge) log file.  Use this after changing log
+			name or to reset log file between tracing runs.
+
+		-1	Get help information and current settings.
+
+		 0	Turns off tracing but leaves flags set.  Calling this
+			again turns tracing back on for whatever flags were
+			previously set.
+
+		 1	Trace refs.
+
+		 2	Trace X requests (name & number).
+
+		 4	Number output entries sequentially.  Useful for tracing
+			to stdio.
+
+		 8	Trace palloc processing.
+
+
+    2) set_ref_trace_opt(type, value)
+
+       where type is 
+
+		-1 for help; or
+		entity type (enumerated or actual name); or
+		null_type (0) to signify all types; or
+		entity * to specify a particular entity.
+
+       and value is:
+		
+		  0 	Clear all actions.
+		 -1	Help information and what options currently set.
+
+		  2	Trace all actions related to refcounting.
+		  4	Trace incref.
+		  8 	Trace decref.
+		 16	Trace harden.
+		 32	Trace soften.
+		 64	Trace destroy.
+		128	Trace new.
+		256	Trace obsolete.
+
+		NOTE: all positive values can be combined in a bitmask.
+			
+	defaults:
+		default is everything off
+
+
+NOTE that all the settings act as toggles.  Calling the function twice with the
+same values will set the requested information and then unset it.  Options like
+-4 to set_ref_trace() and 0 to set_ref_trace_opt() provide a shorthand way to 
+turn off all settings at once instead of toggling each one individually.
+
+
+Usage Examples:
+==============
+
+Setting up for refcount tracing:
+-------------------------------
+
+	call set_ref_trace(-3)		/* init/load symbol table */
+	call set_ref_trace(1)		/* turn on ref tracing */
+	call set_ref_trace(2)		/* turn on X req tracing */
+
+	/* 
+   	 * trace all actions on xn_canvases 
+	 */
+	call set_ref_trace_opt(xn_canvases, 2)	
+	/* 
+	 * trace only new and destroy on processes
+	 */
+	call set_ref_trace_opt(process_type, 64+128)
+
+	call set_ref_trace(-2)		/* open/purge log file */
+
+
+Setting up for palloc tracing:
+-----------------------------
+
+	call set_ref_trace(-3)		/* init/load symbol table */
+	call set_ref_trace(8)		/* turn on palloc tracing */
+	call set_ref_trace(-2)		/* open/purge log file */

@@ -1,0 +1,180 @@
+.\" @(#)sag.1 1.22 92/07/17 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.nr X
+.TH sag 1 "5 Jul 1990"
+.SH NAME
+sag \- system activity graph
+.SH SYNOPSIS
+\f3sag\fP
+[
+.B \-e
+.I time
+] [
+.B \-f 
+.I file
+] [ 
+.B \-i 
+.I sec
+] [ 
+.B \-s
+.I time 
+]
+.if n .ti +5n
+[
+.BI \-T " term"
+]
+[
+.BI \-x " spec"
+]
+[
+.BI \-y " spec"
+]
+.SH DESCRIPTION
+.IX "sag" "" "\fLsag\fP \(em system activity graph"
+.IX "system activity" "graphical representation" "" "graphical representation \(em \fLsag\fP"
+.LP
+\f3sag\fP
+graphically displays the system activity data
+stored in a binary data file by a previous
+.BR sar (1)
+run.
+Any of the
+\f3sar\fP
+data items may be plotted
+singly, or in combination; as cross plots, or versus time.
+Simple arithmetic combinations of data may be specified.
+\f3sag\fP
+invokes 
+\f3sar\fP
+and finds the desired data by string-matching the data column header
+(run 
+\f3sar\fP
+to see what is available).
+.SH OPTIONS
+.LP
+These \f2options\fP are passed through to 
+\f3sar\fP:
+.TP 9
+\f3\-e \f2time\f1
+Select data up to
+.IR time .
+Default is 18:00.
+.TP 9
+\f3\-f \f2file\f1
+Use \f2file \f1as the data source for \f3sar\f1.
+Default is the current daily data file \f3/usr/adm/sa/sa\f2dd\f1.
+.TP 9
+\f3\-i \f2sec\f1
+Select data at intervals as close as possible to \f2sec \f1seconds.
+.TP 9
+\f3\-s \f2time\f1
+Select data later than
+.I time
+in the form
+.IR hh\| [ \^:mm\^ ]\^.
+Default is 08:00.
+.LP
+Other \f2options\fP:
+.TP 9
+\f3\-T \f2term\f1
+Produce output suitable for terminal \f2term\f1.
+.\"See 
+.\".BR tplot (1G) 
+.\"for known terminals.
+Default for
+.I term
+is
+\f3\s-1$TERM\s+1\f1.
+.TP 9
+\f3\-x \f2spec\f1
+x axis specification with
+.I spec
+in the form:
+.RS 15
+.IR name\| [ "op name" ]\|.\|.\|.\|[ "lo \|hi" ]
+.RE
+.IP
+.I name
+is either a string that will match a column header in the \f3sar \f1
+report, with an optional device name in square brackets,
+for example, \f3r+w/s[dsk\-1]\f1, or an integer value.
+\f2op \f1 is \f3 + \- \(**\f1 or \f3/ \f1
+surrounded by blank spaces.
+Up to five names may be specified.
+Parentheses are not recognized.
+Contrary to custom,
+\f3\0+\0\f1 and \f3\0\-\0\f1
+have precedence over
+\f3\0\(**\0\f1 and \f3\0/\f1.
+Evaluation is left to right.
+Thus,
+A\0/\0A\0+\0B\0\(**\0100
+is evaluated as (A/(A+B))\(**100,
+and A\0+\0B\0/\0C\0+\0D
+is (A+B)/(C+D).
+.I lo 
+and
+.I hi
+are optional numeric scale limits.
+If unspecified, they are deduced from the data.
+.IP
+Enclose 
+.I spec
+in double-quotes
+(\f3"\|"\f1) if it includes white space.
+.IP
+A single
+.I spec
+is permitted for the x axis.
+If unspecified, \f2time\fP is used.
+.TP 9
+\f3\-y \f2spec\f1
+y axis specification with
+.I spec
+in the same form as for
+.BR \-x .
+Up to 5
+\f2spec\f1's
+separated by a semi-colon
+.RB ( ; )
+may be given for
+\f3\-y\f1.
+The
+\f3\-y\f1
+default is:
+.PP
+.RS 15
+\f3\-y\0"%usr\00\0100;\0%usr\0+\0%sys\00\0100;\0%usr\0+\0%sys\0+\0%wio\00\0100"\f1
+.RE
+.br
+.ne 10
+.SH EXAMPLES
+.LP
+To see today's
+.SM CPU
+utilization:
+.RS
+.B example% sag
+.RE
+.LP
+To see activity over 15 minutes of all disk drives:
+.RS
+.nf
+.ft 3
+example% set TS=\`date\0+%H:%M\`
+example% sar\0\-o\0tempfile\060\015
+example% set TE=\`date\0+%H:%M\`
+example% sag\0\-f\0tempfile\0\-s\0$TS\0\-e\0$TE\0\-y\0"r+w/s[dsk]"
+.fi
+.ft 1
+.RE
+.SH FILES
+.PD 0
+.TP 25
+.B /usr/adm/sa/sa\f2dd\f1
+daily data file for day
+.I dd
+.PD
+.SH SEE ALSO
+.BR sar (1)

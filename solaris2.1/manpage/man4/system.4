@@ -1,0 +1,192 @@
+.\" @(#)system.4 1.23 92/09/18 SMI;
+.TH system 4 "9 Apr 1991"
+.SH NAME
+system \- system configuration information file
+.SH DESCRIPTION
+.IX "system file" "" "\fLsystem\fP \(em system configuration information"
+The \f4system\fP file is used for customizing the operation of the 
+operating system kernel. The recommended procedure is to preserve the
+original \f4system\f1 file before modifying it.
+.LP
+The \f4system\fP file contains commands which are read by the kernel
+during initialization and used to customize the operation of your system.
+These commands are useful for modifying the system's treatment of its
+loadable kernel modules.
+.LP
+The syntax of the \f4system\fP file consists of a list of keyword/value
+pairs which are recognized by the system as valid commands. Comment lines
+must begin with an asterisk ('*') and end with a newline character. All
+commands are case-insensitive except where noted. A command line
+can be no more than 80 characters in length.
+.LP
+Commands that modify the system's operation with respect to loadable
+kernel modules require you to specify the module type by listing the
+module's namespace. The following namespaces are currently supported:
+.RS
+.IP "\f4drv\fP"
+Modules in this namespace are device drivers.
+.IP "\f4exec\fP"
+Modules in this namespace are execution format modules. There are two
+.B exec 
+modules currently provided by SunSoft: AOUT and ELF.
+.IP "\f4fs\fP"
+These modules are filesystems.
+.IP "\f4sched\fP"
+These modules implement a process scheduling algorithm.
+.IP "\f4strmod\fP"
+These modules are STREAMS modules.
+.IP "\f4sys\fP"
+These modules implement loadable system-call modules.
+.IP "\f4misc\fP"
+These modules do not fit into any of the above categories, so are considered
+"miscellaneous" modules.
+.RE
+.LP
+Below is a description of each of the supported commands:
+.IP "\f4EXCLUDE:\fP <\f2namespace\fP>/<\f2modulename\fP>"
+Do not allow the listed loadable kernel module to be loaded. \f4EXCLUDE\fP
+commands are cumulative; the list of modules to \f4EXCLUDE\fP is created
+by combining every \f4EXCLUDE\fP entry in the system file.
+.IP "\f4INCLUDE:\fP <\f2namespace\fP>/<\f2modulename\fP>"
+Include the listed loadable kernel module. This is the system's default,
+so using \f4INCLUDE\fP does not modify the system's operation. \f4INCLUDE\fP
+commands are cumulative.
+.IP "\f4FORCELOAD:\fP <\f2namespace\fP>/<\f2modulename\fP>"
+Force this kernel module to be loaded during kernel initialization. The
+default action is to automatically load the kernel module when its
+services are first accessed. \f4FORCELOAD\fP commands are cumulative.
+.IP "\f4ROOTDEV:\fP <\f2device name\fP>"
+Set the root device to the listed value instead of using the default root
+device as supplied by the boot program.
+.IP "\f4ROOTFS:\fP <\f2root filesystem type\fP>"
+Set the root filesystem type to the listed value.
+.IP "\f4SWAPDEV:\fP <\f2swap device\fP>"
+.RS 5
+.TP
+1.
+Set the swap device to the listed value. This command overrides the default swap device.
+.TP
+2.
+Only looked at if
+.B SWAPFS
+is not set to "swapfs".
+.TP
+3.
+This command overrides the default swap device. If
+.B SWAPFS
+is "swapfs" (default), then the system looks in
+.B /etc/vfstab
+for all entries of the type "swap". If
+.B SWAPFS
+is "specfs" then swap is the b partition of the root device.
+.RE
+.IP "\f4SWAPFS:\fP <\f2swap filesystem type\fP>"
+Set the filesystem type of swap. This defaults to swapfs.
+swapfs allows you to specify all swap files as devices in
+.B /etc/vfstab
+.IP "\f4MODDIR:\fP <\f2first module path\fP>[[:, ]<\f2second ...\fP>]...]"
+Set the search path for loadable kernel modules. This command operates
+very much like the PATH shell variable.  Multiple directories to search
+can be listed together, delimited either by blank spaces or colons.
+.IP "\f4SET\fP [\f2<module>:\fP]\f2<symbol>\fP {=, |, &} [~][-]\f2<value>\fP"
+Set an integer or character pointer in the kernel or in the selected
+kernel module to a new value. This command is used to change kernel and
+module parameters and thus modify the operation of your system. Assignment
+operations are not cumulative, whereas bitwise AND and OR operations are
+cumulative.
+.sp
+Operations that are supported for modifying integer variables are: simple
+assignment, inclusive bitwise OR, bitwise AND, one's complement, and
+negation. Variables in a specific loadable module can be targeted for
+modification by specifying the variable name prefixed with the kernel
+module name and a colon (:) separator.  Values can be specified as
+hexadecimal (0x10), Octal (046), or Decimal (5).
+.sp
+The only operation supported for modifying character pointers is simple
+assignment. Static string data such as character arrays cannot be
+modified using the \f4SET\fP command. Use care and ensure that the variable you
+are modifying is in fact a character pointer. The \f4SET\fP command is very
+powerful, and will likely cause problems if used carelessly. 
+The entire command, including the quoted string, cannot exceed 80 characters.
+The following escape sequences are supported within the quoted string:
+.sp
+.RS 16
+.ft 4
+.nf
+\\n 	(newline)
+\\t 	(tab)
+\\b 	(backspace)
+.ft 1
+.fi
+.RE
+.br
+.ne 6
+.SH EXAMPLES
+The following is a sample
+.BR system file.
+
+.RS
+.ft 3
+.nf
+* Force the ELF exec kernel module to be loaded during kernal
+* initialization. Execution type modules are in the exec namespace.
+FORCELOAD: exec/elfexec
+
+* Change the root device to /sbus/esp@0,800000/sd@3,0:a.  You can
+* derive root device names from /devices . 
+* This command is platform and configuration specific. This example uses
+* the first partition (a) of the SCSI disk at SCSI target 3 on the esp
+* host adapter in slot 0 (on board) of the SBus of the machine.
+* adapter unit-address 3,0 at sbus unit-address 0,800000.
+ROOTDEV: /sbus@1,f8000000/sd@3,0:a
+
+* Set the filesystem type of the root to ufs. Note that
+* the equal sign can be used instead of the colon.
+ROOTFS:ufs
+
+* Set the search path for kernel modules to look first in
+* /usr/phil/mod_test for modules, then in /kernel/modules (the
+* default) if not found. Useful for testing new modules.
+* Note that you can delimit your module pathnames using
+* colons instead of spaces: moddir:/newmodules:/kernel/modules
+moddir:/usr/phil/mod_test /kernel/modules.
+
+* Set the integer variable "maxusers" in the kernel to 16. This is a
+* useful tuning parameter.
+SET maxusers = 16
+
+* Turn on debugging messages in the modules mydriver. This is useful
+* during driver development.
+set scsi:mydriver:debug = 1
+
+* Bitwise AND the kernel variable "moddebug" with the
+* one's complement of the hex value 0x880, and set
+* "moddebug" to this new value.
+set moddebug & ~0x880
+
+* Demonstrate the cumulative effect of the SET
+* bitwise AND/OR operations by further modifying "moddebug"
+* by ORing it with 0x40.
+set moddebug | 0x40
+
+* Change the kernel character pointer "initname" to
+* be "/sbin/init" rather than the default "/etc/init"
+set initname = "/sbin/init"
+.fi
+.ft
+.RE
+.LP
+.\".TZ EST5EDT
+.SH WARNINGS
+.LP
+Remember that \f4system\fP file lines must be less than 80 characters in
+length.
+.LP
+Use care when modifying the \f4system\fP file; it modifies the
+operation of your the kernel. If you preserved the original
+.B sytem
+file, you can use the
+.B boot -a
+option and supply the path to the
+original file, allowing the system to boot correctly.
+

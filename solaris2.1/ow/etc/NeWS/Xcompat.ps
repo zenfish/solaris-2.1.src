@@ -1,0 +1,82 @@
+ % Copyright (c) 1989, Sun Microsystems, Inc.  RESTRICTED RIGHTS LEGEND:
+% Use, duplication, or disclosure by the Government is subject to
+% restrictions as set forth in subparagraph (c)(1)(ii) of the Rights in
+% Technical Data and Computer Software clause at DFARS 52.227-7013 and
+% in similar clauses in the FAR and NASA FAR Supplement.
+%       @(#)Xcompat.ps 23.13 92/05/06
+%
+%	Xcompat.ps
+%
+% Compatibility PostScript for the X side of the merge.
+%
+%	1. an interest for keyboard events
+%	2. parse a WindowChange event into appropriate Enters and Exits
+%
+% ===== global constants =====
+
+/XPriority	   0	def
+/verbose?	false	def
+
+% ===== initialization =====
+
+/TNTCore 3 0 findpackage beginpackage
+    GlobalSystemEventMgr
+endpackage
+/XInputMgr exch def
+
+% ===== Selections =====
+
+(NeWS/Xstruct.ps)    LoadFile pop
+(NeWS/Xselection.ps) LoadFile pop
+(NeWS/Xinterest.ps)  LoadFile pop
+
+[
+    /ClassXCanvas   	(NeWS/Xcanvas.ps)
+] DefineAutoLoads
+
+
+% ===== Access Handlers =====
+
+%	XAddHost
+%		Xfamily hostname => --
+/XAddHost {
+    exch /FamilySunSecureRPC eq {
+	/addnetuser ClassAuthorization send
+    } {
+	/addhost ClassAuthorization send
+    } ifelse
+} def
+
+%	XRemoveHost
+%		Xfamily hostname => --
+/XRemoveHost {
+    exch /FamilySunSecureRPC eq {
+	/removenetuser ClassAuthorization send
+    } {
+	/removehost ClassAuthorization send
+    } ifelse
+} def
+
+
+%	XSetAccessControl
+%		mode => -- 
+/XSetAccessControl {
+    /sethostaccesscontrol ClassAuthorization send
+} def
+
+
+/XListHosts { % - => security-enabled [ hosts ... ]
+    /xlisthosts ClassAuthorization send
+} def
+
+
+%	XClientAuthorized
+%		authorization_name authorization_data => boolean
+%
+/XClientAuthorized {
+    /clientauthorized? ClassAuthorization send
+} def
+
+
+
+

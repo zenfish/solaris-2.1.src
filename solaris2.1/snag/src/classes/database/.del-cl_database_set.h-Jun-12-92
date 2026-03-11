@@ -1,0 +1,185 @@
+/*
+ * Copyright (c) 1991 by Sun Microsystems, Inc.
+ */
+
+#ifndef _CL_DATABASE_SET_H
+#define _CL_DATABASE_SET_H
+
+#pragma	ident	"@(#).del-cl_database_set.h-Jun-12-92	1.5	92/03/03 SMI"
+
+/*
+ * Header file to provide useful common macros for the set methods.
+ */
+
+#include "cl_database_impl.h"
+#include "db_entry.h"
+
+#ifdef  __cplusplus
+extern "C" {
+#endif
+
+/*
+ * Macro to do NIS+ remove for the set methods.
+ */
+#define	do_nis_remove(n, f, s, m, r) {						\
+	r = nis_remove_entry(n, NULL, REM_MULTIPLE);				\
+	if ((NIS_RES_STATUS(r) != NIS_SUCCESS) && 				\
+	    ((f & DBE_ADD_OVERWRITE) == DBE_OVERWRITE)) {			\
+		/*								\
+		 * A NOTFOUND indicates that there is no matching entry, 	\
+		 * so we return a not found and failure when we are just 	\
+		 * supposed to modify an existing entry.			\
+		 */								\
+		if (NIS_RES_STATUS(r) == NIS_NOTFOUND)				\
+			adm_err_setf(ADM_NOCATS, DB_ERR_NO_ENTRY,		\
+				     DB_ERR_NO_ENTRY_TXT, METHOD_NAME,		\
+				     s, NIS_PLUS_DB);				\
+		else								\
+			adm_err_setf(ADM_NOCATS, DB_ERR_IN_LIB,			\
+				     DB_ERR_IN_LIB_TXT, METHOD_NAME,		\
+				     "nis_remove_entry", 			\
+				     nis_sperrno(NIS_RES_STATUS(r)));		\
+		if (m == NS_NIS_PLUS_BIT)					\
+			adm_err_cleanup(ADM_NOCATS, ADM_FAILCLEAN);		\
+		else								\
+			adm_err_cleanup(ADM_NOCATS, ADM_FAILDIRTY);		\
+		exit(ADM_FAILURE);						\
+	}									\
+}
+
+/*
+ * Macro to do NIS+ list for the set methods.
+ */
+#define	do_nis_list(t, n, f, st, c, v, m, r) {					\
+	r = nis_list(n, FOLLOW_LINKS | EXPAND_NAME, NULL_FUN, (void *) NULL);	\
+	if (((NIS_RES_STATUS(r) == NIS_SUCCESS) ||				\
+	    (NIS_RES_STATUS(r) == NIS_S_SUCCESS))) {				\
+		xx = 0;		/* No error unless we find one */		\
+		if ((f & DBE_ADD_OVERWRITE) == DBE_ADD) {						\
+			/*							\
+			 * Finding something when we're doing an add is bad. 	\
+			 */							\
+			xx = 1;							\
+		} else if (c != NULL) {						\
+			/*							\
+			 * If we're modifying a multi-key db, check for the	\
+			 * primary key being identical.  If it's not then	\
+			 * we're going to stomp another entry.  Bad.		\
+			 */							\
+			get_col_val(t, NIS_RES_OBJECT(r), c, xxp);		\
+			xx = strcmp(v, xxp);					\
+		}								\
+		if (xx) {							\
+			/*							\
+			 * We found an existing entry.  Return an error.	\
+			 */							\
+			adm_err_setf(ADM_NOCATS, DB_ERR_ENTRY_EXISTS,		\
+			    DB_ERR_ENTRY_EXISTS_TXT, METHOD_NAME, 		\
+			    st, NIS_PLUS_DB);					\
+			if (m == NS_NIS_PLUS_BIT)				\
+				adm_err_cleanup(ADM_NOCATS, ADM_FAILCLEAN);	\
+			else							\
+				adm_err_cleanup(ADM_NOCATS, ADM_FAILDIRTY);	\
+			exit(ADM_FAILURE);					\
+		}								\
+	}									\
+}
+
+/*
+ * Macro to do NIS+ add for the set methods.
+ */
+#define	do_nis_add(n, o, f, m, b, r) {						\
+	r = nis_add_entry(n, o, ADD_OVERWRITE);					\
+	if (NIS_RES_STATUS(r) != NIS_SUCCESS) {					\
+		adm_err_setf(ADM_NOCATS, DB_ERR_IN_LIB,				\
+		    DB_ERR_IN_LIB_TXT, METHOD_NAME,				\
+		    "nis_add_entry", nis_sperrno(NIS_RES_STATUS(r)));		\
+		if ((m == NS_NIS_PLUS_BIT) && !(b) && !(f & DBE_OVERWRITE))	\
+			adm_err_cleanup(ADM_NOCATS, ADM_FAILCLEAN);		\
+		else								\
+			adm_err_cleanup(ADM_NOCATS, ADM_FAILDIRTY);		\
+		exit(ADM_FAILURE);						\
+	}									\
+}
+
+/*
+ * Macro to do UFS replace for the set methods.
+ */
+#define	do_ufs_replace(db, lp, f) {						\
+	if ((xx = replace_db_entry(db, lp, f)) != 0) {				\
+		if (xx == -EEXIST)						\
+			for (xcp = lp->start; xcp != NULL; xcp = xcp->next)	\
+				if ((xcp->match_val != NULL) && 		\
+				    (xcp->match_flag))				\
+					adm_err_setf(ADM_NOCATS, 		\
+					    DB_ERR_ENTRY_EXISTS,		\
+			    		    DB_ERR_ENTRY_EXISTS_TXT, 		\
+			    		    METHOD_NAME, xcp->match_val, db);	\
+		else if (xx == -ENOENT)						\
+			for (xcp = lp->start; xcp != NULL; xcp = xcp->next)	\
+				if ((xcp->match_val != NULL) && 		\
+				    (xcp->match_flag == 0))			\
+					adm_err_setf(ADM_NOCATS, 		\
+					    DB_ERR_NO_ENTRY,			\
+			    		    DB_ERR_NO_ENTRY_TXT, 		\
+			    		    METHOD_NAME, xcp->match_val, db);	\
+		else if (xx == -ETXTBSY)					\
+			adm_err_setf(ADM_NOCATS, DB_ERR_DB_BUSY,		\
+			    DB_ERR_DB_BUSY_TXT, METHOD_NAME, db);		\
+		else if (xx == -ENOMEM)						\
+			adm_err_setf(ADM_NOCATS, DB_ERR_NO_MEMORY,		\
+			    DB_ERR_NO_MEMORY_TXT, METHOD_NAME);			\
+		else if (xx == -E2BIG)						\
+		        adm_err_setf(ADM_NOCATS, DB_ERR_TOO_BIG,		\
+		            DB_ERR_TOO_BIG_TXT, METHOD_NAME);			\
+		else								\
+			adm_err_setf(ADM_NOCATS, DB_ERR_IN_LIB,			\
+			    DB_ERR_IN_LIB_TXT, METHOD_NAME, 			\
+			    "replace_db_entry", strerror(xx));			\
+		free_col_list(&lp);						\
+		adm_err_cleanup(ADM_NOCATS, ADM_FAILCLEAN);			\
+		exit(ADM_FAILURE);						\
+	}									\
+}
+
+/*
+ * Macro to call the get_db_entry function.  Finding an entry is bad if we're
+ * supposed to be adding or if it's a modify and the primary keys don't match.
+ * Not finding one is good.
+ */
+#define	do_ufs_get(db, lp, f, sv, cn, cv) {					\
+	if ((xx = get_db_entry(db, lp, xxbuf, sizeof(xxbuf))) != -1) {		\
+		if (xx == 0) {							\
+		 /* Trick here is to fall through if the primary key matches */ \
+			if (((f & DBE_ADD_OVERWRITE) == DBE_ADD) || 		\
+			    ((xcp = find_column(lp, cn)) == NULL) || 		\
+			    (strcasecmp(cv, xcp->match_val))) {			\
+				adm_err_setf(ADM_NOCATS, DB_ERR_ENTRY_EXISTS, 	\
+				    DB_ERR_ENTRY_EXISTS_TXT, METHOD_NAME, 	\
+				    sv, db);					\
+				adm_err_cleanup(ADM_NOCATS, ADM_FAILCLEAN);	\
+				exit(ADM_FAILURE);				\
+			} 							\
+		} else if ((xx != ENOENT) || 					\
+		           ((f & DBE_ADD_OVERWRITE) == DBE_OVERWRITE)) {	\
+			if (xx == -ETXTBSY)					\
+				adm_err_setf(ADM_NOCATS, DB_ERR_DB_BUSY,	\
+				    DB_ERR_DB_BUSY_TXT, METHOD_NAME, db);	\
+			else if (xx == ENOENT) 					\
+				adm_err_setf(ADM_NOCATS, DB_ERR_NO_TABLE,	\
+				    DB_ERR_NO_TABLE_TXT, METHOD_NAME, db);	\
+			else							\
+				adm_err_setf(ADM_NOCATS, DB_ERR_IN_LIB,		\
+				    DB_ERR_IN_LIB_TXT, METHOD_NAME, 		\
+				    "get_db_entry", strerror(xx));		\
+			adm_err_cleanup(ADM_NOCATS, ADM_FAILCLEAN);		\
+			exit(ADM_FAILURE);					\
+		}								\
+	}									\
+}
+
+#ifdef  __cplusplus
+}
+#endif
+
+#endif	/* !_CL_DATABASE_SET_H */

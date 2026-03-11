@@ -1,0 +1,243 @@
+'\"macro stdmacro
+.\" @(#)ioctl.9e 1.34 92/09/29 SMI; 
+.\" Copyright 1989 AT&T
+.\".nr X
+.TH ioctl 9E "29 Sep 1992"
+.SH NAME
+ioctl \- control a character device
+.SH "SYNOPSIS"
+.nf
+.na
+.ft 3
+#include <sys/cred.h>
+#include <sys/types.h>
+#include <sys/errno.h>
+#include <sys/ddi.h>
+#include <sys/sunddi.h>
+.ft 1
+.sp 0.5
+.BI "int " prefix "ioctl(dev_t " dev ", int " cmd\c
+.BI   ", int " arg ", int " mode ", cred_t *" cred_p\c
+.BI  ", int *" rval_p ");"
+.ad
+.fi
+.SH ARGUMENTS
+.TP
+.I dev
+Device number.
+.TP
+.I cmd
+Command argument the driver 
+.B "ioctl"
+routine interprets as the 
+operation to be performed.
+.TP
+.I arg
+Passes parameters between a user program and the
+driver.  When used with terminals, the argument is the address of a
+user program structure containing driver or hardware settings. 
+Alternatively, the argument may be an integer that has
+meaning only to the driver.
+The interpretation of the argument is driver
+dependent and usually depends on the command type; the kernel does not
+interpret the argument.
+.TP
+.I mode
+Contains values set when the device was opened.
+Use of this mode is optional.  However, the driver may use it to determine
+if the device was opened for reading or writing.
+The driver can make this determination by checking the 
+.B "FREAD"
+or
+.B "FWRITE"
+flags.
+See the
+.I "flag"
+argument description of the 
+.BR "open" (\|)
+routine for further
+values for the 
+.B "ioctl"
+routine's 
+.I "mode"
+argument.
+.IP ""
+In some circumstances,
+.I mode
+is used to provide address space information about the
+.I arg
+argument. See below.
+.TP
+.I "cred_p"
+Pointer to the 
+.BR cred (9S)
+user credential structure.
+.TP
+.I rval_p
+Pointer to return value for calling process.  The driver may elect to set the
+value which is valid only if the 
+.BR ioctl (9E)
+succeeds.
+.SH "INTERFACE LEVEL"
+.LP
+Architecture independent level 1 (DDI/DKI).
+This entry point is
+.BR Optional .
+.SH "DESCRIPTION"
+.IX "Driver entry point routines" "ioctl" "" "\(em \fLioctl\fP"
+.IX "character-oriented drivers" "ioctl" "" "\(em \fLioctl\fP"
+.IX "drivers, character-oriented" "ioctl" "" "\(em \fLioctl\fP"
+.BR ioctl (\|)
+provides character-access drivers with
+an alternate entry point that can be used
+for almost any operation other than
+a simple transfer of characters in and out of buffers.
+Most often, 
+.BR "ioctl" (\|)
+is used
+to control device hardware parameters
+and establish the protocol used by the driver
+in processing data.
+.LP
+The kernel
+.\" looks up the device's file table entry,
+determines that this is a character device,
+and looks up the entry point routines in 
+.BR "cb_ops" (9S).
+The kernel then packages the user request
+and arguments as integers and passes them to
+the driver's 
+.BR "ioctl" (\|)
+routine.
+The kernel itself does no processing of the passed command,
+so it is up to the user program and the driver
+to agree on what the arguments mean.
+.LP
+I/O control commands are used to implement the terminal settings
+passed from 
+.BR ttymon (1M)
+and 
+.BR stty (1),
+to format disk devices,
+to implement a trace driver for debugging,
+and to clean up character queues.
+Since the kernel does not interpret
+the command type that defines the operation,
+a driver is free to define its own commands.
+.LP
+Drivers that use an 
+.BR "ioctl" (\|)
+routine
+typically have a command to ``read'' the current 
+.BR "ioctl" (\|)
+settings, and at least one other that sets new settings.
+Drivers can use the mode argument to determine
+if the device unit was opened for reading or writing,
+if necessary, by checking the 
+.B "FREAD"
+or 
+.B "FWRITE"
+setting.
+.LP
+If the third argument, 
+.IR "arg" ,
+is a pointer to a user buffer, the driver
+can call the 
+.BR copyin (9F)
+and
+.BR copyout (9F)
+functions to transfer data between kernel and user space.
+.LP
+Other kernel subsystems may need to call into the drivers
+.BR ioctl (9E)
+routine.  Drivers that intend to allow their
+.BR ioctl (\|)
+routine to be used in this way should publish the
+.B ddi-kernel-ioctl
+property on the associated devinfo node(s).
+.LP
+When the
+.B ddi-kernel-ioctl
+property is present, the
+.I mode
+argument is used to pass address space information
+about
+.I arg
+through to the driver.  If the driver expects
+.I arg
+to contain a buffer address, and the
+.B FKIOCTL
+flag is set in
+.IR mode ,
+then the driver should assume that it is being handed
+a kernel buffer address.  Otherwise,
+.I arg
+may be the address of a buffer from a user program.
+The driver can use
+.BR ddi_copyin (9F)
+and
+.BR ddi_copyout (9F)
+perform the correct type of copy operation for either kernel
+or user address spaces.  See the example on
+.BR ddi_copyout (9F).
+.LP
+To implement I/O control commands for a driver the following
+two steps are required:
+.RS 2n
+.TP
+1.
+Define the I/O control command names and the associated value
+in the driver's header and comment the commands.
+.TP
+2.
+Code the 
+.B "ioctl"
+routine in the driver
+that defines the functionality for
+each I/O control command name that is in the header.
+.RE
+.LP
+The 
+.B "ioctl"
+routine is coded with instructions
+on the proper action to take for each command.
+It is commonly a 
+.B "switch"
+statement,
+with each 
+.B "case"
+definition corresponding to an 
+.B "ioctl"
+name
+to identify the action that should be taken.
+However, the command passed to the driver by the user process
+is an integer value associated with
+the command name in the header.
+.SH "RETURN VALUES"
+.BR "ioctl" (\|)
+should return 0 on success, or the
+appropriate error number.
+The driver may also set the value returned to the calling process through
+.IR rval_p .
+.SH "SEE ALSO"
+.BR dkio (7),
+.BR fbio (7),
+.BR termio (7),
+.BR copyin (9F),
+.BR copyout (9F),
+.BR ddi_copyin (9F),
+.BR ddi_copyout (9F),
+.BR ddi_create_prop (9F).
+.LP
+.TZ DRIVER
+.SH NOTES
+STREAMS drivers do not have 
+.B "ioctl"
+routines.
+The stream head converts I/O control commands to 
+.B "M_IOCTL"
+messages, which are handled by the driver's 
+.BR put (9E)
+or
+.BR srv (9E)
+routine.

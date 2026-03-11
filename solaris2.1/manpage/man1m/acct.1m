@@ -1,0 +1,286 @@
+.\" @(#)acct.1m 1.29 92/09/19 SMI; from SVr4
+.\" Copyright 1989 AT&T
+.TH acct 1M "14 Sep 1992"
+.SH NAME
+acct, acctdisk, acctdusg, accton, acctwtmp, closewtmp, utmp2wtmp \- overview of accounting and miscellaneous accounting commands
+.SH SYNOPSIS
+.B /usr/lib/acct/acctdisk
+.PP
+.B /usr/lib/acct/acctdusg
+[\|
+.BI \-u file
+\|]
+[\|
+.BI \-p file
+\|]
+.PP
+.B /usr/lib/acct/accton
+[\|
+.I file
+\|]
+.PP
+.B /usr/lib/acct/acctwtmp
+.I "reason"
+.PP
+.B /usr/lib/acct/closewtmp
+.PP
+.B /usr/lib/acct/utmp2wtmp
+.SH AVAILABILITY
+.LP
+SUNWaccr
+.SH DESCRIPTION
+.IX "acct" "" "\fLacct\fP \(em miscellaneous accounting commands"
+.IX "acctdisk" "" "\fLacctdisk\fP \(em create disk usage records" 
+.IX "acctdusg" "" "\fLacctdusg\fP \(em compute disk usage by login"
+.IX "accton" "" "\fLaccton\fP \(em turn on process accounting" 
+.IX "acctwtmp" "" "\fLacctwtmp\fP \(em create connect accounting record in /var/adm/wtmp"
+.IX "closewtmp" "" "\fLclosewtmp\fP \(em puts a false DEAD_PROCESS record in /var/adm/wtmp file"
+.IX "utmp2wtmp" "" "\fLutmp2wtmp\fP \(em create an entry for each user logged on in file /var/adm/wtmp"
+.IX "accounting commands" "acctdisk" "" "\(em \fLacctdisk\fP" 
+.IX "accounting commands" "acctdusg" "" "\(em \fLacctdusg\fP" 
+.IX "accounting commands" "accton" "" "\(em \fLaccton\fP" 
+.IX "accounting commands" "acctwtmp" "" "\(em \fLacctwtmp\fP" 
+.IX "accounting commands" "closewtmp" "" "\(em \fLclosewtmp\fP" 
+.IX "accounting commands" "utmp2wtmp" "" "\(em \fLutmp2wtmp\fP" 
+.IX "connect accounting" "utmp2wtmp" "" "\(em \fLutmp2wtmp\fP" 
+.IX "connect accounting " "utmp2wtmp" "" "\(em \fLutmp2wtmp\fP" 
+.IX "connect accounting" "utmp2wtmp" "" "\(em \fLutmp2wtmp\fP" 
+.IX "disk accounting" "acctdisk" "" "\(em \fLacctdisk\fP" 
+.IX "disk accounting" "acctdusg" "" "\(em \fLacctdusg\fP" 
+.IX "process accounting" "accton" "" "\(em \fLaccton\fP" 
+Accounting software is structured as a set of tools
+(consisting of both C programs and shell procedures)
+that can be used
+to build accounting systems.
+.BR acctsh (1M)
+describes the set of shell procedures built on top of
+the C programs.
+.PP
+Connect time accounting is handled by various
+programs that write records into
+.BR /var/adm/wtmp ,
+as described in
+.BR utmp (4).
+The programs described in
+.BR acctcon (1M)
+convert this file into session and charging records,
+which are then summarized by
+.BR acctmerg (1M).
+.PP
+Process accounting is performed by the
+system kernel.
+Upon termination of a process,
+one record per process is written to a file
+(normally
+.B /var/adm/pacct
+).
+The programs in
+.BR acctprc (1M)
+summarize this data for charging purposes;
+.BR acctcms (1M)
+is used to summarize command usage.
+Current process data may be examined using
+.BR acctcom (1).
+.PP
+Process accounting records and connect time
+accounting records (or any accounting records
+in the
+.B tacct
+format described in
+.BR acct (4))
+can be merged and summarized into total accounting records by
+.B acctmerg
+(see
+.B tacct
+format in
+.BR acct (4)).
+.B prtacct
+(see
+.BR acctsh (1M))
+is used to format any or all accounting records.
+.PP
+.B acctdisk
+reads lines that contain user
+.SM ID\*S,
+login name, and number of
+disk blocks and converts them to total accounting
+records that can be merged with other accounting records.
+.PP
+.B acctdusg
+reads its standard input (usually from
+.B find / \-print
+)
+and computes disk resource consumption
+(including indirect blocks) by login.
+.PP
+.B accton
+without arguments turns process accounting off.
+If
+.I file\^
+is given,
+it must be the name of an existing file,
+to which the kernel appends process accounting records
+(see
+.BR acct (2)
+and
+.BR acct (4)).
+.PP
+.B acctwtmp
+writes a
+.BR utmp (4)
+record to its standard output.
+The record contains the current time and
+a string of characters that describe the
+.IR reason .
+A record type of
+.SM ACCOUNTING
+is assigned (see
+.BR utmp (4)) .
+.I reason
+must be a string of 11 or fewer characters, numbers,
+.BR $ ,
+or spaces.
+For example, the following are suggestions
+for use in reboot and shutdown procedures, respectively:
+.PP
+.RS
+.B acctwtmp \|"acctg on" \|>> /var/adm/wtmp
+.br
+.B acctwtmp \|"acctg off" \|>> /var/adm/wtmp
+.RE
+.PP
+.br
+.ne 5
+For each user currently logged on,
+.B closewtmp
+puts a false
+.B DEAD_PROCESS
+record in the
+.B /var/adm/wtmp
+file.
+.B runacct
+(see
+.BR runacct (1M))
+uses this false
+.B DEAD_PROCESS
+record so that the connect accounting procedures
+can track the time
+used by users logged on before
+.B runacct
+was invoked.
+.PP
+For each user currently logged on,
+.B runacct
+uses
+.B utmp2wtmp
+to create an entry in the file
+.BR /var/adm/wtmp , 
+created by
+.BR runacct .
+Entries in
+.B /var/adm/wtmp
+enable subsequent invocations of
+.B runacct
+to account for connect times of users
+currently logged in.
+.SH OPTIONS
+.TP
+.BI \-u file
+Records consisting of those
+filenames for which
+.B acctdusg
+charges no one are placed in
+.I file\^
+(a potential source for finding users trying to avoid
+disk charges).
+.TP
+.BI \-p file
+Specify a password file,
+.IR file\^.
+This option is not needed if the password file is
+.BR /etc/passwd .
+.SH ENVIRONMENT
+.LP
+If any of the
+.SB LC_*
+variables (
+.SB "LC_CTYPE, LC_MESSAGES, LC_TIME, LC_COLLATE, LC_NUMERIC,"
+and
+.SB LC_MONETARY
+) (see
+.BR environ (5))
+are not set in the environment, the
+operational behavior of
+.B acct
+for each corresponding locale category is determined by
+the value of the 
+.SB LANG 
+environment variable. If
+.SB LC_ALL
+is set, its contents are used to override both the 
+.SB LANG
+and the other
+.SB LC_* 
+variables.  If none of the
+above variables are set in the environment, the "C"  (U.S
+style)
+locale determines how
+.B acct
+behaves. 
+.TP
+.SB LC_CTYPE
+determines how
+.B acct
+handles characters. When
+.SB LC_CTYPE
+is set to a valid value,
+.B acct
+can display and handle text and
+filenames containing valid characters for that locale.
+.B acct
+can display and handle Extended Unix Code (EUC) characters where any 
+character can be 1, 2, or 3 bytes wide.
+.B acct
+can also handle
+EUC characters of 1, 2, or more column widths. In the
+"C" locale, only characters from ISO 8859-1 are valid.
+.TP
+.SB LC_TIME
+determines how
+.B acct 
+handles date and time formats.  In
+the "C" locale, date and time handling follows the U.S.
+rules.
+.SH FILES
+.ta \w'/var/adm/pacct\ \ \ \ 'u +.5i
+.PD 0
+.TP 20
+.B /etc/passwd
+used for login name to user \s-1ID\s+1 conversions
+.TP
+.B /usr/lib/acct
+holds all accounting commands listed in
+sub-class 1M of this manual
+.TP
+.B /var/adm/pacct
+current process accounting file
+.TP
+.B /var/adm/wtmp
+login/logoff history file
+.PD
+.SH SEE ALSO
+.BR acctcom (1),
+.BR acctcms (1M),
+.BR acctcon (1M),
+.BR acctmerg (1M),
+.BR acctprc (1M),
+.BR acctsh (1M),
+.BR fwtmp (1M),
+.BR runacct (1M),
+.BR acct (2),
+.BR acct (4),
+.BR utmp (4),
+.BR environ (5)
+.LP
+.TZ ASPA
+.\"	@(#)acct.1m	6.2 of 9/2/83

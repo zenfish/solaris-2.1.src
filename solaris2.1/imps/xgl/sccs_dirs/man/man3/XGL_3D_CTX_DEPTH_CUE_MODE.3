@@ -1,0 +1,266 @@
+.\" @(#)XGL_3D_CTX_DEPTH_CUE_MODE.3 2.13 92/10/22 SMI;
+.so man3/xgl.macs
+.TH XGL_3D_CTX_DEPTH_CUE_MODE 3 "7 December 1992" "XGL Release 3.0" "XGL Graphics Library"
+.SH NAME
+XGL_3D_CTX_DEPTH_CUE_MODE \- defines the depth-cue mode in a Context 
+.SH SYNOPSIS
+.nf
+.B "#include\ <xgl/xgl.h>"
+.LP
+.B "Xgl_ctx			ctx;"
+.LP
+.Bs "xgl_object_set(ctx, " "XGL_3D_CTX_DEPTH_CUE_MODE\s+1,\s0" " Xgl_depth_cue_mode, 0);"
+.br
+.Bs "xgl_object_get(ctx, " "XGL_3D_CTX_DEPTH_CUE_MODE\s+1,\s0" " Xgl_depth_cue_mode *);"
+.br
+.fi
+.SH DESCRIPTION
+.\" indexing
+.IX XGL_3D_CTX_DEPTH_CUE_MODE
+.IX Attribute XGL_3D_CTX_DEPTH_CUE_MODE
+.\" also index on other Primary index terms
+.IX Color XGL_3D_CTX_DEPTH_CUE_MODE
+.IX "Depth Cueing" XGL_3D_CTX_DEPTH_CUE_MODE
+.IX Surface XGL_3D_CTX_DEPTH_CUE_MODE
+.LP
+Depth-cueing attenuates the color of \s-13D\s0 primitives
+based upon their depth (\fIz-value\fP in \s-1VDC\s0 space).
+This attribute controls how depth-cueing is calculated
+in the current Context \fIctx\fP.
+The attribute is device-dependent (see below under the
+value \s-2XGL_DEPTH_CUE_LINEAR\s0).
+Possible values for the attribute are shown below.
+The following notation is used in the equations below:
+.LP
+\fBNotation:\fP
+.sp .5v
+.LS 
+.nf
+   \fBC\fP\d\s-4\fIi\fP\s0\u\   =  input color value
+.sp .3v
+   \fBC\'\fP\d\s-4\fIi\fP\s0\u\  =  depth-cued output color value
+.sp .3v
+   \fBC\fP\d\s-4\fId\fP\s0\u\   =  depth-cue color [See comments following equations.]
+.sp .3v
+   \fBZ\fP    =  \fI\s-1Z\s0\fP coordinate of vertex
+   \fBZ\fP\d\s-4\fIf\fP\s0\u\   =   \fI\s-1Z\s0\fP coordinate of front depth-cue reference plane [from \s-2XGL_3D_CTX_DEPTH_CUE_REF_PLANES\s0]
+.sp .3v
+   \fBZ\fP\d\s-4\fIb\fP\s0\u\   =  \fI\s-1Z\s0\fP coordinate of back depth-cue reference plane [from \s-2XGL_3D_CTX_DEPTH_CUE_REF_PLANES\s0]
+.sp .3v
+   \fBS\fP\d\s-4\fIf\fP\s0\u\    =  front depth-cue scale factor [from \s-2XGL_3D_CTX_DEPTH_CUE_SCALE_FACTORS\s0]
+.sp .3v
+   \fBS\fP\d\s-4\fIb\fP\s0\u\   =  back depth-cue scale factor [from \s-2XGL_3D_CTX_DEPTH_CUE_SCALE_FACTORS\s0]
+.fi
+.LE
+.sp .8v
+.in +0.2i
+The function (scalar * color) means different things, depending
+on the Device color type.
+.in -0.2i
+.IP
+For indexed color, scalar * color \(-> color\' means:
+.br
+.in +0.3i
+color\'.index  =  scalar * (color.index \(em ramp.bottom) + ramp.bottom
+.in -0.3i
+.br
+.in +0.3i
+(Where ramp.bottom is the smallest index in the ramp specified
+by color.index.  See
+.BR \s-2XGL_\%CMAP_\%RAMP_\%LIST (3)\s0
+)
+.in -0.3i
+.IP
+For \s-1RGB\s0 color, scalar * color \(-> color\' means:
+.br
+.in +0.3i
+color\'.r   =  scalar * color.r
+.br
+color\'.g   =  scalar * color.g
+.br
+color\'.b   =  scalar * color.b
+.in -0.3i
+.sp .5v
+.LP
+The possible values for \s-2XGL_3D_CTX_DEPTH_CUE_MODE\s0 are:
+.TP
+\s-2XGL_DEPTH_CUE_OFF\s0
+No depth-cueing is performed.
+.TP 
+\s-2XGL_DEPTH_CUE_LINEAR\s0
+A linear depth-cueing function is applied.  
+The color at each vertex of a primitive is calculated
+using the linear weighting technique shown below.
+Calculation of the weighting factor depends on the
+value of the attribute
+.BR \s-2XGL_\%CTX_\%VDC_\%ORIENTATION (3)\s0
+using the following test when \fBZ\fP\d\s-4\fIf\fP\s0\u\  and
+\fBZ\fP\d\s-4\fIb\fP\s0\u\  are initialized:
+.LP
+.sp .3v
+.in +0.5i
+.nf
+if (\s-2XGL_CTX_VDC_ORIENTATION\s0 is \s-2XGL_Y_DOWN_Z_AWAY\s0) {
+.sp .2v
+        \fBZ\fP\d\s-4\fIf\fP\s0\u\  =  \s-1VDC\s0 \fIz\fP minimum
+.sp .2v
+        \fBZ\fP\d\s-4\fIb\fP\s0\u\  =  \s-1VDC\s0 \fIz\fP maximum
+.sp .2v
+} else {  /* \s-2XGL_Y_UP_Z_TOWARD\s0 */
+.sp .2v 
+        \fBZ\fP\d\s-4\fIf\fP\s0\u\  =  \s-1VDC\s0 \fIz\fP maximum
+.sp .2v
+        \fBZ\fP\d\s-4\fIb\fP\s0\u\  =  \s-1VDC\s0 \fIz\fP minimum
+}
+.fi
+.in -0.5i
+.IP
+The resultant depth-cued color is calculated as follows:
+.sp .5v
+.in +0.3i
+\fBZ\fP in front of \fBZ\fP\d\s-4\fIf\fP\s0\u\  :
+.in -0.3i
+.sp .3v
+.in +0.6i
+\fBC\fP\d\s-4\fIi\fP\s0\u\'  =  \fBC\fP\d\s-4\fIi\fP\s0\u
+.in -0.6i
+.sp .5v
+.in +0.3i
+\fBZ\fP behind \fBZ\fP\d\s-4\fIb\fP\s0\u\  :
+.in -0.3i
+.sp .3v
+.in +0.6i
+\fBC\fP\d\s-4\fIi\fP\s0\u\'  =  \fBC\fP\d\s-4\fId\fP\s0\u
+.in -0.6i
+.sp .5v
+.in +0.3i
+\fBZ\fP between \fBZ\fP\d\s-4\fIf\fP\s0\u\ and \fBZ\fP\d\s-4\fIb\fP\s0\u\  :
+.sp .3v
+.in -0.3i
+.in +0.6i
+\fBr\fP  =  (\fBZ\fP - \fBZ\fP\d\s-4\fIb\fP\s0\u\) / (\fBZ\fP\d\s-4\fIf\fP\s0\u\ - \fBZ\fP\d\s-4\fIb\fP\s0\u\)
+.sp .3v
+.br
+\fBC\fP\d\s-4\fIi\fP\s0\u\'  =  \fBr\fP * \fBC\fP\d\s-4\fIi\fP\s0\u\ + (1 - r) * \fBC\fP\d\s-4\fId\fP\s0\u
+.in -0.6i
+.sp .2v
+.IP
+The weighting factor, \fBr\fP, is a normalized depth of each vertex.
+It determines the proportion of the primitive's color that will
+be mixed with the depth-cued color (described below).
+.IP
+Note that if an application has
+.BR \s-2XGL_\%CTX_\%VDC_\%MAP (3)\s0
+set to \s-2XGL_\%VDC_\%MAP_\%OFF\s0, then it must adjust the value of
+.BR \s-2XGL_\%CTX_\%DC_\%VIEWPORT (3)\s0
+by the maximum \s-1Z\s0 value given by
+.BR \s-2XGL_\%DEV_\%MAXIMUM_\%COORDINATES (3)\s0 ,
+which varies across devices because of the actual depth of the \s-1Z\s0-buffer.
+This adjustment is necessary for both correct \s-1Z\s0-buffering and depth
+cueing.  \s-1XGL\s0 automatically makes this adjustment for values of
+.BR \s-2XGL_\%CTX_\%VDC_\%MAP (3)\s0
+other than \s-2XGL_\%VDC_\%MAP_\%OFF\s0.
+.\" \fBNote:\fP  Because
+.\" .BR \s-2XGL_\%3D_\%CTX_\%DEPTH_\%CUE_\%MODE (3)\s0
+.\" is device-dependent,
+.\" results can vary from one hardware device to another when depth cue
+.\" mode is \s-2XGL_DEPTH_CUE_LINEAR\s0.
+.\" This is so because the maximum \fIz\fP value of the Z-buffer varies
+.\" from device to device.  
+.\" Therefore, a device with a 16-bit hardware Z-buffer may show a
+.\" primitive to be depth cued, but this same primitive,
+.\" when sent through the generic \s-1XGL\s0 software pipeline
+.\" that has a 24-bit Z-buffer, may not show any depth cueing.
+.\" The maximum \fIz\fP value for the 24-bit Z-buffer is much
+.\" greater than that for the 16-bit Z-buffer.
+.TP
+\s-2XGL_DEPTH_CUE_SCALED\s0
+Similar to \s-2XGL_\%DEPTH_\%CUE_\%LINEAR\s0 in that a linear weighting
+function is applied.
+However, it is only applied between two depth-cueing reference
+planes that are specified by the application using the
+attribute
+.BR \s-2XGL_\%3D_\%CTX_\%DEPTH_\%CUE_\%REF_\%PLANES (3)\s0 .
+Also, the proportion of the original primitive's color that
+is mixed with the depth-cued color can be specified at the
+two reference planes using the attribute
+.BR \s-2XGL_\%3D_\%CTX_\%DEPTH_\%CUE_\%SCALE_\%FACTORS (3)\s0 .
+.IP
+The resultant depth-cued color is calculated as follows: 
+.sp .5v
+.in +0.3i
+\fBZ\fP in front of \fBZ\fP\d\s-4\fIf\fP\s0\u\  :
+.in -0.3i
+.sp .3v
+.in +0.6i
+\fBC\fP\d\s-4\fIi\fP\s0\u\'  =  \fBS\fP\d\s-4\fIf\fP\s0\u\ * \fBC\fP\d\s-4\fI\i\fP\s0\u\ + (1 - \fBS\fP\d\s-4\fIf\fP\s0\u\) * \fBC\fP\d\s-4\fId\fP\s0\u
+.in -0.6i
+.sp .5v
+.in +0.3i
+\fBZ\fP behind \fBZ\fP\d\s-4\fIb\fP\s0\u\  :
+.in -0.3i
+.sp .3v
+.in +0.6i
+\fBC\fP\d\s-4\fIi\fP\s0\u\'  =  \fBS\fP\d\s-4\fIb\fP\s0\u\ * \fBC\fP\d\s-4\fIi\fP\s0\u\ + (1 - \fBS\fP\d\s-4\fIb\fP\s0\u\) * \fBC\fP\d\s-4\fId\fP\s0\u
+.in -0.6i
+.sp .5v
+.in +0.3i
+\fBZ\fP between \fBZ\fP\d\s-4\fIf\fP\s0\u\ and \fBZ\fP\d\s-4\fIb\fP\s0\u\  :
+.sp .3v
+.in -0.3i
+.in +0.6i
+\fBr\fP  =  \fBS\fP\d\s-4\fIb\fP\s0\u\ + ((\fBZ\fP - \fBZ\fP\d\s-4\fIb\fP\s0\u\) * (\fBS\fP\d\s-4\fIf\fP\s0\u\ - \fBS\fP\d\s-4\fIb\fP\s0\u\) / (\fBZ\fP\d\s-4\fIf\fP\s0\u\ - \fBZ\fP\d\s-4\fIb\fP\s0\u\))  
+.sp .3v
+.br
+\fBC\fP\d\s-4\fIi\fP\s0\u\'  =  \fBr\fP * \fBC\fP\d\s-4\fIi\fP\s0\u\ + (1 - r) * \fBC\fP\d\s-4\fId\fP\s0\u
+.in -0.6i
+.sp .2v
+.LP
+The determination of the depth-cued color, \fBC\fP\d\s-4\fId\fP\s0\u ,
+varies depending upon the Device color type,
+specified by the attribute
+.BR \s-2XGL_\%DEV_\%COLOR_\%TYPE (3)\s0 .
+The two alternatives are as follows:
+.RS +0.25i
+.IP 1. 4
+When the Device color type is
+\s-2XGL_\%COLOR_\%INDEX\s0,
+the depth-cued color is the color index at
+the beginning of the \fIcolor ramp\fP associated
+with the vertex color.  (For a description of
+color ramps, see
+.BR \s-2XGL_\%CMAP_\%RAMP_\%LIST (3)\s0 .
+)
+Thus, for depth-cueing to be calculated properly
+with indexed colors, a color ramp must be associated
+with the vertex color.
+.IP 2. 4
+When the Device color type is
+\s-2XGL_\%COLOR_\%RGB\s0,
+the depth-cued color is the color specified by
+the attribute
+.BR \s-2XGL_\%3D_\%CTX_\%DEPTH_\%CUE_\%COLOR (3)\s0 .
+.RE
+.LP
+In all cases where depth-cueing is in effect, the attribute
+\s-2XGL_3D_CTX_DEPTH_CUE_INTERP\s0 controls how interpolation along
+rendered lines is performed.
+.LP
+The default value is \s-2XGL_DEPTH_CUE_OFF\s0.
+.LP
+This attribute is pushed by
+.BR xgl_\%context_\%push (3) .
+.SH "SEE ALSO"
+.nf
+.BR xgl_\%object_\%set (3)
+.BR xgl_\%object_\%get (3)
+.fi
+.LP
+.nf
+.BR \s-2XGL_\%3D_\%CTX_\%DEPTH_\%CUE_\%COLOR (3)\s0
+.BR \s-2XGL_\%3D_\%CTX_\%DEPTH_\%CUE_\%INTERP (3)\s0
+.BR \s-2XGL_\%3D_\%CTX_\%DEPTH_\%CUE_\%REF_\%PLANES (3)\s0
+.BR \s-2XGL_\%3D_\%CTX_\%DEPTH_\%CUE_\%SCALE_\%FACTORS (3)\s0
+.BR \s-2XGL_\%CMAP_\%RAMP_\%LIST (3)\s0
+.BR \s-2XGL_\%DEV_\%COLOR_\%TYPE (3)\s0
+.fi

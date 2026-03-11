@@ -1,0 +1,547 @@
+#ident "@(#)memDVcS.ace	23.16 92/10/09 LIBSHAPES_DD_MEM SMI"
+
+/*
+ *   ----------------------------------------------------------------- 
+ *          Copyright (C) 1986,1991  Sun Microsystems, Inc
+ *                      All rights reserved. 
+ *            Notice of copyright on this source code 
+ *            product does not indicate publication. 
+ *   
+ *                    RESTRICTED RIGHTS LEGEND: 
+ *   Use, duplication, or disclosure by the Government is subject 
+ *   to restrictions as set forth in subparagraph (c)(1)(ii) of 
+ *   the Rights in Technical Data and Computer Software clause at 
+ *   DFARS 52.227-7013 and in similar clauses in the FAR and NASA 
+ *   FAR Supplement. 
+ *   ----------------------------------------------------------------- 
+ */
+
+
+/*
+ * Render a "zero width" dashed vector clipped to the current clip path.
+ *
+ */
+
+#include <sys/types.h>
+#include "shapes.h"
+#include "ace_rules.h"
+#include "sh_access.h"
+#include <di/shapes.h>
+#include <di/fb_ctx.h>
+#include <di/fb_render.h>
+#include <di/sh_SCR.h>
+#include "mem/vec_typ.h"
+
+/* debugging printf */
+#ifdef DEBUG
+static int dash_debug;
+#define	DEBUGF(level, args) \
+	if (dash_debug >= (level)) printf args ; else ;
+#else /*DEBUG*/
+#define	DEBUGF(level, args)
+#endif /*DEBUG*/
+
+/*
+ * ACE macro for basic vector step.
+ * For depth 1 we expand x-major vs. y-major and left-to-right vs.
+ * right-to-left.  For other depths it's just as fast to have a
+ * single generic piece of code.
+ */
+$replace    BresenhamStep();
+$with {
+	if (DEPTH == 1) {
+		if (lineiny > 0)
+			DOWNSTEP_STRIDE(ystep, pix, DEPTH);
+		else if (left < 0)
+			LEFTSTEP(pix, mask, DEPTH);
+		else
+			RIGHTSTEP(pix, mask, DEPTH);
+		if ((err += erra) >= 0) {
+			err -= errb;
+			if (lineiny > 0)
+				if (left < 0)
+					LEFTSTEP(pix, mask, DEPTH);
+				else
+					RIGHTSTEP(pix, mask, DEPTH);
+			else
+				DOWNSTEP_STRIDE(ystep, pix, DEPTH);
+		}
+	}
+	else {
+		DOWNSTEP_STRIDE(maj_step, pix, DEPTH);
+		if ((err += erra) >= 0) {
+			err -= errb;
+			DOWNSTEP_STRIDE(min_step, pix, DEPTH);
+		}
+	}
+}
+
+#define CLIP_LEFT	0x08
+#define CLIP_RIGHT	0x04
+#define CLIP_TOP	0x02
+#define CLIP_BOTTOM	0x01
+
+#ifdef NEWSHAPE
+#undef lfloorfr
+#define lfloorfr(x) ((int)(x))
+#undef fracti
+#define fracti(x) ((int)(x))
+#endif
+
+	/* 
+		One of the problems with dashing is how to handle
+	contiguous dashed lines that are given to the server as a
+	number of line segments instead of all together in one
+	segment.  Unless this code saves the remainder from the last
+	line segment, it cannot make all the segments dashing match.
+	This is bug 1089056.
+
+		However if the code here blindly saves the remainder
+	every single time that means the remainder will be applied in
+	cases where the line segments are not contiguous and/or have no
+	relation to each other. To fix 1094266, code was needed to only
+	use the remainder if the beginning of this line segment was the
+	end of the last one drawn. No checking for different clients
+	happening to hit the same points is included, because it seems
+	hard to do, and is probabaly a very unlikely occurance.
+
+		On evidence of automated postscript output, the
+	previous paragraph turns out not to be true. GKS (and I imagine
+	other software postscript generators) happen to output many
+	multiples of the same line - like so:
+
+		808 885 lineto
+		808 885 lineto
+		808 885 lineto
+		808 885 lineto
+
+	and expect them to be dashed correctly. So the answer is, to
+	save the beginning and ending points of the lines and keep the
+	previous remainder and reuse it until the generated postscript
+	becomes tired of drawing that same line over and over again.
+	*/
+
+Sgn32 DV_last_X = -1;
+Sgn32 DV_last_Y = -1;
+Sgn32 DV_begin_X = -1;
+Sgn32 DV_begin_Y = -1;
+Sgn32 DV_begin_series_X = -1;
+Sgn32 DV_begin_series_Y = -1;
+Sgn32 redraw_idx, redraw_offset;
+
+int
+sh_fb_Dash_Vect(ras, p)
+    RASTER      ras;
+    POINT_2D  *p;
+{
+    FAST fract	  *dashPat;
+    FAST Sgn32	  dashRemaining, dashIdx, dontDash;
+    FAST Sgn32    count;
+    FAST Sgn32    err;
+    FAST Sgn32    erra;
+    FAST Sgn32    errb;
+    BRES_CB     cb;
+    Sgn32         last = (Get_Context(FB_ctx, CTX_LINE_CAP)
+			   - CTX_CAP_NOTLAST);
+    Sgn32         plane_enable = FB_plane_enable &
+				 ras->ras_screen->SCR_MAX_PLANE_MASK;
+    Sgn32         X1,
+                Y1,
+                X2,
+                Y2,
+                saveX1,
+                saveY1,
+                flip,
+                dx,
+                dy,
+                left,
+                lineiny,
+                c1,
+                c2,
+                saveX2;
+    Sgn32	dashOffset;
+    FAST Sgn32 	doubleDash =
+	(Get_Context(FB_ctx, CTX_LINE_STYLE) == CTX_LINE_DOUBLE_DASHED);
+    Sgn32 bpsl = ras->RAS_LINEBYTES;
+    FAST Sgn32 ystep;
+    Sgn32 maj_step, min_step;
+
+    Sgn32 dashlen, totpatlen;
+
+    /* dash index and offset for next vector */
+    Sgn32 new_idx, new_offset;
+
+    /*
+     * save_new is set to
+     * +1 if new_idx and new_offset haven't been computed
+     *  0 if they have already been computed
+     * -1 if the tail of this vector will be drawn and they should
+     *		be stored afterward
+     */
+    int save_new = 1;
+
+
+    dashPat = FB_dash_pat;
+
+    /*
+     * compute total dash pattern length
+     * FIXME: this should be precomputed and stored in the context
+     */
+    totpatlen = 0;
+    for (dashIdx = 0; (dashlen = floorfr(dashPat[dashIdx])) >= 0; dashIdx++)
+	totpatlen += dashlen;
+
+    X1 = lfloorfr(FB_pen.x) - ras->ras_base.x;	/* currentpoint */
+    Y1 = lfloorfr(FB_pen.y) - ras->ras_base.y;
+    X2 = lfloorfr(p->x);	/* lineto */
+    Y2 = lfloorfr(p->y);
+    FB_pen.x = fracti(X2);	/* move currentpoint */
+    FB_pen.y = fracti(Y2);
+    X2 -= ras->ras_base.x;
+    Y2 -= ras->ras_base.y;
+    /* only use remainder if line segments are contiguous */
+    if ((X1 != DV_last_X ) || (Y1 != DV_last_Y))  {
+	FB_dash_offset = 0;
+	FB_dash_idx = 0;
+	DV_begin_series_X = -1;
+	DV_begin_series_Y = -1;
+    }  else if ((X1 == DV_begin_series_X ) && (Y1 == DV_begin_series_Y))  {
+	FB_dash_offset = 0;
+	FB_dash_idx = 0;
+    }
+
+    /* redrawing the last line exactly */
+    if ((X2 == DV_last_X ) && (Y2 == DV_last_Y)
+		&& (X1 == DV_begin_X) && (Y1 == DV_begin_Y)) {
+	FB_dash_offset = redraw_offset;
+	FB_dash_idx = redraw_idx;
+
+    }
+
+    redraw_offset = FB_dash_offset;
+    redraw_idx = FB_dash_idx;
+
+    DEBUGF(1, ("\n@@ line from %d, %d to %d, %d\n", X1, Y1, X2, Y2))
+    DEBUGF(1, ("totpatlen= %d\n", totpatlen))
+
+    ystep = bpsl;
+    if ((flip = Y1 - Y2) > 0)
+	ystep = -ystep;
+
+    saveX1 = X1;			/* save unclipped start of line */
+    saveY1 = Y1;
+
+    $scanshape(&(ras->ras_clip_shape)) {
+	X1 = saveX1;		/* restore start of line */
+	Y1 = saveY1;
+
+	dy = Y2 - Y1;
+	dx = X2 - X1;
+
+	DEBUGF(2, ("clip rect %d, %d to %d, %d\n", x0, y0, x1, y1))
+
+	/* check X1 against right and left */
+	if (X1 < (Sgn32)x0)
+	    c1 = CLIP_LEFT;
+	else if (X1 >= (Sgn32)x1)
+	    c1 = CLIP_RIGHT;
+	else
+	    c1 = 0;
+
+	/* check Y1 against top and bottom */
+	if (Y1 < (Sgn32)y0)
+	    c1 |= CLIP_TOP;
+	else if (Y1 >= (Sgn32)y1)
+	    c1 |= CLIP_BOTTOM;
+
+	/* check X2 against left and right */
+	if (X2 < (Sgn32)x0)
+	    c2 = CLIP_LEFT;
+	else if (X2 >= (Sgn32)x1)
+	    c2 = CLIP_RIGHT;
+	else
+	    c2 = 0;
+
+	/* check Y2 against top and bottom */
+	if (Y2 < (Sgn32)y0)
+	    c2 |= CLIP_TOP;
+	else if (Y2 >= (Sgn32)y1)
+	    c2 |= CLIP_BOTTOM;
+
+	maj_step = 1;
+	if ((left = dx) < 0) {
+	    dx = -dx;
+	    maj_step = -1;
+	}
+	dy = abs(dy);
+
+	if ((lineiny = dy - dx) > 0) {
+	    count = dy + 1;
+	    erra = dx << 1;
+	    errb = dy << 1;
+	    err = -dy;
+	    if (left < 0)
+		err--;
+	} else {
+	    count = dx + 1;
+	    erra = dy << 1;
+	    errb = dx << 1;
+	    err = -dx;
+	}
+
+	dashOffset = FB_dash_offset;
+
+	/*
+	 * If this is the first clip rectangle, compute the (unreduced)
+	 * dash index and offset for the next vector.  If we happen to
+	 * draw the tail end of the vector in any of the clip rects,
+	 * we'll calculate and save the exact dash index and
+	 * offset instead, to save a possible remainder
+	 * operation on the next vector.
+	 */
+	if (save_new > 0) {
+		save_new = 0;
+		new_offset = dashOffset + count;
+		new_idx = FB_dash_idx;
+	}
+
+	/* trivial reject */
+	if (c1 & c2)
+	    continue;
+
+	cb.del_head = 0;
+	cb.del_tail = 0;
+
+	DEBUGF(2, ("dashoffset= %d", dashOffset))
+
+	if (c1 | c2) {
+	    if (flip > 0)
+		cb.oct = left < 0 ? lineiny > 0 ? 6 : 5 : lineiny > 0 ? 7 : 8;
+	    else
+		cb.oct = left < 0 ? lineiny > 0 ? 3 : 4 : lineiny > 0 ? 2 : 1;
+	    cb.dx = dx;
+	    cb.dy = dy;
+	    cb.xmin = ((Sgn32) x0) - X1;
+	    cb.ymin = ((Sgn32) y0) - Y1;
+	    cb.xmax = ((Sgn32) x1) - X1 - 1;
+	    cb.ymax = ((Sgn32) y1) - Y1 - 1;
+
+	    if (sh_clip_vec2d(&cb) == VECTOR_REJECT)
+		continue;
+
+	    if (cb.del_head) { /* head end is clipped */
+	        dashOffset += (lineiny > 0 ? abs(cb.y1) : abs(cb.x1));
+		DEBUGF(2, (", clipped= %d", dashOffset))
+	    }
+
+	    count = cb.count;
+	    err = cb.err;
+	    X1 += cb.x1;
+	    Y1 += cb.y1;
+	}
+
+	/* if tail end of vector is not clipped... */
+	if (!cb.del_tail) {
+		/* skip last pixel if requested... */
+		if (!last) {
+			if (--count <= 0)
+				continue;
+		}
+		/*
+		 * tail pixel will be drawn
+		 * prepare to save dash index and offset
+		 */
+		else
+			save_new = -1;
+	}
+
+	if (dashOffset < 0 || dashOffset >= totpatlen) {
+		dashOffset %= totpatlen;
+		if (dashOffset < 0)
+			dashOffset += totpatlen;
+		DEBUGF(2, (", reduced= %d", dashOffset))
+	}
+	DEBUGF(2, ("\n"))
+
+	dashIdx = FB_dash_idx;
+
+	do {
+	    while ((dashlen = floorfr(dashPat[dashIdx++])) < 0)
+		dashIdx = 0;
+	} while ((dashOffset -= dashlen) >= 0);
+
+	dashRemaining = -dashOffset;
+	dashOffset += dashlen;
+	dashIdx--;
+
+	DEBUGF(2, ("dash index= %d, remain= %d\n", dashIdx, dashRemaining))
+
+	dontDash = doubleDash ? 0 : dashIdx & 1;
+
+	$switchout(DEPTH, ras->RAS_DEPTH, SH_SUPPORTED_VECT_DEPTHS) {
+	    PIXCOLOR(color, FB_col, DEPTH);
+	    PIXCOLOR(fgcol, FB_col, DEPTH);
+	    PIXCOLOR(bgcol, FB_bcol, DEPTH);
+	    PIXROP(ropcode, (Sgn32) FB_rop, color, DEPTH);
+	    if (DEPTH == 1)
+	        PIXROP(ropcode_bg, (Sgn32) FB_rop, bgcol, DEPTH);
+	    PIXPTR(pix, DEPTH);
+	    PIXMASK(mask, DEPTH);
+
+	    if (DEPTH != 1) {
+		if (doubleDash) {
+		    color = fgcol;
+		    if (dashIdx & 1)
+			color = bgcol;
+		}
+
+		if (DEPTH != 8)
+		    maj_step *= DEPTH / 8;
+		if (lineiny > 0) {
+		    min_step = maj_step;
+		    maj_step = ystep;
+		}
+		else
+		    min_step = ystep;
+	    }
+
+	    initpixelpointer_no(ras, pix, mask, X1, Y1, DEPTH);
+
+	    --count;		/* $repeat(count) generates count+1 loops */
+
+	    /*
+	     * Depth-1 double-dashed line is tricky -- we can't use
+	     * the normal op reduction if we have to switch between
+	     * incompatible fg/bg colors.  Instead we use a "generic rop"
+	     * ala Keith Packard's mfb/cfb code.
+	     */
+	    if (DEPTH == 1 &&
+		doubleDash &&
+		ropcode != ropcode_bg) {
+		PIXMASK(m_fg_x, DEPTH);
+		PIXMASK(m_fg_a, DEPTH);
+		PIXMASK(m_fg_o, DEPTH);
+
+		PIXMASK(m_bg_x, DEPTH);
+		PIXMASK(m_bg_a, DEPTH);
+		PIXMASK(m_bg_o, DEPTH);
+
+		m_fg_x = 0;
+		m_fg_a = 0;
+		m_fg_o = 0;
+
+		switch (ropcode) {
+		case CTX_ROP_SRC ^ CTX_ROP_DST:
+		    m_fg_x = ~0;
+		    break;
+		case ~CTX_ROP_SRC & CTX_ROP_DST:
+		    m_fg_a = ~0;
+		    break;
+		case CTX_ROP_SRC | CTX_ROP_DST:
+		    m_fg_o = ~0;
+		    break;
+		}
+
+		m_bg_x = 0;
+		m_bg_a = 0;
+		m_bg_o = 0;
+
+		switch (ropcode_bg) {
+		case CTX_ROP_SRC ^ CTX_ROP_DST:
+		    m_bg_x = ~0;
+		    break;
+		case ~CTX_ROP_SRC & CTX_ROP_DST:
+		    m_bg_a = ~0;
+		    break;
+		case CTX_ROP_SRC | CTX_ROP_DST:
+		    m_bg_o = ~0;
+		    break;
+		}
+
+		$alwayspullout(lineiny > 0) {
+		    $alwayspullout(left < 0) {
+			$repeat(count) {
+			    if (dashIdx & 1)
+				*pix = (((*pix ^ (mask & m_bg_x)) &
+					~(mask & m_bg_a)) |
+				    (mask & m_bg_o));
+			    else
+				*pix = (((*pix ^ (mask & m_fg_x)) &
+					~(mask & m_fg_a)) |
+				    (mask & m_fg_o));
+			    if (--dashRemaining == 0) {
+				if (dashPat[++dashIdx] < 0)
+				    dashIdx = 0;
+				dashlen = dashRemaining = floorfr(dashPat[dashIdx]);
+			    }	/* dashRemaining */
+			    BresenhamStep();
+			}	/* repeat */
+		    }
+		}
+	    }
+	    /* not depth-1 double dashed, use normal op reduction */
+	    else {
+		$fastrops(ropcode, DEPTH)
+		    $alwayspullout(plane_enable == ~0)
+		    $alwayspullout(lineiny > 0) {
+		    $alwayspullout(left < 0) {
+			$repeat(count) {
+			    if (!dontDash)
+				writepixel(pix, mask, DEPTH,
+				    ropcode, color, plane_enable);
+			    if (--dashRemaining == 0) {
+				if (dashPat[++dashIdx] < 0)
+				    dashIdx = 0;
+				dashlen = dashRemaining = floorfr(dashPat[dashIdx]);
+				if (doubleDash) {
+				    if (DEPTH != 1) {
+					color = fgcol;
+					if (dashIdx & 1)
+					    color = bgcol;
+				    }
+				}
+				else
+				    dontDash = (dashIdx & 1);
+			    }	/* dashRemaining */
+			    BresenhamStep();
+			}	/* repeat */
+		    }
+		}
+	    }
+	}
+
+	/*
+	 * We drew the last pixel of the vector, save the current dash
+	 * index and offset for next time.
+	 */
+	if (save_new < 0) {
+	    save_new = 0;
+	    new_offset = dashlen - dashRemaining - 1;
+	    new_idx = dashIdx;
+	    DEBUGF(2, ("tail drawn: new index= %d, new offset= %d\n",
+		    new_idx, new_offset))
+	}
+
+    }
+
+    /*
+     * I think that we should always have computed the new dash index
+     * and offset one way or the other, but I'm not sure and we certainly
+     * don't want to store garbage in the context.
+     */
+    if (!save_new) {
+	FB_dash_offset = new_offset;
+	FB_dash_idx = new_idx;
+    }
+
+    DV_last_X = X2;
+    DV_last_Y = Y2;
+    DV_begin_X = saveX1;
+    DV_begin_Y = saveY1;
+    if ((DV_begin_series_X == -1  ) && (DV_begin_series_Y == -1 ))  {
+    	DV_begin_series_X = saveX1;
+    	DV_begin_series_Y = saveY1;
+    }
+
+    return (0);
+}

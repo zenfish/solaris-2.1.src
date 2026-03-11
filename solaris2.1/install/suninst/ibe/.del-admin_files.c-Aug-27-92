@@ -1,0 +1,218 @@
+/*      Copyright (c) 1991 Sun Microsystems, Inc.  All Rights Reserved.
+        Sun considers its source code as an unpublished, proprietary
+        trade secret, and it is available only under strict license
+        provisions.  This copyright notice is placed here only to protect
+        Sun in the event the source is deemed a published work.  Dissassembly,
+        decompilation, or other means of reducing the object code to human
+        readable form is prohibited by the license agreement under which
+        this code is provided to the user or company in possession of this
+        copy.
+
+        RESTRICTED RIGHTS LEGEND: Use, duplication, or disclosure by the 
+        Government is subject to restrictions as set forth in subparagraph 
+        (c)(1)(ii) of the Rights in Technical Data and Computer Software 
+        clause at DFARS 52.227-7013 and in similar clauses in the FAR and 
+        NASA FAR Supplement.
+ */
+
+#ident	"@(#).del-admin_files.c-Aug-27-92 1.27 92/03/04 SMI"
+
+#include "ibe.h"
+
+FILE	*f;
+extern REQ_PROPS	req_props_info;
+
+extern char  cur_root_bdir[];
+extern char  cur_usr_bdir[];
+extern char  cur_kvm_bdir[];
+
+#ifdef BDIR_DEBUG
+char	*user_log_name;
+#endif
+
+void
+write_data_2(u_int b1, u_int b2, char *token, char *data1, char *data2)
+{
+	if (b1) {
+		fprintf(f,ICE_ADM_STR_FORMAT,token,data1);
+	} else if (b2) {
+		fprintf(f,ICE_ADM_STR_FORMAT,token,data2);
+	} else { /* Else place "ask" in admin file for property's value. */
+		fprintf(f,ICE_ADM_STR_FORMAT,token,ICE_ADM_ASK);
+	}
+}
+
+void
+write_data_3(u_int b1, u_int b2, u_int b3,
+	     char *token, char *data1, char *data2, char *data3)
+{
+	if (b1) {
+		fprintf(f,ICE_ADM_STR_FORMAT,token,data1);
+	} else if (b2) {
+		fprintf(f,ICE_ADM_STR_FORMAT,token,data2);
+	} else if (b3) {
+		fprintf(f,ICE_ADM_STR_FORMAT,token,data3);
+	} else { /* Else place "ask" in admin file for property's value. */
+		fprintf(f,ICE_ADM_STR_FORMAT,token,ICE_ADM_ASK);
+	}
+}
+
+int
+build_admin_file(u_int install_flag, ADMIN_FILE *adm_info, char *basedir)
+{
+char	*tmp;
+char	tmp_path[PATHNAMELENGTH];
+
+	if ((f=fopen(adm_info->adm_file,FOPEN_WRITE)) == (FILE *)NULL) {
+		return (ERROR);
+	}
+	write_data_2(BITS_SET(install_flag,RUN_LEVEL_QUIT), 
+		     BITS_SET(install_flag,RUN_LEVEL_NOCHECK),
+		     ICE_ADM_RUNLEVEL, ICE_ADM_ABORT,ICE_ADM_DONTCHECK);
+	write_data_2(BITS_SET(install_flag,ACTION_QUIT), 
+		     BITS_SET(install_flag,ACTION_NOCHECK), 
+		     ICE_ADM_ACTION, ICE_ADM_ABORT,ICE_ADM_DONTCHECK);
+	write_data_2(BITS_SET(install_flag,PARTIAL_QUIT), 
+		     BITS_SET(install_flag,PARTIAL_NOCHECK), 
+		     ICE_ADM_PARTIAL, ICE_ADM_ABORT,ICE_ADM_DONTCHECK);
+	write_data_2(BITS_SET(install_flag,SPACE_QUIT), 
+		     BITS_SET(install_flag,SPACE_NOCHECK), 
+		     ICE_ADM_SPACE, ICE_ADM_ABORT,ICE_ADM_DONTCHECK);
+	write_data_2(BITS_SET(install_flag,DEPEND_QUIT), 
+		     BITS_SET(install_flag,DEPEND_NOCHECK), 
+		     ICE_ADM_IDEPEND, ICE_ADM_ABORT,ICE_ADM_DONTCHECK);
+	write_data_2(TRUE,0,ICE_ADM_RDEPEND,ICE_ADM_ABORT,ICE_ADM_DONTCHECK);/*always quit*/
+	write_data_3(BITS_SET(install_flag,CONFLICT_QUIT), 
+		     BITS_SET(install_flag,CONFLICT_NOCHANGE), 
+		     BITS_SET(install_flag,CONFLICT_NOCHECK), 
+		     ICE_ADM_CONFLICT,ICE_ADM_ABORT,ICE_ADM_NOCHANGE,
+		     ICE_ADM_DONTCHECK);
+	write_data_3(BITS_SET(install_flag,SETUID_QUIT), 
+		     BITS_SET(install_flag,SETUID_NOCHANGE), 
+		     BITS_SET(install_flag,SETUID_NOCHECK), 
+		     ICE_ADM_SETUID,ICE_ADM_ABORT,ICE_ADM_NOCHANGE,
+		     ICE_ADM_DONTCHECK);
+	write_data_3(BITS_SET(install_flag,INSTANCE_QUIT), 
+		     BITS_SET(install_flag,INSTANCE_UNIQUE), 
+		     BITS_SET(install_flag,INSTANCE_NOCHECK), 
+		     ICE_ADM_INSTANCE,ICE_ADM_ABORT,ICE_ADM_UNIQUE,
+		     ICE_ADM_OVERWRITE);
+	if (req_props_info.Mail_type == SEND_PKG_LEVEL) {
+		fprintf(f,ICE_ADM_STR_FORMAT,ICE_ADM_MAILUSER,
+			req_props_info.Mail_users);
+	} else {
+		fprintf(f,ICE_ADM_STR_FORMAT,ICE_ADM_MAILUSER,NULL_STR);
+	}
+	if ((basedir == (char *)NULL) || (strcmp(basedir,ICE_ADM_DEFAULT)==0)){
+		fprintf(f,ICE_ADM_BDIR_D_FORMAT,ICE_ADM_BASEDIR,ICE_ADM_DEFAULT);
+		/*
+		if (adm_info->adm_bdir != (char *)NULL) {
+			free(adm_info->adm_bdir);
+		}
+		*/
+		adm_info->adm_bdir = SLASH_STR;
+#ifdef DEBUG
+		fprintf(debug_file,"Setting basedir to: '%s' in file '%s'\n",
+				ICE_ADM_DEFAULT, adm_info->adm_file);
+#endif
+	} else {
+
+		if (BITS_SET(install_flag,INITIAL_INSTALL)) {
+			sprintf(tmp_path,ICE_ADM_BDIR_I_FORMAT,ICE_ADM_BASEDIR,
+#ifdef BDIR_DEBUG
+				user_log_name,
+#endif
+				instmntpnt,
+				basedir);
+		} else {
+			sprintf(tmp_path,ICE_ADM_BDIR_FORMAT,ICE_ADM_BASEDIR,
+#ifdef BDIR_DEBUG
+				user_log_name,
+#endif
+				basedir);
+		}
+		if ((int)strlen(basedir) > (int)1) {
+			if (tmp_path[strlen(tmp_path)-1] == SLASH_CHAR) {
+				tmp_path[strlen(tmp_path)-1] = NULL_CHAR;
+			}
+		}
+		fprintf(f,ICE_ADM_PATH_STR_FORMAT,tmp_path);
+
+		if ((tmp=strchr(tmp_path,SLASH_CHAR)) == (char *)NULL) {
+			fclose(f);
+			write_status(MSG_BAD_MKDIR,tmp_path,(char *)NULL,
+					(char *)NULL);
+			return(ERROR);
+		}
+
+#ifdef DEBUG
+		fprintf(debug_file,
+			"Setting basedir to: '%s' in file '%s'\n",
+			tmp, adm_info->adm_file);
+#endif /* DEBUG */
+		if (create_dir(tmp) == ERROR) {
+			fclose(f);
+			write_status(MSG_BAD_MKDIR,tmp,(char *)NULL,
+					(char *)NULL);
+			return(ERROR);
+		}
+		adm_info->adm_bdir = strdup(basedir);
+	}
+	fclose(f);
+	return (NOERR);
+}
+
+void 
+build_admin_files(int install_flag, ADMIN_FILES *admin_files_info)
+{
+
+#ifdef BDIR_DEBUG
+	user_log_name = (getenv("LOGNAME") ? getenv("LOGNAME") : "noname"); 
+#endif
+
+	strcpy(admin_files_info->root.adm_file,tmpnam((char *)NULL));
+	admin_files_info->root.adm_bdir = (char *)NULL;
+	build_admin_file(install_flag,&admin_files_info->root,ROOT_DEF_PKG_BDIR);
+	strcpy(cur_root_bdir, ROOT_DEF_PKG_BDIR);
+
+	if (BITS_SET(install_flag,SYS_IS_SERVER))  {
+		strcpy(admin_files_info->client_root.adm_file,
+							tmpnam((char *)NULL));
+		admin_files_info->client_root.adm_bdir = (char *)NULL;
+		build_admin_file(install_flag,&admin_files_info->client_root,
+							CL_ROOT_DEF_PKG_BDIR);
+	}
+
+	strcpy(admin_files_info->usr.adm_file,tmpnam((char *)NULL));
+	admin_files_info->usr.adm_bdir = (char *)NULL;
+	build_admin_file(install_flag,&admin_files_info->usr,USR_DEF_PKG_BDIR);
+	strcpy(cur_usr_bdir, USR_DEF_PKG_BDIR);
+
+	strcpy(admin_files_info->kvm.adm_file,tmpnam((char *)NULL));
+	admin_files_info->kvm.adm_bdir = (char *)NULL;
+	build_admin_file(install_flag,&admin_files_info->kvm,KVM_DEF_PKG_BDIR);
+	strcpy(cur_kvm_bdir, KVM_DEF_PKG_BDIR);
+
+	strcpy(admin_files_info->appl.adm_file,tmpnam((char *)NULL));
+	admin_files_info->appl.adm_bdir = (char *)NULL;
+	build_admin_file(install_flag,&admin_files_info->appl,ICE_ADM_DEFAULT);
+
+	if (BITS_SET(install_flag,SYS_IS_SERVER)) {
+		strcpy(admin_files_info->client_usr.adm_file,
+							tmpnam((char *)NULL));
+		admin_files_info->client_usr.adm_bdir = (char *)NULL;
+		build_admin_file(install_flag,&admin_files_info->client_usr,
+							CL_USR_DEF_PKG_BDIR);
+
+		strcpy(admin_files_info->client_kvm.adm_file,
+							tmpnam((char *)NULL));
+		admin_files_info->client_kvm.adm_bdir = (char *)NULL;
+		build_admin_file(install_flag,&admin_files_info->client_kvm,
+							CL_KVM_DEF_PKG_BDIR);
+	}
+
+	strcpy(admin_files_info->openwin.adm_file,tmpnam((char *)NULL));
+	admin_files_info->openwin.adm_bdir = (char *)NULL;
+	build_admin_file(install_flag,&admin_files_info->openwin,OPENWIN_PKG_BDIR);
+}
+

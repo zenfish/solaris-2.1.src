@@ -1,0 +1,401 @@
+.\" @(#)open.2 1.22 92/10/09 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.nr X
+.TH open 2 "17 Dec 1991"
+.SH NAME
+open \- open for reading or writing
+.SH SYNOPSIS
+.LP
+.nf
+.ft 3
+#include <sys/types.h>
+#include <sys/stat.h>
+#include <fcntl.h>
+.ft
+.fi
+.LP
+.BI "int open(const char *" "path" ,
+.BI "int " "oflag" ,
+.BI "/* mode_t " "mode" " */ \|.\|.\|.);"
+.SH DESCRIPTION
+.IX "open" "" "\fLopen\fP \(em open file for reading or writing"
+.IX "files" "open file for reading or writing" "" "open file for reading or writing \(em \fLopen\fP"
+.B open(\|)
+opens a file descriptor for the file
+with the path name pointed to by
+.IR path ,
+and sets the file status flags
+according to the value of
+.IR oflag .
+.I oflag\^
+values are constructed by \s-1OR\s0-ing Flags
+from the following list (only one of the first three flags below
+may be used):
+.PP
+.TP 14n
+\f4O_RDONLY\f1
+Open for reading only.
+.TP 14n
+\f4O_WRONLY\f1
+Open for writing only.
+.TP 14n
+\f4O_RDWR\f1
+Open for reading and writing.
+.TP 14n
+\f4O_NDELAY\f1 or \f4O_NONBLOCK\f1
+These flags may affect subsequent reads and writes
+(see
+.BR read (2)
+and
+.BR write (2)).
+If both
+\f4O_NDELAY\f1
+and
+\f4O_NONBLOCK\f1
+are set,
+\f4O_NONBLOCK\f1
+will take precedence.
+.IP "" 14n
+When opening a
+.SM FIFO
+with
+\f4O_RDONLY\fP
+or
+\f4O_WRONLY\fP
+set:
+.IP "" 18n
+If
+\f4O_NDELAY\f1
+or
+\f4O_NONBLOCK\f1
+is set:
+An
+.B open
+for reading-only will return without delay; an
+.B open
+for writing-only will return an error if no process
+currently has the file open for reading.
+.IP "" 18n
+If
+\f4O_NDELAY\f1
+and
+\f4O_NONBLOCK\f1
+are clear:
+An \f4open\fP for reading-only will block until a process
+opens the file for writing;
+an
+\f4open\fP
+for writing-only will block until a process
+opens the file for reading.
+.IP "" 14n
+When opening a file associated with a terminal line:
+.IP "" 18n
+If
+\f4O_NDELAY\f1
+or
+\f4O_NONBLOCK\f1
+is set:
+The open will return without waiting for the device to be ready or
+available; subsequent behavior of the device is device specific.  
+.IP "" 18n
+If
+\f4O_NDELAY\f1
+and
+\f4O_NONBLOCK\f1
+are clear:
+The open will block until the device is ready or available.
+.TP 14n
+\f4O_APPEND\f1
+If set, the file pointer will be set to the end of the file
+prior to each write.
+.TP 14n
+\f4O_SYNC\f1
+When opening a regular file, this flag affects subsequent writes.
+If set, each
+.BR write (2)
+will wait for both the file data and file status to be physically updated.
+.TP 14n
+\f4O_NOCTTY\f1
+If set and the file is a terminal, the terminal will not be allocated as
+the calling process's controlling terminal.
+.TP 14n
+\f4O_CREAT\f1
+If the file exists, this flag has no effect, except as noted under
+\f4O_EXCL\f1
+below.
+Otherwise, the file is created and the owner
+.SM ID
+of the file
+is set to the effective
+user
+.SM ID\*S
+of the process,
+the group
+.SM ID
+of the file
+is set to the effective group
+.SM ID\*S
+of the process, or if the
+\f4S_ISGID\f1
+bit is set in the directory in which
+the file is being created, the file's group ID is set to the group ID
+of its parent directory.  If the
+group ID of the new file does not match the effective group ID or one of
+the supplementary groups IDs, the
+\f4S_ISGID\f1
+bit is cleared.  
+The access permission bits of the file mode are set to the value of
+\f2mode\f1, modified as follows (see
+.BR creat (2)):
+.IP "" 18n
+All bits set in the file mode creation mask of the process are cleared
+(see
+.BR umask (2)).
+.IP "" 18n
+The \*(lqsave text image after execution bit\*(rq of the mode is cleared
+(see
+.BR chmod (2)).
+.TP 14n
+\f4O_TRUNC \f1
+If the file exists, its length is truncated to 0 and the mode and owner 
+are unchanged.
+\f4O_TRUNC\f1
+has no effect on \s-1FIFO\s+1 special files or directories.
+.TP 14n
+\f4O_EXCL\f1
+If
+\f4O_EXCL\fP
+and
+\f4O_CREAT\fP
+are set,
+.B open(\|)
+will fail if the file exists.
+The check for the existence of the file and the creation of the file if it
+does not exist is atomic with respect to other processes executing
+.B open(\|)
+naming the same filename in the same directory with \f4O_EXCL\fP and
+\f4O_CREAT\fP set.
+.PP
+When opening a \s-1STREAMS\s0 file,
+.I oflag
+may be constructed from
+\f4O_NDELAY\f1
+or
+\f4O_NONBLOCK\f1
+\s-1OR\s+1-ed with either
+\f4O_RDONLY\f1,
+\f4O_WRONLY ,\f1
+or
+\f4O_RDWR\f1.
+Other flag values are not applicable to \s-1STREAMS\s0 devices and have no 
+effect on them.
+The values of \f4O_NDELAY\fP and \f4O_NONBLOCK\fP affect the operation of
+\s-1STREAMS\s+1 drivers and certain functions
+(see
+.BR read (2),
+.BR getmsg (2),
+.BR putmsg (2),
+and
+.BR write (2)).
+For drivers, the implementation of \f4O_NDELAY\fP and \f4O_NONBLOCK\fP is
+device specific.
+Each \s-1STREAMS\s+1 device driver may treat these options differently.
+.PP
+When
+.B open(\|)
+is invoked to open a named stream, and the \f4connld\fP module
+(see
+.BR connld (7))
+has been pushed on the pipe,
+.B open(\|)
+blocks until
+the server process has issued an \f4I_RECVFD ioctl\fP (see
+.BR streamio (7))
+o receive the file descriptor.
+.PP
+If \f2path\fP is a symbolic link and \f4O_CREAT\fP and \f4O_EXCL\fP are set,
+the link is not followed.
+.PP
+The file pointer used to mark the current position within the file
+is set to the beginning of the file.
+.PP
+The new file descriptor is the lowest numbered file descriptor available
+and is set to remain open across
+\f4exec\fP
+functions
+(see
+.BR fcntl (2)).
+.PP
+Certain flag values can be set following
+.B open(\|)
+as described in
+.BR fcntl (2).
+.PP
+If \f4O_CREAT\fP is set and the file did not previously exist,
+upon successful completion
+.B open(\|)
+marks for update the \f4st_atime\fP,
+\f4st_ctime\fP and \f4st_mtime\fP fields of the file and the \f4st_ctime\fP
+and \f4st_mtime\fP fields of the parent directory.
+.PP
+If \f4O_TRUNC\fP is set and the file did previously exist, upon successful
+completion
+.B open(\|)
+marks for update the \f4st_ctime\fP and \f4st_mtime\fP
+fields of the file.
+.SH "RETURN VALUES"
+Upon successful completion,
+the file descriptor
+is returned.
+Otherwise, a value of \-1 is returned and \f4errno\fP
+is set to indicate the error.
+.SH ERRORS
+.PP
+The named file is opened unless one or more of the following are true:
+.TP 20
+\f4EACCES\fP
+The file does not exist and write permission is denied by the parent
+directory of the file to be created.
+.TP
+\f4EACCES\fP
+\f4O_TRUNC\f1
+is specified and write permission is denied
+.TP
+\f4EACCES\fP
+A component of the
+path prefix
+denies search permission.
+.TP
+\f4EACCES\fP
+.I oflag\^
+permission is denied for an existing file.
+.TP
+\f4EAGAIN\fP
+The file exists, mandatory file/record locking is set,
+and there are outstanding record locks on the file
+(see
+.BR chmod (2)).
+.TP
+\f4EEXIST\fP
+\f4O_CREAT\f1
+and
+\f4O_EXCL\f1
+are set,
+and the named file exists.
+.TP
+\f4EFAULT\fP
+.I path\^
+points to an illegal address.
+.TP
+\f4EINTR\fP
+A signal was caught during the
+.B open(\|)
+function.
+.TP
+\f4EIO\fP
+A hangup or error occurred during the open of the \s-1STREAMS\s0-based device.
+.TP
+\f4EISDIR\fP
+The named file is a directory and
+.I oflag\^
+is write or
+read/write.
+.TP
+\f4ELOOP\fP
+Too many symbolic links were encountered in translating \f2path\f1.
+.TP
+\f4EMFILE\fP
+The process has too many open files (see
+.BR getrlimit (2)).
+.TP
+\f4EMULTIHOP\fP
+Components of \f2path\f1 require hopping to 
+multiple remote machines and the file system does not allow it.
+.TP 20
+\f4ENAMETOOLONG\fP
+The length of the \f2path\f1 argument exceeds {\f4PATH_MAX\fP}, or the
+length of a \f2path\f1 component exceeds {\f4NAME_MAX\fP} while
+{\f4_POSIX_NO_TRUNC\fP} is in effect.
+.TP
+\f4ENFILE\fP
+The system file table is full.
+.TP
+\f4ENOENT\fP
+\f4O_CREAT\f1
+is not set and the named file does not exist.
+.TP
+\f4ENOENT\fP
+\f4O_CREAT\f1
+is set and a component of the path prefix
+does not exist or is the null pathname.
+.TP
+\f4ENOLINK\fP
+\f2path\f1 points to a remote machine, and the link 
+to that machine is no longer active.
+.TP
+\f4ENOMEM\fP
+The system is unable to allocate a send descriptor.
+.TP
+\f4ENOSPC\fP
+\f4O_CREAT \f1
+and 
+\f4O_EXCL\f1
+are set, and the file system is out of inodes.
+.TP
+\f4ENOSPC\fP
+\f4O_CREAT\fP is set and the directory that would contain the file
+cannot be extended.
+.TP
+\f4ENOSR\fP
+Unable to allocate a stream.
+.TP
+\f4ENOTDIR\fP
+A component of the
+path prefix
+is not a directory.
+.TP
+\f4ENXIO\fP
+The named file is a character special or block special file,
+and the device associated with this special file does not exist.
+.TP
+\f4ENXIO\fP
+\f4O_NDELAY\f1
+or
+\f4O_NONBLOCK\f1
+is set, the named file is a \s-1FIFO\s+1,
+\f4O_WRONLY\f1
+is set, and no process has the file open for reading.
+.TP
+\f4ENXIO\fP
+A \s-1STREAMS\s0 module or driver open routine failed.
+.TP
+\f4EROFS\fP
+The named file resides on a read-only file system and either
+\f4O_WRONLY\f1,
+\f4O_RDWR\f1,
+\f4O_CREAT\f1,
+or
+\f4O_TRUNC\f1
+is set in
+.I oflag\^
+(if the file does not exist).
+.SH "SEE ALSO"
+.BR intro (2),
+.BR chmod (2),
+.BR close (2),
+.BR creat (2),
+.BR dup (2),
+.BR exec (2),
+.BR fcntl (2),
+.BR getmsg (2),
+.BR getrlimit (2),
+.BR lseek (2),
+.BR putmsg (2),
+.BR read (2),
+.BR stat (2),
+.BR umask (2),
+.BR write (2),
+.BR stat (5),
+.BR connld (7)
+.\".BR streamid (7)

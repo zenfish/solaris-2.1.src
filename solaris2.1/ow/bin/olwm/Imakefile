@@ -1,0 +1,86 @@
+/**/#
+/**/# @(#)Imakefile    26.1     90/08/14
+/**/#
+/**/# When anything is changed here, you must remake all the Makefiles
+/**/# from the Imakefiles.  For example,
+/**/#   imake -DUseInstalled -I/usr/lib/X11/config
+/**/#   make Makefiles
+/**/# or
+/**/#   imake -DUseInstalled -I/home/X/usr/lib/X11/config -DTOPDIR=/home/X/usr/include -DCURDIR=.
+/**/#   make Makefiles
+/**/#
+/**/# DESTDIR is the location of the installed X11 distribution.  If they are
+/**/#   installed in /usr/lib, DESTDIR should be blank.
+/**/# XBINDIR is the location of the installed X11 client binaries.
+/**/# LIBDIR is the location of X11 library support files such as fonts.
+/**/# MKDIRHIER and DEPEND are re-definitions of clients needed
+/**/#   to make the binary when things are not installed in /usr/lib.
+/**/#   Before building, verify that these things exist in the XBINDIR.
+/**/#
+/**/# XVDESTDIR is the base directory to install in.  If you wish to install
+/**/#   in /usr/lib, leave this variable blank.
+/**/# OLGXINCDIR is the location of the olgx header files.
+/**/# OLGXLIBDIR is the location of the olgx library.
+/**/#
+/**/# BINDIR is location to install program binary.
+/**/# MANDIR is location to install program man page.
+/**/#
+
+         DESTDIR = /home/X
+         XBINDIR = $(DESTDIR)/usr/bin/X11
+          LIBDIR = $(DESTDIR)/usr/lib/X11
+       MKDIRHIER = BourneShell $(XBINDIR)/mkdirhier
+          DEPEND = $(XBINDIR)/makedepend
+
+       XVDESTDIR = /home/xview
+      OLGXINCDIR = $(XVDESTDIR)/usr/include
+      OLGXLIBDIR = $(XVDESTDIR)/usr/lib
+
+/**/# Most likely, you'll want to change the man page and binary to install in
+/**/# the same place as the X11 binaries and man pages.
+          BINDIR = $(XVDESTDIR)/usr/bin
+          MANDIR = $(XVDESTDIR)/usr/man/mann
+
+      DEPOLGXLIB = $(OLGXLIBDIR)/libolgx.a
+         OLGXLIB = -L$(OLGXLIBDIR) -lolgx
+
+/**/# Do not need the extension libraries, so take them out of the definition
+/**/# of the X library and dependent X library.
+ DEPEXTENSIONLIB =
+    EXTENSIONLIB =
+
+         DEPLIBS = $(DEPOLGXLIB) $(DEPXLIB)
+        INCLUDES = -I. -I$(OLGXINCDIR) -I$(TOP)
+ LOCAL_LIBRARIES = $(OLGXLIB) $(XLIB)
+  DIRS_TO_CREATE = $(BINDIR) $(MANDIR)
+
+/**/# It is necessary to define void=int on systems that do not handle
+/**/# the (void *) construct properly.  This includes PCC-based MIPS compilers,
+/**/# such as on the DECstation 3100.  
+
+HEADERS	= menu.h olwm.h st.h
+
+SRCS = 	AdFooter.c AdFrame.c AdPushPin.c AdResize.c AdShineMark.c AdTitleBar.c \
+	CheckMap.c Debug.c Dialogue.c Error.c Icon.c InitGraphics.c MenuWin.c \
+	RootWin.c RubberWin.c Select.c WinInfo.c defaults.c menu.c olwm.c \
+	st.c usermenu.c usleep.c
+
+OBJS = 	AdFooter.o AdFrame.o AdPushPin.o AdResize.o AdShineMark.o AdTitleBar.o \
+	CheckMap.o Debug.o Dialogue.o Error.o Icon.o InitGraphics.o MenuWin.o \
+	RootWin.o RubberWin.o Select.o WinInfo.o defaults.o menu.o olwm.o \
+	st.o usermenu.o usleep.o
+
+BITMAPS = \ 
+	bitmaps/icon.h bitmaps/llresize.h bitmaps/lrresize.h \
+	bitmaps/pushpin.h bitmaps/pushpinin.h bitmaps/shinemark.h \
+	bitmaps/ulresize.h bitmaps/urresize.h bitmaps/windowmark.h
+
+MISC 	= README Imakefile Makefile
+
+all:: olwm
+
+MakeDirectories(install, $(DIRS_TO_CREATE))
+
+ComplexProgramTarget(olwm)
+
+World:: olwm install install.man

@@ -1,0 +1,69 @@
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.nr X
+.TH brelse 9F "11 Apr 1991"
+.SH NAME
+brelse \- return buffer to the bfreelist
+.SH SYNOPSIS
+.nf
+.na
+.ft 3
+#include <sys/types.h>
+#include <sys/buf.h>
+.ft 1
+.sp 0.5
+.BI "void brelse(struct buf *" bp ");"
+.ad
+.fi
+.SH ARGUMENTS
+.TP
+.I "bp"
+Pointer to the
+.B "buf"
+structure.
+.SH "INTERFACE LEVEL"
+.LP
+Architecture independent level 1 (DDI/DKI).
+.SH DESCRIPTION
+.IX "driver buffers" "return to bfreelist" "" "return to bfreelist \(em \fLbrelse\fP"
+.BR brelse (\|)
+returns a previously allocated buffer to the
+buffer free list.  First,
+.BR brelse (\|)
+wakes up processes sleeping on
+the buffer.  After the driver function is finished with the buffer,
+.BR brelse (\|)
+returns the buffer header to a list of free buffers and
+awakens any processes that called
+.BR sleep (\|)
+to wait for a free buffer on the free list.
+.SH "RETURN VALUES"
+None, however, if
+.B "b_flags"
+has
+.B "B_ERROR"
+enabled due
+to an error in an earlier I/O transfer,
+.B "b_flags"
+is \s-1OR\s0ed with
+.B "B_STALE"
+and
+.BR "B_AGE" ,
+.B "B_ERROR"
+and
+.B "B_DELWRI"
+are
+disabled, and
+.B "b_error"
+is set to
+.BR "0" .
+.SH "CONTEXT"
+.LP
+.BR brelse (\|)
+can be called from user or interrupt context.
+.SH "SEE ALSO"
+.BR biodone (9F),
+.BR biowait (9F)
+.BR clrbuf (9F)
+.LP
+.TZ DRIVER

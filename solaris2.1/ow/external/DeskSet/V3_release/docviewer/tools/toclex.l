@@ -1,0 +1,55 @@
+%{
+#ident	"@(#)toclex.l	1.22 91/10/28 Copyright (c) 1990 Sun Microsystems, Inc."
+
+#undef	YYLMAX
+#define	YYLMAX	4096	/* workaround for lex's too small input buffers */
+%}
+
+OPTWS		[ \t]*
+INTEGER		[0-9]+
+PAGENUM		{INTEGER}|first|last|next|prev
+BOOKID		"<"[A-Za-z0-9_.]+">"
+DOCKEY		.+
+DOCID		{BOOKID}{DOCKEY}
+PATHNAME	[A-Za-z0-9,./@#%_+=~\-]+
+VIEWMETHOD	view:({DOCID}|{PATHNAME})(:{PAGENUM})?
+PRINTX		{PATHNAME}(:{PAGERANGE})?
+PRINTMETHOD	print:{PRINTX}(","{PRINTX})*
+PRINTFILE	printfile:{PATHNAME}
+SEPARATOR	{OPTWS}={OPTWS}
+PAGERANGE	{INTEGER}{OPTWS}"-"{OPTWS}{INTEGER}{OPTWS}
+
+
+%START	ATTRVAL KEYVAL
+
+%%
+
+id{SEPARATOR}		{ BEGIN KEYVAL;  return(ATTRNAME_DOCID);	}
+title{SEPARATOR}	{ BEGIN ATTRVAL; return(ATTRNAME_TITLE);	}
+view{SEPARATOR}		{ BEGIN ATTRVAL; return(ATTRNAME_VIEW);		}
+print{SEPARATOR}	{ BEGIN ATTRVAL; return(ATTRNAME_PRINT);	}
+range{SEPARATOR}	{ BEGIN ATTRVAL; return(ATTRNAME_RANGE);	}
+offset{SEPARATOR}	{ BEGIN ATTRVAL; return(ATTRNAME_OFFSET);	}
+label{SEPARATOR}	{ BEGIN ATTRVAL; return(ATTRNAME_LABEL);	}
+book{SEPARATOR}		{ BEGIN ATTRVAL; return(ATTRNAME_BOOK);		}
+tocfile{SEPARATOR}	{ BEGIN ATTRVAL; return(ATTRNAME_TOCFILE);	}
+file{SEPARATOR}		{ BEGIN ATTRVAL; return(ATTRNAME_FILE);		}
+nodisplay{SEPARATOR}	{ BEGIN ATTRVAL; return(ATTRNAME_NODISPLAY);	}
+
+"<<"			{ return(ATTRVAL_PUSH);	}
+">>"			{ return(ATTRVAL_POP);	}
+
+<KEYVAL>{DOCKEY}	{ BEGIN 0; return(ATTRVAL_DOCKEY);	}
+<ATTRVAL>{BOOKID}	{ BEGIN 0; return(ATTRVAL_BOOKID);	}
+<ATTRVAL>{PRINTMETHOD}	{ BEGIN 0; return(ATTRVAL_PRINT_METHOD);}
+<ATTRVAL>{PRINTFILE}	{ BEGIN 0; return(ATTRVAL_PRINT_METHOD);}
+<ATTRVAL>{VIEWMETHOD}	{ BEGIN 0; return(ATTRVAL_VIEW_METHOD);	}
+<ATTRVAL>{PAGERANGE}	{ BEGIN 0; return(ATTRVAL_PAGE_RANGE);	}
+<ATTRVAL>{INTEGER}	{ BEGIN 0; return(ATTRVAL_INTEGER);	}
+<ATTRVAL>.*		{ BEGIN 0; return(ATTRVAL_STRING);	}
+
+
+^#.*			{ }	/* comment - eat it */
+[ \n\t]			{ }	/* misc white space - eat it */
+
+.			{ return(SYNTAX_ERROR);	}

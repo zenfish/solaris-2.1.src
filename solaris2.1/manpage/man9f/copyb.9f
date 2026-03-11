@@ -1,0 +1,181 @@
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.nr X
+.TH copyb 9F "11 Apr 1991"
+.SH NAME
+copyb \- copy a message block
+.SH SYNOPSIS
+.nf
+.ft 4
+#include <sys/stream.h>
+.ft 1
+.sp 0.5
+.BI "mblk_t *copyb(mblk_t *" bp ");"
+.fi
+.SH ARGUMENTS
+.TP
+.I "bp"
+Pointer to the message block from which data is copied.
+.SH "INTERFACE LEVEL"
+.LP
+Architecture independent level 1 (DDI/DKI).
+.SH "DESCRIPTION"
+.IX "STREAMS message blocks" "copy" "" "copy \(em \fLcopyb\fP"
+.BR copyb (\|)
+allocates a new message block, and
+copies into it the data from the block that
+.I bp
+denotes.
+The new block will be at least as large as the block being copied.
+.BR copyb (\|)
+uses the
+.B "b_rptr"
+and
+.B "b_wptr"
+members of
+.I "bp"
+to determine how many bytes to copy.
+.SH "RETURN VALUES"
+If successful,
+.BR copyb (\|)
+returns a pointer to
+the newly allocated message block
+containing the copied data.  Otherwise, it returns a
+.B "NULL"
+pointer.
+.SH "CONTEXT"
+.LP
+.BR copyb (\|)
+can be called from user or interrupt context.
+.SH "EXAMPLES"
+.LP
+For each message in the list, test to see if the downstream
+queue is full with the
+.BR canput (9F)
+function (line 21).
+If it is not full, use
+.BR copyb (9F)
+to copy a header message
+block, and
+.BR dupmsg (9F)
+to duplicate the data to be retransmitted.
+If either operation fails, reschedule a timeout at the next
+valid interval.
+.LP
+Update the new header block with the correct destination address
+(line 34), link the message to it (line 35), and send it
+downstream (line 36).
+At the end of the list, reschedule this routine.
+.LP
+.\" ==== begin nroff version
+.RS
+.if t .ig IG
+.nf
+.ft 4
+ 1  struct retrans {
+ 2         mblk_t *r_mp;
+ 3         long r_address;
+ 4         queue_t *r_outq;
+ 5         struct retrans *r_next;
+ 6  };
+ 7
+ 8  struct protoheader {
+          . . .
+ 9         long h_address;
+          . . .
+10  };
+11
+12  mblk_t *header;
+13
+14  void retransmit(ret)
+15          struct retrans *ret;
+16  {
+17           mblk_t *bp, *mp;
+18          struct protoheader *php;
+19
+20          while (ret) {
+21                       if (!canput(ret->r_outq->q_next)) { /* no room */
+22                            ret = ret->r_next;
+23                            continue;
+24                       }
+25                       bp = copyb(header);  /* copy header msg. block */
+26                       if (bp == NULL)
+27                               break;
+28                       mp = dupmsg(ret->r_mp);      /* duplicate data */
+29                       if (mp == NULL) {           /* if unsuccessful */
+30                               freeb(bp);           /* free the block */
+31                               break;
+32                       }
+33                       php = (struct protoheader *)bp->b_rptr;
+34                       php->h_address = ret->r_address; /* new header */
+35                       bp->bp_cont = mp;          /* link the message */
+36                       putnext(ret->r_outq, bp);   /* send downstream */
+37                       ret = ret->r_next;
+38          }
+39         timeout(retransmit, (long)ret, RETRANS_TIME);  /* reschedule */
+40  }
+.fi
+.ft
+.RE
+.IG
+.\" ==== end nroff version
+.\" ==== begin troff version
+.RS
+.if n .ig IG
+.nf
+.ft 4
+ 1  struct retrans {
+ 2         mblk_t *r_mp;
+ 3         long r_address;
+ 4         queue_t *r_outq;
+ 5         struct retrans *r_next;
+ 6  };
+ 7
+ 8  struct protoheader {
+          . . .
+ 9         long h_address;
+          . . .
+10  };
+11
+12  mblk_t *header;
+13
+14  void retransmit(ret)
+15          struct retrans *ret;
+16  {
+17           mblk_t *bp, *mp;
+18          struct protoheader *php;
+19
+20          while (ret) {
+21                       if (!canput(ret->r_outq->q_next)) { /* no room */
+22                            ret = ret->r_next;
+23                            continue;
+24                       }
+25                       bp = copyb(header);  /* copy header msg. block */
+26                       if (bp == NULL)
+27                               break;
+28                       mp = dupmsg(ret->r_mp);      /* duplicate data */
+29                       if (mp == NULL) {           /* if unsuccessful */
+30                               freeb(bp);           /* free the block */
+31                               break;
+32                       }
+33                       php = (struct protoheader *)bp->b_rptr;
+34                       php->h_address = ret->r_address; /* new header */
+35                       bp->bp_cont = mp;          /* link the message */
+36                       putnext(ret->r_outq, bp);   /* send downstream */
+37                       ret = ret->r_next;
+38          }
+39         timeout(retransmit, (long)ret, RETRANS_TIME);  /* reschedule */
+40  }
+.fi
+.ft
+.RE
+.IG
+.\" ==== end troff version
+.SH "SEE ALSO"
+.BR allocb (9F),
+.BR canput (9F),
+.BR dupmsg (9F)
+.LP
+.TZ DRIVER
+.br
+.TZ STREAMS

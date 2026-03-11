@@ -1,0 +1,224 @@
+.\" @(#)hsfs.7 1.15 92/09/18 SMI;
+.TH hsfs 7 "18 Dec 1991"
+.SH NAME
+hsfs \- High Sierra & ISO 9660 CD-ROM filesystem
+.SH DESCRIPTION
+.IX "HSFS" "" "\fLHSFS\fP \(em High Sierra filesystem"
+.IX "ISO 9660" "" "ISO 9660 \(em ISO 9660 CD-ROM filesystem \(em \fLhsfs\fP"
+.IX "CD-ROM" "" "CD-ROM \(em ISO 9660 CD-ROM filesystem \(em \fLhsfs\fP"
+.LP
+.SM HSFS
+is a filesystem type that allows users access to files on
+High Sierra or 
+.SM ISO
+9660 format
+.SM CD-ROM
+disks from within the SunOS operating system.
+Once mounted, a
+.SM HSFS
+filesystem provides standard SunOS read-only file system operations and
+semantics.  That is, users can read files and list files in a directory on
+a High Sierra or
+.SM ISO
+9660
+.SM CD-ROM\s0,
+and applications can use standard UNIX system calls on these files
+and directories.
+.LP
+This filesystem also contains support for the Rock Ridge Extensions.
+If  the extensions  are contained on the 
+.SM CD-ROM\s0,
+then the filesystem will provide all of the filesystem semantics and file
+types of 
+.SM UFS\s0,
+except for writability and hard links.
+.LP
+.SM HSFS 
+filesystems are mounted either with the command:
+.IP
+.B "mount \-F hsfs " \-o ro	\f2device-special\fP \f2directory-name\fP
+.LP
+or
+.IP
+.B "mount /hsfs"
+.LP
+if a line similar to
+.IP
+.B "/dev/dsk/c0t6d0s0	\-   /hsfs   hsfs 	\- 	no 	ro"
+.LP
+is in your
+.B /etc/vfstab
+file
+(and 
+.B /hsfs
+exists).
+.LP
+Normally, if Rock Ridge extensions exist on the 
+.SM CD-ROM\s0,
+the filesystem will automatically use those extensions.  If you
+do not want to use the Rock Ridge extensions, use the ``nrr''
+(No Rock Ridge) mount option. The mount command would then be:
+.IP
+.B "mount \-F hsfs " \-o ro,nrr \f2device-special\fP \f2directory-name\fP
+.LP
+Files on a High Sierra or ISO 9660
+.SM CD-ROM
+disk have names of the form
+.IR filename.ext;version ,
+where 
+.I filename
+and the optional 
+.I ext
+consist of a sequence of upper case alphanumeric characters (including
+``_''), while the
+.I version
+consists of a sequence of digits, representing the version number of 
+the file.
+.SM HSFS
+converts all the upper-case characters in a file name to lower-case, and
+truncates the ``;'' and version information.  If more than one
+version of a file is present
+on the 
+.SM CD-ROM\s0,
+only the file with the highest version number
+is accessible.  
+.LP
+If the 
+.SM CD-ROM
+contains Rock Ridge extensions, the file names and directory names may contain
+any character supported under 
+.SM UFS\s0.
+The names may also be upper and/or lower
+case and will be case sensitive.  File name lengths can be as long as those
+of 
+.SM UFS\s0. 
+.LP
+Files accessed through
+.SM HSFS
+have mode 555 (owner, group and world readable and executable), 
+uid 0 and gid 3.
+If a directory on the
+.SM CD-ROM
+has read permission,
+.SM HSFS
+grants execute permission to the directory, allowing it to be searched. 
+.LP
+With Rock Ridge extensions, files and directories can have any
+permissions that are supported on a 
+.SM UFS\s0
+filesystem; however, despite any write permissions, the file system is
+read-only, with EROFS returned to any write operations.
+.LP
+High Sierra and ISO 9660
+.SM CD-ROM\s0s
+only support regular files and directories, thus
+.SM HSFS
+only supports these file types.  A Rock Ridge 
+.SM CD-ROM
+can support regular files, directories and symbolic links, as well as
+device nodes, such as block, character and FIFO.
+.SH EXAMPLES
+.LP
+If there is a file
+.IP
+.B BIG.BAR
+.LP
+on a High Sierra or
+.SM ISO
+9660 format
+.SM CD-ROM
+it will show up as
+.IP
+.B big.bar
+.LP
+when listed on a
+.SM HSFS
+filesystem.
+.LP
+If there are three files
+.IP
+.B BAR.BAZ;1
+.IP
+.B BAR.BAZ;2
+.IP
+.B BAR.BAZ;3
+.LP
+on a High Sierra or
+.SM ISO
+9660 format
+.SM CD-ROM\s0,
+only the file
+.B BAR.BAZ;3
+will be accessible; it will be listed as
+.IP
+.B bar.baz
+.SH "SEE ALSO"
+.BR mount (1M),
+.BR vfstab (4)
+.\".BR sr (7)
+.SH DIAGNOSTICS
+.TP
+.B "hsfs: Unknown CD-ROM structure format"
+You are attempting to mount a
+.SM CD-ROM
+with an unknown format.  Perhaps it is 
+.SM UFS\s0
+format.
+.TP
+.B "hsfs: hsnode table full, %d nodes allocated"
+There are not enough
+.SM HSFS
+internal data structure elements to handle all the files
+currently open.  This problem may be overcome by adding a line of the form
+.RS
+.IP
+.BI "set hsfs:nhsnode=" "number"
+.RE
+.IP
+to the
+.B /etc/system
+system configuration file and rebooting.  See
+.BR system (4).
+.SH WARNINGS
+.LP
+Do not physically eject a
+.SM CD-ROM
+while the device is still mounted as a
+.SM HSFS
+filesystem.
+.LP
+Under
+.SM MS-DOS
+(for which
+.SM CD-ROM\s0s
+are frequently targeted), files with no extension may be represented either
+as
+.I filename.
+or
+.I filename
+(that is, with or without a trailing
+period).
+These names are not equivalent under UNIX systems.
+For example, the names
+.IP
+.B BAR.
+.LP
+and
+.IP
+.B BAR
+.LP
+are not names for the same file under the UNIX system.
+This may cause confusion if you are consulting documentation for
+.SM CD-ROM\s0s
+originally intended for
+.SM MS-DOS
+systems.
+.SH NOTES
+.LP
+No translation of any sort is done on the contents of
+High Sierra or
+.SM ISO
+9660 format
+.SM CD-ROM\s0s;
+only directory and file names are subject to interpretation by
+.SM HSFS\s0.

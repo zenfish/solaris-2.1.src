@@ -1,0 +1,94 @@
+.\" @(#)connld.7 1.19 92/05/21 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.nr X
+.TH connld 7 "3 Jul 1990"
+.SH NAME
+connld \- line discipline for unique stream connections
+.SH SYNOPSIS
+/dev/connld
+.SH DESCRIPTION
+.IX "connections, unique stream" "line discipline" "" "line discipline \(em \fLconnld\fP"
+.IX "STREAMS" "line discipline for unique stream connections" "" "line discipline for unique stream connections \(em \fLconnld\fP"
+.IX "line discipline for unique stream connections" "" "line discipline for unique stream connections \(em\fLconnld\fP"
+.IX "connld" "" "\fLconnld\fP \(em line discipline for unique connections"
+\f4connld\fP is a \s-1STREAMS\s0-based module that provides unique connections
+between server and client processes.
+It can only be pushed (see 
+.BR streamio (7))
+onto one end of a \s-1STREAMS\s0-based 
+pipe that may subsequently be attached to a name in the file system name space
+with 
+.BR fattach (3C).
+After the pipe end is attached, a new pipe is created internally when an 
+originating process attempts to 
+.BR open (2)
+or 
+.BR creat (2)
+the file system name.
+A file descriptor for one end of the new pipe is packaged into
+a message identical to that for the \f4ioctl I_SENDFD\fP (see 
+.BR streamio (7)) 
+and is transmitted along the stream to the server process on the 
+other end.
+The originating process is blocked until the server responds.
+.P
+The server responds to the \f4I_SENDFD\fP request by accepting the file descriptor
+through the \f4I_RECVFD ioctl\fP message.
+When this happens, the file descriptor associated with the other end of the
+new pipe is transmitted to the originating process as the file descriptor returned 
+from 
+.BR open (2)
+or
+.BR creat (2).
+.P
+If the server does not respond to the \f4I_SENDFD\fP request, the stream that
+the \f4connld\fP module is pushed on becomes uni-directional because the server 
+will not be able to retrieve any data off the stream until the \f4I_RECVFD\fP 
+request is issued.
+If the server process exits before issuing the \f4I_RECVFD\fP request, the
+.BR open (2)
+or the 
+.BR creat (2)
+invocation will fail and return -1
+to the originating process.
+.P
+When the \f4connld\fP module is pushed onto a pipe, it ignores messages going
+back and forth 
+through the pipe.
+.P
+On success, an open of \f4connld\fP returns 0.
+On failure, \f4errno\fP is set to the following values:
+.TP 13
+\f4EINVAL\fP
+A stream onto which \f4connld\fP is being pushed is not a pipe or the pipe
+does not have a write queue pointer pointing to a stream head read queue.
+.TP
+\f4EINVAL\fP
+The other end of the pipe onto which \f4connld\fP is being pushed is linked
+under a multiplexor.
+.TP
+\f4EPIPE\fP
+\f4connld\fP is being pushed onto a pipe end whose other end is no longer
+there.
+.TP
+\f4ENOMEM\fP
+An internal pipe could not be created.
+.TP
+\f4ENXIO\fP
+An \f4M_HANGUP\fP message is at the stream head of the pipe onto which
+\f4connld\fP is being pushed.
+.TP
+\f4EAGAIN\fP
+Internal data structures could not be allocated.
+.TP
+\f4ENFILE\fP
+A file table entry could not be allocated.
+.SH "SEE ALSO"
+.BR creat (2),
+.BR open (2),
+.BR fattach (3C),
+.BR streamio (7)
+.LP
+.TZ STREAMS
+.\".Ee

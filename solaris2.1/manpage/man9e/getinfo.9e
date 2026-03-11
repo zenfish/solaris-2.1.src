@@ -1,0 +1,106 @@
+.\" @(#)getinfo.9e 1.13 92/05/29 SMI; from _source_
+.TH getinfo 9E "1 May 1992"
+.SH NAME
+getinfo \- get device driver information
+.SH SYNOPSIS
+.LP
+.nf
+.ft 3
+.br
+#include <sys/ddi.h>
+#include <sys/sunddi.h>
+.sp .5v
+.BI "int\0" prefix "getinfo(dev_info_t *" dip ", ddi_info_cmd_t " cmd\c
+.BI ", void *" arg ", void **" resultp );
+.fi
+.LP
+.SH ARGUMENTS
+.TP
+.I dip
+Do not use.
+.TP
+.I cmd
+Command argument \- valid command values are
+.SB DDI_INFO_DEVT2DEVINFO
+and
+.SB DDI_INFO_DEVT2INSTANCE.
+.TP
+.I arg
+Command specific argument.
+.TP
+.I resultp
+Pointer to where the requested information is stored.
+.SH "INTERFACE LEVEL"
+.LP
+SPARC architecture specific (SPARC DDI).
+This entry point is required. You must write it.
+.SH DESCRIPTION
+.IX "Driver entry point routines" "getinfo" "" "\(em \fLgetinfo\fP"
+.IX "dev_info structure" "convert device number to" "" "convert device number to \(em \fLgetinfo\fP"
+.IX "device number" "convert to dev_info structure" "" "convert to dev_info structure \(em \fLgetinfo\fP"
+.LP
+.B getinfo(\|)
+should return the
+.\".BR dev_info (\|)
+pointer associated with
+.I arg
+when
+.I cmd
+is set to
+.SB DDI_INFO_DEVT2DEVINFO\c
+, or it should return the
+.I instance number
+associated with
+.I arg
+when
+.I cmd
+is set to
+.SB DDI_INFO_DEVT2INSTANCE.
+Note that the instance number is
+often encoded as bits in the minor number.
+.SH "RETURN VALUES"
+.B getinfo(\|)
+should return:
+.TP 15
+.SB DDI_SUCCESS
+on success.
+.TP
+.SB DDI_FAILURE
+on failure.
+.SH EXAMPLES
+.nf
+.ft 3
+/*ARGSUSED*/
+static int
+rd_getinfo(dev_info_t *dip, ddi_info_cmd_t infocmd, void *arg, void **result)
+{
+	/* Note that in this simple example
+	 * the minor number is the instance
+	 * number.
+	 */
+
+	devstate_t *sp;
+        int error = DDI_FAILURE;
+
+        switch (infocmd) {
+        case DDI_INFO_DEVT2DEVINFO:
+                if ((sp = ddi_get_soft_state(statep,
+                    getminor((dev_t) arg))) != NULL) {
+                        *resultp = sp->devi;
+                        error = DDI_SUCCESS;
+                } else
+                        *result = NULL;
+                break;
+
+.br
+.ne 9
+        case DDI_INFO_DEVT2INSTANCE:
+                *resultp = (void *) getminor((dev_t) arg);
+                error = DDI_SUCCESS;
+                break;
+        }
+
+        return (error);
+}
+.fi
+.ft

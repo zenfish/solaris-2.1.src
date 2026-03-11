@@ -1,0 +1,554 @@
+.\" @(#)tset.1b 1.22 92/09/14 SMI; from SVr4
+'\"macro stdmacro
+.nr X
+.TH tset 1B "14 Sep 1992"
+.\" @(#)tset.1b 1.22 92/09/14 SMI; from UCB 4.3
+.\" Copyright (c) 1988 Sun Microsystems, Inc. - All Rights Reserved.
+.\"
+.SH NAME
+tset, reset  \- establish or restore terminal characteristics
+.SH SYNOPSIS
+.B tset
+[
+.B \-InQrs
+] [
+.BI \-e c
+] [
+.BI \-k c
+]
+.if n .ti +5n
+[
+.B \-m
+[
+.I port \-ID
+[
+.IR baudrate " ] : " type
+.RI "] .\|.\|. ] [" type ]
+.LP
+.B reset
+[
+.B \-
+] [
+.BI \-e c
+] [
+.B \-I
+] [
+.BI \-k c
+] [
+.B \-n
+] 
+.if n .ti +5n
+[
+.B \-Q
+] [
+.B \-r
+] [
+.B \-s
+]
+.if t .ti +0.5i
+[
+.B \-m
+[
+.I indent
+]
+.if n .ti +5n
+[
+.I test
+.I baudrate
+]:
+.I type
+] .\|.\|. [
+.I type
+]
+.SH AVAILABILITY
+.LP
+SUNWscpu
+.SH DESCRIPTION
+.IX "SunOS/BSD Source Compatibility Package commands" "tset" "" "\(em \fLtset\fP"
+.IX  "reset command"  ""  "\fLreset\fP \(em reset terminal bits"
+.IX  "reset terminal bits"  ""  "reset terminal bits \(em \fLreset\fP"
+.IX  "terminals"  "reset bits"  ""  "reset bits \(em \fLreset\fP"
+.IX  "tset command"  ""  "\fLtset\fP \(em set terminal characteristics"
+.IX  "terminals"  "set characteristics"  ""  "set characteristics \(em \fLtset\fP"
+.IX  "login environment"  "set terminal characteristics" "" "set terminal characteristics \(em \fLtset\fP"
+.IX  environment  "set terminal characteristics" "" "set terminal characteristics \(em \fLtset\fP"
+.IX  "tty" "" "tty, set characteristics \(em \fLtset\fP"
+.LP
+\f3tset\f1
+sets up your terminal, typically when you first log in.
+It does terminal dependent processing such as setting
+erase and kill characters, setting or resetting delays,
+sending any sequences needed to properly initialized the terminal,
+and the like.
+\f3tset\f1
+first determines the
+.I type
+of terminal involved,
+and then does necessary initializations and mode settings.
+If a port is not wired permanently to a
+specific terminal (not hardwired)
+it is given an appropriate generic identifier such as
+\f3dialup\f1.
+.LP
+\f3reset\f1
+clears the terminal settings by turning off 
+.SM CBREAK
+and 
+.SM RAW
+modes, output delays and parity checking, turns on
+.SM NEWLINE
+translation, echo and
+.SM TAB
+expansion, and restores undefined special characters
+to their default state.   It then sets the modes as usual, based on
+the terminal type (which will probably override some of the above).
+See
+.BR stty (1)
+for more information.
+All arguments to
+\f3tset\f1
+may be used with
+\f3reset\f1.
+\f3reset\f1
+also uses 
+\f3rs=\f1
+and
+\f3rf=\f1
+to reset the initialization string and file.
+This is useful after a program dies and leaves the terminal in a funny
+state.
+Often in this situation,
+characters will not echo as you type them.
+You may have to type
+\f1`<\s-1LINEFEED\s0>\f3reset\f1<\s-1LINEFEED\s0>'
+since
+\&`<\s-1RETURN\s0>'
+may not work.
+.LP
+When no arguments are specified,
+\f3tset\f1
+reads the terminal type from the
+\f3TERM\fP
+environment variable
+and re-initializes the terminal, and
+performs initialization of mode, environment and other options at login
+time to determine the terminal type and set up terminal modes.
+.LP
+When used in a startup script
+\f1(\f3\&.profile\f1
+for
+.BR sh (1)
+users or
+\f3\&.login\f1
+for
+.BR csh (1)
+users) it is desirable to give information about the type of terminal
+you will usually use on ports that are not hardwired.
+Any of the alternate generic names given in
+\f3/etc/termcap\f1
+may be used for the identifier.
+Refer to the
+\f3\-m\f1
+option below for more information.
+If no mapping applies and a final
+.I type
+option, not preceded by a
+\f3\-m\f1,
+is given on the command line then that type is used.
+.LP
+It is usually desirable to return the
+terminal type, as finally determined by
+\f3tset\f1,
+and information about the terminal's capabilities,
+to a shell's environment.
+This can be done using the
+\f3\-\f1,
+\f3\-s\f1,
+or
+\f3\-S\f1
+options.
+.br
+.ne 10
+.LP
+For the Bourne shell, put this command in your \f3.profile\f1
+file:
+.IP
+\f3eval \`tset \-s\f1
+\f2options...\f3\`\f1
+.LP
+or using the C shell, put this command in your \f3.login\f1
+file:
+.IP
+\f3eval \`tset \-s\f1
+\f2options...\f3\`\f1
+.LP
+With the C shell, it is also convenient to make an alias in your \f3.cshrc\f1
+file:
+.IP
+\f3alias tset \'eval \`tset \-s \e!*\`\'\f1
+.LP
+This also allows the command:
+.IP
+\f3tset 2621\f1
+.LP
+to be invoked at any time to set the terminal and environment.
+It is
+not
+possible to get this aliasing effect with a Bourne shell script,
+because shell scripts cannot set the environment of their parent.
+If a process could set its parent's environment,
+none of this nonsense would be necessary in the first place.
+.LP
+Once the terminal type is known,
+\f3tset\f1
+sets the terminal driver mode.
+This normally involves sending an initialization sequence to the
+terminal, setting the single character erase (and optionally
+the line-kill (full line erase)) characters,
+and setting special character delays.
+.SM TAB
+and
+.SM NEWLINE
+expansion are turned off during transmission of
+the terminal initialization sequence.
+.LP
+On terminals that can backspace but not overstrike (such as a
+\s-1CRT\s0),
+and when the erase character is
+\f1`\f3#\f1',
+the erase character is changed as if
+\f3-e\f1
+had been used.
+.SH OPTIONS
+.TP 15
+\f3\-\f1
+The name of the terminal finally decided
+upon is output on the standard output.
+This is intended to be captured by the shell and placed in the
+\f3TERM\fP
+environment variable.
+.TP
+\f3\-e\f2c\f1
+Set the erase character to be the named character
+.I c
+on all terminals.
+Default is the
+\s-1BACKSPACE\s0
+key on the keyboard, usually
+\f3^H\f1 (\s-1CTRL\s0-H).
+The character
+.I c
+can either be typed directly, or entered using
+the circumflex-character notation used here.
+.TP
+\f3\-i\f2c\f1
+Set the interrupt character to be the named character
+.I c
+on all terminals.
+Default is
+\f3^C\f1 (\s-1CTRL\s0-C).
+The character
+.I c
+can either be typed directly, or entered using
+the circumflex-character notation used here.
+.TP
+\f3\-I\f1
+Suppress transmitting terminal-initialization strings.
+.TP
+\f3\-k\f2c\f1
+Set the line kill character to be the named character
+.I c
+on all terminals.
+Default is
+\f3^U\f1 (\s-1CTRL\s0-U).
+The kill character is left alone if
+\f3\-k\f1
+is not specified.
+Control characters can be specified by prefixing the alphabetical
+character with a circumflex (as in \s-1CTRL\s0-U)
+instead of entering the
+actual control key itself.  This allows you to specify control keys
+that are currently assigned.
+.TP
+\f3\-n\f1
+.\"On systems with the Berkeley 4BSD tty driver,
+Specify that the new tty driver modes should be initialized for this
+terminal.  Probably useless since
+\f3stty new\f1
+is the default.
+.\"For a \s-2CRT\s0,
+.\"the CRTERASE and CRTKILL modes are set only if the baud rate is 1200 or greater.
+.TP
+\f3\-Q\f1
+Suppress printing the
+\f1`\f3Erase set to\f1'
+and
+\f1`\f3Kill set to\f1'
+messages.
+.TP
+\f3\-r\f1
+In addition to other actions, reports the terminal type.
+.br
+.ne 5
+.TP
+\f3\-s\f1
+Output commands to set and export
+\f3TERM\fP.
+This can be used with
+.RS 
+.RS
+.nf
+.ft 3
+set noglob
+eval \`tset \-s .\|.\|.\`
+unset noglob
+.ft 1
+.fi
+.RE
+.RE
+.IP
+to bring the terminal information into the environment.
+Doing so makes programs such as
+.BR vi (1)
+start up faster.
+If the
+\f3SHELL\fP
+environment variable ends with
+\f3csh\f1,
+C shell commands are output, otherwise Bourne
+shell commands are output.
+.br
+.ne 11
+.HP
+.B \-m
+[
+.I port-ID
+[
+.I baudrate
+]
+.B :
+.I type
+] .\|.\|.
+.br
+Specify (map) a terminal type when connected to a generic port
+(such as
+.I dialup
+or
+.IR plugboard )
+identified by
+.IR port-ID .
+The
+.I baudrate
+argument can be used to
+check the baudrate of the port and set the terminal type
+accordingly.  The target rate is prefixed
+by any combination of the following operators
+to specify the conditions under which the mapping is made:
+.RS
+.RS
+.PD 0
+.TP
+\f3>\f1
+Greater than
+.TP
+\f3@\f1
+Equals or ``at''
+.TP
+\f3<\f1
+Less than
+.TP
+\f3!\f1
+It is not the case that (negates the above operators)
+.TP
+\f3?\f1
+Prompt for the terminal type.  If no response is given, then
+.I type
+is selected by
+default.
+.PD
+.RE
+.RE
+.IP
+In the following example, the terminal type is set to
+\f3adm3a\f1
+if the port
+is a dialup with a speed of greater than 300 or to
+\f3dw2\f1
+if the port is
+a dialup at 300 baud or less.
+In the third case, the question mark preceding
+the terminal type indicates that the user is to verify the
+type desired.  A
+\f3NULL\fP
+response indicates that the
+named type is correct.
+Otherwise, the user's response is taken to be the type desired.
+.RS
+.IP
+\f3tset \-m 'dialup>300:adm3a' \-m 'dialup:dw2' \-m \e
+.ti +3
+\&'plugboard:?adm3a'\f1
+.LP
+To prevent interpretation as metacharacters, the entire argument to
+\f3\-m\f1
+should be enclosed in single quotes.   When using the
+C shell,
+exclamation points should be preceded by a backslash (\e).
+.RE
+.SH EXAMPLES
+These examples all use the 
+\f1`\f3\-\f1'
+option.  A typical use of
+\f3tset\f1
+in a \f3.profile\f1
+or \f3.login\f1
+will also use the
+\f3\-e\f1
+and
+\f3\-k\f1
+options, and often the
+\f3\-n\f1
+or
+\f3\-Q\f1
+options as well.
+These options have been omitted here to keep the examples short.
+.LP
+To select a 2621, you might put the following sequence of commands in
+your \f3.login\f1
+file (or \f3.profile\f1
+for Bourne shell users).
+.RS 10
+.nf
+.ft 3
+set noglob
+eval \`tset \-s 2621\`
+unset noglob
+.ft 1
+.fi
+.RE
+.LP
+If you have a switch which connects to various ports (making
+it impractical to identify which port you may be connected to),
+and use various terminals from time to time, you can select from
+among those terminals according to the
+.I speed
+or baud rate.
+In the example below,
+\f3tset\f1
+will prompt you for a terminal type if the baud rate
+is greater than 1200 (say, 9600 for a terminal connected by an
+RS-232 line), and use a Wyse\(rg 50 by default.  If the baud rate is
+less than or equal to 1200, it will select a 2621.
+Note the placement of the question mark, and the quotes
+to protect the
+\f3>\f1
+and
+\f3?\f1
+from interpretation by the shell.
+.br
+.ne 4
+.RS 10
+.nf
+.ft 3
+set noglob
+eval \`tset \-s \-m 'switch>1200:?wy' \-m 'switch<=1200:2621'\`
+unset noglob
+.ft 1
+.fi
+.RE
+.LP
+The following entry is appropriate if
+you always dial up, always at the same baud rate,
+on many different kinds of terminals, and the terminal you use
+most often is an
+\f3adm3a\f1.
+.RS 10
+.nf
+.ft 3
+set noglob
+eval \`tset \-s \?adm3a\`
+unset noglob
+.ft 1
+.fi
+.RE
+If you want to make the selection based only on the baud rate,
+you might use the following:
+.RS 10
+.nf
+.ft 3
+set noglob
+eval \`tset \-s \-m '>1200:wy' 2621\`
+unset noglob
+.ft 1
+.fi
+.RE
+.LP
+The following example quietly sets the erase character to
+.SM BACKSPACE,
+and kill to
+.SM CTRL-U\s0.
+If the port is switched, it selects a Concept\(tm 100 for speeds less than
+or equal to 1200, and asks for the terminal type otherwise
+(the default in this case is a Wyse 50).
+If the port is a
+direct dialup, it selects Concept 100 as the terminal type.
+If logging in over the
+.SM ARPANET\s0,
+the terminal type selected is a
+Datamedia\(rg 2500 terminal or emulator.  Note the backslash
+escaping the
+.SM NEWLINE
+at the end of the first line in the example.
+.RS 10
+.ft 3
+.nf
+set noglob
+eval \`tset \-e \-k^U \-Q \-s \-m 'switch<=1200:concept100' \-m \e
+	'switch:?wy' \-m dialup:concept100 \-m arpanet:dm2500\`
+unset noglob
+.fi
+.ft 1
+.RE
+.SH FILES
+.PD 0
+.TP 20
+.B \&.login
+.TP
+.B \&.profile
+.TP
+\f3/etc/termcap\f1
+.PD
+.SH SEE ALSO
+.BR csh (1),
+.BR sh (1),
+.BR stty (1),
+.BR vi (1),
+.BR environ (5)
+.\".BR termcap (5),
+.\".BR ttytab (5)
+.SH NOTES
+.LP
+The \f3tset\f1
+command is one of the first commands a user must master
+when getting started on a
+.SM UNIX
+system.
+Unfortunately, it is one of the most complex,
+largely because of the extra effort the user must go through
+to get the environment of the login shell set.
+Something needs to be done to make all this simpler, either the
+\f3login\f1
+program should do this stuff, or a default shell alias should be made,
+or a way to set the environment of the parent should exist.
+.LP
+This program cannot intuit personal choices for erase, interrupt
+and line kill characters, so it leaves these set to the local system
+standards.
+.LP
+It could well be argued that the shell should
+be responsible for ensuring that
+the terminal remains in a sane state;
+this would eliminate the need for the
+\f3reset\f1
+program.
+.\"	.Ee

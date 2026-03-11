@@ -1,0 +1,181 @@
+'\" te
+.\" @(#)rwlock.9f 1.13 92/05/29 SMI; from SunSoft OS-MT
+.TH rwlock 9F "17 Oct 1991"
+.SH NAME
+rwlock, rw_init, rw_destroy, rw_enter, rw_exit, rw_read_locked, rw_downgrade, rwtryupgrade \- readers/writer lock functions
+.SH SYNOPSIS
+.LP
+.nf
+.ft 3
+#include <sys/ksynch.h>
+.sp .5v
+.fi
+.BI "void\0rw_init(krwlock_t *" rwlp ", char *" name ","
+.BI "krw_type_t " type ", void *" arg )
+.nf
+.sp .5v
+.BI "void\0rw_destroy(krwlock_t *" rwlp )
+.sp .5v
+.BI "void\0rw_enter(krwlock_t *" rwlp ", krw_t " enter_type )
+.sp .5v
+.BI "void\0rw_exit(krwlock_t *" rwlp )
+.sp .5v
+.BI "int\0rw_tryenter(krwlock_t *" rwlp ", krw_t " enter_type )
+.sp .5v
+.BI "void\0rw_downgrade(krwlock_t *" rwlp )
+.sp .5v
+.BI "int\0rw_tryupgrade(krwlock_t *" rwlp )
+.sp .5v
+.BI "int\0rw_read_locked(krwlock_t *" rwlp )
+.ft 1
+.fi
+.SH "INTERFACE LEVEL"
+SPARC architecture specific (SPARC DDI).
+.SH "ARGUMENTS"
+.TP 15
+.I rwlp
+Pointer to a
+.B krwlock_t
+readers/writer lock.
+.TP 15
+.I name
+Character string describing lock for statistics and debugging.
+.TP 15
+.I type
+Type of readers/writer lock.
+.TP 15
+.I arg
+Type-specific argument for initialization function.
+.TP 15
+.I enter_type
+Indication of whether the lock is to be acquired non-exclusively or
+exclusively 
+.B RW_READER 
+or 
+.BR RW_WRITER .
+.SH DESCRIPTION
+.IX "readers/writer lock functions" "rwlock" "" "\(em \fLrwlock\fP"
+.IX "readers/writer lock functions" "rw_init" "" "\(em \fLrw_init\fP"
+.IX "readers/writer lock functions" "rw_destroy" "" "\(em \fLrw_destroy\fP"
+.IX "readers/writer lock functions" "rw_enter" "" "\(em \fLrw_enter\fP"
+.IX "readers/writer lock functions" "rw_exit" "" "\(em \fLrw_exit\fP"
+.IX "readers/writer lock functions" "rw_read_locked" "" "\(em \fLrw_read_locked\fP"
+.IX "readers/writer lock functions" "rw_downgrade" "" "\(em \fLrw_downgrade\fP"
+.IX "readers/writer lock functions" "rwtryupgrade" "" "\(em \fLrwtryupgrade\fP"
+.LP
+A multiple-readers, single-writer lock is represented by the 
+.B krwlock_t
+data type.  This type of lock will allow many threads to have simultaneous
+read-only access to an object.  Only one thread may have write access at any
+one time.  An object which is searched more frequently than it is changed
+is a good candidate for a readers/writer lock.
+.LP
+Readers/writer locks can be more than twice as expensive as a mutex lock, and
+the advantage of multiple read access may not occur if the lock
+will only be held for a short time.
+.LP
+.B rw_init
+initializes a readers/writer lock.  It is an error to initialize a lock
+more than once.  The 
+.I type
+argument should be set to 
+.BR RW_DRIVER .
+The type-specific argument,
+.IR arg,
+should be the ddi_iblock_cookie returned from
+.BR ddi_add_intr (9F)
+if the lock is used by the interrupt handler.
+If the lock is not used by any interrupt handler, the argument should be NULL.
+.LP
+If the call to 
+.B rw_init
+is compiled with \s-1_LOCKTEST\s0 or \s-1_MPSTATS\s0 devined, statistics will
+be kept for the lock.  This may have a performance penalty.
+.LP
+.B rw_destroy
+releases any storage that might have been allocated by 
+.BR rw_init .
+It should be called before deallocating the storage containing the lock.
+.LP
+.B rw_enter
+acquires the lock, and blocks if necessary.  If
+.I enter_type
+is 
+.BR RW_READER , 
+the caller blocks if there is a writer or a thread attempting
+to enter for writing.  If 
+.I enter_type
+is 
+RW_WRITER, 
+the caller blocks if any thread holds the lock.
+.LP
+.B rw_exit
+releases the lock and may wake up one or more threads waiting on the lock.
+.LP
+.B rw_tryenter
+attempts to enter the lock, like 
+.BR rw_enter ,
+but never blocks.  It returns a non-zero value if the lock was successfully
+entered, and zero otherwise.
+.LP
+A thread which holds the lock exclusively (entered with 
+.B RW_WRITER
+),
+may call 
+.B rw_downgrade
+to convert to holding the lock non-exclusively (as if entered with 
+.B RW_READER
+).
+Other waiting readers will be unblocked unless there is a waiting writer.
+.LP
+.B rw_tryupgrade
+can be called by a thread which holds the lock for reading to attempt to
+convert to holding it for writing.  This upgrade can only succeed if no
+other thread is holding the lock and no other thread is blocked waiting
+to acquire the lock for writing. 
+.LP
+.B rw_read_locked
+returns non-zero if the calling thread holds the lock for read,
+and zero if the caller holds the lock for write.  The caller must
+hold the lock.  The system may panic if 
+.B rw_read_locked
+is called for a lock that isn't held by the caller.
+.SH "RETURN VALUES"
+.TP 15
+0
+.B rw_tryenter 
+could not obtain the lock without blocking.
+.TP 15
+0
+.B rw_tryupgrade
+was unable to perform the upgrade because of other threads
+holding or waiting to hold the lock.
+.TP 15
+0
+.B rw_read_locked 
+returns 0 if the lock is held by the caller for write.
+.TP 15
+non-zero
+from
+.B rw_read_locked
+if the lock is held by the caller for read.
+.tp 15
+non-zero
+successful return from
+.B rw_tryenter
+or 
+.BR rw_tryupgrade .
+.SH "CONTEXT"
+These functions can be called from user or interrupt context, except for
+.B rw_init
+and 
+.BR rw_destroy ,
+which can
+be called from user context only.
+.SH "SEE ALSO"
+.BR condvar (9F),
+.BR ddi_add_intr (9F),
+.BR mutex (9F),
+.BR semaphore (9F)
+.LP
+.TZ DRIVER

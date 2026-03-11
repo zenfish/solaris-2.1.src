@@ -1,0 +1,219 @@
+.\" @(#)getpwnam.3c 1.24 92/05/21 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.nr X
+.TH getpwnam 3C "24 Feb 1992"
+.SH NAME
+getpwnam, getpwent, getpwuid, setpwent, endpwent, fgetpwent \- get password entry
+.SH SYNOPSIS
+.LP
+.B
+#include <pwd.h>
+.LP
+.BI "struct passwd *getpwnam(const char *" "name" );
+.LP
+.B
+struct passwd *getpwent(void);
+.LP
+.BI "struct passwd *getpwuid(uid_t " "uid" );
+.LP
+.B
+void setpwent(void);
+.LP
+.B
+void endpwent(void);
+.LP
+.BI "struct passwd *fgetpwent(FILE *" "f" );
+.SH DESCRIPTION
+.IX "getpwent" "" "\fLgetpwent\fP \(em get password entry in user database"
+.IX "getpwuid" "" "\fLgetpwuid\fP \(em get password entry in user database"
+.IX "getpwnam" "" "\fLgetpwnam\fP \(em get password entry in user database"
+.IX "setpwent" "" "\fLsetpwnam\fP \(em get password entry in user database"
+.IX "endpwent" "" "\fLednpwent\fP \(em get password entry in user database"
+.IX "fgetpwent" "" "\fLfgetpwent\fP \(em get password entry in user database"
+.IX "passwords" "get password entry in user database" "" "get password entry in user database \(em \fLgetpwent\fP"
+.IX "passwords" "get password entry in user database" "" "get password entry in user database \(em \fLgetpwuid\fP"
+.IX "passwords" "get password entry in user database" "" "get password entry in user database \(em \fLgetpwnam\fP"
+.IX "passwords" "get password entry in user database" "" "get password entry in user database \(em \fLsetpwent\fP"
+.IX "passwords" "get password entry in user database" "" "get password entry in user database \(em \fLendpwent\fP"
+.IX "passwords" "get password entry in user database" "" "get password entry in user database \(em \fLfgetpwent\fP"
+.BR getpwent(\|) ,
+.BR getpwuid(\|) ,
+and
+.B getpwnam(\|)
+each return a password entry.
+The entry may come from one of the following sources:  the passwd file (see
+.BR passwd (4)),
+the
+.SM NIS
+maps ``passwd.byname'' and "passwd.byuid", and the
+.SM NIS\s0+
+table ``passwd''. The sources and their lookup order
+are specified in the
+.B /etc/nsswitch.conf
+file (see
+.BR nsswitch.conf (4)).
+.LP
+.B getpwnam(\|)
+searches for a password entry with a given login name.
+.LP
+.B getpwuid(\|)
+searches for a password entry with a given (numeric) user id.
+.LP
+.B getpwent(\|)
+enumerates password entries:  successive calls to
+.B getpwent(\|)
+will return either successive password entries or
+.SM NULL\s0.
+Enumeration may not be supported by some sources.
+.LP
+.B setpwent(\|)
+``rewinds'' to the beginning of the enumeration of password
+entries.  Calls to
+.B getpwnam(\|)
+and
+.B getpwuid(\|)
+may leave the enumeration in an indeterminate state, so
+.B setpwent(\|)
+should be called before the first
+.BR getpwent(\|) .
+.LP
+.B endpwent(\|)
+may be called to indicate that password processing is
+complete; the system may then close any open password file, deallocate
+storage, and so forth.  It is legitimate, but possibly less efficient,
+to call more password routines after
+.BR endpwent(\|) .
+.LP
+.BR fgetpwent(\|) ,
+unlike the routines above, does not use
+.BR nsswitch.conf ;
+it reads and parses the next line from the stream
+.IR f ,
+which is assumed to have the format of
+.BR passwd (4).
+.LP
+The internal representation of a password entry is a
+.B passwd
+structure defined
+in <pwd.h> with the following entries:
+.RS
+.PP
+.nf
+.ft 3
+.\"struct passwd {
+	char	\(**pw_name;
+	char	\(**pw_passwd;
+	uid_t	pw_uid;
+	gid_t	pw_gid;
+	char	\(**pw_age;
+	char	\(**pw_comment;
+	char	\(**pw_gecos;
+	char	\(**pw_dir;
+	char	\(**pw_shell;
+.\"};
+.ft 1
+.fi
+.RE
+.SH "RETURN VALUES"
+.B getpwnam(\|)
+and
+.B getpwuid(\|)
+return a pointer to a
+.B "struct passwd"
+if they successfully locate the requested entry; otherwise they return
+.SM NULL\s0.
+.LP
+.B getpwent(\|)
+and
+.B fgetpwent(\|)
+return a pointer to a
+.B "struct passwd"
+if they successfully enumerate an entry; otherwise they return
+.SM NULL\s0,
+indicating the end of the enumeration.
+.SH FILES
+.BR /etc/passwd,
+.BR /etc/shadow,
+.BR /etc/nsswitch.conf
+.SH "SEE ALSO"
+.BR passwd (1),
+.BR yppasswd (1),
+.BR nispasswd (1),
+.BR getgrnam (3C),
+.BR getlogin (3C),
+.BR getspnam (3C),
+.BR cuserid (3S),
+.BR nsswitch.conf (4),
+.BR passwd (4),
+.BR shadow (4)
+.SH NOTES
+.LP
+All information is contained in a static area, so it must be
+copied if it is to be saved.
+.LP
+The
+.B pw_passwd
+field in the
+.B passwd
+structure should not be used as the encrypted password for the user, use
+.B getspnam(\|)
+instead.
+.B getspnam(\|)
+and
+.B getspent(\|)
+always use the same sources and lookup order as do
+.BR getpwnam(\|) ,
+.BR getpwuid(\|) ,
+and
+.BR getpwent(\|) .
+.LP
+Previous releases used ``+'' and ``-'' entries in
+.B /etc/passwd
+to selectively include and exclude entries from
+.SM NIS .
+If still required, this is supported by a ``compat'' source;
+as a consequence, both
+.B /etc/shadow
+and
+.B /etc/passwd
+should have the same "+"
+and ``-'' entries to ensure consistency between the password and
+shadow routines.
+If compatibility with the +/- syntax is desired in conjunction with
+NIS+, this is supported by using the ``nisplus'' source
+for the pseudo-database
+.B passwd_compat.
+.LP
+The ``compat'' source may not be supported in future releases.
+The preferred sources are ``files'' and ``nisplus''; they obviate
+the use of ``+'' and ``-'' entries in
+.B /etc/passwd
+and
+.BR /etc/shadow .
+See
+.BR passwd (4),
+.BR shadow (4)
+and
+.BR nsswitch.conf (4)
+for details.
+.LP
+Use of
+.B getpwent(\|)
+is deprecated; enumeration is well-defined for
+the passwd file and is supported (albeit inefficiently) for
+.SM NIS
+and
+.SM NIS\s0+,
+but in general may not be well-defined.
+The semantics of enumeration are discussed in
+.BR nsswitch.conf (4).
+.SH BUGS
+.LP
+Programs that call 
+.B getpwnam(\|)
+or
+.B getpwuid(\|)
+routines cannot be linked statically since the implementation
+of these routines requires dynamic linker functionality to
+access shared objects at run time.

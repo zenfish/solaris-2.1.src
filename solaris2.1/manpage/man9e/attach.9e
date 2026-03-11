@@ -1,0 +1,108 @@
+.\" @(#)attach.9e 1.28 92/09/30 SMI; from 5.0/Zeus
+.TH attach 9E "11 Apr 1991"
+.SH NAME
+attach \- attach a device to the system
+.SH SYNOPSIS
+.LP
+.nf
+.ft 3
+#include <sys/conf.h>
+.br
+#include <sys/ddi.h>
+.br
+#include <sys/sunddi.h>
+.sp
+.BI "int\0" prefix "attach(dev_info_t " *dip ","\c
+.BI " ddi_attach_cmd_t " cmd ")"
+.ft 1
+.fi
+.LP
+.SH ARGUMENTS
+.TP
+.I dip
+A pointer to the device's
+.B dev_info
+structure.
+.TP
+.I cmd
+Attach type. Should be set to DDI_ATTACH.  Other values are reserved.
+The driver should return DDI_FAILURE if reserved values are passed to it.
+.SH "INTERFACE LEVEL"
+.LP
+SPARC architecture specific (SPARC DDI).
+This entry point is
+.BR Required .
+You
+.B must
+write it.
+.SH DESCRIPTION
+.IX "Driver entry point routines" "attach" "" "\(em \fLattach\fP"
+.IX "devices" "attach to system" "" "attach to system \(em \fLattach\fP"
+.LP
+.B attach(\|)
+is the device-specific initialization entry point.
+After
+.B attach(\|)
+is called with
+.I cmd
+set to DDI_ATTACH,
+normal
+kernel services (such as
+.BR kmem_alloc (9F)
+will be available for use to the
+driver. Typically, though, all device interrupts are blocked
+at this time, so the driver must complete its initialization without
+assuming that device interrupts can occur. This would
+include the system clock, and, therefore, system timer services as
+described in
+.BR timeout (9F)
+cannot be assume to be
+functioning correctly when this entry point is called.
+.LP
+.B attach(\|)
+should be called once for each instance of the device on the
+system.  The instance number may be obtained using
+.BR ddi_get_instance (9F).
+Until
+.B attach(\|)
+succeeds no other driver entry points may be called.
+.LP
+Successful returns from
+.BR identify (9E)
+and
+.BR probe (9E)
+are required
+before a call to driver's
+.BR attach (\|)
+entry point can be made.
+.SH "RETURN VALUES"
+.BR attach (\|)
+should return:
+.TP 20
+.SB DDI_SUCCESS
+on success.
+.TP
+.SB DDI_FAILURE
+on failure.
+.LP
+.SH "SEE ALSO"
+.BR identify (9E),
+.BR probe (9E),
+.BR ddi_add_intr (9F),
+.BR ddi_create_minor_node (9F),
+.BR ddi_get_instance (9F),
+.BR ddi_map_regs (9F),
+.BR kmem_alloc (9F),
+.BR timeout (9F)
+.\".LP
+.\".TX _TX-macro-abbreviation_
+.\".LP
+.\"_Author_,
+.\".I "_Outside-Doc-Title_,"
+.\"_Year-by-Holder_, _Publisher_.
+.\".SH WARNINGS
+.\".LP
+.\"_warning_
+.\".SH BUGS
+.\".LP
+.\"_description-of-bug_

@@ -1,0 +1,113 @@
+.\" @(#)rc0.1m 1.18 92/09/14 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.nr X
+.TH rc0 1M "14 Sep 1992"
+.SH NAME
+rc0 \- run commands performed to stop the operating system
+.SH SYNOPSIS
+\f3/sbin/rc0\f1
+.SH AVAILABILITY
+.LP
+SUNWcsr
+.SH DESCRIPTION
+.IX "rc0 command" "" "\fLrc0\fP \(em run commands performed to stop the operating system"
+.IX "shutdown" "run commands performed to stop the operating system" "" "run commands performed to stop the operating system \(em \fLrc0\fP"
+This file is executed at each system state change that needs to have the
+system in an inactive state.
+It is responsible for actions that bring the system to a quiescent state,
+traditionally called ``shutdown''.
+.PP
+There are three system states that require this procedure:
+state \f30\f1 (the system halt state),
+state \f35\f1 (the firmware state), and state \f36\f1
+(the reboot state).
+Whenever a change to one of these states occurs, the
+\f3rc0\f1
+procedure is run.
+The entry in
+\f3/sbin/inittab\f1
+might read:
+.sp
+.RS
+\f4s0:056:wait:/sbin/rc0 >/dev/console 2>&1 </dev/console\f1
+.br
+.RE
+.PP
+Some of the actions performed by
+\f3rc0\f1
+are carried out by files in the directory
+\f3/usr/sbin/shutdown.d\f1.
+and files beginning with \f3K\f1 in \f3/sbin/rc0.d\f1.
+These files are executed in ASCII sort-sequence order
+(see rc2(1M)),
+terminating some system service.
+The combination of commands in
+\f3rc0\f1
+and files in
+\f3/usr/sbin/shutdown.d\f1
+and \f3/sbin/rc0.d\f1
+determines how the system is shut down.
+.PP
+The recommended sequence for
+\f3rc0\f1
+is:
+.SH Stop System Services 
+.sp
+.RS
+Various system services
+(such as 3BNET Local Area Network or LP Spooler) are gracefully
+terminated.
+.sp
+When new services are added that should be terminated when the system is shut
+down, the appropriate files are installed in
+\f3/usr/sbin/shutdown.d\f1
+and \f3/sbin/rc0.d\f1.
+.RE
+.SH Terminate Processes
+.sp
+.RS
+\f3SIGTERM\f1 signals are sent to all running processes by
+.BR killall (1M).
+Processes stop themselves cleanly if the \f3SIGTERM\f1 signal is sent.
+.RE
+.SH Kill Processes
+.sp
+.RS
+\f3SIGKILL\f1 signals are sent to all remaining processes; no process can resist
+\f3SIGKILL\f1.
+.sp
+At this point the only processes left are those associated with
+\f3rc0\f1
+and processes \f30\f1 and \f31\f1, which are special to the operating system.
+.RE
+.SH Unmount All File Systems
+.sp
+.RS
+Only the root file system (\f3/\f1) remains mounted.
+.RE
+.sp
+.PP
+Depending on which system state the systems end up in (\f30\f1, \f35\f1, or \f36\f1),
+the entries in \f3/sbin/inittab\f1 will direct what happens next.
+If the \f3/sbin/inittab\f1
+has not defined any other actions to be performed as in the case of system state \f30\f1,
+then the operating system will have nothing to do.
+It should not be possible to get the system's attention.
+The only thing that can be done is to turn off the power or possibly get
+the attention of a firmware monitor.
+The command can be used only by the super-user.
+.SH FILES
+The execution by
+\f3/usr/bin/sh\f1
+of any files in
+\f3/usr/sbin/shutdown.d\f1
+occurs in ASCII sort-sequence order.
+See 
+.BR rc2 (1M)
+for more information.
+.SH SEE ALSO
+.BR killall (1M),
+.BR rc2 (1M),
+.BR shutdown (1M)
+.\"	.Ee

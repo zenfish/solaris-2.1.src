@@ -1,0 +1,82 @@
+#
+# @(#)Makefile.sun 23.1 90/03/22 
+#
+# Copyright (c) 1988 by Sun Microsystems, Inc.
+#
+
+# Global macro definitions
+DEFAULTNEWSHOME=/usr/NeWS
+DESTDIR=
+INSDIR=${DESTDIR}${DEFAULTNEWSHOME}
+LIBDIR=${INSDIR}/lib
+PSLIBDIR=${LIBDIR}/NeWS
+FONTDIR=${INSDIR}/fonts
+TARGET_ARCH=-mc68010
+#
+FONTNAME= Icon
+FONTname= icon
+FONTLIST= iconfont
+FONTSIZE= 12
+IMAGE_GETTER=cd images; make 
+
+PSFILES= ${FONTname}.ps
+
+
+all: font
+
+font: ${FONTNAME}${FONTSIZE}.afb ${FONTNAME}${FONTSIZE}.fb ${FONTNAME}.ff\
+	${PSFILES}
+
+${FONTNAME}${FONTSIZE}.afb: ${FONTLIST}.lst ../mkiconfont images/Makefile
+	${IMAGE_GETTER}
+	../mkiconfont ${FONTLIST}.lst \
+	${FONTNAME}>${FONTNAME}${FONTSIZE}.afb
+
+${FONTNAME}${FONTSIZE}.fb: ${FONTNAME}${FONTSIZE}.afb ../dumpfont
+	../dumpfont -d "." ${FONTNAME}${FONTSIZE}.afb
+
+${FONTNAME}.ff: ${FONTNAME}${FONTSIZE}.fb ../bldfamily
+	-../bldfamily -d "." ${FONTNAME}
+	@echo "Ignore previous message about printer metric information"
+
+${PSFILES}:${FONTNAME}${FONTSIZE}.afb make${FONTname}ps
+	make${FONTname}ps
+
+make${FONTname}ps:
+	${GET} -G$@ SCCS/s.$@
+	chmod a+x $@
+
+ps: ${PSFILES}
+
+images/Makefile:
+	(cd images; ${GET} -GMakefile SCCS/s.Makefile.sun)
+	@echo images/Makefile retrieved...
+
+../mkiconfont: ../mkiconfont.c
+	cd ..;make TARGET_ARCH='${TARGET_ARCH}' mkiconfont
+
+../bldfamily: ../bldfamily.c
+	cd ..;make TARGET_ARCH='${TARGET_ARCH}' bldfamily
+
+../dumpfont: ../dumpfont.c
+	cd ..;make TARGET_ARCH='${TARGET_ARCH}' dumpfont
+
+install: font
+	-if [ ! -d ${FONTDIR} ]; then \
+		mkdir ${FONTDIR}; \
+	fi 
+	(cd ${FONTDIR}; rm -f ${FONTNAME}.ff ${FONTNAME}${FONTSIZE}.fb)
+	cp ${FONTNAME}.ff ${FONTNAME}${FONTSIZE}.fb ${FONTDIR}
+	-if [ ! -d ${PSLIBDIR} ]; then \
+		mkdir ${PSLIBDIR}; \
+	fi 
+	(cd ${PSLIBDIR}; rm -f ${PSFILES}); cp ${PSFILES} ${PSLIBDIR}
+
+clean:
+	rm -f ${PSFILES} ${FONTNAME}${FONTSIZE}.afb \
+		${FONTNAME}${FONTSIZE}.fb ${FONTNAME}.ff 
+
+.SUFFIXES: .lst .lst~
+.lst~.lst:
+	${GET} -G$*.lst $<
+

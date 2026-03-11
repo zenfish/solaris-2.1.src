@@ -1,0 +1,42 @@
+#
+#   This sdclup removes all the files under the specified directory, excecpt
+#   the SCCS directory.
+#
+if ($#argv < 1) then
+   echo "Usage: sdclup dir"
+   exit 1
+endif
+
+alias rm rm
+if (-d $argv[1]) then
+       cd $argv[1]
+       echo "Directory: $argv[1]"
+       if (-e .make.state) then
+	  rm -f .make.state
+	  echo "removed from $argv[1]\: .make.state"
+       endif
+       if (-e .nse_depinfo) then
+          rm -f .nse_depinfo 
+          echo "removed from $argv[1]\: .nse_depinfo"
+       endif
+endif
+
+foreach unit (*)
+
+if (-d $unit) then
+   if ($unit != SCCS && $unit != libshape && $unit != usr.lib) ~/sdtools/sdclup $unit
+else 
+  if (-f $unit) then
+     switch ($unit)
+	case s.*:
+		breaksw
+	default:
+                rm -f $unit
+                echo "removed from $argv[1]\:  $unit"
+     endsw
+  endif
+endif
+
+end	
+echo "All files have been removed from $argv[1]"
+exit 0

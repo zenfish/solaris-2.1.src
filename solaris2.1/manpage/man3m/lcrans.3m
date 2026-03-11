@@ -1,0 +1,174 @@
+'\" t
+.\" @(#)lcrans.3m 1.10 92/05/21 SMI; 
+.TH lcrans 3M "30 Apr 1992"
+.SH NAME
+lcrans \- linear congruential pseudo-random number generators
+.SH SYNOPSIS
+.nf
+.ft 3
+#include <math.h>
+
+#define LCRAN_MODULUS 2147483647
+#define LCRAN_MULTIPLIER 16807
+.LP
+.B "int i_lcran_(void);"
+.LP
+.B "double d_lcran_(void);"
+.LP
+.B "FLOATFUNCTIONTYPE r_lcran_(void);"
+.LP
+.BI "void u_lcrans_(unsigned *" x ,
+.BI "int *" n ,
+.BI "unsigned *" l ,
+.BI "unsigned *" u );
+.LP
+.BI "void i_lcrans_(int *" x ,
+.BI "int *" n ,
+.BI "int *" l ,
+.BI "int *" u );
+.LP
+.BI "void d_lcrans_(double *" x ,
+.BI "int *" n ,
+.BI "double *" l ,
+.BI "double *" u );
+.LP
+.BI "void r_lcrans_(float *" x ,
+.BI "int *" n ,
+.BI "float *" l ,
+.BI "float *" u );
+.LP
+.BI "void i_get_lcrans_(int *" x );
+.LP;
+.BI "void i_set_lcrans_(int *" x );
+.LP
+.B "void i_init_lcrans(void);"
+.SH DESCRIPTION
+.LP
+These functions provide uniform random variates, of types integer,
+single-precision floating-point, or double-precision floating-point.
+.LP
+Linear congruential variates are generated one at a time by 
+.RB .\|.\|. _lcran_(\|)
+using the recurrence 
+.LP
+.nf
+.ft 3
+	lcran_last = (16807 * lcran_last) % 2147483647
+.ft 1
+.fi
+.LP
+.B i_lcran_(\|)
+returns
+.BR lcran_last ,
+while
+.BR r_lcran_(\|)
+and
+.BR d_lcran_(\|)
+return lcran_last / 2147483647,
+so that the variates are contained in the following intervals:
+.ne 7
+.TS
+l | l r | l r .
+type	lower bound		upper bound
+	name	value	name	value
+_
+integer	\s-2I_LCRAN_LB\s0	1	\s-2I_LCRAN_UB\s0	2147483646
+float	\s-2R_LCRAN_LB\s0	4.656612873077392578E-10	\s-2R_LCRAN_UB\s0	1
+double	\s-2D_LCRAN_LB\s0	4.656612875245796923E-10	\s-2D_LCRAN_UB\s0	0.9999999995343387127
+.TE
+.LP
+.B lcran_last
+should satisfy 1 <= lcran_last <= 2147483646, but for
+efficiency 
+.RB .\|.\|. _lcran_(\|)
+does not check that. 
+.LP
+Linear congruential variates are generated *n at a time by 
+.RB .\|.\|. _lcrans_(\|)
+using the recurrence
+.LP
+.nf
+.ft 3
+	lcran_last = (lcran_multiplier * lcran_last) % 2147483647 ; 
+	return scale * (lcran_last + offset) ; 
+.ft 1
+.fi
+.LP
+where scale and offset are calculated from *l and *u so that the computed
+variates are uniform in [*l,*u].   Thus changing lcran_multiplier
+changes the variates produced by ..._lcrans_(), but for efficiency ..._lcran_()
+uses the fixed LCRAN_MULTIPLIER, 16807.  The fixed modulus
+LCRAN_MODULUS, 2147483647, is intentionally not
+a power of two to avoid the defects in rand(3C).
+On entry, ..._lcrans_() does check that 1 <= lcran_last <= 2147483646
+and modifies lcran_last if necessary.
+.LP
+The state of the linear congruential generator (an array of two ints
+containing lcran_last and lcran_multiplier)
+may be obtained with i_get_lcrans_() and set with i_set_lcrans_().
+The initial state may be restored with i_init_lcrans_().
+.SH EXAMPLES
+.LP
+To generate 1000 double-precision random variates in (0,1):
+.LP
+.RS
+.ft 3
+.nf
+double x[1000] ; int i, n = 1000 ;
+double lb = D_LCRAN_LB, ub = D_LCRAN_UB ; 
+
+for (i=0;i<n;i++) x[i] = d_lcran_();	/* or... */
+
+d_lcrans_(x, &n, &lb, &ub) ;	/* same output, but more efficient */
+.fi
+.ft
+.RE
+.LP
+To generate 1000 integer random variates in [-10,+10]:
+.LP
+.RS
+.ft 3
+.nf 
+int x[1000] ; int n = 1000, lb = \-10, ub = 10 ;
+ 
+i_lcrans_(x, &n, &lb, &ub) ;
+.fi
+.ft
+.RE
+.SH FILES
+.PD 0
+.TP 20
+.B /usr/include/math.h 
+function declarations
+.TP 20
+.B /usr/lib/libm.a
+function archive
+.PD
+.SH "SEE ALSO"
+.BR addrans (3M),
+.BR drand48 (3),
+.BR rand (3C),
+.BR rand (3V),
+.BR random (3),
+.BR shufrans (3M)
+.LP
+Knuth,
+.I "Seminumerical Algorithms,"
+1981, Addison-Wesley.
+.LP
+Park and Miller,
+.I "Random Number Generators: Good Ones are Hard to Find,"
+Communications of the ACM, October 1988.
+.SH NOTES
+.LP
+For efficiency,
+the 
+.BR lcrans (3M)
+functions, probably with 
+.BR shufrans (3M),
+are recommended for normal use over those in
+.BR drand48 (3),
+.BR addrans (3M),
+.BR rand (3C),
+and
+.BR random (3).

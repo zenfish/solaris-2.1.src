@@ -1,0 +1,223 @@
+.\" @(#)strchg.1 1.20 92/09/18 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+'\"macro stdmacro
+.\".Sh BU_CMD
+.nr X
+.TH strchg 1 "14 Sep 1992"
+.SH NAME
+strchg, strconf \- change or query stream configuration
+.SH SYNOPSIS
+.LP
+.B strchg \-h
+.IR module1 [, module2 .\|.\|.\|]
+.br
+.B strchg \-p
+[
+.B \-a
+|
+.B \-u
+.I module
+]
+.br
+.B strchg \-f
+.I filename
+.LP
+.BR strconf [ \-m | \-t
+.IR module ]
+.SH AVAILABILITY
+.LP
+SUNWcsu
+.SH DESCRIPTION
+.IX "strchg" "" "\fLstrchg\fP \(em change stream configuration"
+.IX "strconf" "" "\fLstrconf\fP \(em query stream configuration"
+.IX "STREAMS" "change or query stream configuration" "" "change or query stream configuration \(em \fLstrchg, strconf\fP"
+.LP
+These commands are used to alter or query the configuration of the stream
+associated with the user's standard input.
+The \f3strchg\fP command pushes modules on and/or pops modules off the stream.
+The \f3strconf\fP command queries the configuration of the stream.
+Only the super-user or owner of a \s-1STREAMS\s+1
+device may alter the configuration of that stream.
+.LP
+Invoked without any arguments, \f3strconf\fP prints a list of all the 
+modules in the stream as well as the topmost driver.
+The list is printed with one name per line where the first name printed
+is the topmost module on the stream (if one exists)
+and the last item printed is the name of the driver.
+.SH OPTIONS
+.LP
+The following options apply to 
+.BR strchg
+and,
+.BR \-h, 
+.BR \-f,
+and 
+.B \-p
+are mutually exclusive.
+.HP 12
+.BI \-h " module1"
+.RI [\|,\| module2 .\|.\|.\|]
+.br
+Mnemonic for pus\f2h\fP, pushes modules onto a stream.
+It takes as arguments the names of one or more pushable streams modules.
+These modules are pushed in order; that is, 
+.I module1
+is pushed first,
+.I module2
+is pushed second, etc.
+.TP 12
+.B \-p
+Mnemonic for po\f2p\fP, pops modules off the stream.
+With the
+.B \-p
+option alone, 
+.B strchg
+pops the topmost module from the stream.
+.TP
+.BI \-a " module"
+Pop all the modules above the topmost driver off the stream.
+This option requires the
+.B \-p 
+option.
+.TP
+.BI \-u " module"
+All modules above, but not including 
+.I module
+are popped off the stream.
+This option requires the
+.B \-p 
+option.
+.TP
+.BI \-f " filename"
+Specify a
+.I filename
+that contains
+a list of modules representing the desired configuration of the stream.
+Each module name must appear on a separate line where the first name
+represents the topmost module and the last name represents the module
+that should be closest to the driver.
+\f3strchg\fP will determine the current configuration of 
+the stream and pop and push the necessary modules in order to end up 
+with the desired configuration. 
+.LP
+The following options apply to 
+.BR strconf
+and,
+.BR \-m
+and
+.BR \-t
+are mutually exclusive.
+.TP
+.BI \-m " module"
+Determine if the named \f2module\fP is present on a stream.
+If it is, \f3strconf\fP prints the message
+\f3yes\f1 and returns zero.
+If not, \f3strconf\f1 prints the message \f3no\f1
+and returns a non-zero value.
+The 
+.B \-t
+and 
+.B \-m
+options are mutually exclusive.
+.TP
+.BI \-t " module" 
+Print only the topmost module (if one exists).
+The 
+.B \-t
+and 
+.B \-m
+options are mutually exclusive.
+.SH EXAMPLES
+.LP
+The following command pushes the module \f3ldterm\fP on the stream associated
+with the user's standard input:
+.IP
+.B "example% strchg \-h ldterm"
+.br
+.ne 5
+.LP
+The following command pops the topmost module from the stream
+associated with \f3/dev/term/24\fP.
+The user must be the owner of this device or the super-user.
+.IP
+.B "example% strchg \-p < /dev/term/24"
+.LP
+If the file \f3fileconf\f1 contains the following:
+.LP
+.RS
+.ft 3
+.nf
+ttcompat
+ldterm
+ptem
+.fi
+.ft 1
+.RE
+.LP
+then the command
+.IP
+.B "example% strchg \-f fileconf"
+.LP
+will configure the user's standard input stream so that the module
+\f3ptem\fP is pushed over the driver, followed by \f3ldterm\fP and
+\f3ttcompat\fP closest to the stream head.
+.LP
+The \f3strconf\fP command with no arguments lists the modules and topmost 
+driver on the stream; for a stream that has only the module \f3ldterm\fP
+pushed above the \f3zs\fP driver, it would produce the following output:
+.LP
+.RS
+.ft 3
+.nf
+ldterm
+zs
+.fi
+.ft 1
+.RE
+.LP
+The following command asks if \f3ldterm\fP is on the stream
+.IP
+.B "example% strconf \-m ldterm"
+.LP
+and produces the following output while returning an exit status of 0:
+.IP
+.B yes
+.SH SEE ALSO
+.BR streamio (7)
+.SH DIAGNOSTICS
+.LP
+\f3strchg\fP returns zero on success.
+It prints an error message and returns non-zero status for various error 
+conditions, including usage error, bad module name, too many modules to push,
+failure of an ioctl on the stream, or failure to open
+.I filename
+from the 
+.B \-f
+option.
+.LP
+\f3strconf\fP returns zero on success (for the
+.B \-m
+or
+.B \-t
+option, "success" means the named or topmost module is present).
+It returns a non-zero status if invoked with the
+.B \-m
+or
+.B \-t
+option and the module is not present.
+It prints an error message and returns non-zero status
+for various error conditions, including
+usage error or failure of an \f3ioctl\f1 on the stream.
+.SH "NOTES"
+.LP
+If the user is neither the owner of the stream nor the super-user,
+the \f3strchg\fP command will fail.
+If the user does not have read permissions on the stream and
+is not the super-user, the \f3strconf\fP command will fail.
+.LP
+If modules are pushed in the wrong order, one could end
+up with a stream that does not function as expected.
+For ttys, if the line discipline module is not pushed in the
+correct place,
+one could have a terminal that does not respond to any commands.

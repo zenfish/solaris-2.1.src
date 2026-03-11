@@ -1,0 +1,356 @@
+'\" t
+.\" @(#)chrtbl.1m 1.31 92/09/19 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.nr X
+.TH chrtbl 1M "24 Feb 1992"
+.SH NAME
+chrtbl, wchrtbl \- generate character classification and conversion tables
+.SH SYNOPSIS
+\f3chrtbl\f1
+[\f2file\f1]
+.br
+\f3wchrtbl\f1
+[\f2file\f1]
+.SH DESCRIPTION
+.IX "chrtbl" "" "\fLchrtbl\fP \(em generate character classification tables"
+.IX "wchrtbl" "" "\fLwchrtbl\fP \(em generate wide character classification tables"
+.IX "character classification" "generate table" "" "generate table \(em \fLchrtbl\fP"
+.IX "character conversion" "generate character conversion tables" "" "generate character conversion tables \(em \fLwchrtbl\fP"
+.B chrtbl
+creates character type and numeric layout files for single byte locales.
+.B wchrtbl
+does the same for multibyte locales.
+The two commands are links to each other.
+.PP
+Character classification tables contain information on character attributes,
+upper- to lowercase conversion, and codeset character width.  The
+.B LC_CTYPE
+file is an array of bytes encoded so simple table lookups
+can determine character type or perform case mapping, using
+.BR ctype (3C)
+or
+.BR wctype (3I)
+library routines.
+Other routines can find the byte count and screen width
+of characters in supplementary code sets.  The
+.B LC_NUMERIC
+file contains format information for numbers.
+The first byte specifies the decimal delimiter,
+and the second byte specifies the thousands separator.
+.PP
+Both commands read character classification and conversion information from
+.I file
+and create three output files in the current directory.
+If no input file is given, these commands read from standard input.
+The example section below contains the source
+.I file
+for ISO 8859-1.
+For multibyte locales this example needs to be extended.
+.LP
+The first output file,
+.B [w]ctype.c
+is a C language source file,
+which application programs can use as needed.
+It contains a (257*2)+7 byte array generated from processing
+.IR file .
+Review the contents of the C source to verify
+that the array is set up as planned.
+The first 257 bytes of the array are used for character classification.
+Symbols used for initializing these bytes
+represent character classifications defined in
+.BR <ctype.h> ;
+for example, 
+.B _L
+means a character is lower case and
+.B _S|_B
+means the character is both a spacing character and a blank.
+The second 257 bytes of the array are used for character conversion.
+These bytes are initialized so that characters
+without conversion information are converted to themselves.
+If you provide conversion information,
+the first value of the pair is stored where
+the second one would normally be stored, and vice versa.
+For example, if you provide
+.BR "<0x41 0x61>" ,
+then
+.B 0x61
+is stored where
+.B 0x41
+would normally be stored, and
+.B 0x61
+is stored where
+.B 0x41
+would normally be stored.
+The last 7 bytes are used for character width information
+for up to three supplementary code sets. 
+.PP
+The second output file is binary data
+containing the same information,
+but structured for efficient use by the
+.BR ctype (3C)
+and
+.BR wctype (3I)
+routines.  The name of this output file is the value you assign to the keyword
+.B LC_CTYPE
+in
+.IR file .
+The superuser should install this file as
+.BR /usr/lib/locale/\f2locale\f1/LC_CTYPE/ctype .
+It must be readable by user, group, and other;
+execute permission is not necessary.
+Application programs consult this file when the
+.B LC_CTYPE
+environment is set appropriately, upon calling
+.BR setlocale (3C).
+.PP
+The third output file is binary data
+created only if numeric formatting information is specified.
+The name of this output file is the value you assign to the keyword
+.B LC_NUMERIC
+in
+.IR file .
+The superuser should install this file as
+.BR /usr/lib/locale/\f2locale\f1/LC_NUMERIC .
+It must be readable by user, group, and other;
+execute permission is not necessary.
+Application programs consult this file when the
+.B LC_NUMERIC
+environment is set appropriately, upon calling
+.BR setlocale (3C).
+.PP
+For supplementary codesets, there are three sets of tables.
+The first set contains three pointer arrays that point to
+supplementary codeset information tables.
+If supplementary codeset information is not specified,
+the contents of the pointers are zeros.
+The arrays are full of null pointers.
+The second set contains three supplementary codeset information tables,
+each specifying minimum and maximum code values to be classified and converted,
+and also pointers to character classification and conversion tables.
+If there is no corresponding table,
+the contents of the pointers are zeros.
+The third set contains character classification and conversion tables
+that contain the same information as the single byte table,
+except codes are represented as process codes and table size is variable.
+The characters used for initializing values of the character 
+classification table represent character classifications defined in
+.BR <wctype.h> ;
+.B _E1
+through
+.B _E8
+are for international use and
+.B _E9
+through
+.B _E24
+are for language-dependent use.
+.PP
+The syntax of
+.I file
+provides for data file naming,
+assignment of characters to character classifications,
+upper- to lower-case mapping,
+byte and screen widths for up to three supplementary code sets,
+plus numeric formatting information.
+The keywords recognized by
+.B [w]chrtbl are:
+.LP
+.TP 17
+.B LC_CTYPE
+name of the first data file created by
+.B [w]chrtbl
+.TP
+.B isupper
+character codes classified as upper-case letters
+.TP
+.B islower
+character codes classified as lower-case letters
+.TP
+.B isdigit
+character codes classified as numeric
+.TP
+.B isspace
+character codes classified as spacing (delimiter) characters
+.TP
+.B ispunct
+character codes classified as punctuation characters
+.TP
+.B iscntrl
+character codes classified as control characters
+.TP
+.B isblank
+character code for the blank (space) character
+.TP
+.B isxdigit
+character codes classified as hexadecimal digits
+.TP
+.B ul
+relationship between upper- and lower-case characters
+.TP
+.B cswidth
+byte count and screen width information
+.TP
+.B LC_NUMERIC
+name of the second data file created by
+.B [w]chrtbl
+.TP
+.B decimal_point
+decimal delimiter, may be \eNNN octal or \exNN hexadecimal
+.TP
+.B thousands_sep
+thousands separator, may be \eNNN octal or \exNN hexadecimal
+.TP
+.B LC_CTYPE1
+begin definition of supplementary codeset 1
+.TP
+.B LC_CTYPE2
+begin definition of supplementary codeset 2
+.TP
+.B LC_CTYPE3
+begin definition of supplementary codeset 3
+.TP 24
+.B isphonogram(iswchar1)
+character codes classified as phonograms in supplementary code sets
+.TP
+.B isideogram(iswchar2)
+character codes classified as ideograms in supplementary code sets
+.TP
+.B isenglish(iswchar3)
+character codes classified as English letters in supplementary code sets
+.TP
+.B isnumber(iswchar4)
+character codes classified as numeric in supplementary code sets
+.TP
+.B isspecial(iswchar5)
+character codes classified as special letters in supplementary code sets
+.TP
+.B iswchar6
+character codes classified as other printable letters in supplementary code sets
+.TP
+.B iswchar7 - iswchar8
+reserved for international use
+.TP
+.B iswchar9 - iswchar24
+character codes classified as language-dependent letters/characters
+.PP
+Any lines with a sharp (\f3#\fP) in the first column
+are treated as comments and are ignored, as are blank lines.
+.PP
+To indicate character codes, use either hexadecimal or octal constants.
+For example, the letter
+.B a
+can be represented as
+.B 0x61
+in hexadecimal or
+.B 0141
+in octal.  Constants may be separated by one or more spaces and/or tabs.
+Use a dash (\f3\-\fP) to indicate a range of consecutive numbers. 
+Zero or more spaces may separate the dash from its numbers.
+Use a backslash (\f3\e\fP) for line continuation;
+only the newline is permitted after a backslash.
+.PP
+The relationship between upper- and lower-case letters (\f3ul\f1)
+is expressed as ordered pairs of octal or hexadecimal constants:
+<\f2upper-case_character lower-case_character\fP>.
+One or more space characters may separate these two constants.
+Zero or more space may separate angle brackets (<\|>) from numbers.
+.PP
+The following is the format of an input specification for
+.B cswidth:
+\f2n1:s1,n2:s2,n3:s3\f1
+.nf
+where
+.RS 5
+\f2n1	\f1byte width for supplementary code set 1, required
+\f2s1	\f1screen width for supplementary code set 1
+\f2n2	\f1byte width for supplementary code set 2
+\f2s2	\f1screen width for supplementary code set 2
+\f2n3	\f1byte width for supplementary code set 3
+\f2s3	\f1screen width for supplementary code set 3
+.RE
+.fi
+.PP
+.B decimal_point
+and
+.B thousands_sep
+are specified by a single character, the delimiter. 
+.ne 8
+.SH EXAMPLE
+Here is the input file used to create the
+.B iso_8859_1
+codeset definition table.
+.PD 0
+.ft 3
+.TS
+l l s s s
+l lw(.65i) lw(.65i) lw(.65i) lw(.65i) .
+LC_CTYPE	LC_CTYPE
+isupper	0x41 - 0x5a	0xc0 - 0xd6	0xd8 - 0xde
+islower	0x61 - 0x7a	0xdf	0xe0 - 0xf6	0xf8 - 0xff
+isdigit	0x30 - 0x39
+isspace	0x20	0x09 - 0x0d	0xa0
+ispunct	0x21 - 0x2f	0x3a - 0x40	0x5b - 0x60	0x7b - 0x7e \e
+	0xa1 - 0xbf	0xd7	0xf7
+iscntrl	0x0 - 0x1f	0x7f
+isblank	0x20	0xa0
+isxdigit	0x30 - 0x39	0x61 - 0x66	0x41 - 0x46
+ul	<0x41 0x61>	<0x42 0x62>	<0x43 0x63>	<0x44 0x64> \e
+	<0x45 0x65>	<0x46 0x66>	<0x47 0x67>	<0x48 0x68> \e
+	<0x49 0x69>	<0x4a 0x6a>	<0x4b 0x6b>	<0x4c 0x6c> \e
+	<0x4d 0x6d>	<0x4e 0x6e>	<0x4f 0x6f>	<0x50 0x70> \e 
+	<0x51 0x71>	<0x52 0x72>	<0x53 0x73>	<0x54 0x74> \e
+	<0x55 0x75>	<0x56 0x76>	<0x57 0x77>	<0x58 0x78> \e
+	<0x59 0x79>	<0x5a 0x7a>	<0xc0 0xe0>	<0xc1 0xe1> \e
+	<0xc2 0xe2>	<0xc3 0xe3>	<0xc4 0xe4>	<0xc5 0xe5> \e
+	<0xc6 0xe6>	<0xc7 0xe7>	<0xc8 0xe8>	<0xc9 0xe9> \e
+	<0xca 0xea>	<0xcb 0xeb>	<0xcc 0xec>	<0xcd 0xed> \e
+	<0xce 0xee>	<0xcf 0xef>	<0xd0 0xf0>	<0xd1 0xf1> \e
+	<0xd2 0xf2>	<0xd3 0xf3>	<0xd4 0xf4>	<0xd5 0xf5> \e
+	<0xd6 0xf6>	<0xd8 0xf8>	<0xd9 0xf9>	<0xda 0xfa> \e
+	<0xdb 0xfb>	<0xdc 0xfc>	<0xdd 0xfd>	<0xde 0xfe>
+cswidth	 1:1,0:0,0:0
+LC_NUMERIC	 LC_NUMERIC
+decimal_point	 ","
+thousands_sep	 " "
+#
+LC_CTYPE1
+isupper	0xc0 - 0xd6	0xd8 - 0xde
+islower	0xdf	0xe0 - 0xf6	0xf8 - 0xff
+isspace	0xa0
+ispunct	0xa1 - 0xbf	0xd7	0xf7
+isblank	0xa0
+ul	<0xc0 0xe0>	<0xc1 0xe1> \e
+	<0xc2 0xe2>	<0xc3 0xe3>	<0xc4 0xe4>	<0xc5 0xe5> \e
+	<0xc6 0xe6>	<0xc7 0xe7>	<0xc8 0xe8>	<0xc9 0xe9> \e
+	<0xca 0xea>	<0xcb 0xeb>	<0xcc 0xec>	<0xcd 0xed> \e
+	<0xce 0xee>	<0xcf 0xef>	<0xd0 0xf0>	<0xd1 0xf1> \e
+	<0xd2 0xf2>	<0xd3 0xf3>	<0xd4 0xf4>	<0xd5 0xf5> \e
+	<0xd6 0xf6>	<0xd8 0xf8>	<0xd9 0xf9>	<0xda 0xfa> \e
+	<0xdb 0xfb>	<0xdc 0xfc>	<0xdd 0xfd>	<0xde 0xfe>
+.TE
+.ft 1
+.PD
+.SH FILES
+.PD 0
+.TP 35
+\f3/usr/lib/locale/\f2locale\fP/LC_CTYPE/ctype\f1
+data file containing character classification, conversion,
+and codeset width information
+.TP
+\f3/usr/lib/locale/\f2locale\fP/LC_NUMERIC\f1
+data file containing numeric layout information
+.TP
+\f3/usr/include/ctype.h\f1
+declarations used by character classification and conversion routines
+.TP
+\f3/usr/include/wctype.h\f1
+declarations used by wide character classification and conversion routines
+.PD
+.SH "SEE ALSO"
+.BR ctype (3C),
+.BR setlocale (3C),
+.BR environ (5)
+.SH NOTES
+.LP
+Do not change files under the C locale,
+as this could cause undefined or nonstandard behavior.

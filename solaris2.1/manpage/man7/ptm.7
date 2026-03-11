@@ -1,0 +1,142 @@
+.\" @(#)ptm.7 1.2 92/09/18 SMI; new for 5.1
+.\" Copyright 1991 Sun Microsystems
+.TH ptm 7 "21 Aug 1992"
+.SH NAME
+ptm \- STREAMS pseudo-tty master driver
+.SH DESCRIPTION
+.IX "ptm" "" "\fLptm\fP \(em STREAMS Buffer module"
+.IX "STREAMS Buffer module" "" "STREAMS Buffer module \(em \fLptm\fP"
+.LP
+The pseudo-tty subsystem simulates a terminal connection, where
+the master side represents the terminal and the slave represents
+the user process's special device end point.
+In order to use the pseudo-tty subsystem, a node for the master
+side driver
+.SB /dev/ptmx
+and
+.SB N
+number of nodes for the slave driver
+must be installed.
+See
+.BR pts (7).
+The master device is set up as a 
+.BR clone (7)
+device where its major
+device number is the major for the
+.B clone
+device and its minor device number is
+the major for the
+.B ptm
+driver.
+There are no nodes in the file system for master devices.
+The master pseudo driver is opened using the
+.BR open (2)
+system call with
+.B /dev/ptmx
+as the device parameter.
+The clone open finds the next available minor device
+for the
+.B ptm
+major device.
+.LP
+A master device is available only if it and its
+corresponding slave device are not already open.
+When the master device is opened, the corresponding slave device is
+automatically locked out.
+Only one open is allowed on a master device. 
+Multiple opens are allowed on the slave device.
+After both the master and slave have been opened, the user has two file
+descriptors which are the end points of a full duplex connection composed
+of two streams which are automatically connected at the master and slave
+drivers.
+The user may then push modules onto
+either side of the stream pair.
+.LP
+The master and slave drivers pass all messages to their adjacent
+queues.
+Only the
+.SB M_FLUSH
+needs some processing.
+Because the read queue
+of one side is connected to the write queue of the other, the
+.SB FLUSHR
+flag is changed to the
+.SB FLUSHW
+flag and vice versa.
+When the master device is closed an
+.SB M_HANGUP
+message is sent to the slave
+device which will render the device unusable.
+The process on the slave side gets the errno
+.SB ENXIO
+when attempting to write on that stream but it will be
+able to read any data remaining on the stream head read queue.
+When all the data has been read,
+.B read(\|)
+returns 0 indicating that the stream can no longer be used.
+On the last close of the slave device, a 0-length message
+is sent to the master device. When the application on the master side issues a
+.B read(\|)
+or
+.B getmsg(\|)
+and 0 is returned, the user of the master device decides
+whether to issue a
+.B close(\|)
+that dismantles the pseudo-terminal subsystem.
+If the master device is not closed, the pseudo-tty subsystem will be available
+to another user to open the slave device.
+.LP
+If
+.SB O_NONBLOCK
+or
+.SB O_NDELAY
+is set, read on the master side returns \-1 with errno set to
+.SB EAGAIN
+if no data is available, and write returns \-1 with errno set to
+.SB EAGAIN
+if there is internal flow control.
+.SH IOCTLS
+The master driver supports the
+.SB ISPTM
+and
+.SB UNLKPT
+ioctls that are used by the functions
+.BR grantpt (3C),
+.BR unlockpt (3C)
+and
+.BR ptsname (3C).
+The ioctl
+.SB ISPTM
+determines whether the file
+descriptor is that of an open master device.
+On success, it returns the
+major/minor number of the master device which can be used to determine the
+name of the corresponding slave device.
+The ioctl
+.SB UNLKPT
+unlocks the master and slave devices.
+It returns 0 on success.
+On failure, the errno is set to
+.SB EINVAL
+indicating that the master device is not open.
+.br
+.ne 4
+.SH FILES
+.PD 0
+.TP 20
+.B /dev/ptmx
+master clone device
+.TP
+.B /dev/pts/M
+slave devices
+(M = 0 -> N-1)
+.PD
+.SH SEE ALSO
+.BR grantpt (3C),
+.BR ptsname (3C),
+.BR unlockpt (3C),
+.BR clone (7),
+.BR pckt (7),
+.BR pts (7)
+.LP
+.TZ STREAMS

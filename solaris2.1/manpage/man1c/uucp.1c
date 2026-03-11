@@ -1,0 +1,350 @@
+.\" @(#)uucp.1c 1.24 92/09/14 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.nr X
+.TH uucp 1C "14 Sep 1992"
+'\" t
+.SH NAME
+uucp, uulog, uuname \- UNIX-to-UNIX system copy
+.SH SYNOPSIS
+.B uucp
+[
+.B \-c
+|
+.B \-C
+]
+[
+.B \-d
+|
+.B \-f
+] [
+.BI \-g grade
+] [
+.B \-j
+] [
+.B \-m
+]
+.if n .ti +5n
+[
+.BI \-n user
+] [
+.B \-r
+] [
+.BI \-s file
+] [
+.BI \-x debug_level
+]
+.if n .ti +5n
+.if t .ti +5n
+.I source-file destination-file
+.LP
+.B uulog
+[
+.BI \-s sys
+] [
+.B \-f system
+] [
+.B \-x
+] [
+.BI \- number
+]
+.I system
+.LP
+.B uuname
+[
+.B \-c
+] [
+.B \-l
+]
+.SH AVAILABILITY
+.LP
+SUNWbnuu
+.SH DESCRIPTION
+.IX  "uucp command"  ""  "\fLuucp\fP \(em UNIX-to-UNIX copy"
+.IX  "uulog command"  ""  "\fLuulog\fP \(em UUCP log"
+.IX  "uuname command"  ""  "\fLuuname\fP \(em UUCP list of names"
+.IX  "system to system copy"  ""  "system to system copy \(em \fLuucp\fP"
+.IX  "UUCP log"  ""  "UUCP log \(em \fLuulog\fP"
+.IX  "communications"  "UNIX-to-UNIX copy" "" "UNIX-to-UNIX copy \(em \fLuucp\fP"
+.IX  "communications"  "UUCP log" "" "UUCP log \(em \fLuulog\fP"
+.IX  "communications"  "UUCP list of names" "" "UUCP list of names \(em \fLuuname\fP"
+\f4uucp\fP
+copies files named by the
+.I source-file\^
+arguments to the
+.I destination-file\^
+argument.
+A source file name may be a path name on your machine, or may
+have the form:
+.LP
+.RS
+\f2system-name\f4!\f2pathname\f1
+.RE
+.LP
+where
+.I system-name\^
+is taken from a list of system names that
+\f4uucp\fP
+knows about.
+The destination
+.I system-name\^
+may also include a list of system names such as
+.LP
+.RS
+\f2system-name\f4!\f2system-name\f4!...!\f2system-name\f4!\f2pathname\f1
+.RE
+.LP
+In this case, an attempt is made to send the file, using the specified route,
+to the destination.
+Care should be taken to ensure that intermediate nodes in the
+route are willing to forward information
+(see
+.SB NOTES
+below for restrictions).
+.LP
+The shell metacharacters
+\f4?\f1,
+\f4\(**\f1
+and
+\f4[\|.\|.\|.\|]\f1
+appearing in
+.I path name\^
+will be expanded on the appropriate system.
+.LP
+Path names may be one of:
+.LP
+.RS
+.TP 5
+(1)
+a full path name;
+.TP 5
+(2)
+a path name preceded by
+\f3~\f2user\f1
+where
+.I user\^
+is a login name on the specified system
+and is replaced by that user's login directory;
+.TP 5
+(3)
+a path name preceded by
+\f3~\f1/\f2destination\f1
+where
+.I destination\^
+is appended to
+\f4/var/spool/uucppublic\f1;
+(Note:  This destination will be treated as a file name unless
+more than one file is being transferred by this request or
+the destination is already a directory.
+To ensure that it is a directory, follow the destination with a '\f3/\f1'.
+For example \f3~/dan/\f1 as the destination will make the directory
+\f3/var/spool/uucppublic/dan\f1 if it does 
+not exist and put the requested file(s)
+in that directory).
+.TP 5
+(4)
+anything else is prefixed by the current directory.
+.RE
+.LP
+If the result is an erroneous path name for the remote system,
+the copy will fail.
+If the
+.I destination-file\^
+is a directory, the last part of the
+.I source-file\^
+name is used.
+.ig IG
+If a simple
+.I ~user\^
+destination is inaccessible to 
+\f4uucp\fP,
+data is copied to a spool directory and the user
+is notified by
+.BR mail (1).
+.IG
+.LP
+\f4uucp\fP
+removes execute permissions across the transmission
+and gives 0666 read and write permissions (see
+.BR chmod (2)).
+.LP
+\f4uulog\fP
+queries a log file
+of 
+\f4uucp\fP
+or
+\f4uuxqt\fP
+transactions in file
+\f4/var/uucp/.Log/uucico/\f4system\fP
+or
+\f4/var/uucp/.Log/uuxqt/\f2system.\f1
+.LP
+\f4uuname\fP
+lists the names of systems known to \f4uucp\fP.
+.br
+.ne 25
+.SH OPTIONS
+.LP
+The following options are interpreted by
+.BR uucp :
+.TP 15
+.B \-c
+Do not copy local file to the spool directory for transfer to the remote
+machine (default).
+.TP
+.B \-C
+Force the copy of local files to the spool directory for transfer.
+.TP
+.B \-d
+Make all necessary directories for the file copy (default).
+.TP
+.B \-f
+Do not make intermediate directories for the file copy.
+.TP
+.BI \-g grade
+\f2grade\f1 can be either a single letter, number, or a string of alphanumeric
+characters defining a service grade.
+The
+\f4uuglist\f1
+command can determine whether it is appropriate to use the single letter, 
+number, or a string of alphanumeric characters as a service grade.
+The output from the 
+.B uuglist 
+command will be a list of service grades that
+are available, or a message that says to use a single letter or number as a 
+grade of service.
+.TP
+.B \-j
+Print the \f4uucp\fP job identification
+string on standard output.
+This job identification can be used by
+\f4uustat\fP
+to obtain the status of a \f4uucp\fP job
+or to terminate a \f4uucp\fP job.  The \f4uucp\fP job is valid as long as the
+job remains queued on the local system.
+.TP
+.B \-m
+Send mail to the requester when the copy is
+complete.
+.TP
+.BI \-n user\^
+Notify
+.I user\^
+on the remote system that a file was sent.
+.TP
+.B \-r
+Do not start the file transfer, just queue the job.
+.TP
+.BI \-s file\^
+Report status of the transfer to
+.I file.\^
+This option is accepted for compatibility, but it is ignored because it is insecure.
+.TP
+.BI \-x debug_level
+Produce debugging output on standard output.
+\f2debug_level\f1 is a number between 0 and 9;
+as it increases to 9, more detailed debugging information is given.
+This option may not be available on all systems.
+.ne 3
+.LP
+The following options cause
+.B uulog
+to print logging information:
+.TP 15
+.BI \-s sys
+Print information about file transfer work involving system \f2sys\f1.
+.TP 15
+.BI \-f system
+Do a "\f4tail \-f\f1" of the file transfer log for
+.BI system .
+(You must hit \s-1BREAK\s0 to exit this function.)
+.LP
+Other options used in conjunction with the above options are:
+.TP 15
+.B \-x
+Look in the \f4uuxqt\fP log file for the given system.
+.TP 15
+.BI \- number
+Execute a \f4tail\fP command of
+.I number
+lines.
+.LP
+.B uuname
+options are:
+.TP 15
+\f4\-c\f1
+Display the names of systems known to \f4cu\fP.
+The two lists are the same, unless your machine is using
+different \f4Systems\fP files for \f4cu\fP and \f4uucp\fP.
+See the \f4Sysfiles\fP file.
+.TP 15
+\f4\-l\f1
+Display the local system name.
+.br
+.ne 10
+.SH FILES
+.PD 0
+.TP 25
+.B /etc/uucp/\(**
+other data files
+.TP
+.B /var/spool/uucp
+spool directories
+.TP
+.B /usr/lib/uucp/\(**
+other program files
+.TP
+.B /var/spool/uucppublic/\(**
+public directory for receiving and sending
+.PD
+.SH SEE ALSO
+.BR mail (1),
+.BR uuglist (1C),
+.BR uustat (1C),
+.BR uux (1C),
+.BR uuxqt (1M),
+.BR chmod (2)
+.br
+.ne 5
+.SH NOTES
+For security reasons, the domain of remotely accessible files may
+be severely restricted.
+You will probably not be able to access files by path name;
+ask a responsible person on the remote system to
+send them to you.
+For the same reasons you will probably not be able
+to send files to arbitrary path names.
+As distributed, the remotely accessible files are
+those whose names begin
+\f4/var/spool/uucppublic\f1
+(equivalent to
+\f4~/\f1).
+.LP
+All files received by
+\f4uucp\fP
+will be owned by
+\f4uucp\fP.
+.br
+.LP
+The \f4\-m\fP option will only work when sending files or receiving
+a single file.
+Receiving multiple files specified by special shell
+characters 
+.BR ? ,
+.BR & , 
+and
+.B [\|.\|.\|.\|]
+will not activate the \f4\-m\fP option.
+.LP
+The forwarding of files through other systems may not be compatible
+with the previous version of \f4uucp\fP.  If forwarding is used, all
+systems in the route must have compatible versions of \f4uucp\fP.
+.LP
+Protected files and files that are in protected directories that
+are owned by the requester can be sent by
+\f4uucp\fP.
+However, if the requester is root, and the directory is not searchable
+by "other" or the file is not readable by "other", the request will
+fail.
+.\"	@(#)
+.\"	.Ee

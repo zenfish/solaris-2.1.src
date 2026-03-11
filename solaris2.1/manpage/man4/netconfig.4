@@ -1,0 +1,382 @@
+.\" @(#)netconfig.4 1.30 92/09/18 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.nr X
+.TH netconfig 4 "17 Feb 1992"
+.SH NAME
+netconfig \- network configuration database
+.SH SYNOPSIS
+.LP
+.B /etc/netconfig
+.SH DESCRIPTION
+.IX "netconfig file" "" "\fLnetconfig\fP \(em network configuration database"
+.IX "networks connected to the system" "" "networks connected to the system \(em \fLnetconfig\fP"
+.LP
+The network configuration database, 
+.BR /etc/netconfig ,
+is a system file used to store information about networks
+that are connected to the system.
+The 
+.B netconfig
+database and the routines that access it (see 
+.BR getnetconfig (3N))
+are part of the
+Network Selection component.
+The Network Selection component also includes the environment variable
+.SB NETPATH
+and a group of routines that access the 
+.B netconfig
+database using 
+.SB NETPATH
+components as links to the 
+.B netconfig
+entries.
+.SB NETPATH
+is described in 
+.BR environ (5);
+the 
+.SB NETPATH\f1
+access routines are discussed in 
+.BR getnetpath (3N).
+.LP
+.B netconfig
+contains an entry for each network available on the system.
+Entries are separated by newlines.
+Fields are separated by whitespace and occur in the order in which they
+are described below.
+Whitespace can be embedded as
+``\f4\e\f1\f2blank\f1'' or ``\f4\e\f1\f2tab\f1''.
+Backslashes may be embedded as ``\f4\e\e\f1''.
+Lines in
+.B /etc/netconfig
+that begin with a \f4#\f1 (hash)
+in column 1 are treated as comments.
+.LP
+Each of the valid lines in the
+.B netconfig
+database correspond to an available transport.
+Each entry is of the form:
+.LP
+.I "\ network ID\ \ semantics\ \ flag\ \ protocol-family\ \ protocol-name\ \ network-device\ \ translation-libraries"
+.\"comma-separated list of directory lookup libraries
+.TP 12
+.I "network ID"
+A string used to uniquely identify a network.
+.I "network ID"
+consists of non-null characters,
+and has a length of at least 1.
+No maximum length is specified.
+This namespace is locally significant
+and the local system administrator is the naming authority.
+All 
+.IR "network ID" s
+on a system must be unique.
+.TP
+.I "semantics"
+The 
+.I "semantics"
+field is a string identifying the ``semantics''
+of the network, that is, the set of services it supports, by
+identifying the service interface it provides.
+The 
+.I "semantics"
+field is mandatory.
+The following semantics are recognized.
+.RS 16
+.TP 12
+.B tpi_clts
+Transport Provider Interface, connectionless
+.TP
+.B tpi_cots
+Transport Provider Interface, connection oriented
+.TP
+.B tpi_cots_ord
+Transport Provider Interface, connection oriented, supports 
+orderly release.
+.RE
+.TP
+.I "flag"
+The 
+.I "flag"
+field records certain two-valued
+(``true'' and ``false'') attributes of networks.
+.I "flag"
+is a string composed of a combination of characters,
+each of which indicates the value of the corresponding attribute.
+If the character is present, the attribute is ``true.''
+If the character is absent, the attribute is ``false.''
+``\f4-\f1'' indicates that none of the attributes are present.
+Only one character is currently recognized:
+.RS 16
+.TP 12
+.B v
+Visible (``default'') network.
+Used when the environment variable 
+.SB NETPATH
+is unset.
+.RE
+.br
+.ne 11
+.TP
+.I "protocol family"
+The 
+.I "protocol family"
+and 
+.I "protocol name"
+fields
+are provided for protocol-specific applications.
+.sp .5
+The 
+.I "protocol family"
+field contains a string that identifies
+a protocol family.
+The 
+.I "protocol family"
+identifier follows the same rules as those for
+.IR "network ID" s;
+the string consists of non-null characters, it has a length
+of at least \f41\f1, and there is no maximum length specified.
+A ``\f4\-\f1'' in the 
+.I "protocol family"
+field indicates that no
+protocol family identifier applies
+(the network is experimental).
+The following
+are examples:
+.RS 16
+.TP 12
+.B loopback
+Loopback (local to host).
+.PD 0 
+.TP
+.B inet
+Internetwork: UDP, TCP, etc.
+.TP
+.B implink
+ARPANET imp addresses
+.TP
+.B pup
+PUP protocols: for example, BSP
+.TP
+.B chaos
+MIT CHAOS protocols
+.TP
+.B ns
+XEROX NS protocols
+.TP
+.B nbs
+NBS protocols
+.TP
+.B ecma
+European Computer Manufacturers Association
+.TP
+.B datakit
+DATAKIT protocols
+.TP
+.B ccitt
+CCITT protocols, X.25, etc.
+.TP
+.B sna
+IBM SNA
+.TP
+.B decnet
+DECNET
+.TP
+.B dli
+Direct data link interface
+.TP
+.B lat
+LAT
+.TP
+.B hylink
+NSC Hyperchannel
+.TP
+.B appletalk
+Apple Talk
+.TP
+.B nit
+Network Interface Tap
+.TP
+.B ieee802
+IEEE 802.2; also ISO 8802
+.TP
+.B osi
+Umbrella for all families used by OSI (for example, protosw lookup)
+.TP
+.B x25
+CCITT X.25 in particular
+.TP
+.B osinet
+AFI = 47, IDI = 4
+.TP
+.B gosip
+U.S. Government OSI
+.PD
+.RE
+.TP
+.I "protocol name"
+The 
+.I "protocol name"
+field contains a string that identifies a protocol.
+The 
+.I "protocol name"
+identifier follows the same rules as those for
+.IR "network ID" s;
+that is,
+the string consists of non-\s-1NULL\s+1 characters, it has a length
+of at least \f41\f1, and there is no maximum length specified.
+A ``\f4\-\f1'' indicates that none of
+the names listed apply.
+The following
+protocol names are recognized.
+.RS 16
+.TP 12
+.B tcp
+Transmission Control Protocol
+.TP
+.B udp
+User Datagram Protocol
+.TP
+.B icmp
+Internet Control Message Protocol
+.RE
+.br
+.ne 5
+.TP
+.I "network device"
+The 
+.I "network device"
+is the full pathname of the device
+used to connect to the transport provider.
+Typically, this device will be in the \f4/dev\f1 directory.
+The 
+.I "network device"
+must be specified.
+.TP
+.I "translation libraries"
+The 
+.I "name-to-address translation libraries"
+support a
+``directory service'' (a name-to-address mapping service) for the network.
+A ``\f4\-\f1'' in this field indicates the
+absence of any 
+.IR "translation libraries" , 
+in which case name-to-address
+mapping for the network is non-functional.
+This field consists of a comma-separated list of pathnames
+to dynamically linked libraries.
+Commas may be embedded as ``\f4\e,\f1''; 
+backslashs as ``\f4\e\e\f1''.
+The pathname of the library can be either absolute or relative.
+See
+.BR dlopen (3X).
+.LP
+Each field corresponds to an element in the
+.B struct netconfig
+structure.
+.B struct netconfig
+and the identifiers described on this manual page are defined in
+.BR <netconfig.h> .
+This structure includes the following members:
+.RS
+.TP 33
+.BI "char *" nc_netid
+Network ID, including 
+.SM NULL
+terminator.
+.TP
+.BI "unsigned long " nc_semantics
+Semantics.
+.TP
+.BI "unsigned long " nc_flag
+Flags.
+.TP
+.BI "char *" nc_protofmly
+Protocol family.
+.TP
+.BI "char *" nc_proto
+Protocol name.
+.TP
+.BI "char *" nc_device
+Full pathname of the network device.
+.TP
+.BI "unsigned long " nc_nlookups
+Number of directory lookup libraries.
+.TP
+.BI "char **" nc_lookups
+Names of the name-to-address translation libraries.
+.TP
+.BI "unsigned long " nc_unused[9]
+Reserved for future expansion.
+.RE
+.LP
+The 
+.I nc_semantics
+field takes the following values,
+corresponding to the semantics identified above:
+.LP
+.RS 6
+.SB NC_TPI_CLTS\f1
+.br
+.SB NC_TPI_COTS\f1
+.br
+.SB NC_TPI_COTS_ORD\f1
+.RE
+.\"[\(rh  Should \f4NC_TPI_RAW\fP be mentioned? \(lh]
+.LP
+The 
+.I nc_flag
+field is a bitfield.
+The following bit, corresponding to the attribute identified above, is
+currently recognized. 
+.SB NC_NOFLAG
+indicates the absence of any attributes.
+.LP
+.RS 6
+.SB NC_VISIBLE\f1
+.RE
+.br
+.ne 8
+.SH EXAMPLES
+.LP
+Below is a sample
+.B netconfig
+file:
+.ft 3
+.nf
+#
+# The "Network Configuration" File.
+#
+# Each entry is of the form:
+#
+#   <network_id> <semantics> <flags> <protofamily> <protoname> <device> \e
+#         <nametoaddr_libs>
+#
+.if t .ta .75i +1i +.25i +.75i +.4i +1i
+.if n .ta 10n 23n 25n 35n 40n 55n
+udp	tpi_clts	v	inet	udp	/dev/udp	switch.so,tcpip.so
+tcp	tpi_cots_ord	v	inet	tcp	/dev/tcp	switch.so,tcpip.so
+icmp	tpi_raw	-	inet	icmp	/dev/icmp	switch.so,tcpip.so
+rawip	tpi_raw	-	inet	-	/dev/rawip	switch.so,tcpip.so
+ticlts	tpi_clts	v	loopback	-	/dev/ticlts	straddr.so
+ticots	tpi_cots	v	loopback	-	/dev/ticots	straddr.so
+ticotsord	tpi_cots_ord	v	loopback	-	/dev/ticotsord	straddr.so
+.fi
+.ft 1
+.SH FILES
+.PD 0
+.TP 20
+.B <netconfig.h>
+.PD
+.SH SEE ALSO
+.BR dlopen (3X),
+.BR getnetconfig (3N),
+.BR getnetpath (3N),
+.BR nsswitch.conf (4)
+.LP
+.TZ NETP
+.br
+.TZ RSAG
+.\"[\(rh  Mike: should there be a description of the \f4NCONF_HANDLE\fP
+.\"structure?  Nancy Yeager says applications need to know about it.
+.\"Can you supply it and where does it go? \(lh]

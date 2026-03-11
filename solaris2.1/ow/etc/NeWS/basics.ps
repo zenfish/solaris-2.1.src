@@ -1,0 +1,75 @@
+% Copyright (c) 1989, Sun Microsystems, Inc.  RESTRICTED RIGHTS LEGEND:
+% Use, duplication, or disclosure by the Government is subject to
+% restrictions as set forth in subparagraph (c)(1)(ii) of the Rights in
+% Technical Data and Computer Software clause at DFARS 52.227-7013 and
+% in similar clauses in the FAR and NASA FAR Supplement.
+%
+%	@(#)basics.ps 23.43 92/05/06
+%
+%  This file contains the utilities necessary to run X11/NeWS as a filter.
+%
+
+systemdict begin
+
+/console (%stderr) (w) file def
+
+%
+% This is the implementation of the executive, defined in redbook Appx D
+% Default error handler: print out message in $error dict if there is
+% one; otherwise print $error dict fields & operand stack.
+%
+/ExecutiveErrorHandler {
+    % if stdout is closed, send output to console else to stdout
+    currentprocess /Stdout get dup 
+    		status not {pop console} if
+    dup (***ERROR***\n) writestring
+
+    $error dup null ne {
+	dup /newerror get {
+	    dup /message get				% $error message|null
+	    dup null eq {
+		pop dup {
+		    3 index (\t) writestring
+		    exch
+		    250 string cvs 3 index exch writestring
+		    2 index (:\t) writestring
+		    250 string cvs 2 index exch writestring
+		    1 index (\n) writestring
+		    % -- not used --- 3 1 roll (\t%:\t%\n)  fprintf
+		} forall				% $error
+	    	/newerror false put			% --
+		stack
+	    } {
+	    	2 index exch writestring
+		1 index (*****\n) writestring
+	    	/newerror false put			% --
+	    } ifelse
+	} {
+	    pop 
+	    dup ($error does not have a new error in it!\n) writestring
+	} ifelse
+    } {
+	pop dup ($error not found!!!\n) writestring
+    } ifelse						% --
+    flushfile
+} executeonly def
+
+/execfile {currentfile dup null eq {pop (%stdin) (r) file} if} def
+
+
+/executive { % - => - (Execute current file)
+    % make sure there is a userdict
+    countdictstack countpackagestack sub 1 eq {200 dict begin} if
+    currentprocess /ErrorDetailLevel 1 put
+    currentprocess /Stderr currentprocess /Stdout get put
+
+    (Welcome to X11/NeWS Version) openwinversion append (\n) append print
+    {   % restart loop for errors.
+	{ execfile cvx exec } stopped pop
+	execfile status not { quit } if % quit if file closed
+	ExecutiveErrorHandler
+    } executeonly loop
+} executeonly def
+
+
+end % systemdict

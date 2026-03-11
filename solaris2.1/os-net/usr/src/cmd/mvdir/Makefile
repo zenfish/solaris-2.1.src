@@ -1,0 +1,28 @@
+#
+#ident	"@(#)Makefile	1.4	92/07/14 SMI"
+#
+# Copyright (c) 1989 by Sun Microsystems, Inc.
+#
+
+PROG= mvdir
+
+SRCS= $(PROG:%=%.sh)
+
+include ../Makefile.cmd
+
+FILEMODE= 0544
+OWNER= root
+
+.KEEP_STATE:
+
+all: $(PROG) $(PROG).mk
+
+install: all $(ROOTUSRSBINPROG)
+	-$(RM) $(ROOTETCPROG)
+	-$(SYMLINK) ../usr/sbin/$(PROG) $(ROOTETCPROG)
+
+clean:
+
+lint:
+
+include ../Makefile.targ

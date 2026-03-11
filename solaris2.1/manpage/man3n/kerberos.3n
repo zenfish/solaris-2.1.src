@@ -1,0 +1,420 @@
+.\" @(#)kerberos.3n 1.7 92/05/21 SMI;
+.\" $Source: /mit/kerberos/src/man/RCS/kerberos.3,v $
+.\" $Author: steiner $
+.\" $Header: kerberos.3,v 4.9 89/01/23 16:28:19 steiner Exp $
+.\" Copyright 1989 by the Massachusetts Institute of Technology.
+.\"
+.\" For copying and distribution information,
+.\" please see the file <kerberos/mit-copyright.h>.
+.\"
+.TH kerberos 3N "6 Jan 1992"
+.SH NAME
+kerberos, krb_mk_req, krb_rd_req, krb_kntoln, krb_set_key, krb_get_cred, krb_mk_safe, krb_rd_safe, krb_mk_err, krb_rd_err \- Kerberos authentication library
+.SH SYNOPSIS
+.LP
+.B cc
+.RI "[ " "flag" " \|.\|.\|. ] " "file" " \|.\|.\|."
+.B \-lkrb
+.RI "[ " "library" " \|.\|.\|. ]"
+.LP
+.B
+#include <kerberos/krb.h>
+.LP
+.B
+extern char *krb_err_txt[\|];
+.LP
+.BI "int krb_mk_req(\s-1KTEXT\s+1 " authent ,
+.BI "const char *" service ,
+.BI "const char *" instance ,
+.if t .ti +.5i
+.BI "const char *" realm ,
+.BI "const u_long " checksum );
+.LP
+.BI "int krb_rd_req(const \s-1KTEXT\s+1 " authent ,
+.BI "const char * " service ,
+.BI "char * " instance ,
+.if t .ti +.5i
+.BI "const u_long " from_addr ,
+.BI "\s-1AUTH_DAT\s+1 *" ad ,
+.BI "const char *" fn );
+.LP
+.BI "int krb_kntoln(const \s-1AUTH_DAT\s+1 *" ad ,
+.BI "char *" lname );
+.LP
+.BI "int krb_set_key(const char *" key ,
+.BI "const int " cvt );
+.LP
+.BI "int krb_get_cred(const char *" service ,
+.BI "const char *" instance ,
+.BI "const char *" realm ,
+.if t .ti +.5i
+.BI "\s-1CREDENTIALS\s+1 *" c );
+.LP
+.BI "long krb_mk_safe(const u_char *" in ,
+.BI "u_char *" out ,
+.BI "const u_long " in_length ,
+.if t .ti +.5i
+.BI "const des_cblock " key ,
+.BI "const struct sockaddr_in " sender ,
+.if t .ti +.5i
+.BI "const struct sockaddr_in " receiver );
+.LP
+.BI "long krb_rd_safe(const u_char *" in ,
+.BI "const u_long " length ,
+.BI "const des_cblock " key ,
+.BI "const struct sockaddr_in " sender ,
+.BI "const struct sockaddr_in " receiver ,
+.BI "\s-1MSG_DAT\s+1 *" msg_data );
+.LP
+.BI "long krb_mk_err(u_char *" out ,
+.BI "const long " code ,
+.BI "const char *" string );
+.LP
+.BI "long krb_rd_err(const u_char *" in ,
+.BI "const u_long " length ,
+.BI "long *" code ,
+.BI "\s-1MSG_DAT\s+1 " msg_data );
+.SH DESCRIPTION
+.IX "Kerberos authentication library" "kerberos" "" "\(em \fLkerberos\fP"
+.IX "Kerberos authentication library" "krb_mk_req" "" "\(em \fLkrb_mk_req\fP"
+.IX "Kerberos authentication library" "krb_rd_req" "" "\(em \fLkrb_rd_req\fP"
+.IX "Kerberos authentication library" "krb_kntoln" "" "\(em \fLkrb_kntoln\fP"
+.IX "Kerberos authentication library" "krb_set_key" "" "\(em \fLkrb_set_key\fP"
+.IX "Kerberos authentication library" "krb_get_cred" "" "\(em \fLkrb_get_cred\fP"
+.IX "Kerberos authentication library" "krb_mk_safe" "" "\(em \fLkrb_mk_safe\fP"
+.IX "Kerberos authentication library" "krb_rd_safe" "" "\(em \fLkrb_rd_safe\fP"
+.IX "Kerberos authentication library" "krb_mk_err" "" "\(em \fLkrb_mk_err\fP"
+.IX "Kerberos authentication library" "krb_rd_err" "" "\(em \fLkrb_rd_err\fP"
+.LP
+This library supports network authentication and various related
+operations.
+The library contains many routines beyond those described
+in this man page, but they are not intended to be used directly.
+Instead, they are called by the routines that are described, the
+authentication server and the login program.
+.PP
+.B krb_err_txt[\|]
+contains text string descriptions of various 
+Kerberos
+error codes returned by some of the routines below.
+.PP
+.B krb_mk_req(\|)
+takes a pointer to a text structure in which an authenticator is to be
+built. 
+It also takes the name, instance, and realm of the service to be
+used and an optional checksum.
+It is up to the application to decide
+how to generate the checksum.
+.B krb_mk_req(\|)
+then retrieves a ticket for the desired service and creates an
+authenticator.
+The authenticator is built in
+.I authent
+and is accessible to the calling procedure.
+.PP
+It is up to the application to get the authenticator to the service
+where it will be read by
+.BR krb_rd_req(\|) .
+Unless an attacker possesses the session key contained in the ticket, it
+will be unable to modify the authenticator.
+Thus, the checksum can be
+used to verify the authenticity of the other data that will pass through
+a connection.
+.PP
+.B krb_mk_req(\|)
+returns
+.SM KSUCCESS
+if successful, otherwise a
+Kerberos
+error code as defined in
+.BR <kerberos/krb.h> .
+.PP
+.B krb_rd_req(\|)
+takes an authenticator of type
+\s-1KTEXT\s+1,
+a service name, an instance, the address of the
+host originating the request, and a pointer to a structure of type
+\s-1AUTH_DAT\s+1
+which is filled in with information obtained from the authenticator.
+It also optionally takes the name of the file in which it will find the
+secret key(s) for the service.
+If the supplied
+.I instance
+is "*", then the first service key with the same service name
+found in the service key file will be used, and the
+.I instance
+argument will be filled in with the chosen instance.  
+This means that the caller must provide space for such an instance name.
+.PP
+If the last argument is the null string ("\|"),
+.B krb_rd_req(\|)
+will use the file
+.B /etc/srvtab
+to find its keys.
+If the last argument is 
+\s-1NULL\s+1,
+it will assume that the key has been set by
+.B krb_set_key(\|)
+and will not bother looking further.
+.PP
+.B krb_rd_req(\|)
+is used to find out information about the principal when a request
+has been made to a service.
+It is up to the application protocol to get
+the authenticator from the client to the service.
+The authenticator is then passed to
+.B krb_rd_req(\|)
+to extract the desired information.
+.PP
+.B krb_rd_req(\|)
+returns zero (\s-1RD_AP_OK\s+1) upon successful authentication.
+If a packet was
+forged, modified, or replayed, authentication will fail.
+If the authentication fails, a non-zero value is returned indicating the
+particular problem encountered.
+See
+.B <kerberos/krb.h>
+for the list of error codes.
+.PP
+.B krb_kntoln(\|)
+converts a Kerberos name to a local name.
+It takes a structure of type
+.SM AUTH_DAT
+and uses the name, instance, and realm to determine
+the corresponding local name.
+A valid local name is returned if the instance is 
+\s-1NULL\s+1
+and the realm is the same as the local realm.
+The local name returned is the Kerberos name
+and can be used by an application to change uids, directories,
+or other parameters.
+This routine is not an integral part of
+Kerberos,
+but is provided to support the use of Kerberos in existing utilities.
+This routine returns
+.SM KSUCCESS
+or
+.SM KFAILURE\s0.
+.PP
+.B krb_set_key(\|)
+takes as an argument a DES key.
+It then creates a key schedule from it and saves the original key
+to be used as an initialization vector.
+It is used to set the server's key which
+must be used to decrypt tickets.
+.PP
+If called with a non-zero second argument,
+.B krb_set_key(\|)
+will first convert the input from a string of arbitrary length to a DES
+key by encrypting it with a one-way function.
+.PP
+In most cases it should not be necessary to call
+.BR krb_set_key(\|) .
+The necessary keys will usually be obtained and set inside
+.BR krb_rd_req(\|) .
+.B krb_set_key(\|)
+is provided for those applications that do not wish to place the
+application keys on disk.
+It returns 0 for success, otherwise a non-zero value.
+.PP
+.B krb_get_cred(\|)
+searches the caller's ticket file for a ticket for the given
+.IR service ,
+.IR instance ,
+and
+.IR realm .
+If a ticket is found, the given 
+\s-1CREDENTIALS\s+1
+structure is filled in with the ticket information.
+.PP
+If the ticket was found,
+.B krb_get_cred(\|)
+returns 
+\s-1GC_OK\s+1.
+If the ticket file cannot be found, cannot be read, does not belong to
+the user (other than root), is not a regular file, or is in the wrong
+mode, the error
+\s-1GC_TKFIL\s+1
+is returned.
+.PP
+.B krb_mk_safe(\|)
+creates an authenticated, but unencrypted message from any arbitrary
+application data,
+pointed to by
+.I in
+and
+.I in_length
+bytes long.
+The private session key, pointed to by
+.I key,
+is used to seed the
+.B quad_cksum(\|)
+checksum algorithm used as part of the authentication.
+.I sender
+and
+.I receiver
+point to the Internet address of the two parties.
+This message does not provide privacy, but does protect (via detection)
+against modifications, insertions or replays.
+The encapsulated message and
+header are placed in the area pointed to by
+.I out
+and the routine returns the length of the output, or \-1 indicating
+an error.
+.PP
+.B krb_rd_safe(\|)
+authenticates a received
+.B krb_mk_safe(\|)
+message.
+.I in
+points to the beginning of the received message, whose length
+is specified in
+.IR in_length .
+The private session key, pointed to by
+.I key,
+is used to seed the
+.B quad_cksum(\|)
+routine as part of the authentication.
+.I msg_data
+is a pointer to a
+\s-1MSG_DAT\s+1
+struct, defined in
+.BR <kerberos/krb.h> .
+The routine fills in these
+\s-1MSG_DAT\s+1
+fields:
+the
+.I app_data
+field with a pointer to the application data,
+.I app_length
+with the length of the
+.I app_data
+field,
+.I time_sec
+and
+.I time_5ms
+with the timestamps in the message, and
+.I swap
+with a 1 if the byte order of the receiver is different than that of
+the sender.
+(The application must still determine if it is appropriate
+to byte-swap application data; the Kerberos protocol fields are already taken
+care of.)
+.PP
+The routine returns zero if successful, or a Kerberos error code.
+Modified messages and old messages cause errors, but it is up to the caller to
+check the time sequence of messages, and to check against recently
+replayed messages.
+.PP
+.B krb_mk_err(\|)
+constructs an application level error message that may be used along
+with
+.BR krb_mk_safe(\|) .
+.I out
+is a pointer to the output buffer,
+.I code
+is an application specific error code, and
+.I string
+is an application specific error string.
+This routine returns the length of the error reply.
+.PP
+.B krb_rd_err(\|)
+unpacks a received
+.B krb_mk_err(\|)
+message.
+.I in
+points to the beginning of the received message, whose length
+is specified in
+.IR in_length .
+.I code
+is a pointer to a value to be filled in with the error
+value provided by the application.
+.I msg_data
+is a pointer to a
+\s-1MSG_DAT\s+1
+struct, defined in
+.BR <kerberos/krb.h> .
+The routine fills in these
+\s-1MSG_DAT\s+1
+fields: the
+.I app_data
+field with a pointer to the application error text,
+.I app_length
+with the length of the
+.I app_data
+field, and
+.I swap
+with a 1 if the byte order of the receiver is different than that of
+the sender.
+(The application must still determine if it is appropriate
+to byte-swap application data; the Kerberos protocol fields are already taken
+care of).
+.PP
+The routine returns zero if the error message has been successfully received,
+or a Kerberos error code.
+.br
+.ne 8
+.PP
+The
+\s-1KTEXT\s+1
+structure is used to pass around text of varying lengths.  
+It consists of a buffer for the data, and a length.
+.B krb_rd_req(\|)
+takes an argument of this
+type containing the authenticator, and
+.B krb_mk_req(\|)
+returns the authenticator in a structure of this type.
+\s-1KTEXT\s+1
+itself is really a pointer to the structure. 
+The actual structure is of type 
+\s-1KTEXT_ST\s+1.
+.PP
+The
+\s-1AUTH_DAT\s+1
+structure is filled in by
+.BR krb_rd_req(\|) .
+It must be allocated before calling
+.BR krb_rd_req(\|) ,
+and a pointer to it is passed.
+The structure is filled in with data obtained from Kerberos.
+The
+\s-1MSG_DAT\s+1
+structure is filled in by either
+.B krb_rd_safe(\|)
+or
+.BR krb_rd_err(\|) .
+It must be allocated before the call and a pointer to it is passed.
+The structure is filled in with data obtained from Kerberos.
+.SH FILES
+.PD 0
+.TP
+.B /usr/lib/libkrb.*
+.TP
+.B /etc/aname
+.TP
+.B /etc/srvtab
+.TP
+.BI /tmp/tkt uid
+.PD
+.SH "SEE ALSO"
+.BR kerberos (1),
+.BR kerberos_rpc (3N),
+.BR krb_realmofhost (3N),
+.BR krb_sendauth (3N),
+.BR krb_set_tkt_string (3N),
+.BR krb.conf (5),
+.BR krb.realms (5)
+.SH BUGS
+.LP
+The caller of
+.B krb_rd_req(\|)
+and
+.B krb_rd_safe(\|)
+must check time order and for replay attempts.
+.SH AUTHORS
+.LP
+Clifford Neuman, MIT Project Athena
+.br
+Steve Miller, MIT Project Athena/Digital Equipment Corporation
+.SH RESTRICTIONS
+COPYRIGHT 1985,1986,1989 Massachusetts Institute of Technology

@@ -1,0 +1,165 @@
+.\" @(#)t_alloc.3n 1.20 92/05/21 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.nr X
+.TH t_alloc 3N "3 Jul 1990"
+.SH NAME
+t_alloc \- allocate a library structure
+.SH SYNOPSIS
+.LP
+.B cc
+.RI "[ " "flag" " \|.\|.\|. ] " "file" " \|.\|.\|."
+.B \-lnsl
+.RI "[ " "library" " \|.\|.\|. ]"
+.LP
+.B
+#include <tiuser.h>
+.LP
+.BI "char *t_alloc(int " "fildes" ,
+.BI "int " "struct_type" ,
+.BI "int " "fields" );
+.SH DESCRIPTION
+.IX "t_alloc" "" "\fLt_alloc\fP \(em allocate memory for argument structures"
+.IX "transport functions" "allocate memory for argument structures" "" "allocate memory for argument structures \(em \fLt_alloc\fP"
+.IX "communications" "allocate memory for argument structures" "" "allocate memory for argument structures \(em \fLt_alloc\fP"
+The
+.B t_alloc(\|)
+function dynamically allocates memory for the
+various transport function argument structures as specified below.
+This function will allocate memory for the specified structure, and
+will also allocate memory for buffers referenced by the structure.
+.PP
+The structure to allocate is specified by \f2struct_type\fP,
+and can be one of the following:
+.TP 17
+.SB T_BIND
+.B "struct t_bind"
+.TP
+.SB T_CALL
+.B "struct t_call"
+.TP
+.SB T_OPTMGMT
+.B "struct t_optmgmt"
+.TP
+.SB T_DIS
+.B "struct t_discon"
+.TP
+.SB T_UNITDATA
+.B "struct t_unitdata"
+.TP
+.SB T_UDERROR
+.B "struct t_uderr"
+.TP
+.SB T_INFO
+.B "struct t_info"
+.PP
+where each of these structures may subsequently be
+used as an argument to one or more transport functions.
+.PP
+Each of the above structures, except
+.BR \s-1T_INFO\s+1 ,
+contains at least one field of type \f4struct netbuf\fP.
+.BR netbuf
+is described in
+.BR intro (3).
+For each field of this type, the user may specify that
+the buffer for that field should be allocated as well.
+The \f2fields\fP argument specifies this option, where the argument is the
+bitwise-\c
+.SM OR
+of any of the following:
+.TP 10
+.SB T_ADDR
+The \f4addr\fP field of the
+.BR t_bind ,
+.BR t_call ,
+.BR t_unitdata ,
+or
+.B t_uderr
+structures.
+.TP
+.SB T_OPT
+The \f4opt\fP field of the
+\f4t_optmgmt\fP,
+\f4t_call\fP,
+\f4t_unitdata\fP,
+or
+\f4t_uderr\fP
+structures.
+.TP
+.SB T_UDATA
+The \f4udata\fP field of the
+\f4t_call\fP,
+\f4t_discon\fP,
+or
+\f4t_unitdata\fP
+structures.
+.TP
+.SB T_ALL
+All relevant fields of the given structure.
+.PP
+For each field specified in
+\f2fields\fP,
+.B t_alloc(\|)
+will allocate memory for the buffer associated with the field,
+and initialize the \f4buf\fP pointer and \f4maxlen\fP
+(see \f4netbuf\f1 in
+.BR intro (3)
+for description of \f4buf\f1 and
+\f4maxlen\f1) field accordingly.
+The length of the buffer allocated will be based on the same size
+information that is returned to the user on
+.B t_open(\|)
+and
+.BR t_getinfo(\|) .
+Thus, \f2fildes\fP must refer to the transport endpoint through which the newly
+allocated structure will be passed, so that the appropriate
+size information can be accessed.
+If the size value associated with any specified field is \-1 or \-2
+(see
+.B t_open(\|)
+or
+.BR t_getinfo(\|) ),
+.B t_alloc(\|)
+will be unable to determine the size of the buffer to allocate and
+will fail, setting \f4t_errno\fP to
+.SB TSYSERR
+and
+.B errno
+to
+.BR \s-1EINVAL\s+1 .
+For any field not specified in \f2fields\fP, \f4buf\f1 will be set to
+.SM NULL
+and \f4maxlen\f1 will be set to zero.
+.PP
+Use of
+.B t_alloc(\|)
+to allocate structures will help ensure the
+compatibility of user programs with future releases of the transport interface.
+.SH "RETURN VALUES"
+On successful completion,
+.B t_alloc(\|)
+returns a pointer to the newly allocated structure.
+On failure,
+.SM NULL
+is returned, \f4t_errno\f1 is set to indicate the error,
+and possibly \f4errno\f1 is set.
+.SH ERRORS
+.PP
+On failure, \f4t_errno\f1 will be set to one of the following:
+.TP 15
+.SB TBADF
+The specified file descriptor does not refer to a transport
+endpoint.
+.TP
+.SB TSYSERR
+A system error has occurred during execution of this function,
+\f4errno\fP will be set to the specific error.
+.SH SEE ALSO
+.BR intro (3),
+.BR t_free (3N),
+.BR t_getinfo (3N),
+.BR t_open (3N)
+.LP
+.TZ NETP
+.\".Ee

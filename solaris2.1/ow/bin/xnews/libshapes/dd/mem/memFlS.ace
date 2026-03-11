@@ -1,0 +1,358 @@
+#ident "@(#)memFlS.ace	23.9 91/12/08 LIBSHAPES_DD_MEM SMI"
+
+/*
+ *   ----------------------------------------------------------------- 
+ *          Copyright (C) 1986,1991  Sun Microsystems, Inc
+ *                      All rights reserved. 
+ *            Notice of copyright on this source code 
+ *            product does not indicate publication. 
+ *   
+ *                    RESTRICTED RIGHTS LEGEND: 
+ *   Use, duplication, or disclosure by the Government is subject 
+ *   to restrictions as set forth in subparagraph (c)(1)(ii) of 
+ *   the Rights in Technical Data and Computer Software clause at 
+ *   DFARS 52.227-7013 and in similar clauses in the FAR and NASA 
+ *   FAR Supplement. 
+ *   ----------------------------------------------------------------- 
+ */
+
+
+/*
+ *	memFlS.ace - Fill a shape
+ */
+
+#include <server/server.h>
+#include <portable/portable.h>
+/*
+ * Ace can't handle prototypes so we can't use osi routines.
+ * #include <server/osi.h>  
+ */
+
+#include <sys/types.h>
+#include <graphics/di/shapes.h>
+#include <graphics/ace_rules.h>
+#include <graphics/sh_access.h>
+#include <graphics/di/fb_render.h>
+#include <graphics/di/fb_ctx.h>
+#include <di/sh_SCR.h>
+
+#include <graphics/mem/vec_typ.h>
+
+$replace    log2(1);
+$with 0;
+$replace    log2(2);
+$with 1;
+$replace    log2(4);
+$with 2;
+$replace    log2(8);
+$with 3;
+$replace    log2(16);
+$with 4;
+$replace    log2(32);
+$with 5;
+$defprefix($implies, $impliese);
+$replace $impliese(0, $1, $2);
+$with $2;
+$replace $impliese(1, $1, $2);
+$with $assume($1, $2);
+$replaceafter $impliese($0, $1, $2);
+$with $2;
+$replace $0 & $1 | $0 & ~$1;
+$with $0;
+$replace $0 | $1 & ~$0;
+$with $0 | $1;
+$replace ~ $f0 & $f1 | $0 & ~$1;
+$with $0 ^ $1;
+$replace 0 ^ $0;
+$with $0;
+$replace $0 ^ 0;
+$with $0;
+$replace $0 ^= 0;
+$with $0;
+$replace $0 ^= ~0;
+$with $0 = ~~0;
+$replace ~ 0 ^ $0;
+$with ~ $0;
+$replace $0 ^ ~0;
+$with ~ $0;
+$defprefix($ignorewhen, $ignorewhene);
+$replace $ignorewhene(1, $0);
+$with 0;
+$replace $ignorewhene(0, $0);
+$with $0;
+$replaceafter $ignorewhene($1, $0);
+$with $0;
+$replace($0 ^ $1) & $2 | $1 & ~$2;
+$with($0 & $2) ^ $1;
+$replace($0 | $1) & $2 | $1 & ~$2;
+$with($0 & $2) | $1;
+
+ /*
+  * sh_fill_mem_shape(ras, attrs, shape)
+  * 
+  * Fill the given shape on the specified memory raster.
+  * 
+  * This handles filling for depths 1, 8 and 32.  It can easily be extended to
+  * handle filling for any depth <= 32 that is a power of two.  It actually
+  * uses the same loops for filling all depths: it multiplies the x
+  * coordinates of the sides of each rectangle by the depth, and fills as
+  * though the raster is 1 bit deep.  There a small amount of fiddling
+  * necessary in the setup to make sure that the color and plane mask are
+  * handled correctly.  They just have to be expanded out, by replication, to
+  * be 32 bits wide.
+  */
+
+sh_mem_fill_shape(ras, attrs, shape)
+    RASTER      ras;		/* Destination raster */
+    FBATTR     *attrs;		/* rendering attributes */
+    SHAPE       shape;		/* Clip shape */
+{
+    short_counter bpsl = ras->RAS_LINEBYTES;
+    short_counter log2_depth;
+    unsigned long plane_enable = attrs->plane_enable & 
+			 	 ras->ras_screen->SCR_MAX_PLANE_MASK;
+    FAST unsigned long color = attrs->col;
+    long        ropcode = attrs->rop;
+    long       *dst0;
+    short_counter prevy = -1000;
+    unsigned short xoffset, yoffset;
+
+    if (!shape || Get_Shape(shape, SHAPE_EMPTY))
+	return (~NULL);
+
+    CHK_CURSOR_DEV(ras, shape->SHAPE_YMIN, shape->SHAPE_YMAX,
+			shape->SHAPE_XMIN, shape->SHAPE_XMAX);
+    $switchout(ras->RAS_DEPTH, SH_SUPPORTED_FILL_DEPTHS) {
+	log2_depth = log2(ras->RAS_DEPTH);
+	if (ras->RAS_DEPTH == 1) {
+	    if (plane_enable == 0)
+		return;
+	    plane_enable = ~0;
+	    if (color)
+		color = ~0;
+	} else if (ras->RAS_DEPTH == 8) {
+	    color &= plane_enable;
+	    color |= color << 8;
+	    color |= color << (2 * 8);
+	    plane_enable |= plane_enable << 8;
+	    plane_enable |= plane_enable << (2 * 8);
+	} else if (ras->RAS_DEPTH == 32) {
+	    color &= plane_enable;
+	}
+    }
+    xoffset = ras->ras_base.x;
+    yoffset = ras->ras_base.y;
+    if (ropcode == CTX_ROP_NOT(CTX_ROP_DST)) {
+	ropcode = CTX_ROP_SRC ^ CTX_ROP_DST;
+	color = plane_enable;
+    } else if (color == 0)
+	switch (ropcode) {
+	case CTX_ROP_NOT(CTX_ROP_SRC) | CTX_ROP_DST:
+	    ropcode = 0xF;
+	    break;
+	case CTX_ROP_SRC & CTX_ROP_DST:
+	case CTX_ROP_DRAW:
+	    ropcode = 0;
+	    break;
+	case CTX_ROP_DST:
+	case CTX_ROP_NOT(CTX_ROP_SRC) & CTX_ROP_DST:
+	case CTX_ROP_SRC ^ CTX_ROP_DST:
+	case CTX_ROP_SRC | CTX_ROP_DST:
+	    return;
+	}
+    else if (color == ~0)
+	switch (ropcode) {
+	case CTX_ROP_DST:
+	case CTX_ROP_SRC & CTX_ROP_DST:
+	case CTX_ROP_NOT(CTX_ROP_SRC) | CTX_ROP_DST:
+	    return;
+	case CTX_ROP_SRC | CTX_ROP_DST:
+	case CTX_ROP_DRAW:
+	    ropcode = 0xF;
+	    break;
+	case CTX_ROP_NOT(CTX_ROP_SRC) & CTX_ROP_DST:
+	    ropcode = 0;
+	    break;
+	}
+#ifdef sparc
+    if (!ShapeSpecial(shape)) {
+	switch (ras->RAS_DEPTH) {
+	case 1:
+	    if (color)
+		ropcode >>= 2;
+	    else
+		ropcode &= 3;
+	    $scanshape(shape) {
+		if ((short)x1 <= (short)x0 || (short)y1 <= (short)y0)
+		    continue;
+		sh_fillrect_mem1(ropcode,
+		    (unsigned long *) ((int) ras->RAS_DATA +
+		      (int) ((short)y0 - (short)yoffset) * ras->RAS_LINEBYTES),
+		    (int) ((short)x0 - (short)xoffset),
+		    (int) ((short)x1 - (short)x0),
+		    (int) ((short)y1 - (short)y0),
+		    bpsl);
+	    }
+	    return;
+	case 8:
+	    if (plane_enable == ~0 &&
+		(ropcode == CTX_ROP_SET ||
+		    ropcode == CTX_ROP_CLEAR ||
+		    ropcode == CTX_ROP_DRAW)) {
+		if (ropcode == CTX_ROP_SET)
+		    color = ~0;
+		else if (ropcode == CTX_ROP_CLEAR)
+		    color = 0;
+		$scanshape(shape)
+		    sh_fillrect_mem8((unsigned char *) ((int) ras->RAS_DATA
+			+ (int) (y0 - yoffset) * ras->RAS_LINEBYTES
+			+ (int) (x0 - xoffset)),
+		    color,
+		    (int) (x1 - x0),
+		    (int) (y1 - y0),
+		    bpsl);
+		return;
+	    } else break;
+#ifdef MEM32OPTIMIZED
+	case 32:
+	    $scanshape(shape)
+		sh_fillrect_mem32(
+		    (unsigned long *) ((int) ras->RAS_DATA
+			+ (int) (y0 - yoffset) * ras->RAS_LINEBYTES
+			+ (int) (x0 - xoffset) * 4),
+		    color,
+		    (int) (x1 - x0),
+		    (int) (y1 - y0),
+		    bpsl);
+		return;
+#endif
+
+	}
+    }
+#endif /*sparc*/
+
+    $LET(color & plane_enable, color,
+	 (color ^ $0) & plane_enable | $0 & ~plane_enable,
+	 color ^ $0)
+	$specialcase(ropcode, FASTOPS)
+	$alwayspulloutiff((attrs->disp & FB_DRAW_PLANES) == 0,
+			  plane_enable == ~0)
+	if (ShapeSpecial(shape)) {
+	    $scansshape(shape) {
+	    FAST long   leftmask,
+			rightmask;
+	    FAST long  *dst;
+	    short_counter stride = bpsl;
+	    FAST short_counter count0;
+	    x0 = (x0 - xoffset) << log2_depth;
+	    x1 = (x1 - xoffset) << log2_depth;
+	    if (++prevy == y0)
+		dst0 = (long *) ((int) dst0 + stride);
+	    else {
+		dst0 = (long *) (ras->RAS_DATA
+			        + (short_counter) (y0 - yoffset) * stride);
+	        prevy = y0;
+	    }
+	    dst = (long *) ((int) dst0 + ((x0 >> 3) & ~3));
+	    leftmask = SHIFTRIGHT((unsigned) ~0, x0 & 037) & plane_enable;
+	    count0 = ((x1 >> 5) - (x0 >> 5)) - 2;
+	    if ((rightmask = ~SHIFTRIGHT((unsigned) ~0, x1 & 037)
+			     & plane_enable) == 0)
+		rightmask = ~0 & plane_enable, count0--;
+	    if (count0 < 0) 
+		if (count0 == -1) {
+			*dst = boolm(color, *dst, ropcode, leftmask);
+			dst[1] = boolm(color, dst[1], ropcode, rightmask);
+		} else {
+		    leftmask &= rightmask;
+#define tempcolor rightmask
+		    tempcolor = color & leftmask;
+		    $LET(tempcolor & leftmask, tempcolor,
+			 (tempcolor ^ *dst) & leftmask | *dst & ~leftmask,
+			 tempcolor ^ *dst)
+		    *dst = boolm(tempcolor, *dst, ropcode, leftmask);
+#undef tempcolor
+	    } else {
+		stride -= (count0 + 2) * 4;
+		*dst = boolm(color, *dst, ropcode, leftmask);
+		dst++;
+		$repeat(count0) {
+		    *dst = boolm(color, *dst, ropcode, plane_enable);
+		    dst++;
+		}
+		*dst = boolm(color, *dst, ropcode, rightmask);
+	    }
+	}
+    } else {	/* compressed shape */
+	    $scanshape(shape) {
+	    FAST long   leftmask,
+			rightmask;
+	    FAST long  *dst;
+	    short_counter stride = bpsl;
+	    FAST short_counter  count;
+	    short_counter       count0;
+	    x0 = (x0 - xoffset) << log2_depth;
+	    x1 = (x1 - xoffset) << log2_depth;
+	    switch (y0 - prevy) {
+	    default:
+		dst0 = (long *) (ras->RAS_DATA
+				+ (short_counter) (y0 - yoffset) * stride);
+		break;
+	    case 0:
+		break;
+	    case 1:
+		dst0 = (long *) ((int) dst0 + stride);
+		break;
+	    case 2:
+		dst0 = (long *) ((int) dst0 + stride * 2);
+		break;
+	    }
+	    prevy = y0;
+	    dst = (long *) ((int) dst0 + ((x0 >> 3) & ~3));
+	    leftmask = SHIFTRIGHT((unsigned) ~0, x0 & 037) & plane_enable;
+	    count0 = ((x1 >> 5) - (x0 >> 5)) - 2;
+	    if ((rightmask = ~SHIFTRIGHT((unsigned) ~0, x1 & 037)
+			     & plane_enable) == 0)
+		rightmask = ~0 & plane_enable, count0--;
+	    if (count0 < 0)
+		if (count0 == -1) {
+		    count = ((short)y1 - (short)yoffset)
+			- ((short)y0 - (short)yoffset) - 1;
+		    $repeat(count) {
+			*dst = boolm(color, *dst, ropcode, leftmask);
+			dst[1] = boolm(color, dst[1], ropcode, rightmask);
+			dst = (long *) ((int) dst + stride);
+		    }
+		} else {
+		    leftmask &= rightmask;
+		    count = ((short)y1 - (short)yoffset)
+			- ((short)y0 - (short)yoffset) - 1;
+#define tempcolor rightmask
+		    tempcolor = color & leftmask;
+		    $LET(tempcolor & leftmask, tempcolor,
+			 (tempcolor ^ *dst) & leftmask | *dst & ~leftmask,
+			 tempcolor ^ *dst)
+		    $repeat(count) {
+			*dst = boolm(tempcolor, *dst, ropcode, leftmask);
+			dst = (long *) ((int) dst + stride);
+		    }
+#undef tempcolor
+	    } else {
+		short_counter ycnt = ((short)y1 - (short)yoffset)
+			- ((short)y0 - (short)yoffset) - 1;
+		stride -= (count0 + 2) * 4;
+		$repeat(ycnt) {
+		    *dst = boolm(color, *dst, ropcode, leftmask);
+		    dst++;
+		    count = count0;
+		    $repeat(count) {
+			*dst = boolm(color, *dst, ropcode, plane_enable);
+			dst++;
+		    }
+		    *dst = boolm(color, *dst, ropcode, rightmask);
+		    dst = (long *) ((int) dst + stride);
+		}
+	    }
+	}
+    }
+}

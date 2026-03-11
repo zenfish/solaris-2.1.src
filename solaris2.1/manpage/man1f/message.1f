@@ -1,0 +1,177 @@
+.\" @(#)message.1f 1.17 92/05/21 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.nr X
+.TH message 1F "5 Jul 1990"
+.SH NAME
+message \- puts its arguments on FMLI message line
+.SH SYNOPSIS
+\f3message\f1
+[\f3\-t\f1] [\f3\-b\f1 [\f2num\f1]\|] [\f3\-o\f1] [\f3\-w\f1] [\f2string\f1]
+.br
+\f3message\f1
+[\f3\-f\f1] [\f3\-b\f1 [\f2num\f1]\|] [\f3\-o\f1] [\f3\-w\f1] [\f2string\f1]
+.br
+\f3message\f1
+[\f3\-p\f1] [\f3\-b\f1 [\f2num\f1]\|] [\f3\-o\f1] [\f3\-w\f1] [\f2string\f1]
+.SH DESCRIPTION
+.IX "message" "" "\fLmessage\fP \(em puts arguments on FMLI message line"
+.IX "FMLI" "message" "" "\fLmessage\fP \(em puts arguments on FMLI message line"
+The
+.B message
+command puts
+.I string
+out on the FMLI message line.
+If there is no string,
+the
+.I stdin
+input to
+.B message
+will be used.
+The output of
+.B message
+has a duration (length of time
+it remains on the message line).
+The default duration is "transient": it or one of two other durations can
+be requested with the mutually-exclusive options below.
+.PP
+Messages displayed with
+.B message \-p
+will replace (change the value of) any message
+currently displayed or stored via use of the
+.B permanentmsg
+descriptor.
+Likewise,
+.B message \-f
+will replace any message
+currently displayed or stored via use of the
+.B framemsg
+descriptor.
+If more than one message in a frame definition file is specified with the \f3-p\f1
+option, the last one specified will be the permanent duration message.
+.PP
+The
+.I string
+argument should always be the last argument.
+.SH OPTIONS
+.TP 10
+.B \-t
+Explicitly defines a message to have transient duration.
+Transient messages remain on the message line only until the user
+presses another key or a
+.B CHECKWORLD
+occurs.
+The descriptors
+.B itemmsg ,
+.B fieldmsg ,
+.B invalidmsg ,
+.B choicemsg ,
+the default-if-not-defined value of
+.B oninterrupt ,
+and FMLI generated error messages (that is, from syntax errors)
+also output transient duration messages.
+Transient messages take precedence over
+both frame messages and permanent messages.
+.TP
+.B \-f
+Defines a message to have "frame" duration.
+Frame messages remain on the message line as long as
+the frame in which they are defined is current.
+The descriptor 
+.B framemsg
+also outputs a frame duration message.
+Frame messages take precedence over permanent messages.
+.TP
+.B \-p
+Defines a message to have "permanent" duration.
+Permanent messages remain on the message line for the
+length of the FMLI session, unless explicitly replaced by another
+permanent message or temporarily superseded by a transient message
+or frame message.
+A permanent message is not affected by navigating
+away from, or by closing, the frame which generated the permanent message.
+The descriptor
+.B permanentmsg
+also outputs a permanent duration message.
+.TP
+.BI \-b [num]
+Rings the terminal bell
+.I num
+times,
+where
+.I num
+is an integer from 1 to 10.
+The default value is 1.
+If the terminal has no bell,
+the screen will flash
+.I num
+times instead, if possible.
+.TP
+.B \-o
+Forces
+.B message
+to duplicate its message to
+.I stdout .
+.TP
+.B -w
+Turns on the working indicator.
+.SH EXAMPLES
+When a value entered in a field is invalid,
+ring the bell 3 times and then
+display \f3Invalid Entry: Try again!\f1
+on the message line:
+.PP
+.RS
+\f3invalidmsg=\(gamessage \-b 3 "Invalid Entry: Try again!"\(ga\f1
+.RE
+.PP
+Display a message that tells the user what is being done:
+.PP
+.RS
+\f3done=\(gamessage EDITOR has been set in your environment\(ga close\f1
+.RE
+.PP
+Display a message on the message line and \f2stdout\f1 for each
+field in a form (a pseudo-"field duration" message).
+.PP
+.RS
+\f3fieldmsg="\(gamessage -o -f "Enter a filename."\(ga"\f1
+.RE
+.PP
+Display a blank transient message (effect is to "remove" a permanent
+or frame duration message).
+.PP
+.RS
+\f3done=\(gamessage  ""\(ga nop\f1
+.RE
+.SH NOTES
+If \f3message\f1 is coded more than once on a single line,
+it may appear that only the right-most instance is interpreted and displayed.
+Use 
+.BR sleep (1)
+between uses of \f3message\f1 in this case, to display
+multiple messages.
+.PP
+\f3message -f\f1 should not be used in a stand-alone backquoted expression
+or with the \f3init\f1 descriptor because the frame is not yet current
+when these are evaluated.
+.PP
+In cases where \f3\(gamessage -f "\f2string\f1"\(ga is part of a
+stand-alone backquoted expression,
+the context for evaluation of the expression is the previously
+current frame.
+The previously current frame can be the frame that issued the
+\f3open\f1 command for the frame containing the backquoted
+expression, or it can be a frame given as an argument when \f3fmli\f1
+was invoked.
+That is, the previously current frame is the one whose
+frame message will be modified.
+.PP
+Permanent duration messages are displayed when the user navigates
+to the command line.
+.SH "SEE ALSO"
+.BR sleep (1)
+.ig IG
+BUILT-IN FMLI
+.IG
+.\"	.Ee

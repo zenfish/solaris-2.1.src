@@ -1,0 +1,141 @@
+.\" @(#)XGL_CTX_THRESHOLD.3 2.10 92/10/22 SMI;
+.so man3/xgl.macs
+.TH XGL_CTX_THRESHOLD 3 "7 December 1992" "XGL Release 3.0" "XGL Graphics Library"
+.SH NAME
+XGL_CTX_THRESHOLD \- defines a threshold value for a primitive's
+size, below which the primitive is simplified before rendering 
+.SH SYNOPSIS
+.nf
+.B "#include\ <xgl/xgl.h>"
+.LP
+.B "Xgl_ctx		ctx;"
+.LP
+.Bs "xgl_object_set(ctx, " XGL_CTX_THRESHOLD ", Xgl_threshold *, 0);"
+.Bs "xgl_object_get(ctx, " XGL_CTX_THRESHOLD ", Xgl_threshold *);"
+.fi
+.SH DESCRIPTION
+.\" indexing
+.IX XGL_CTX_THRESHOLD
+.IX Attribute XGL_CTX_THRESHOLD
+.\" also index on other Primary index terms
+.LP
+This Context attribute is used to indicate when a primitive,
+or set of primitives, will be simplified before being
+rendered on the Device.
+It sets a size limit (in pixels).
+If the size of the current primitive is equal to or smaller
+than the size specified by the attribute,
+the primitive is \fIsimplified\fP
+(using the rules described below) before the rendering.
+This is useful when the application has many
+small objects to render and it wants to render them
+as quickly as possible.
+.LP
+\s-2XGL_CTX_THRESHOLD\s0 is defined as a \s-1C\s0
+structure of type \fIXgl_threshold\fP that accepts
+three different Xgl_usgn32 threshold values for three
+different rendering types \(em \fIvectors\fP,
+.br
+\fIcircles\fP, and \fIpolygons\fP.
+The table below shows which drawing operator is associated
+with which rendering type:
+.LP
+.\" .TS
+.\" center tab(/) box;
+.\" ci | ci | ci
+.\" c | c | c .
+.\" vectors/circles/polygons
+.\" _
+.\" Markers/Circles/Rectangles
+.\" Stroke Text/Arcs/Polygons
+.\" Polylines/Ellipses/Multi_simple_polygons
+.\" Curves//Triangle strips
+.\" //Quadrilateral meshes
+.\" .TE
+.ta 1i 2i 3i 
+	\fIvectors\fP	\fIcircles\fP	\fIpolygons\fP
+.sp .5v
+.nf
+	Markers	Circles	Rectangles
+	Stroke Text	Arcs	Polygons
+	Polylines	Ellipses	Multi_simple_polygons
+	Curves		Triangle strips
+			Quadrilateral meshes
+.fi
+.sp .5v
+.LP
+Each \s-1XGL\s0 primitive is provided with a bounding box.
+This bounding box information, after transformation to
+device coordinates, can be mapped to a portion
+of the device space and its area in pixels calculated.
+.LP
+If this area exceeds the corresponding threshold value,
+or if no bounding box is specified, the primitive is
+rendered normally.
+.LP
+If this area is less than or equal to the corresponding
+threshold value for the rendering type of the primitive,
+the primitive is simplified before being rendered.
+The simplification occurs as follows:
+.IP \fIvectors\fP 10
+are simplified by displaying only the edge between the
+first two vertices found by the primitive.
+Simplified vectors paint at least one pixel.
+The rules that apply for coloring lines created with
+.BR xgl_\%multipolyline (3)
+also apply for coloring
+this simplified line.
+.IP \fIcircles\fP 10
+are simplified by displaying a single pixel the same color
+as the conic, at a point as close to the conic center as possible.
+.IP \fIpolygons\fP 10
+are simplified by converting them into triangles.
+The vertices of each triangle are the first three vertices
+in each polygon. 
+If the simplified triangle is small enough,
+it will disappear because polygons do not overlap in \s-1XGL\s0.
+The rules that apply for coloring polygons also apply
+for coloring this simplified
+.br
+triangle.
+.LP
+The default value is {1, 1, 1}, so all primitives whose bounding
+boxes have an area of one pixel or less are simplified.
+.LP
+This attribute is pushed by
+.BR xgl_\%context_\%push (3) .
+.SH "SEE ALSO"
+.nf
+.BR xgl_\%object_\%set (3)
+.BR xgl_\%object_\%get (3)
+.BR xgl_\%context_\%push (3)
+.BR xgl_\%multi_\%simple_\%polygon (3)
+.BR xgl_\%multiarc (3)
+.BR xgl_\%multicircle (3)
+.BR xgl_\%multi_\%elliptical_\%arc (3)
+.BR xgl_\%multimarker (3)
+.BR xgl_\%multipolyline (3)
+.BR xgl_\%multirectangle (3)
+.BR xgl_\%nurbs_\%curve (3)
+.BR xgl_\%polygon (3)
+.BR xgl_\%quadrilateral_\%mesh (3)
+.BR xgl_\%stroke_\%text (3)
+.BR xgl_\%triangle_\%strip (3)
+.fi
+.LP
+.SH "NOTES"
+.LP
+In a \s-13D\s0 environment, only the \fIx-y\fP projection
+of the bounding box is used to compare with the threshold level.
+.LP
+The threshold attribute can be ignored in certain circumstances.
+For example, the bounding box can be ignored by a particular accelerator,
+since it may be faster to render the primitive rather than to
+transform the bounding box and then test the covered area.
+Also, some accelerators may not implement the threshold attribute
+for any or all of the three rendering types\fP.
+.LP
+The threshold is active only for the primitives that are
+completely inside the drawing area \(em that is, not clipped.
+.LP
+Each of the three threshold values is an integer.

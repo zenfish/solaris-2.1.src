@@ -1,0 +1,120 @@
+.\" @(#)msync.3c 1.24 92/05/21 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+'\" ident	"@(#)svid_rt:rt_os/msync	1.2"
+.\" @(#)msync 1.4 88/09/26 SMI;
+'\"macro stdmacro
+.\" Sun's msync.3
+.nr X
+.TH msync 3C "12 Aug 1990"
+.SH NAME
+msync \- synchronize memory with physical storage
+.SH SYNOPSIS
+.LP
+.nf
+.ft 3
+#include <sys/types.h>
+#include <sys/mman.h>
+.ft
+.fi
+.LP
+.BI "int msync(caddr_t " "addr" ,
+.BI "size_t " "len" ,
+.BI "int " "flags" );
+.SH DESCRIPTION
+.IX "msync" "" "\fLmsync\fP \(em synchronize memory with physical storage"
+.IX "memory management" "synchronize memory with physical storage" "" "synchronize memory with physical storage \(em \fLmsync\fP"
+The function
+.B msync(\|)
+writes all modified copies of pages over the range
+[\f2addr, addr + len\f1\^)
+to their backing storage locations.
+.B msync(\|)
+optionally invalidates any copies so that further references to the pages
+will be obtained by the system from their backing
+storage locations.
+The backing storage for a modified
+.SB MAP_SHARED
+mapping is the file
+the page is mapped to;
+the backing storage for a modified
+.SB MAP_PRIVATE
+mapping is its swap area.
+.PP
+\f2flags\f1
+is a bit pattern built from the following values:
+.sp .5
+.nf
+.ta 5n +20n
+	\f4\s-1MS_ASYNC\s+1\f1	perform asynchronous writes
+	\f4\s-1MS_SYNC\s+1\f1	perform synchronous writes
+	\f4\s-1MS_INVALIDATE\s+1\f1	invalidate mappings
+.fi
+.PP
+If
+.SB MS_ASYNC
+is set,
+.B msync(\|)
+returns immediately once all write operations are scheduled;
+if
+.SB MS_SYNC
+is set,
+.B msync(\|)
+does not return until all write operations are completed.
+.PP
+.SB MS_INVALIDATE
+invalidates all cached copies of data in memory, so that further references
+to the pages will be obtained by the system from their backing storage locations.
+.SH "RETURN VALUES"
+Upon successful completion, the function
+.B msync(\|)
+returns 0; otherwise, it returns \-1 and 
+sets \f4errno\f1 to indicate the error.
+.SH ERRORS
+.TP 15
+.SB EBUSY
+Some or all of the addresses in the range
+[\f2addr, addr + len\fP)
+are locked and
+.SB MC_SYNC
+with the
+.SB MS_INVALIDATE
+option is specified.
+.TP
+.SB EINVAL
+.I addr
+is not a multiple of the  page size as returned by
+.BR sysconf (3C).
+.IP 
+.I flags
+is not some combination of
+.SB MS_ASYNC
+and
+.SB MS_INVALIDATE.
+.TP 
+.SB EIO
+An I/O error occurred while reading from or writing to the file system.
+.TP 
+.SB ENOMEM
+Addresses in the range
+[\f2addr, addr + len\fP\^)
+are outside the valid range for
+the address space of a process, or specify one or more pages
+that are not
+mapped.
+.TP
+.SB EPERM
+.SB MS_INVALIDATE
+was specified and one or more of the pages is locked in memory.
+.br
+.ne 8
+.SH SEE ALSO
+.BR mmap (2),
+.BR memcntl (3),
+.BR sysconf (3C)
+.br
+.ne 5
+.SH NOTES
+.B msync(\|)
+should be used by programs that require a memory object to
+be in a known state, such as in building transaction facilities.

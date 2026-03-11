@@ -1,0 +1,284 @@
+.\" @(#)memcntl.3 1.23 92/05/21 SMI;
+.nr X
+.TH memcntl 3 "9 Oct 1990"
+.SH NAME
+memcntl \- memory management control
+.SH SYNOPSIS
+.LP
+.nf
+.ft 3
+#include <sys/types.h>
+#include <sys/mman.h>
+.ft 
+.fi
+.LP
+.BI "int memcntl(caddr_t " "addr" ,
+.BI "size_t " "len" ,
+.BI "int " "cmd" ,
+.BI "caddr_t " "arg" ,
+.if n .ti +5n
+.BI "int " "attr" ,
+.BI "int " "mask" );
+.SH DESCRIPTION
+.IX "memcntl" "" "\fLmemcntl\fP \(em memory management control"
+.IX "memory" "management control" "" "management control \(em \fLmemcntl\fP"
+.LP
+The function 
+.B memcntl(\|)
+allows the calling process to apply a variety of control operations
+over the address space identified by the mappings established for the
+address range [\f2addr\f1, \f2addr\f1 + \f2len\f1). 
+.P
+\f2addr\f1 must be a multiple of the pagesize
+as returned by
+.BR sysconf (3C).
+The scope of the control operations can be further 
+defined with additional selection criteria (in the form of attributes)
+according to the bit pattern contained in \f2attr\f1.
+.P
+The following attributes specify page mapping selection criteria:
+.RS
+.TP 15
+.SB SHARED
+Page is mapped shared.
+.TP
+.SB PRIVATE
+Page is mapped private.
+.RE
+.P
+The following attributes specify page protection selection criteria:
+.RS
+.TP 15
+.SB PROT_READ
+Page can be read.
+.TP
+.SB PROT_WRITE
+Page can be written.
+.TP
+.SB PROT_EXEC
+Page can be executed.
+.RE
+.P
+The selection criteria are constructed by an OR
+of the attribute bits and must match exactly.
+.P
+In addition, the following criteria may be specified:
+.RS
+.TP 15
+.SB PROC_TEXT
+Process text.
+.TP
+.SB PROC_DATA
+Process data.
+.RE
+where \f4\s-1PROC_TEXT\s+1\f1 specifies all privately mapped segments
+with read and execute permission, and \f4\s-1PROC_DATA\s+1\f1
+specifies all privately mapped segments with write permission.
+.P
+Selection criteria can be used to describe various abstract memory objects within
+the address space on which to operate.
+If an operation shall not be constrained by the selection criteria,
+\f2attr\f1 must have the value \f40\fP.
+.P
+The operation to be performed is identified by the argument \f2cmd\f1.
+The symbolic names for the operations are defined in 
+\f4<sys/mman.h>\f1 as follows:
+.RS
+.TP 15
+.SB MC_LOCK
+Lock in memory all pages in the range with attributes \f2attr\f1.
+A given page may be locked multiple times through different
+mappings;
+however,
+within a given mapping,
+page locks do not nest.
+Multiple lock operations on the same address in the same process
+will all be removed with a single unlock operation.
+A page locked in one process and mapped in another (or visible
+through a different mapping in the locking process) is locked in memory
+as long as the locking process does neither an implicit nor explicit
+unlock operation.
+If a locked mapping is removed,
+or a page is deleted through file removal or truncation,
+an unlock operation is implicitly performed.
+If a writable
+.SB MAP_PRIVATE
+page in the address range is changed,
+the lock will be transferred to the private page.
+.IP
+At present \f2arg\f1 is unused, but must be \f40\fP
+to ensure compatibility with potential future enhancements.
+.TP
+.SB MC_LOCKAS
+Lock in memory all pages mapped by the address space with attributes \f2attr\f1.
+At present \f2addr\f1 and \f2len\f1 are unused, but 
+must be
+.SB NULL
+and \f40\fP respectively,
+to ensure compatibility with potential future enhancements.
+\f2arg\f1 is a bit pattern built from the flags:
+.RS
+.RS
+.TP 18
+.SB MCL_CURRENT
+Lock current mappings
+.TP
+.SB MCL_FUTURE
+Lock future mappings
+.RE
+.RE
+.IP
+The value of \f2arg\f1
+determines whether the pages to be locked are those currently mapped
+by the address space,
+those that will be mapped in the future,
+or both.
+If
+.SB MCL_FUTURE
+is specified,
+then all mappings subsequently added to the address
+space will be locked,
+provided sufficient memory is available.
+.TP
+.SB MC_SYNC
+Write to their backing storage locations
+all modified pages in the range with attributes \f2attr\f1.
+Optionally, invalidate cache copies.
+The backing storage for a modified
+.SB MAP_SHARED
+mapping is the file
+the page is mapped to;
+the backing storage for a modified
+.SB MAP_PRIVATE
+mapping is its swap area.
+\f2arg\f1
+is a bit pattern built from the flags used to control the behavior of the 
+operation:
+.RS
+.RS
+.TP 18
+.SB MS_ASYNC
+perform asynchronous writes
+.TP
+.SB MS_SYNC
+perform synchronous writes
+.TP
+.SB MS_INVALIDATE
+invalidate mappings
+.RE
+.RE
+.IP
+.SB MS_ASYNC
+returns immediately once all write operations are scheduled; with
+.SB MS_SYNC
+the function will not return until all write operations are completed.
+.IP
+.SB MS_INVALIDATE
+invalidates all cached copies of data in memory,
+so that further references to the pages will be obtained by the system from
+their backing storage locations.
+This operation should be used by applications that require a memory
+object to be in a known state.
+.TP
+.SB MC_UNLOCK
+Unlock all pages in the range with attributes \f2attr\f1.
+At present \f2arg\f1 is unused, but must be \f40\fP
+to ensure compatibility with potential future enhancements.
+.br
+.ne 5
+.TP
+.SB MC_UNLOCKAS
+Remove address space memory locks,
+and locks on all pages in the address space with attributes \f2attr\f1.
+At present \f2addr\f1, \f2len\f1, and \f2arg\f1 are unused, 
+but must be
+.BR \s-1NULL\s+1 ,
+\f40\fP and \f40\fP respectively,
+to ensure compatibility with potential future enhancements.
+.P
+The
+.I mask
+argument must be zero; it is reserved for future use.
+.P
+Locks established with the lock operations are not inherited by a
+child process after 
+.BR fork(\|) .
+.B memcntl(\|)
+fails if it attempts to lock more memory than a system-specific limit.
+.P
+Due to the potential impact on system resources,
+all operations, with the exception of
+.BR \s-1MC_SYNC\s+1 ,
+are restricted to processes with super-user effective user
+.SM ID .
+The
+.B memcntl(\|)
+function subsumes the operations of \f4plock\f1 and \f4mctl\fP.
+.SH "RETURN VALUES"
+.LP
+Upon successful completion, the function
+.B memcntl(\|)
+returns a value of \f40\f1; otherwise, it returns a value of \f4\-1\f1 and 
+sets \f4errno\f1 to indicate an error.
+.SH ERRORS
+.LP
+Under the following conditions,
+the function
+.B memcntl(\|)
+fails and sets \f4errno\f1 to:
+.TP 12
+.SB EAGAIN
+if some or all of the memory identified by the operation could not be
+locked when
+.SB MC_LOCK
+or
+.SB MC_LOCKAS
+is specified.
+.TP 12
+.SB EBUSY
+if some or all the addresses in the range [\f2addr, addr + len\fP) are
+locked and
+.SB MC_SYNC
+with
+.SB MS_INVALIDATE
+option is specified.
+.TP 12
+.SB EINVAL
+if \f2addr\f1 is not a multiple of the page size as returned by 
+\f4\%sysconf\f1.
+.TP 12
+.SB EINVAL
+if \f2addr\f1 and/or \f2len\f1
+do not have the value \f40\fP when
+.SB MC_LOCKAS
+or
+.SB MC_UNLOCKAS
+is specified.
+.TP 12
+.SB EINVAL
+if \f2arg\f1 is not valid for the function specified.
+.TP 12
+.SB EINVAL
+if invalid selection criteria are specified in \f2attr\f1.
+.TP 12
+.SB ENOMEM
+if some or all the addresses in the range [\f2addr\f1, \f2addr\f1 + \f2len\f1) are invalid 
+for the address space of the process or pages not mapped are specified.
+.TP 12
+.SB EPERM
+if the process's effective user
+.SM ID
+is not super-user and one of
+.BR \s-1MC_LOCK\s+1 ,
+.BR \s-1MC_LOCKAS\s+1 ,
+.BR \s-1MC_UNLOCK\s+1 ,
+.SB MC_UNLOCKAS
+was specified.
+.SH "SEE ALSO"
+.BR mmap (2),
+.BR mprotect (2), 
+.BR plock (2),
+.BR mlock (3C),
+.BR mlockall (3C),
+.BR msync (3C),
+.BR sysconf (3C)

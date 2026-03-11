@@ -1,0 +1,589 @@
+/*      Copyright (c) 1991 Sun Microsystems, Inc.  All Rights Reserved.
+        Sun considers its source code as an unpublished, proprietary
+        trade secret, and it is available only under strict license
+        provisions.  This copyright notice is placed here only to protect
+        Sun in the event the source is deemed a published work.  Dissassembly,
+        decompilation, or other means of reducing the object code to human
+        readable form is prohibited by the license agreement under which
+        this code is provided to the user or company in possession of this
+        copy.
+
+        RESTRICTED RIGHTS LEGEND: Use, duplication, or disclosure by the 
+        Government is subject to restrictions as set forth in subparagraph 
+        (c)(1)(ii) of the Rights in Technical Data and Computer Software 
+        clause at DFARS 52.227-7013 and in similar clauses in the FAR and 
+        NASA FAR Supplement.
+ */
+
+#ident	"@(#).del-post_install.c-Aug-27-92 1.22 92/02/14 SMI"
+
+#include <pkglocs.h>
+#include <sys/stat.h>
+#include <fcntl.h>
+#include <time.h>
+#include "ibe.h"
+
+#define CFILE_LINE_LEN	PATHNAMELENGTH+100
+
+#ifdef BDIR_DEBUG
+extern char	*user_log_name;
+#endif
+
+FILE	*mapfp;
+FILE	*tmpfp;
+int	lock_file_fd;
+
+/*
+ * Create the link for the directory if the directory is no already in
+ * /export/exec or /export/exec/kvm.
+ */
+void
+process_link(u_int install_flag,int type, char *dir)
+{
+char	*c;
+char	*u;
+char	link[PATHNAMELENGTH+1];
+char	directory[PATHNAMELENGTH+1];
+
+	/*
+	 * Remove trailing spaces
+	 */
+	c = &dir[strlen(dir)-1];
+	while (*c == ' ') c--;
+	++c;
+	*c = '\0';
+	if ((c=strrchr(dir,SLASH_CHAR)) != (char *)NULL) {
+		switch (type) {
+			case LINK_USR:
+				if (strncmp(CL_USR_DEF_PKG_BDIR,dir,c-dir) != 0) {
+				/*
+				 * We have a directory that is not in
+				 * /export/exec.  Make a link to it.
+				 */
+					if (BITS_SET(install_flag,
+						     INITIAL_INSTALL)) {
+						sprintf(link,
+							LINK_DIR_I_FMT,
+#ifdef BDIR_DEBUG
+							user_log_name,
+#endif /* BDIR_DEBUG */
+							instmntpnt,
+							CL_USR_DEF_PKG_BDIR,++c);
+					} else {
+						sprintf(link,
+							LINK_DIR_FMT,
+#ifdef BDIR_DEBUG
+							user_log_name,
+#endif /* BDIR_DEBUG */
+							CL_USR_DEF_PKG_BDIR,++c);
+					}
+					/*
+					 * Create dir to point to
+					 */
+					strcpy(directory,dir);
+				} else {
+				/*
+				 * Dir is in the right place.  Just return
+				 */
+					return;
+				}
+				break;
+			case LINK_KVM:
+				if (strncmp(CL_KVM_DEF_PKG_BDIR,dir,c-dir) != 0) {
+				/*
+				 * We have a directory that is not in
+				 * /export/exec.  Make a link to it.
+				 */
+					if (BITS_SET(install_flag,
+						     INITIAL_INSTALL)) {
+						sprintf(link,
+							LINK_DIR_I_FMT,
+#ifdef BDIR_DEBUG
+							user_log_name,
+#endif /* BDIR_DEBUG */
+							instmntpnt,
+							CL_KVM_DEF_PKG_BDIR,++c);
+					} else {
+						sprintf(link,
+							LINK_DIR_FMT,
+#ifdef BDIR_DEBUG
+							user_log_name,
+#endif /* BDIR_DEBUG */
+							CL_KVM_DEF_PKG_BDIR,++c);
+					}
+					/*
+					 * Create dir to point to
+					 */
+					strcpy(directory,dir);
+				} else {
+				/*
+				 * Dir is in the right place.  Just return
+				 */
+					return;
+				}
+				break;
+			case LINK_EXPORT_SHARE:
+				if ((u=strrchr(dir,UNDERSCORE)) != NULL) {
+					if (u > c) {
+						*u = '\0';
+					}
+				}
+				/*
+				 * Create /export/share link
+				 */
+				if (BITS_SET(install_flag,INITIAL_INSTALL)) {
+					sprintf(link,
+						LINK_SHARE_I_FMT,
+#ifdef BDIR_DEBUG
+						user_log_name,
+#endif
+						instmntpnt,CL_SHARE_PATH);
+				} else {
+					sprintf(link,
+						LINK_SHARE_FMT,
+#ifdef BDIR_DEBUG
+						user_log_name,
+#endif
+						CL_SHARE_PATH);
+				}
+				create_dir(link);
+				strcat(link,c);
+				/*
+				 * Create dir to point to
+				 */
+				*u = UNDERSCORE;
+				sprintf(directory,DIR_SHARE,dir,SHARE_PATH);
+			default: /* Do nothing */
+				break;
+		}
+	} else {
+		/*
+		 * If there is no slash in the directory, we have a
+		 * bad directory.  Right now we will punt at this
+		 * point and place a warning in the status file.
+		 */
+		write_status(LINK_ERROR, BAD_BDIR,(char *)NULL, (char *)NULL);
+		return;
+	}
+	/*
+	 * Actually make the link if it does not already exits.
+	 */
+	if (access(link,F_OK) < 0) {
+		if (symlink(directory,link) < 0) {
+			write_status(USR_LINK_ERROR, link, ARROW, directory);
+		}
+	}
+}
+
+/*
+ * Set up links for O.S. client support.
+ */
+void 
+make_client_os_links(u_int install_flag)
+{
+char 	*c;
+char 	*d;
+char 	*u;
+char	dir[PATHNAMELENGTH+1];
+char	link[PATHNAMELENGTH+1];
+
+	if (BITS_SET(install_flag,INITIAL_INSTALL)) {
+		sprintf(dir, LINK_MKDIR_I_FMT,
+#ifdef BDIR_DEBUG
+			user_log_name,
+#endif
+			instmntpnt,CL_USR_DEF_PKG_BDIR);
+	} else {
+		sprintf(dir, LINK_MKDIR_FMT,
+#ifdef BDIR_DEBUG
+			user_log_name,
+#endif
+			CL_USR_DEF_PKG_BDIR);
+	}
+	if (access(dir,F_OK) < 0) {
+		if (create_dir(dir) != NOERR) {
+			write_status(NO_EXPORT_EXEC, (char *)NULL,
+				(char *)NULL, (char *)NULL);
+			return;
+		}
+	}
+
+	if (BITS_SET(install_flag,INITIAL_INSTALL)) {
+		sprintf(dir, LINK_MKDIR_I_FMT,
+#ifdef BDIR_DEBUG
+			user_log_name,
+#endif
+			instmntpnt,CL_KVM_DEF_PKG_BDIR);
+	} else {
+		sprintf(dir, LINK_MKDIR_FMT,
+#ifdef BDIR_DEBUG
+			user_log_name,
+#endif
+			CL_KVM_DEF_PKG_BDIR);
+	}
+	if (access(dir,F_OK) < 0) {
+		if (create_dir(dir) != NOERR) {
+			write_status(NO_EXPORT_KVM, (char *)NULL,
+				(char *)NULL, (char *)NULL);
+			return;
+		}
+	}
+
+	/*
+	 * Create /export/exec links for /usr and /usr/kvm
+	 */
+	if (kvm_id_ver_arch[0] != NULL_CHAR) {
+		if (BITS_SET(install_flag,INITIAL_INSTALL)) {
+			sprintf(dir,
+				LINK_DIR_I_FMT,
+#ifdef BDIR_DEBUG
+				user_log_name,
+#endif
+				instmntpnt,CL_KVM_DEF_PKG_BDIR,
+				kvm_id_ver_arch);
+		} else {
+			sprintf(dir,
+				LINK_DIR_FMT,
+#ifdef BDIR_DEBUG
+				user_log_name,
+#endif
+				CL_KVM_DEF_PKG_BDIR,kvm_id_ver_arch);
+		}
+		if (access(dir,F_OK) < 0) {
+			if (create_dir(dir) != NOERR) {
+				write_status(NO_EXPORT_KVM, (char *)NULL,
+	                                     (char *)NULL, (char *)NULL);
+	                        return;
+			}
+		}
+		strcat(dir,USR_PATH);
+		if (access(dir,F_OK) < 0) {
+			if (create_dir(dir) != NOERR) {
+				write_status(NO_EXPORT_KVM, (char *)NULL,
+	                                     (char *)NULL, (char *)NULL);
+	                        return;
+			}
+		}
+		strcat(dir,KVM_PART);
+		/*
+		 * Actually make the link
+		 */
+		if (access(dir,F_OK) < 0) {
+			if (symlink(KVM_PATH,dir) < 0) {
+				write_status(USR_LINK_ERROR, dir,
+						ARROW, KVM_PATH);
+			}
+		}
+	}
+	if (usr_id_ver_arch[0] != NULL_CHAR) {
+		if (BITS_SET(install_flag,INITIAL_INSTALL)) {
+			sprintf(dir,
+				LINK_DIR_I_FMT,
+#ifdef BDIR_DEBUG
+				user_log_name,
+#endif
+				instmntpnt,CL_USR_DEF_PKG_BDIR,
+				usr_id_ver_arch);
+		} else {
+			sprintf(dir,
+				LINK_DIR_FMT,
+#ifdef BDIR_DEBUG
+				user_log_name,
+#endif
+				CL_USR_DEF_PKG_BDIR,usr_id_ver_arch);
+		}
+		if (access(dir,F_OK) < 0) {
+			if (create_dir(dir) != NOERR) {
+				write_status(NO_EXPORT_KVM, (char *)NULL,
+	                                     (char *)NULL, (char *)NULL);
+	                        return;
+			}
+		}
+		strcat(dir,USR_PATH);
+		/*
+		 * Actually make the link
+		 */
+		if (access(dir,F_OK) < 0) {
+			if (symlink(USR_PATH,dir) < 0) {
+				write_status(USR_LINK_ERROR, dir,
+						ARROW, USR_PATH);
+			}
+		}
+		/*
+		 * Create /export/share link
+		 */
+		if ((u=strrchr(dir,UNDERSCORE)) != (char *)NULL) {
+			*u = '\0';
+		}
+		if ((c=strrchr(dir,SLASH_CHAR)) != (char *)NULL) {
+			if (BITS_SET(install_flag,INITIAL_INSTALL)) {
+				sprintf(link,
+					LINK_SHARE_I_FMT,
+#ifdef BDIR_DEBUG
+					user_log_name,
+#endif
+					instmntpnt,CL_SHARE_PATH);
+			} else {
+				sprintf(link,
+					LINK_SHARE_FMT,
+#ifdef BDIR_DEBUG
+					user_log_name,
+#endif
+					CL_SHARE_PATH);
+			}
+			create_dir(link);
+			strcat(link,c);
+			if (access(link,F_OK) < 0) {
+				if (symlink(SHARE_PATH,link) < 0) {
+					write_status(USR_LINK_ERROR, dir,
+						ARROW, SHARE_PATH);
+				}
+			}
+		}
+		/* write share path info to softinfo file */
+		strcpy(link,"SHARE_PATH=");
+		strcat(link, ALL_DOT_ALL);
+		strcat(link, COLON_STR);
+		strcat(link, CL_SHARE_PATH);
+		strcat(link, c);
+		strcat(link, "\n");
+		fprintf(softfile, link);
+
+	}
+
+	/*
+	 * Set up links for kvm client support of multiple O.S.'s
+	 */
+	if (cl_kvm_bdir_list != (char *)NULL) {
+		d = cl_kvm_bdir_list;
+		while ((c=strchr(d,COLON_CHAR)) != (char *)NULL) {
+			*c = NULL_CHAR;
+			process_link(install_flag,LINK_KVM,d);
+			d = ++c;
+		}
+	}
+	/*
+	 * Set up links for usr client support of multiple O.S.'s
+	 */
+	if (cl_usr_bdir_list != (char *)NULL) {
+		d = cl_usr_bdir_list;
+		while ((c=strchr(d,COLON_CHAR)) != (char *)NULL) {
+			*c = NULL_CHAR;
+			process_link(install_flag,LINK_USR,d);
+			process_link(install_flag,LINK_EXPORT_SHARE,d);
+			d = ++c;
+		}
+	}
+
+}
+
+short
+lock_install_database()
+{
+char 	path[PATHNAMELENGTH];
+
+	sprintf(path, LOCK_PATH_STR_FMT, PKGADM);
+	lock_file_fd = creat(path, 0444);
+	if (lock_file_fd < 0) {
+		write_status(LOCK_INST_DBASE,LOCK_PATH_BAD,path,(char *)NULL);
+		return(FALSE);
+	}
+	if (lockf(lock_file_fd, F_TLOCK, 0)) {
+		write_status(LOCK_WAIT_MSG,(char *)NULL,(char *)NULL,
+							(char *)NULL);
+		if (lockf(lock_file_fd, F_LOCK, 0)) {
+			write_status(LOCK_INST_DBASE,LOCK_LOCK_BAD,path,
+							(char *)NULL);
+			return(FALSE);
+		}
+	}
+	return(TRUE);
+}
+
+void
+ulock_install_database()
+{
+	lockf(lock_file_fd, F_ULOCK, 0);
+}
+
+short
+open_cfile()
+{
+char    t_contents[PATHNAMELENGTH];
+char    contents[PATHNAMELENGTH];
+
+	sprintf(t_contents, CTMP_PATH_STR_FMT, PKGADM);
+	sprintf(contents, C_PATH_STR_FMT, PKGADM);
+	if ((mapfp = fopen(contents, "r")) == NULL) {
+		return(FALSE);
+	}
+	if ((tmpfp = fopen(t_contents, "w")) == NULL) {
+		write_status(OPEN_CFILE,CANT_OPEN_TCFILE,t_contents,
+							(char *)NULL);
+		fclose(mapfp);
+		return(FALSE);
+	}
+	if (lockf(fileno(tmpfp), F_TLOCK, 0)) {
+		write_status(OPEN_CFILE,CANT_LOCK_TCFILE,t_contents,
+							(char *)NULL);
+		fclose(mapfp);
+		fclose(tmpfp);
+		return(FALSE); 
+	}
+	return(TRUE);
+	
+}
+
+
+void
+close_cfile()
+{
+	lockf(fileno(tmpfp), F_ULOCK, 0);
+	fclose(mapfp);
+	fclose(tmpfp);
+}
+
+void
+swap_n_close_cfile()
+{
+char    t_contents[PATHNAMELENGTH];
+char    s_contents[PATHNAMELENGTH];
+char    contents[PATHNAMELENGTH];
+time_t  clock;
+
+	(void)time(&clock);
+	fprintf(tmpfp, LAST_MOD_STR_FMT, ctime(&clock));
+	sprintf(t_contents, CTMP_PATH_STR_FMT, PKGADM);
+	sprintf(s_contents, CSAVE_PATH_STR_FMT, PKGADM);
+	sprintf(contents, C_PATH_STR_FMT, PKGADM);
+	if (rename(contents,s_contents) < 0) {
+		write_status(CLOSE_CFILE,UNABLE_TO_UPDATE_CFILE,
+					contents,s_contents);
+	} else {
+		if (rename(t_contents,contents) < 0) {   
+			write_status(CLOSE_CFILE,UNABLE_TO_UPDATE_CFILE, 
+							t_contents,contents);
+			if (rename(s_contents,contents) < 0) {   
+				write_status(CLOSE_CFILE,CFILE_RESTORE_FAILED, 
+							s_contents,contents);
+			} 
+		} else {
+			if (unlink(s_contents) < 0) {
+				write_status(CLOSE_CFILE,UNABLE_TO_UNLINK, 
+						s_contents,(char *)NULL);
+			}
+		}
+	}
+	close_cfile();
+}
+
+/*
+ * Read each line from the contents file and strip off the slash_a_slash 
+ * part of it.
+ */
+short
+strip_slash_a()
+{
+char	buf[CFILE_LINE_LEN];
+char	slash_a_slash[255];
+int	start_char;
+int	slash_a_slash_len;
+int	x;
+
+	/*
+	 * Build slash_a_slash string
+	 */
+	sprintf(slash_a_slash,SLASH_A_SLASH_FMT,
+#ifdef BDIR_DEBUG
+	user_log_name,
+#endif /*BDIR_DEBUG*/
+	instmntpnt);
+	slash_a_slash_len = strlen(slash_a_slash);
+	start_char = slash_a_slash_len-1;
+#ifdef DEBUG
+	fprintf(debug_file,"SLASH_A_SLASH='%s'\n",slash_a_slash);
+#endif /*DEBUG*/
+
+	/*
+	 * Loop through file and write results to t.contents
+	 */
+	x = 0;
+	while (!feof(mapfp)) {
+		if (fgets(buf,CFILE_LINE_LEN,mapfp) == (char *)NULL) {
+			if (x > 0) {
+				write_status(STRIP_SLASH_A,BAD_CFILE,
+						(char *)NULL, (char *)NULL);
+			}
+			x++;
+			continue;
+		}
+#ifdef BDIR_DEBUG
+		/*
+		 * If we are debugging using BDIR_DEBUG, we don't want to
+		 * actually strip the strings.  Otherwise we could not do a
+		 * pkgrm on the package as it may remove a REAL file.
+		 */
+#ifdef DEBUG
+		if (strncmp(buf,slash_a_slash,slash_a_slash_len) == 0) {
+			fprintf(debug_file,
+				"CONVERTING: %s\n    TO: %s\n",
+				buf,&buf[start_char]);
+		}
+#endif /*DEBUG*/
+		fputs(buf,tmpfp);
+#else /*BDIR_DEBUG*/
+		if (strncmp(buf,slash_a_slash,slash_a_slash_len) == 0) {
+#ifdef DEBUG
+			fprintf(debug_file,"CONVERTING: %s\n    TO: %s\n",
+					buf,&buf[start_char]);
+#endif /*DEBUG*/
+			fputs(&buf[start_char],tmpfp);
+		} else {
+			fputs(buf,tmpfp);
+		}
+#endif /*BDIR_DEBUG*/
+	}
+	return(TRUE);
+}
+
+/*
+ * Strip the /a from all the package databases
+ */
+void
+strip_inst_mnt_pnt()
+{
+	
+	if (strcmp(instmntpnt,SLASH_STR) == 0) {
+		/*
+		 * We don't want to strip a leading /
+		 */
+		return;
+	}
+	if (lock_install_database()) {
+		if (open_cfile()) {
+			if (strip_slash_a()) {
+				swap_n_close_cfile();
+			} else {
+				close_cfile();
+			}
+		}
+		ulock_install_database();
+	}
+}
+
+/*
+ * perform any post processing work that needs to be done
+ */
+void
+post_install_file_massaging(u_int install_flag)
+{
+
+	/* setup client links on servers */
+	if (BITS_SET(install_flag,SYS_IS_SERVER)) 
+		make_client_os_links(install_flag);
+
+	/* Strip the installation mount point if initial install */
+	if (BITS_SET(install_flag,INITIAL_INSTALL)) {
+		strip_inst_mnt_pnt();
+	}
+}

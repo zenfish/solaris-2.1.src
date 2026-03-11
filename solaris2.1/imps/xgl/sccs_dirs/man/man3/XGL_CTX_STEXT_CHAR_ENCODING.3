@@ -1,0 +1,173 @@
+.\" @(#)XGL_CTX_STEXT_CHAR_ENCODING.3 2.10 92/10/22 SMI;
+.so man3/xgl.macs
+.TH XGL_CTX_STEXT_CHAR_ENCODING 3 "7 December 1992" "XGL Release 3.0" "XGL Graphics Library"
+.SH NAME
+XGL_CTX_STEXT_CHAR_ENCODING \- specifies which character encoding
+scheme is used with stroke text
+.SH SYNOPSIS
+.nf
+.B "#include\ <xgl/xgl.h>"
+.LP
+.B "Xgl_ctx		ctx;"
+.LP
+.Bs "xgl_object_set(ctx, " "XGL_CTX_STEXT_CHAR_ENCODING\s+1,\s0" " Xgl_char_encoding, 0);"
+.Bs "xgl_object_get(ctx, " "XGL_CTX_STEXT_CHAR_ENCODING\s+1,\s0" " Xgl_char_encoding *);"
+.SH DESCRIPTION
+.\" indexing
+.IX XGL_CTX_STEXT_CHAR_ENCODING
+.IX Attribute XGL_CTX_STEXT_CHAR_ENCODING
+.\" also index on other Primary index terms
+.IX "Stroke Text" XGL_CTX_STEXT_CHAR_ENCODING
+.IX Text XGL_CTX_STEXT_CHAR_ENCODING
+.LP
+.SS Purpose
+.LP
+This attribute specifies which encoding scheme is used
+when passing text to the following \s-1XGL\s0 stroke text
+primitives:
+.in +.25i
+.nf
+.BR xgl_\%stroke_\%text (3)
+.BR xgl_\%annotation_\%text (3)
+.BR xgl_\%stroke_\%text_\%extent (3)
+.fi
+.in -.25i
+.LP
+.SS Encoding Values
+The current version of \s-1XGL\s0 supports several text
+encoding schemes:
+.in +.25i
+.nf
+Extended Unix Code, or multi-byte (\s-1MBY\s0) encoding with single or multiple strings,
+ISO encoding with single or multiple strings.
+.fi
+.in -.25i
+These schemes can be selected by changing the Context attribute
+\s-2XGL_\%CTX_\%STEXT_\%CHAR_\%ENCODING\s0  by or-ing together
+two of the following values:
+.LP
+.TP
+\s-2XGL_CHAR_MBY\s0, \s-2XGL_CHAR_ISO\s0
+\s-2XGL_CHAR_MBY\s0 selects \s-1EUC\s0/multi-byte encoding. 
+\s-1XGL\s0 accepts up to four different fonts per Context
+object to support internationalization extensions. 
+\s-1XGL\s0 provides the ability to switch between different
+languages or \fIcharacter sets\fP, and can display characters
+from very large character sets. \s-2XGL_CHAR_ISO\s0 selects
+\s-1ISO\s0 encoding. In that case, the 256 entries of a single font
+can be used.
+.LP
+.TP
+\s-2XGL_SINGLE_STR\s0, \s-2XGL_MULTI_STR\s0
+\s-2XGL_SINGLE_STR\s0 selects the font(s) from the context, and
+the string of characters to render is a normal C string.
+\s-2XGL_MULTI_STR\s0 selects multiple strings encoding.
+\s-1XGL\s0 accepts texts composed of sets of
+(font, string) elements.
+Each string in a particular set is rendered using
+the Font object associated with it.
+There is no limit to the number of sets
+accepted in this coding scheme.
+.LP
+.SS EUC encoding
+\s-1EUC\s0 defines an encoding for character-encoding
+that allows multibyte characters as well as the mixing
+of different character sets within a string.
+\s-1EUC\s0 encoding uses bit patterns and control characters
+to select the different character sets in the string.
+\s-1XGL\s0 supports up to four character-encoding sequences,
+also called \fIcodesets\fP.
+Codesets are numbered 0 to 3.
+\s-1EUC\s0 encoding uses the most significant bit 
+(\s-1MSB\s0) of the character byte and two special characters,
+\s-1SS2\s0 and \s-1SS3\s0, to map the characters in the
+input string into the codesets.
+.LP
+\fBCodeset 0\fP is defined as characters with \s-1MSB\s0 set to 0.
+This is normal 7-bit \s-2ASCII\s0 character encoding.
+.LP
+\fBCodeset 1\fP is defined as characters with
+\s-1MSB\s0 set to 1.
+This is equivalent to a logical \s-1OR\s0 of the
+character with octal value \fI`200\fP.
+\s-2ASCII A\s0 (\fI`101\fP) encoded in codeset 1 is octal \fI`301\fP.
+.LP
+\fBCodeset 2\fP is defined as characters with \s-1MSB\s0
+set to 1 and preceded by a single shift byte, called \s-1SS2\s0.
+\s-1SS2\s0 has the value 0x8E (octal \fI`216\fP).
+\s-2ASCII A\s0 (\fI`101\fP) encoded in codeset 2 is \fI`216`301\fP.
+.LP
+\fBCodeset 3\fP is also defined as characters with  
+\s-1MSB\s0 set to 1, but preceded by a single shift byte,
+called  \s-1SS3\s0. 
+\s-1SS3\s0 has the value 0x8F (octal \fI`217\fP).  
+\s-2ASCII A\s0 (\fI`101\fP) encoded in codeset 3 is
+\fI`217`301\fP.
+.LP
+Because \s-1MBY\s0 uses the \s-1MSB\s0 of characters
+to determine the codeset, applications should not use this bit
+for purposes other than controlling the codeset of the character.
+.LP
+Some character sets, such as Japanese Kanji
+.\" (see \s-1NOTE\s0 below),
+require two bytes to display one character.
+In these cases, the two bytes are encoded the same way.
+For example, if a Kanji character is \fI`101`102\fP in codeset 0,
+it will be \fI`217`301`302\fP in codeset 3.
+.LP
+\fIExample\fP
+.LP
+Many Japanese applications use \s-1EUC\s0 to encode
+English, Kanji, and Katakana (phonetic Japanese) characters
+within a single string.
+The codesets are often associated with character sets as
+follows:
+.LP
+.LS
+        Codeset 0 - \s-1ASCII\s0
+        Codeset 1 - Kanji characters, each pair of input bytes specifies one Kanji character
+        Codeset 2 - Katakana characters
+        Codeset 3 - Implementation-dependent
+.LE
+.LP
+Codeset 3 could be used for an additional character set,
+such as one for special symbols.
+.LP
+.SS ISO encoding
+\s-1ISO\s0 defines 256 entries character sets that contain accentuation and 
+character symbols frequently used. When this attribute is selected, \s-1XGL\s0
+complies with the \s-1ISO 8859\s0 normalization. \s-1XGL-3.0\s0 fonts
+comply to this standard.
+.LP
+.SS Single string encoding
+Single string encoding is the simplest way of handing text to \s-1XGL\s0. A
+single C-like (\s-1NULL\s0-terminated) text string is passed to the text 
+functions.
+.LP
+.SS Multiple string encoding
+Multiple string encoding represents strings as an array of (font, string)
+elements, using a structure of type Xgl_mono_text_list
+as defined in
+.BR xgl_\%struct (3) .
+When using this encoding scheme, the application provides text
+as an array of Xgl_mono_text structures.
+\s-1XGL\s0 scans each structure, loading the corresponding
+font and extracting the characters from the string to be rendered.
+Each sub-string is concatenated to the previous one,
+forming a single string of text when rendered.
+.LP
+The default value for this attribute is \s-2XGL_SINGLE_STR | XGL_CHAR_MBY\s0.
+In the next major release of \s-1XGL\s0, the default value for this attribute
+will change to \s-2XGL_SINGLE_STR | XGL_CHAR_ISO\s0.
+.LP
+This attribute is pushed by
+.BR xgl_\%context_\%push (3) .
+.SH "SEE ALSO"
+.nf
+.BR xgl_\%object_\%set (3)
+.BR xgl_\%object_\%get (3)
+.BR xgl_\%context_\%push (3)
+.BR xgl_\%annotation_\%text (3)
+.BR xgl_\%stroke_\%text (3)
+.BR xgl_\%stroke_\%text_\%extent (3)
+.fi

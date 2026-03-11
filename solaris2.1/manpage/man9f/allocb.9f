@@ -1,0 +1,230 @@
+.\" @(#)allocb.9f 1.35 92/05/29 SMI;
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.nr X
+.TH allocb 9F "11 Apr 1991"
+.SH NAME
+allocb \- allocate a message block
+.SH SYNOPSIS
+.nf
+.ft 3
+#include <sys/stream.h>
+.ft 1
+.sp 0.5
+.BI "mblk_t *allocb(int " size ", uint " pri ");"
+.fi
+.SH ARGUMENTS
+.TP
+.I "size"
+The number of bytes in the message block.
+.TP
+.I "pri"
+Priority of the request (no longer used).
+.SH "INTERFACE LEVEL"
+.LP
+Architecture independent level 1 (DDI/DKI).
+.SH DESCRIPTION
+.IX "STREAMS message blocks" "allocate" "" "allocate \(em \fLallocb\fP"
+.BR allocb (\|)
+tries to allocate a STREAMS message block.  Buffer allocation
+fails only when the system is out of memory.
+If no buffer is available,
+the 
+.BR bufcall "(9F)"
+function can help a module recover from an allocation failure.
+.LP
+The following figure identifies the data structure members that are
+affected when a message block is allocated.
+.if t .ig IG
+.IP
+.ft 2
+Please refer to the printed version of this manual pages for the 
+illustration.
+.ft 1
+.IG
+.if n .ig IG
+.nf
+.PS
+scale=100
+define t181 |
+[ box invis ht 48 wid 63 with .sw at 0,0
+"\f4\s8\&b_cont (0)\f1\s0" at 0,42 ljust
+"\f4\s8\&b_rptr\f1\s0" at 0,30 ljust
+"\f4\s8\&b_wptr\f1\s0" at 0,18 ljust
+"\f4\s8\&b_datap\f1\s0" at 0,6 ljust
+] |
+
+define t176 |
+[ box invis ht 30 wid 96 with .sw at 0,0
+"\fH\s9\&message block\f1\s0" at 48,23
+"\fH\s9\&(\f4mblk_t\f1)\f1\s0" at 48,7
+] |
+
+define t190 |
+[ box invis ht 30 wid 72 with .sw at 0,0
+"\fH\s9\&data block\f1\s0" at 36,23
+"\fH\s9\&(\f4dblk_t\f1)\s0" at 36,7
+] |
+
+define t186 |
+[ box invis ht 54 wid 115 with .sw at 0,0
+"\f4\s8\&db_base\f1\s0" at 0,48 ljust
+"\f4\s8\&db_lim\f1\s0" at 0,34 ljust
+"\f4\s8\&db_type (M_DATA)\f1\s0" at 0,20 ljust
+] |
+
+box invis ht 116 wid 442 with .sw at 0,0
+box ht 72 wid 98 with .nw at 0,84 
+line -> from 76,36 to 152,36 
+line  from 74,62 to 106,62 
+line  from 106,62 to 106,48 
+line  from 106,48 to 74,48 
+line  from 106,56 to 136,56 
+line  from 136,56 to 136,116 
+t181 with .nw at 12,77
+t176 with .nw at 0,-1
+t190 with .nw at 192,-1
+"\fH\s9\&data buffer\f1\s0" at 404,-8
+line  from 238,74 to 312,74 
+line -> from 312,74 to 360,84 
+line  from 238,62 to 314,62 
+line -> from 314,62 to 360,12 
+box ht 72 wid 152 with .nw at 152,84 
+box ht 72 wid 82 with .nw at 360,84 
+line  from 360,76 to 440,76 dotted
+line  from 360,20 to 440,20 dotted
+line  from 138,116 to 402,116 
+line -> from 400,116 to 400,84 
+t186 with .nw at 164,76
+.PE
+.IG
+.fi
+.SH "RETURN VALUES"
+.BR allocb (\|)
+returns a pointer to the allocated message
+block of type 
+.B "M_DATA"
+(defined in 
+.BR "sys/stream.h" ")"
+on success.
+On failure, it returns a 
+.B "NULL"
+pointer.
+.SH "CONTEXT"
+.LP
+.BR allocb (\|)
+can be called from user or interrupt context.
+.SH "EXAMPLE"
+.LP
+Given a pointer to a queue (\c
+.I "q"\c
+) and an error number (\c
+.I "err"\c
+),
+the 
+.B "send_error(\|)"
+routine sends an 
+.B "M_ERROR"
+type
+message to the stream head.
+.LP
+If a message cannot be allocated, 
+.B NULL
+is returned, indicating an
+allocation failure (line 8).
+Otherwise, the message type is set to 
+.B "M_ERROR"
+(line 10).
+Line 11 increments the write pointer 
+.RB ( "bp->b_wptr" )
+by the size (one byte) of the
+data in the message.
+.LP
+A message must be sent
+up the read side of the stream to arrive at the stream head.
+To determine whether 
+.I "q"
+points to a read queue or to a write queue, the
+.B "q->q_flag"
+member is tested to see if 
+.B "QREADR"
+is set (line 13).
+If it is not set, 
+.I "q"
+points to a write queue,
+and in line 14 the 
+.BR RD "(9F)"
+function is used to find the corresponding read queue.
+In line 15, the 
+.BR putnext "(9F)"
+function is used to send the message
+upstream, returning 
+.B "1"
+if successful.
+.LP
+.RS
+.ft 3
+.\" ========== begin nroff version
+.if t .ig IG
+.nf
+ 1  send_error(q,err)
+ 2         queue_t *q;
+ 3         unsigned char err;
+ 4  {
+ 5         mblk_t *bp;
+ 6      
+ 7         if ((bp = allocb(1, BPRI_HI)) == NULL) /* allocate msg. block */
+ 8              return(0);
+ 9      
+10         bp->b_datap->db_type = M_ERROR;   /* set msg type to M_ERROR */
+11         *bp->b_wptr++ = err;              /* increment write pointer */
+12 
+13         if(!q->q_flag & QREADR))          /* if not read queue     */
+14              q = RD(q);                   /*    get read queue     */
+15         putnext(q,bp);                    /* send message upstream */
+16         return(1);
+17  }
+.fi
+.IG
+.\" ========= begin troff version
+.if n .ig IG
+.nf
+ 1  send_error(q,err)
+ 2         queue_t *q;
+ 3         unsigned char err;
+ 4  {
+ 5         mblk_t *bp;
+ 6      
+ 7         if ((bp = allocb(1, BPRI_HI)) == NULL) /* allocate msg. block */
+ 8              return(0);
+ 9      
+10         bp->b_datap->db_type = M_ERROR;   /* set msg type to M_ERROR */
+11         *bp->b_wptr++ = err;              /* increment write pointer */
+12 
+13         if(!q->q_flag & QREADR))          /* if not read queue     */
+14              q = RD(q);                   /*    get read queue     */
+15         putnext(q,bp);                    /* send message upstream */
+16         return(1);
+17  }
+.fi
+.IG
+.ft
+.RE
+.LP
+.SH "SEE ALSO"
+.BR bufcall "(9F),"
+.BR esballoc "(9F),"
+.BR esbbcall "(9F),"
+.BR "testb" "(9F) "
+.LP
+.TZ DRIVER
+.br
+.TZ STREAMS
+.\".LP
+.\".FG "allocb \- allocate a message block"
+.SH NOTES
+.LP
+The 
+.I "pri"
+argument is no longer used, but
+is retained for compatibility with existing drivers.

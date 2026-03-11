@@ -1,0 +1,43 @@
+#!/bin/csh -f
+#
+# @(#)bump 1.2     92/08/27 SMI
+#
+# A shellscript for changing a file under control of SCCS, without
+# checking out that file.  This is useful when a file is checked out
+# of SCCS by someone else, as well as when you are feeling considerate
+# enough not to tie up that file for several days, which would prevent
+# other people from changing that file while you are hogging it.
+#
+# This script gets the file from SCCS with the keywords unexpanded and
+# changes the mode to read-write.  The file name has a `+' sign appended to
+# it.  This script sets up a symbolic link with the original name of the
+# the file pointing to the `+' version.  It also gets the file with the
+# keywords unexpanded and appends a `-' sign to the name.  This one is
+# for reference since you probably will want to know which version you
+# started with.
+#
+# When you are ready to check in the file, remove the symbolic link,
+# and check out the file for editing.  With filemerge, use the file
+# with the `-' as the ancestor, the file with the original name as
+# the left file, and the file with the `+' sign as the right file.
+# Then filemerge will bother you about only lines that are different
+# in both the left and right files from the ancestor -- usually this
+# is not many.  Save the merged result to filemerge.out, delete
+# all three files used as input to filemerge, and rename filemerge.out
+# to the original file.  You can check in the file after you are sure
+# that it works.
+#
+# Wildcards may be used.
+#
+$XGLHOME/bin/reconnect
+foreach file ($argv[*])
+  if ((-e $file{"+"}) && (-o $file)) then
+    \mv -f $file{"+"} $file{"+-"}
+  endif
+  sccs get -k $file -G$file{"+"}
+  sccs get $file -G$file{"-"}
+  chmod u+w $file{"+"}
+  \rm -f $file
+  ln -s $file{"+"} $file
+end
+$XGLHOME/bin/disconnect

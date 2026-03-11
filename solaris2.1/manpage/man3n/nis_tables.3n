@@ -1,0 +1,595 @@
+.\" @(#)nis_tables.3n 1.20 92/10/06 SMI; new for SunOS 5.0
+.TH nis_tables 3N "6 Oct 1992"
+.SH NAME
+nis_tables, nis_list, nis_add_entry, nis_remove_entry, nis_modify_entry, nis_first_entry, nis_next_entry \- NIS+ table functions
+.SH SYNOPSIS
+.LP
+.B #include <rpcsvc/nis.h>
+.LP
+.BI "nis_result *nis_list(const nis_name  " "name" ,
+.if n .ti +5n
+.BI "const u_long " "flags" ,
+.if t .ti +.5i
+.BI "int (*callback)(const nis_name " "name" ,
+.if n .ti +5n
+.BI "const nis_object *" "object" ,
+.if t .ti +.5i
+.BI "const void *" "userdata" );
+.LP
+.BI "nis_result *nis_add_entry(const nis_name " "name" ,
+.if n .ti +5n
+.BI "const nis_object *" "object" ,
+.if t .ti +.5i
+.BI "const u_long " "flags" );
+.LP
+.BI "nis_result *nis_remove_entry(const nis_name " "name" ,
+.if n .ti +5n
+.BI "const nis_object *" "object" ,
+.if t .ti +.5i
+.BI "const u_long " "flags" );
+.LP
+.BI "nis_result *nis_modify_entry(const nis_name " "name" ,
+.if n .ti +5n
+.BI "const nis_object *" "object" ,
+.if t .ti +.5i
+.BI "const u_long " "flags" );
+.LP
+.BI "nis_result *nis_first_entry(const nis_name " "name" );
+.LP
+.BI "nis_result *nis_next_entry(const nis_name " "name" ,
+.if n .ti +5n
+.BI "const netobj *" "cookie" );
+.SH DESCRIPTION
+.IX "NIS+ table functions" "nis_tables" "" "\(em \fLnis_tables\fP"
+.IX "NIS+ table functions" "nis_list" "" "\(em \fLnis_list\fP"
+.IX "NIS+ table functions" "nis_add_entry" "" "\(em \fLnis_add_entry\fP"
+.IX "NIS+ table functions" "nis_remove_entry" "" "\(em \fLnis_remove_entry\fP"
+.IX "NIS+ table functions" "nis_modify_entry" "" "\(em \fLnis_modify_entry\fP"
+.IX "NIS+ table functions" "nis_first_entry" "" "\(em \fLnis_first_entry\fP"
+.IX "NIS+ table functions" "nis_next_entry" "" "\(em \fLnis_next_entry\fP"
+.LP
+These functions are used to search and modify
+.SM NIS+
+tables.
+.B nis_list(\|)
+is used to search a table in the
+.SM NIS+
+namespace.
+.B nis_first_entry(\|)
+and
+.B nis_next_entry(\|)
+are used to enumerate a table one entry at a time.
+.BR nis_add_entry(\|) ,
+.BR nis_remove_entry(\|) , 
+and
+.B nis_modify_entry(\|)
+are used to change the information stored in a table.
+.LP
+Entries within a table are named by
+.SM NIS+
+indexed names.  An
+indexed name is a compound name that is composed of a search criteria
+and a simple
+.SM NIS+
+name that identifies a table object. A search criteria is a series
+of column names and their associated values enclosed in bracket `[\|]' 
+characters. Indexed names have the following form:
+.IP
+.BI "[ " "colname" "=" "value" ", .\|.\|. ]," "tablename"
+.LP
+The list function,
+.BR nis_list(\|) , 
+takes an indexed name as the value for the \f2name\f1 parameter.
+Here, the tablename should be a fully qualified
+.SM NIS+
+name unless the
+.SB EXPAND_NAME
+flag (described below) is set.
+The second parameter, \f2flags\f1, defines how the function will respond
+to various conditions. The value for this parameter is created by logically
+ORing together one or more flags from the following list.
+.TP 15
+.SB FOLLOW_LINKS
+If the table specified in \f2name\f1 resolves to be a
+.SB LINK
+type object 
+(see
+.BR nis_objects (3N)),
+this flag specifies that the client library follow that link
+and do the search at that object.
+If this flag is not set and the name resolves to a link,
+the error
+.SB NIS_NOTSEARCHABLE
+will be returned.
+.TP 15
+.SB FOLLOW_PATH
+This flag specifies that if the entry is not found within this table,
+the list operation should follow the path specified
+in the table object.
+When used in conjunction with the 
+.SB ALL_RESULTS
+flag below,
+it specifies that the path should be followed regardless of the result of
+the search. When used in conjunction with the 
+.SB FOLLOW_LINKS
+flag above,
+named tables in the path that resolve to links will be followed until the
+table they point to is located.
+If a table in the path is not reachable because no server that serves it
+is available, the result of the operation will be either a \*(lqsoft\*(rq success
+or a \*(lqsoft\*(rq failure to indicate that not all tables in the path could be
+searched.
+If a name in the path names is either an invalid or non-existent object then
+it is silently ignored.
+.TP 15
+.SB HARD_LOOKUP
+This flag specifies that the operation should continue trying to contact
+a server of the named table until a definitive result is returned (such
+as
+.SM NIS_NOTFOUND\s0).
+.TP 15
+.SB ALL_RESULTS
+This flag can only be used in conjunction with 
+.SB FOLLOW_PATH
+and a callback function.
+When specified, it forces all of the tables in the
+path to be searched.
+If \f2name\f1 does not specify a search criteria (imply that all entries
+are to be returned),
+then this flag will cause all of the entries in all of the tables in
+the path to be returned.
+.TP 15
+.SB NO_CACHE
+This flag specifies that the client library should
+bypass any client object caches and get its information
+directly from either the master server or a replica server for the named
+table.
+.TP 15
+.SB MASTER_ONLY
+This flag is even stronger than 
+.SB NO_CACHE 
+in that it specifies
+that the client library should \f2only\f1 get its information from
+the master server for a particular table.
+This guarantees that the information will be up to date.
+However, there
+may be severe performance penalties associated with contacting the
+master server directly on large networks.
+When used in conjunction with the
+.SB HARD_LOOKUP
+flag, this will block the list operation until the master 
+server is up and available.
+.TP 15
+.SB EXPAND_NAME
+When specified, the client library will attempt to expand a partially
+qualified name by calling
+.B nis_getnames(\|)
+(see
+.BR nis_local_names (3N))
+which uses the environment variable
+.SB NIS_PATH.
+.LP
+The third parameter to
+.BR nis_list(\|) ,
+.IR callback ,
+is an optional pointer to a function that will process the
+.SB ENTRY
+type objects that are returned from the search.
+If this pointer is
+.BR NULL ,
+then all entries that match the search criteria are returned in the
+\f2nis_result\f1 structure, otherwise this function will be called 
+once for each entry returned.
+When called, this function should return 0 when additional objects are
+desired and 1 when it no longer wishes to see any more objects.
+The fourth parameter, \f2userdata\f1, is simply passed to callback
+function along with the returned entry object. The client can use
+this pointer to pass state information or other relevant data that the
+callback function might need to process the entries.
+.LP
+.B nis_add_entry(\|)
+will add the 
+.SM NIS+
+object to the specified
+.SM NIS+
+table.
+The search criteria for this function
+specified through
+.SM NIS+
+indexed names,
+is optional since it can be constructed
+by the server using the values in the entry object that is passed. 
+If there is a search criteria in the name, it will be used to identify the 
+entry's position in the database. 
+The \f2flags\f1
+parameter is used to specify the failure semantics for the add operation.
+The default
+.RI ( flags
+equal 0) is to fail if the entry being added already exists in the table.
+The
+.SB ADD_OVERWRITE
+flag
+may be used to specify that existing object is to be overwritten if it
+exists, (a modify operation) or added if it does not exist. 
+With the
+.SB ADD_OVERWRITE
+flag,
+this function will fail with the error
+.SB NIS_PERMISSION
+if the existing object does not allow modify privileges to the client.
+.LP
+.B nis_remove_entry(\|)
+removes the identified entry from the table identified 
+by \f2name\f1.
+If the parameter \f2object\f1 is non-null,
+it is presumed to point to a cached copy of the entry. When
+the removal is attempted,
+and the object that would be removed is not the
+same as the cached object pointed to by \f2object\f1
+then the operation will fail with an
+.SB NIS_NOTSAMEOBJ
+error. If an object is passed with this function, the
+search criteria in name is optional as it can be constructed from
+the values within the entry.
+However, if no object is present, the search 
+criteria must be included in the \f2name\f1 parameter. 
+If the flags variable is null, and the search criteria 
+does not uniquely identify an entry, the
+.SB NIS_NOTUNIQUE
+error is returned and the operation is aborted.
+If the flag parameter
+.SB REM_MULTIPLE
+is passed,
+and if permissions allow
+all objects that match the search criteria will be removed.
+Note that a null search criteria and the
+.SB REM_MULTIPLE
+flag will remove all entries in a table.
+.LP
+.B nis_modify_entry(\|)
+modifies an object identified by \f2name\f1.
+The parameter \f2object\f1 should point to an entry with the 
+.SB EN_MODIFIED
+flag set in each column that contains new information.
+These columns will replace their counterparts in the entry
+that is stored in the table.
+The entry passed must have the same number of columns,
+same type, and valid data in the modified columns for this operation 
+to succeed. The search criteria is optional unless one of the columns
+that is modified is also a searchable column. 
+.LP
+If the flags parameter contains the flag
+.SB MOD_SAMEOBJ
+then the object pointed to by \f2object\f1 is assumed to be a 
+cached copy of the original object.
+If the
+.SM OID
+of the object passed is different than the
+.SM OID
+of the object the server fetches, then the operation fails with the
+.SB NIS_NOTSAMEOBJ
+error.
+This can be used to implement a simple read-modify-write protocol
+which will fail if the object is modified before the client can write
+the object back. 
+.LP
+Each of these functions can take the flag
+.SB RETURN_RESULT
+which asks the operation to return a copy of the resulting object
+if the operation was successful.
+.LP
+.B nis_first_entry(\|)
+fetches entries from a table
+one at a time.
+This mode of operation is extremely inefficient and callbacks should be
+used instead wherever possible.
+The table containing the entries of interest is identified by \f2name\f1.
+If a search criteria is present in \f2name\f1 it is ignored.
+The value of \f2cookie\f1 within the 
+\f4nis_result\f1 structure must be copied by the caller into local
+storage and passed as an argument to
+.BR nis_next_entry(\|) .
+.LP
+.B nis_next_entry(\|)
+retrieves the \*(lqnext\*(rq entry from a table.
+The order in which entries are returned is not guaranteed. 
+Further, should an update occur in the table between client calls to
+.B nis_next_entry(\|)
+there is no guarantee that an entry that is added
+or modified will be seen by the client. Should an entry be removed from
+the table that would have been the \*(lqnext\*(rq entry returned, the error
+.SB NIS_CHAINBROKEN
+is returned instead.
+.br
+.ne 7
+.SH "RETURN VALUES"
+.LP
+These functions return a pointer to a statically allocated structure
+of type \f4nis_result\f1.
+This structure contains the following members.
+Refer to
+.BR nis_names (3N)
+for a description of this structure.
+.RS 
+.nf
+.ft 4
+.\"struct nis_result {
+	nis_error status;\f1	/* NIS+ Return status */\fP
+	struct {
+		u_int	objects_len;\f1       /* Number of objects returned */\fP
+		nis_object	*objects_val;\f1	/* Array of NIS+ objects  */\fP
+	} objects;
+	netobj	cookie;\f1	/* Private State information  */\fP
+	u_long	zticks;\f1	/* Service time               */\fP
+	u_long	dticks;\f1	/* Database time              */\fP
+	u_long	aticks;\f1	/* Accelerator (cache) time  */\fP
+	u_long	cticks;\f1	/* Client library time        */\fP
+.\"};
+.fi
+.RE
+.LP
+The members \f4zticks\f1,
+\f4dticks\f1,
+\f4aticks\f1, and 
+\f4cticks\f1 contain values which indicate how much time the
+.SM NIS+
+call took to complete.
+The units for these values are in microseconds.
+.SH ERRORS
+.LP
+The client library can return a variety of error returns and diagnostics.
+The more salient ones are documented below.
+.TP 20
+.SB NIS_BADATTRIBUTE
+The name of an attribute did not match up
+with a named column in the table, or the attribute did not have an
+associated value.
+.TP
+.SB NIS_BADNAME
+The name passed to the function is not
+a legal
+.SM NIS+
+name.
+.TP
+.SB NIS_BADREQUEST
+A problem was detected in the request structure
+passed to the client library. 
+.TP
+.SB NIS_CACHEEXPIRED
+The entry returned came from an object
+cache but has \f2expired\f1.
+This means that the time to live value has gone to zero and the entry
+may have changed. If the flag
+.SM NO_CACHE
+was passed to the lookup function then the lookup function will retry
+the operation to get an unexpired copy of the object.
+.TP
+.SB NIS_CBERROR
+An 
+.SM RPC
+error occurred on the server while it was calling back to the client.
+The transaction was aborted at that
+time and any unsent data was discarded.
+.TP
+.SB NIS_CBRESULTS
+Even thought the request was successful, all of
+the entries have been sent to your callback function and are thus not
+included in this result.
+.br
+.ne 7
+.TP
+.SB NIS_FOREIGNNS
+The name could not be completely resolved.
+When the name passed to the function would resolve in a namespace that is
+outside the
+.SM NIS+
+name tree, this error is returned with a
+.SM NIS+
+object of type
+.BR \s-1DIRECTORY\s0 ,
+which contains the type of namespace and
+contact information for a server within that namespace.
+.br
+.ne 5
+.TP
+.SB NIS_INVALIDOBJ
+The object pointed to by
+.I object
+is not a valid NIS+ entry object for the given table.
+This could occur if it had a mismatched number of columns, or a different data
+type (for example, binary or text) than the associated column in the table.
+.TP
+.SB NIS_LINKNAMEERROR
+The name passed resolved to a
+.SB LINK
+type object and the contents of the object pointed to an invalid name.
+.TP
+.SB NIS_MODFAIL
+The attempted modification failed for some reason. 
+.TP
+.SB NIS_NAMEEXISTS
+An attempt was made to add a name that already exists.
+To add the name, first remove the existing name and then add the new name or
+modify the existing named object.
+.br
+.ne 5
+.TP
+.SB NIS_NAMEUNREACHABLE
+This soft error indicates that a server for the 
+desired directory of the named table object could not be reached. 
+This can occur when there is a network partition or the server has crashed.
+Attempting the operation again may succeed.
+.TP
+.SB NIS_NOCALLBACK
+The server was unable to contact the callback service on your machine.
+This results in no
+data being returned.
+.TP
+.SB NIS_NOMEMORY
+Generally a fatal result.
+It means that the service ran out of heap space.
+.TP
+.SB NIS_NOSUCHNAME
+This hard error indicates that the named directory of the 
+table object does not exist.
+This occurs when the server that should be
+the parent of the server that serves the table, does not know about the
+directory in which the table resides.
+.TP
+.SB NIS_NOSUCHTABLE
+The named table does not exist.
+.TP
+.SB NIS_NOT_ME
+A request was made to a server that does not
+serve the given name.
+Normally this will not occur, however if you are
+not using the built in location mechanism for servers you may see this if
+your mechanism is broken.
+.br
+.ne 8
+.TP
+.SB NIS_NOTFOUND
+No entries in the table matched the search criteria.
+If the search criteria was null (return all entries) then this
+result means that the table is empty and may safely be removed by 
+calling the
+.BR nis_remove(\|) .
+.IP
+If the 
+.SM FOLLOW_PATH
+flag was set, this error indicates that none of the tables in the path
+contain entries that match the search criteria. 
+.br
+.ne 7
+.TP
+.SB NIS_NOTMASTER
+A change request was made to a server that 
+serves the name, but it is not the master server.
+This can occur when a
+directory object changes and it specifies a new master server.
+Clients that have cached copies of the directory object in the 
+.B /var/nis/\s-1NIS_SHARED_DIRCACHE\s+1
+file will need to have their cache managers
+restarted to flush this cache.
+.br
+.ne 4
+.TP
+.SB NIS_NOTSAMEOBJ
+An attempt to remove an object from the
+namespace was aborted because the object that would have been removed
+was not the same object that was passed in the request.
+.TP
+.SB NIS_NOTSEARCHABLE
+The table name resolved to a 
+.SM NIS+
+object that was not searchable.
+.\" The rest of the follwoing sentence is missing...
+.\"Currently, only tables and directories are
+.TP
+.SB NIS_PARTIAL
+This result is similar to
+.SB NIS_NOTFOUND
+except that it means the request succeeded but resolved to zero
+entries.
+When this occurs, the server returns a copy of the table
+object instead of an entry so that the client may then process
+the path or implement some other local policy.
+.TP
+.SB NIS_RPCERROR
+This fatal error indicates the 
+.SM RPC
+subsystem failed in some way.
+Generally there will be a
+.BR syslog (3)
+message indicating why the 
+.SM RPC
+request failed.
+.TP
+.SB NIS_S_NOTFOUND
+the named entry does not exist in the table, however not all
+tables in the path could be searched so the entry may exist in one of
+those tables.
+.TP
+.SB NIS_S_SUCCESS
+Even though the request was successful, a table in the
+search path was not able to be searched so the result may not be the
+same as the one you would have received if that table had been accessible.
+.TP
+.SB NIS_SUCCESS
+The request was successful.
+.TP
+.SB NIS_SYSTEMERROR
+Some form of generic system error occurred while
+attempting the request.
+Most commonly the server has crashed or the database has become corrupted.
+Check the
+.BR syslog (3)
+record for error messages from the server.
+.br
+.ne 5
+.TP
+.SB NIS_TOMANYATTRS
+The search criteria passed to the server
+had more attributes than the table had searchable columns.
+.br
+.ne 7
+.TP
+.SB NIS_TRYAGAIN
+The server connected to was too busy to 
+handle your request.
+.BR add_entry(\|) ,
+.BR remove_entry(\|) ,
+and
+.B modify_entry(\|)
+return this error when the master server
+is currently updating its internal state. 
+It can be returned to
+.B nis_list(\|)
+when the function
+specifies a callback and the server
+does not have the resources to handle callbacks.
+.TP
+.SB NIS_TYPEMISMATCH
+An attempt was made to add or modify an
+entry in a table, and the entry passed was of a different type than
+the table.
+.SH ENVIRONMENT
+.TP 15
+.SB NIS_PATH
+When set, this variable is the search path used by
+.B nis_list(\|)
+if the flag  
+.SB EXPAND_NAME
+is set.
+.SH "SEE ALSO"
+.BR niscat (1),
+.BR niserror (1),
+.BR nismatch (1),
+.BR nis_error (3N),
+.BR nis_local_names (3N),
+.BR nis_names (3N),
+.BR nis_objects (3N),
+.BR syslog (3)
+.br
+.ne 4
+.SH WARNINGS
+.LP
+Use the flag 
+.SB HARD_LOOKUP
+sparingly since it can cause the application to block indefinitely during a
+network partition.
+.br
+.ne 6
+.SH NOTES
+.LP
+The path used when the flag 
+.SB FOLLOW_PATH
+is specified, is the one present in the \f2first\f1 table searched.
+The path values in tables that are subsequently searched are ignored.
+.LP
+It is legal to call functions that would access the nameservice
+from within a list callback. However, calling a function that would 
+itself use a callback, or calling
+.B nis_list(\|)
+with a callback from
+within a list callback function is not currently supported.

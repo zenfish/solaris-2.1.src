@@ -1,0 +1,160 @@
+.\" @(#)t_optmgmt.3n 1.19 92/05/21 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.nr X
+.TH t_optmgmt 3N "3 Jul 1990"
+.SH NAME
+t_optmgmt \- manage options for a transport endpoint
+.SH SYNOPSIS
+.LP
+.B cc
+.RI "[ " "flag" " \|.\|.\|. ] " "file" " \|.\|.\|."
+.B \-lnsl
+.RI "[ " "library" " \|.\|.\|. ]"
+.LP
+.B
+#include <tiuser.h>
+.LP
+.BI "int t_optmgmt(int " "fildes" ,
+.BI "const struct t_optmgmt *" "req" ,
+.if n .ti +5n
+.BI "struct t_optmgmt *" "ret" );
+.SH DESCRIPTION
+.IX "t_optmgmt" "" "\fLoptmgmt\fP \(em manage options for a transport endpoint"
+.IX "transport functions" "manage options for a transport endpoint" "" "manage options for a transport endpoint \(em \fLt_optmgmt\fP"
+.IX "communications" "manage options for a transport endpoint" "" "manage options for a transport endpoint \(em \fLt_optmgmt\fP"
+The
+.B t_optmgmt(\|)
+function enables a transport user to retrieve,
+verify, or negotiate protocol options with the transport provider.
+\f2fildes\f1 identifies a bound transport endpoint.
+.PP
+The \f2req\f1 and \f2ret\f1
+arguments point to a \f4t_optmgmt\f1 structure containing the following
+members:
+.PP
+.ft 4
+.nf
+	struct netbuf opt;
+	long flags;
+.ft
+.fi
+.PP
+The
+\f4opt\f1 field identifies protocol options and the \f4flags\f1
+field is used to specify the action to take with those options.
+.PP
+The options are represented by a \f4netbuf\f1
+(see
+.BR intro (3);
+also for \f4len\f1, \f4buf\f1, and \f4maxlen\f1)
+structure in a manner similar to the address in
+.BR t_bind(\|) .
+\f2req\f1
+is used to request a specific action of the provider and to
+send options to the provider.
+\f4len\f1
+specifies the number of bytes in the options, \f4buf\f1
+points to the options buffer, and \f4maxlen\f1 has no meaning for
+the \f2req\f1 argument.
+The transport provider may return options and flag values
+to the user through
+\f2ret\f1.
+For \f2ret\f1, \f4maxlen\f1 specifies the maximum size of the options
+buffer and \f4buf\f1
+points to the buffer where the options are to be placed.
+On return,
+\f4len\f1
+specifies the number of bytes of options returned.
+\f4maxlen\f1
+has no meaning for the
+\f2req\f1
+argument, but must be set in the
+\f2ret\f1
+argument to specify the maximum number of bytes
+the options buffer can hold.
+The actual structure and content of the options is imposed by the
+transport provider.
+.PP
+The
+\f4flags\f1
+field of
+\f2req\f1
+can specify one of the following actions:
+.TP 15
+.SB T_NEGOTIATE
+This action enables the user to negotiate the values of the options
+specified in
+\f2req\f1
+with the transport provider.
+The provider will evaluate the requested options and negotiate the
+values, returning the negotiated values through
+\f2ret\f1.
+.TP
+.SB T_CHECK
+This action enables the user to verify whether the options
+specified in
+\f2req\f1
+are supported by the transport provider.
+On return, the \f4flags\f1 field of \f2ret\f1 will have either
+.SB T_SUCCESS
+or
+.SB T_FAILURE
+set to indicate to the user whether the options are supported.
+These flags are only meaningful for the \f4T_CHECK\f1 request.
+.TP
+.SB T_DEFAULT
+This action enables a user to retrieve the default options
+supported by the transport provider into the \f4opt\f1 field of
+\f2ret\f1.
+In \f2req\f1, the \f4len\f1 field of \f4opt\f1 must be zero and
+the \f4buf\f1 field may be \s-1NULL\s+1.
+.PP
+If issued as part of the connectionless-mode service,
+.B t_optmgmt(\|)
+may block due to flow control constraints.
+The function will not complete until the transport provider
+has processed all previously sent data units.
+.SH "RETURN VALUES"
+.B t_optmgmt(\|)
+returns 0 on success.
+On failure
+.B t_optmgmt(\|)
+returns \-1, \f4t_errno\f1 is set to indicate the error,
+and possibly \f4errno\f1 is set.
+.SH ERRORS
+.PP
+On failure, \f4t_errno\f1 will be set to one of the following:
+.TP 20 
+.SB TBADF
+The specified file descriptor does not refer to a transport endpoint.
+.TP
+.SB TACCES
+The user does not have permission to negotiate the specified options.
+.TP
+.SB TBADFLAG
+An invalid flag was specified.
+.TP
+.SB TBADOPT
+The specified protocol options were in an incorrect format or
+contained illegal information.
+.TP
+.SB TBUFOVFLW
+The number of bytes allowed for an incoming argument is not
+sufficient to store the value of that argument.
+The information to be returned in \f2ret\f1
+will be discarded.
+.TP
+.SB TOUTSTATE
+The function was issued in the wrong sequence.
+.TP
+.SB TSYSERR
+A system error has occurred during execution of this function,
+\f4errno\fP will be set to the specific error.
+.SH "SEE ALSO"
+.BR intro (3),
+.BR t_getinfo (3N),
+.BR t_open (3N)
+.LP
+.TZ NETP
+.\".Ee

@@ -1,0 +1,746 @@
+.\" @(#)adb.1 1.18 92/05/21 SMI; from UCB 4.2
+.TH adb 1 "27 Aug 1990" 
+.SH NAME
+adb \- general-purpose debugger
+.SH SYNOPSIS
+.B adb
+[ 
+.B \-w
+] 
+[ 
+.B \-k
+] 
+[ 
+.B \-I
+.I dir 
+] 
+[ 
+.I objectfile
+[ 
+.I corefile
+] 
+]
+.SH DESCRIPTION
+.IX  "adb"  ""  "\fLadb\fP \(em debugger"
+.IX  "debug tools"  "debugger"  ""  "debugger \(em \fLadb\fP"
+.IX  "programming tools" "debugger" "" debugger \(em \fLadb\fP"
+.LP
+.B adb
+is an interactive, general-purpose debugger.  It can be used to
+examine files and provides
+a controlled environment for the execution of 
+programs.
+.LP
+.I objectfile
+is normally an executable program file, preferably
+containing a symbol table. If the file does not contain a symbol table,
+it can still be examined, but the symbolic features of
+.B adb
+cannot be used.
+The default for
+.I objectfile
+is
+.BR a.out .
+.I corefile
+is assumed to be a core image file produced after executing
+.IR objectfile .
+The default for
+.I corefile
+is
+.BR core .
+.SH OPTIONS
+.TP
+.B \-w
+Create both
+.I objectfile
+and
+.IR corefile ,
+if necessary, and open them for reading and writing
+so that they can be modified using
+.BR adb .
+.TP
+.B \-k
+Perform kernel memory mapping; use when
+.I corefile
+is a system crash dump or
+.BR /dev/mem .
+.TP
+.BI \-I " dir"
+specifies a directory where files to be read
+with
+.B $<
+or
+.B $<<
+(see below) will be sought; the default is
+.BR /usr/lib/adb .
+.SH USAGE
+.LP
+.B adb
+reads commands from the standard input and displays responses on the
+standard output.  It does not supply a prompt.  It ignores the
+.SM QUIT
+signal.  
+.SM INTERRUPT
+invokes the next
+.B adb
+command.
+.B adb
+generally recognizes command input of the form:
+.IP
+[ \f2address\f1 ] [\f3,\f2 count\f1 ] [ \f2command\f1 ] [ \f3;\f1 ]
+.LP
+.I address 
+and 
+.I count
+(if supplied) are expressions that result, respectively, in a new
+current address, and a repetition count. 
+.I command 
+is composed of a verb followed by a modifier or list of modifiers.
+.LP
+The symbol
+.RB ` \&. '
+represents the current location. 
+It is initially zero.  The default
+.I count
+is
+.RB ` 1 '.
+.PD
+.SS Expressions
+.PD 0
+.TP 15
+.B .
+The value of
+.IR dot .
+.TP 
+.B +
+The value of
+.I dot
+incremented by the current increment.
+.TP 
+.B ^
+The value of
+.I dot
+decremented by the current increment.
+.TP 
+.B &
+The last
+.I address
+typed.  (In older versions of
+.BR adb ,
+`\f3"\f1' was used.)
+.TP 15
+.I integer
+A number.  The prefixes
+.B 0o
+and
+.B 0O
+indicate octal;
+.B 0t
+and
+.BR 0T ,
+decimal; 
+.B 0x
+and
+.BR 0X ,
+hexadecimal (the default).
+.TP 
+.IB int . frac
+A floating-point number.
+.TP 
+.BI ' cccc '
+.SM ASCII
+value of up to 4 characters.
+.TP 
+.BI < name
+The value of
+.IR name ,
+which is either a variable name or a register name.
+.TP 
+.I symbol
+A symbol in the symbol table.
+.TP 
+.BI ( exp )
+The value of 
+.IR exp .
+.PD
+.SS  "\f2Unary Operators"
+.PD 0
+.TP 15
+.BI * exp
+The contents of location 
+.I exp
+in 
+.IR corefile .
+.TP 
+.BI % exp
+The contents of location 
+.I exp
+in
+.I objectfile
+(In older versions of
+.BR adb ,
+.RB ` @ '
+was used).
+.TP 
+.RI \- exp
+Integer negation.
+.TP 
+.BI \s+2~\s0 exp
+Bitwise complement.
+.TP 
+.BI # exp
+Logical negation.
+.SS  "\f2Binary Operators"
+.LP
+Binary operators are left associative and have lower precedence
+than unary operators.
+.PD 0
+.TP 15
+.B + 
+Integer addition.
+.TP 
+.B \- 
+Integer subtraction.
+.TP 
+.B *
+Integer multiplication.
+.TP 
+.B % 
+Integer division.
+.TP 
+.B & 
+Bitwise conjunction (\*(lq\s-1AND\s0\*(rq).
+.TP 
+.B |
+Bitwise disjunction (\*(lq\s-1OR\s0\*(rq).
+.TP 
+.I # 
+.I lhs
+rounded up to the next multiple of
+.IR rhs .
+.br
+.ne 10
+.SS Variables
+.LP
+Named variables are set initially by
+.B adb
+but are not used subsequently.
+.PD 0
+.TP 15
+.B 0
+The last value printed.
+.TP
+.B 1
+The last offset part of an instruction source.
+.TP
+.B 2
+The previous value of variable 1.
+.TP
+.B 9
+The count on the last 
+.B $< 
+or 
+.B $<< 
+command.
+.PD
+.LP
+On entry the following are set from the system header in the
+.I corefile
+or 
+.I objectfile
+as appropriate.
+.PD 0
+.TP 15
+.B b
+The base address of the data segment.
+.TP
+.B d
+The data segment size.
+.TP
+.B e
+The entry point.
+.TP
+.B m
+The `magic' number
+.TP
+.B t
+The text segment size.
+.PD
+.SS Commands
+.LP
+Commands to
+.B adb
+consist of a
+.I verb
+followed by a 
+.I modifier 
+or list
+of 
+modifiers.
+.SS \f2Verbs\f1
+.PD 0
+.TP 15
+.B ?
+Print locations starting at
+.I address
+in
+.IR objectfile .
+.TP
+.B /
+Print locations starting at
+.I address
+in
+.IR corefile .
+.TP
+.B =
+Print the value of
+.I address
+itself.
+.TP
+.B :
+Manage a subprocess.
+.TP
+.B $r 
+Print names and contents of
+.SM CPU
+registers.
+.TP
+.B $x
+Print the names and contents of
+floating point registers 0 through 15.
+.TP
+.B $X
+Print the names and contents of
+floating point
+registers 16 through 31.
+.TP
+.B >
+Assign a value to a variable or register.
+.TP
+.SM RETURN
+Repeat the previous command with a
+.I count
+of 1.  Increment
+.RB ` . '.
+.TP
+.B !
+Shell escape.
+.PD
+.br
+.ne 7
+.SS "\fL?\fP, \fL/\fP, \f2and\fP \fL=\fP \f2Modifiers\f1"
+.LP
+The following format modifiers apply to the commands
+.BR ? ,
+.BR / ,
+and
+.BR = .
+To specify a format, follow the command with an optional repeat count,
+and the desired format letter or letters:
+.IP
+{ \fL?,/,=\f1 } [ [ \f2r\f1 ] \f2f .\|.\|.\f1 ]
+.LP
+where 
+.I r
+is a repeat count, and
+.I f
+is one of the format letters listed below:
+.PD 0
+.TP 15
+.B o
+.RB (` \&. '
+increment:  2)
+Print 2 bytes in octal.
+.TP
+.B O
+(4)
+Print 4 bytes in octal.
+.TP
+.B q
+(2)
+Print in signed octal.
+.TP
+.B Q 
+(4)
+Print long signed octal.
+.TP
+.B d 
+(2)
+Print in decimal.
+.TP
+.B D 
+(4)
+Print long decimal.
+.TP
+.B x 
+(2)
+Print 2 bytes in hexadecimal.
+.TP
+.B X 
+(4)
+Print 4 bytes in hexadecimal.
+.TP
+.B u 
+(2)
+Print as an unsigned decimal number.
+.TP
+.B U 
+(4) 
+Print long unsigned decimal.
+.TP
+.B f 
+(4)
+Print a single-precision floating-point number.
+.TP
+.B F 
+(8)
+Print a double-precision floating-point number.
+.TP
+.B b 
+(1)
+Print the addressed byte in octal.
+.TP
+.B c 
+(1)
+Print the addressed character.
+.TP
+.B C 
+(1)
+Print the addressed character using
+.B ^  
+escape convention.
+.TP
+.B s 
+.RI ( n )
+Print the addressed string.
+.TP
+.B S 
+.RI ( n )
+Print a string using the
+.B ^  
+escape convention.
+.TP
+.B Y 
+(4)
+Print 4 bytes in date format.
+.TP
+.B i 
+.RI ( 4 )
+Print as machine instructions.
+.TP
+.B a 
+(0)
+Print the value of
+.RB ` . '   
+in symbolic form.
+.TP
+.B p 
+(4)
+Print the addressed value in symbolic form.
+.TP
+.B t 
+(0) 
+Tab to the next appropriate
+.SM TAB
+stop.
+.TP
+.B r 
+(0) 
+Print a
+.SM SPACE\s0.
+.TP
+.B n 
+(0) 
+Print a
+.SM NEWLINE\s0.
+.TP
+.BR " .\|.\|. "
+(0) 
+Print the enclosed string.
+.TP
+.B \s+2^\s0
+(0) 
+Decrement
+.RB ` . '.
+.TP
+.B +
+(0) 
+Increment
+.RB ` . '.
+.TP
+.B \-
+(0) 
+Decrement
+.RB ` . '
+by 1.
+.PD
+.SS "\f2\f3?\fP and \f3/\fP Modifiers\f1"
+.PD 0
+.TP 15
+.BI l " value mask"
+Apply
+.I mask
+and compare for
+.IR value ;
+move
+.RB ` . '
+to matching location.
+.TP
+.BI L " value mask"
+Apply
+.I mask
+and compare for 4-byte
+.IR value ;
+move
+.RB ` . '
+to matching location.
+.TP
+.BI w " value"
+Write the 2-byte
+.I value  
+to address.
+.TP
+.BI W " value"
+Write the 4-byte
+.I value  
+to address.
+.TP
+.BI m " b1 e1 f1\f1[ ?\f1] 
+Map new values for
+.IR "b1, e1, f1" .
+If the
+.B ?
+or
+.B /
+is followed by 
+.B * 
+then the second segment
+.RI ( b2 \|,\| e2 \|,\| f2\f1)
+of the address mapping is changed.
+.PD
+.SS ": \f2Modifiers\f1"
+.PD 0
+.TP 15
+.BI b " commands"
+Set breakpoint, execute
+.I commands  
+when reached.
+.TP
+.B r
+Run
+.I objectfile  
+as a subprocess.
+.TP
+.B d
+Delete breakpoint at
+.I address .
+.TP
+.BI c s
+The subprocess is continued with signal
+.IR s .
+.TP
+.BI s s
+Single-step the subprocess with signal
+.IR s .
+.TP
+.B i
+Add the signal specified by
+.I address  
+to the list of signals passed directly to the subprocess.
+.TP
+.B t
+Remove the signal specified by
+.I address  
+from the list implicitly passed to the subprocess.
+.TP
+.B k
+Terminate (kill) the current subprocess, if any.
+.TP
+.B A
+Attach
+.B adb
+to an existing process id.  (For example,
+.B 0t1234:A
+would attach
+.B adb
+to decimal process number
+.BR 1234 .)
+.TP
+.B R
+Release the previously attached process.
+.SS "$ \f2Modifiers\f1"
+.PD 0
+.TP 15
+.BI < filename
+Read commands from the file
+.IR filename .
+.TP 
+.BI << filename
+Similar to
+.BR < ,
+but can be used in a file of commands without
+closing the file.  
+.TP 
+.BI > filename
+Append output to
+.IR filename ,
+which is created if it does not exist.  
+.TP 
+.B ?
+Print process
+.SM ID\s0,
+the signal which stopped the subprocess, and
+the registers.  
+.TP 
+.B r
+Print the names and contents of the general
+.SM CPU
+registers,
+and the instruction addressed by
+.BR pc .
+.TP
+.B x
+Print the names and contents of the floating-point registers 
+0 through 15.
+.TP 
+.B X
+Print the names and contents of floating-point registers 16 through 31.
+.TP
+.B b
+Print all breakpoints and their associated counts and commands.
+.TP 
+.B c
+C stack backtrace.  
+On Sun-4 systems, it is impossible for
+.B adb
+to determine how many parameters were passed to a function.
+The default that
+.B adb
+chooses in a
+.B $c
+command is to show the six parameter registers.
+This can be overridden by appending a hexadecimal
+number to the
+.B $c
+command, specifying how many parameters to display.
+For example, the
+.B $cf
+command will print 15 parameters for each function in the
+stack trace.
+.TP 
+.B d
+Set the default radix to
+.I address
+and report the new value.  Note: 
+.I address
+is interpreted in the (old) current radix.
+Thus
+.RB ` 10$d '
+never changes the default radix.
+.TP 
+.B e
+Print the names and values of external variables.
+.TP 
+.B w
+Set the page width for output to
+.I address
+(default 80).
+.TP 
+.B s
+Set the limit for symbol matches to
+.I address
+(default 255).
+.TP 
+.B o
+All integers input are regarded as octal.
+.TP 
+.B q
+Exit from
+.BR adb .
+.TP 
+.B v
+Print all non zero variables in octal.
+.TP 
+.B m
+Print the address map.
+.TP 
+.B f
+Print a list of known source filenames.
+.TP 
+.B p
+.RI ( "Kernel debugging" )
+Change the current kernel memory mapping to map the designated 
+.B "user structure"
+to the address given by 
+.I u ;
+this is 
+the address of the user's 
+.B proc
+structure. 
+.TP 
+.B i
+Show which signals are passed to the subprocess with the minimum of 
+.B adb
+interference.  
+.TP 
+.B W
+Reopen 
+.I objectfile
+and
+.I corefile
+for writing, as though the 
+.B \-w
+command-line argument had been given.
+.PD
+.br
+.ne 5
+.SH FILES
+.PD 0
+.TP 20
+.B /usr/lib/adb
+.TP
+.B a.out
+.TP
+.B core
+.PD
+.SH SEE ALSO
+.\".BR dbx (1),
+.BR ptrace (2),
+.BR a.out (4),
+.BR core (4)
+.\".BR kadb (8S)
+.LP
+.\" .TZ DEBUGAPROG
+.I "Debugging a Program"
+.SH DIAGNOSTICS
+.LP
+.BR adb ,
+when there is no current command or format,
+comments about inaccessible files, syntax errors,
+abnormal termination of commands, etc.
+Exit status is 0, unless last command failed or returned nonzero status.
+.PD
+.br
+.ne 5
+.SH NOTES
+.LP
+.LP
+.B adb
+should be changed to use the new
+format symbolic information generated by
+.BR  \-g .
+.SH BUGS
+.LP
+There does not seem to be any way to clear all breakpoints.
+.LP
+Since no shell is invoked to interpret the arguments of the
+.B :r
+command, the customary wild-card and variable expansions cannot occur.
+.LP
+Since there is little type-checking on addresses, using
+a sourcefile address in an inappropriate context
+may lead to unexpected results.
+.LP
+The
+.BI $c parameter-count
+command is a workaround.

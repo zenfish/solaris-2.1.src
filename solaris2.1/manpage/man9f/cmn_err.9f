@@ -1,0 +1,365 @@
+'\"macro stdmacro
+.\" @(#)cmn_err.9f 1.29 92/02/24 SMI;
+.\" Copyright 1989 AT&T
+.nr X
+.TH cmn_err 9F "21 Sep 1992"
+.SH NAME
+cmn_err, vcmn_err \- display an error message or panic the system
+.SH SYNOPSIS
+.nf
+.ft 4
+#include <sys/cmn_err.h>
+.ft 1
+.sp 0.5
+.BI "void cmn_err( int " level ", char *" format ", ...);"
+.LP
+.BI "void vcmn_err( int " level ", char *" format ", va_list " ap\c
+.BI ");"
+.fi
+.SH ARGUMENTS
+.SS cmn_err(\|)
+.TP
+.I "level"
+A constant defined in the
+.B "<sys/cmn_err.h>"
+header.
+.I "level"
+indicates the severity of the error
+condition.
+The four severity levels are:
+.RS 10
+.TP 12
+.B "CE_CONT"
+Used to continue another
+message or to display an informative message not connected with an error.
+.TP
+.B "CE_NOTE"
+Used to display a message preceded with
+.BR NOTICE .
+This message is used
+to report system events that do not necessarily require user action,
+but may interest the system administrator.  For example, a message saying that
+a sector on a disk needs to be accessed repeatedly before it can be
+accessed correctly might be noteworthy.
+.TP
+.B "CE_WARN"
+Used to display a message preceded with
+.BR WARNING .
+This message is used
+to report system events that require immediate attention, such as those where
+if an action is not taken, the system may panic.  For example,
+when a peripheral device does not initialize correctly, this level
+should be used.
+.br
+.ne 8
+.TP
+.B "CE_PANIC"
+Used to display a message preceded with
+.B "PANIC"
+or
+.BR "DOUBLE PANIC" ,
+and to panic the system.  Drivers should specify this level only under the most severe
+conditions or when debugging a driver.  A valid use of this level is when
+the system cannot continue to function.  If the error is recoverable,
+or not essential to continued system operation, do not panic the system.  This
+level halts multiuser processing.
+.RE
+.TP
+.I "format"
+The message to be displayed.
+By default, the message is sent both to the system console and to the
+kernel buffer
+.BR "putbuf" .
+If the first character in
+.I "format"
+is an '!\|' (exclamation point),
+the message goes only to
+.BR "putbuf" .
+If the first character in
+.I "format"
+is a '^\|' (circumflex),
+the message goes only to the console.
+If the first character is a '?\|' (question mark),
+and level is
+.BR CE_CONT ,
+the message is always sent to
+.BR "putbuf" ,
+but is only written to the console when the
+system has been booted in verbose mode.
+See
+.BR kernel (1M).
+If neither condition is met, the '?\|'
+character has no effect and is simply ignored.
+Except for the first character,
+the rules for
+.I "format"
+are the same as those for
+.BR printf (3S)
+strings.  To read
+.BR "putbuf" ,
+use the following
+.BR crash (1M)
+commands:
+.LP
+.RS 15
+.nf
+.B "od \-d putbufsz"
+.BI "od \-a putbuf " "size"
+.fi
+.RE
+.IP
+The first command returns the size of
+.B "putbuf"
+(the default is 2000 bytes).
+The second command uses the returned
+.I "size"
+to read
+.BR "putbuf" .
+.B "cmn_err"
+appends a
+.B "\\\\n"
+to each
+.IR "format" ,
+even when a message is sent to
+.BR "putbuf" ,
+except when
+.I "level"
+is
+.BR "CE_CONT" .
+.IP
+Valid conversion specifications are
+.BR "%s" ", " "%u" ", " "%d" ", "\c
+.BR "%b" ", " "%o" ", and " "%x" ". "
+.IP
+The \f4%b\f1 conversion specification allows bit values to
+be printed meaningfully. Each \f4%b\f1 takes an integer value
+and a format string from the argument list. The first character of
+the format string should be the output base encoded as a control character.
+This base is used to print the integer argument.
+The the remaining groups of characters in the format
+string consist of a bit number (between 1 and 32, also encoded as a
+control character) and the next characters (up to the next control character
+or '\\0') give the name of the bit field.  The string corresponding to the
+bit fields set in the integer argument is printed after the numerical value.
+See the examples below.
+.IP
+.BR cmn_err (\|)
+is otherwise
+similar to the
+.BR printf (3S)
+library subroutine in displaying
+messages on the system console or storing on
+.BR "putbuf" .
+.\" .TP
+.\" .I "args"
+.\" The set of arguments passed with the message being displayed.  Any
+.\" argument within the range of supported conversion specifications can
+.\" be passed.
+.SS vcmn_err(\|)
+.BR vcmn_err (\|)
+takes
+.IR level " and " format
+as described for
+.BR cmn_err (\|),
+but its third argument is different:
+.TP
+.I "ap"
+The var arg list passed to the function.
+.SH "INTERFACE LEVEL"
+.LP
+Architecture independent level 1 (DDI/DKI).
+.SH DESCRIPTION
+.IX "driver error messages" "display an error message or panic the system" "" "display an error message or panic the system \(em \fLcmn_err\fP"
+.LP
+.SS cmn_err(\|)
+.BR cmn_err (\|)
+displays a specified message on the console and/or stores it in
+the
+.B "putbuf"
+array.
+.BR cmn_err (\|)
+can also panic the system.
+.LP
+At times, a driver may encounter error conditions requiring the attention of a
+primary or secondary system console monitor.  These conditions may mean halting
+multiuser processing; however, this must be done with caution.  Except during
+the debugging stage, a driver should never stop the system.
+.LP
+.BR cmn_err (\|)
+with the
+.B "CE_CONT"
+argument can be used by
+driver developers as a driver code debugging tool.  However, using
+.BR cmn_err (\|)
+in this capacity can change system timing characteristics.
+.LP
+If
+.B "CE_PANIC"
+is set,
+.BR cmn_err (\|)
+stops the machine.
+.SS vcmn_err(\|)
+.BR vcmn_err (\|)
+is identical to
+.BR cmn_err (\|)
+except that it last argument
+.I ap
+is a pointer to a list of arguments.
+.SH "RETURN VALUES"
+None.  However, if an unknown
+.I "level"
+is passed to
+.BR cmn_err (\|),
+the following panic error message is displayed:
+.LP
+.RS
+.B "PANIC: unknown level in cmn_err (level="
+.I "level"
+.B ", msg="
+.I format\c
+.B ")"
+.RE
+.SH "CONTEXT"
+.LP
+.BR cmn_err (\|)
+can be called from user or interrupt context.
+.SH EXAMPLES
+.LP
+This first example shows how
+.BR cmn_err (\|)
+can record tracing and debugging
+information only in the
+.B "putbuf"
+(lines 15 and 16); display problems with
+a device only on the system console (line 21); or stop the system if a required
+device malfunctions (line 27).
+.LP
+.RS
+.\" ==== begin nroff version
+.if t .ig IG
+.nf
+.ft 4
+ 1  struct  device {               /* physical device registers layout */
+ 2          int      control;          /* physical device control word */
+ 3          int      status;            /* physical device status word */
+ 4          int      error;                 /* error codes from device */
+ 5          short    recv_char;       /* receive character from device */
+.br
+.ne 3
+ 6          short    xmit_char;        /* transmit character to device */
+ 7  };                                                   /* end device */
+ 8
+ 9  extern struct device xx_addr[];       /* physical device registers */
+10  extern int           xx_cnt;         /* number of physical devices */
+      . . .
+11  register struct device *rp;
+12  rp = xx_addr[(getminor(dev) >> 4) & 0xf];     /* get dev registers */
+13
+14  #ifdef DEBUG               /* in debugging mode, log function call */
+15       cmn_err(CE_NOTE, "!xx_open function call, dev = 0x%x", dev);
+16       cmn_err(CE_CONT, "! flag = 0x%x", flag);      /* continue msg */
+17  #endif  /* end DEBUG */
+18
+19                   /* display device power failure on system console */
+20     if ((rp->status & POWER) == OFF)
+21        cmn_err(CE_WARN, "xx_open: Power is OFF on device %d port %d",
+22                ((getminor(dev) >> 4) & 0xf), (getminor(dev) & 0xf));
+23
+24                          /* halt system if root device has bad VTOC */
+25                     /* send message to system console and to putbuf */
+26     if (rp->error == BADVTOC  &&  dev == rootdev)
+27        cmn_err(CE_PANIC, "xx_open: Bad VTOC on root device");
+.fi
+.ft
+.IG
+.\" ==== end nroff version
+.\" ==== begin troff versoin
+.if n .ig IG
+.nf
+.ft 4
+ 1  struct  device {         
+ 2          int      control;
+ 3          int      status; 
+ 4          int      error;  
+ 5          short    recv_char;
+.br
+.ne 3
+ 6          short    xmit_char;
+ 7  };                         
+ 8
+ 9  extern struct device xx_addr[]; 
+10  extern int           xx_cnt;    
+      . . .
+11  register struct device *rp;
+12  rp = xx_addr[(getminor(dev) >> 4) & 0xf];     /* get dev registers */
+13
+14  #ifdef DEBUG               /* in debugging mode, log function call */
+15       cmn_err(CE_NOTE, "!xx_open function call, dev = 0x%x", dev);
+16       cmn_err(CE_CONT, "! flag = 0x%x", flag);      /* continue msg */
+17  #endif  /* end DEBUG */
+18
+19                   /* display device power failure on system console */
+20     if ((rp->status & POWER) == OFF)
+21        cmn_err(CE_WARN, "xx_open: Power is OFF on device %d port %d",
+22                ((getminor(dev) >> 4) & 0xf), (getminor(dev) & 0xf));
+23
+24                          /* halt system if root device has bad VTOC */
+25                     /* send message to system console and to putbuf */
+26     if (rp->error == BADVTOC  &&  dev == rootdev)
+27        cmn_err(CE_PANIC, "xx_open: Bad VTOC on root device");
+.fi
+.ft
+.IG
+.\" ==== end troff version
+.RE
+.sp
+.LP
+The second example shows how to use the \f4%b\f1 conversion specification.
+Because of the leading '?\|'
+character in the format string, this message will always be logged, but
+it will only be displayed when the kernel is booted in verbose mode.
+.LP
+.RS
+.ft 4
+.nf
+cmn_err(CE_CONT, "?reg=0x%b\\n", regval, "\\020\\3Intr\\2Err\\1Enable");
+.fi
+.ft 1
+.RE
+.LP
+When \fIregval\fP is set to (decimal) \f413\f1, the following message would be
+printed:
+.LP
+.RS
+.ft 4
+.nf
+reg=0xd<Intr,,Enable>
+.fi
+.ft 1
+.RE
+.\".LP
+.\".FG "cmn_err \- display messages"
+.SH "SEE ALSO"
+.BR print (9E),
+.BR printf (3S),
+.BR crash (1M),
+.BR kernel (1M),
+.BR ddi_report_dev (9F).
+.LP
+.TZ DRIVER
+.SH NOTES
+.LP
+.BR cmn_err (\|)
+does not accept length specifications in
+conversion specifications.  For example,
+.B "%3d"
+is ignored.
+.SH BUGS
+.LP
+The symbols
+.B putbuf
+and
+.B putbufsz
+may not be defined in all kernels.
+On some implementations, the kernel message buffer begins at
+.BR "msgbuf+0x14" .

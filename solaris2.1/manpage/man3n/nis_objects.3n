@@ -1,0 +1,608 @@
+.\" @(#)nis_objects.3n 1.25 92/10/06 SMI; new for SunOS 5.0
+.TH nis_objects 3N "26 Sep 1992"
+.SH NAME
+nis_objects \- NIS+ object formats
+.SH SYNOPSIS
+.B /usr/include/rpcsvc/nis_objects.x
+.br
+.B typedef char *nis_name;
+.SH DESCRIPTION
+.IX "NIS+ object formats" "nis_objects" "" "\(em \fLnis_objects\fP"
+.SS "Common Attributes"
+.LP
+The
+.SM NIS+
+service uses a variant record structure to hold the contents of the
+objects that are used by the
+.SM NIS+
+service.
+These objects all share a common structure which defines a
+set of attributes that all objects possess.
+The
+.B nis_object
+structure contains the following members:
+.LP
+.nf
+.ft 4
+.\"struct nis_object {
+	nis_oid		zo_oid;
+	nis_name	zo_name;
+	nis_name	zo_owner;
+	nis_name	zo_group;
+	nis_name	zo_domain;
+	u_long		zo_access;
+	u_long		zo_ttl;
+	objdata		zo_data;
+
+.ft
+.fi
+.LP
+In this structure, the first member \f4zo_oid\f1, is a 64 bit number
+that uniquely identifies this instance of the object on this server.
+This member is filled in by the server when the object is created and
+changed by the server when the object is modified. When used in conjunction
+with the object's name and domain it uniquely identifies the object 
+in the entire
+.SM NIS+
+namespace.
+.LP
+The second member,
+.BR zo_name ,
+contains the leaf name of the object. This name is 
+\f2never\f1 terminated with a `.' (dot). When an object is created or
+added to the namespace, the client library will automatically fill in 
+this field and the domain name from the name that was passed to
+the function.
+.LP
+.B zo_domain
+contains the name of the 
+.SM NIS+
+domain to which this object belongs. This information is useful when tracking
+the parentage of an object from a cache.
+When used in conjunction with
+the members \f4zo_name\f1 and 
+.BR zo_oid ,
+it uniquely identifies an object. 
+The root domain is
+represented by the null string (a single null byte). This makes it possible
+to always reconstruct the name of an object by using the code fragment
+.IP
+.B
+sprintf(buf,"%s.%s", obj\(->zo_name, obj\(->zo_domain);
+.LP
+The 
+.B zo_owner
+and
+.B zo_group
+members contain the 
+.SM NIS+
+names of the object's principal owner and group owner, respectively.
+Both names \f2must be\f1 
+.SM NIS+
+fully qualified names. However, neither name can be used directly
+to identify the object they represent. This stems from the condition
+that 
+.SM NIS+
+uses itself to store information that it exports.
+.LP
+The \f4zo_owner\f1 member contains a fully qualified
+.SM NIS+
+name of the form \f2principal.domain\f1. This name is called a
+.SM NIS+
+principal name and is used to identify authentication information
+in a credential table. When the server constructs a search
+query of the form
+.IP
+.BI "[cname=" "principal" "],cred.org_dir." "domain" "."
+.LP
+The query will return to the server credential information about
+\f2principal\f1 for all flavors of
+.SM RPC
+authentication that are in use by that principal.
+When an
+.SM RPC
+request is made to the server, the authentication flavor is extracted
+from the request and is used to find out the
+.SM NIS+
+principal name of the client.
+For example, if the client is using the 
+.SM AUTH_DES
+authentication flavor, it will include in the authentication credentials
+the network name or \f2netname\f1 of the user making the request.
+This netname will be of the form
+.IP
+.BI "unix." "UID" "\&@" "domain"
+.LP
+The 
+.SM NIS+
+server will then construct a query on the credential database of
+the form
+.IP
+.BI "[auth_name=" "netname" ",auth_type=AUTH_DES],cred.org_dir." "domain" "."
+.LP
+This query will return an entry which contains a principal name in the
+first column. This
+.SM NIS+
+principal name is used to control access to 
+.SM NIS+
+objects. 
+.LP
+The group owner for the object is treated differently.
+The group owner member is optional (it should be the null string if
+not present) but must be fully qualified if present. A group name
+takes the form
+.IP
+.I "group.domain."
+.LP
+which the server then maps into a name of the form
+.IP
+.IB "group" ".groups_dir." "domain." 
+.LP
+The purpose of this mapping is to prevent
+.SM NIS+
+group names from conflicting with user specified domain or table
+names. For example, if a domain was called
+\f2engineering.foo.com.\f1, then without the mapping a
+.SM NIS+
+group of the same name to represent members of engineering would not be possible.
+The contents of groups are lists of
+.SM NIS+
+principal names which are used exactly like the \f4zo_owner\f1 name
+in the object.
+See
+.BR nis_groups (3N)
+for more details.
+.LP
+The \f4zo_access\f1 member contains the bitmask of access rights assigned
+to this object. There are four access rights defined, and four are 
+reserved for future use and must be zero. This group of 8 access rights 
+can be granted to four categories of client. These categories are the
+object's owner, the object's group owner, all authenticated clients (world), 
+and all unauthenticated clients (nobody). Note that access granted to 
+``nobody'' is really access granted to everyone, authenticated 
+and unauthenticated clients.
+.LP
+The \f4zo_ttl\f1 member contains the number of seconds that the object
+can ``live'' in a cache before it is expired. This value is called
+the time to live for this object. This number is particularly
+important on group and directory (domain) objects. When an object is 
+cached, the current time is added to the value in \f4zo_ttl\f1. Then
+each time the cached object is used, the time in \f4zo_ttl\f1 is compared
+with the current time. If the current time is later than the time in
+\f4zo_ttl\f1 the object is said to have expired and the cached copy
+should not be used. 
+.LP
+Setting the
+.SM TTL
+is somewhat of an art. You can think of it as the
+``half life'' of the object, or half the amount of time you believe
+will pass before the object changes. The benefit of setting the ttl
+to a large number is that the object will stay in a cache for long
+periods of time. The problem with setting it to a large value is that
+when the object changes it will take a long time for the caches to
+flush out old copies of that object. The problems and benefits are
+reversed for setting the time to a small value. Generally setting
+the value to 43200 (12 hrs) is reasonable for things that change
+day to day, and 3024000 is good for things that change week to 
+week. Setting the value to 0 will prevent the object from ever being
+cached since it would expire immediately.
+.LP
+The \f4zo_data\f1 member is a discriminated union with the following
+members:
+.LP
+.nf
+.ta .5i +.5i +.5i +1i
+.ft 4
+.\"struct objdata {
+	zotypes zo_type;
+	union {
+		struct directory_obj	di_data;
+		struct group_obj	gr_data;
+		struct table_obj	ta_data;
+		struct entry_obj	en_data;
+		struct link_obj	li_data;
+		struct {
+			u_int	po_data_len;
+			char	*po_data_val;
+		} po_data;
+	} objdata_u;
+
+.ft
+.fi
+.LP
+The union is discriminated based on the type value contained in \f4zo_type\f1.
+There six types of objects currently defined in the
+.SM NIS+
+service. These types are the directory, link, group, table, entry, and
+private types. All object types define a structure that contains data 
+specific to that type of object. The simplest are private objects which
+are defined to contain a variable length array of octets. Only the owner of
+the object is expected to understand the contents of a private object. The
+following section describe the other five object types in more significant
+detail.
+.SS Directory Objects
+.LP
+The first type of object is the \f2directory\f1 object.
+This object's variant part is defined as follows:
+.LP
+.nf
+.ta .5i +.5i +.5i +1i
+.ft 4
+enum nstype {
+	UNKNOWN = 0,
+	NIS = 1,
+	SUNYP = 2,
+	DNS = 4,
+	X500 = 5,
+	DNANS = 6,
+	XCHS = 7,
+
+typedef enum nstype nstype;
+ 
+struct oar_mask {
+	u_long	oa_rights;
+	zotypes	oa_otype;
+
+typedef struct oar_mask oar_mask;
+ 
+struct endpoint {
+	char *uaddr;
+	char *family;
+	char *proto;
+
+typedef struct endpoint endpoint;
+ 
+struct nis_server {
+	nis_name name;
+	struct {
+		u_int ep_len;
+		endpoint *ep_val;
+	} ep;
+	u_long key_type;
+	netobj pkey;
+
+typedef struct nis_server nis_server;
+        
+struct directory_obj {
+	nis_name do_name;
+	nstype do_type;
+	struct {
+		u_int do_servers_len;
+		nis_server *do_servers_val;
+	} do_servers;
+	u_long do_ttl;
+	struct {
+		u_int do_armask_len;
+		oar_mask *do_armask_val;
+	} do_armask;
+
+.ft
+.fi
+.LP
+The main structure contains five primary members, \f4do_name\f1, 
+\f4do_type\f1,
+\f4do_servers\f1,
+\f4do_ttl\f1, and
+\f4do_armask\f1.
+The information in the \f4do_servers\f1 structure is sufficient for
+the client library to create a network connection with the named
+server for the directory.
+.LP
+The \f4do_name\f1 member contains the name of the directory or domain 
+represented
+in a format that is understandable by the type of nameservice serving
+that domain. In the case of
+.SM NIS+
+domains, this is the same as the name that can be composed using the
+\f4zo_name\f1 and
+\f4zo_domain\f1 members. For other name services, this name will be a name
+that they understand. For example, if this were a directory object describing
+an X.500 namespace that is ``under'' the 
+.SM NIS+
+directory \f2eng.sun.com.\f1, this name might contain 
+``/C=US, /O=Sun Microsystems, /OU+Engineering/''.
+The type of nameservice that is being described is determined by the
+value of the member \f4do_type\f1.
+.LP
+The \f4do_servers\f1 structure contains two members. \f4do_servers_val\f1
+is an array of \f2nis_server\f1 structures; \f4do_servers_len\f1 is the
+number of cells in the array.
+The \f2nis_server\f1 structure is designed to contain enough information
+such that machines on the network providing name services can
+be contacted without having to use a name service. In the case of
+.SM NIS+
+servers, this information is the name of the machine in \f2name\f1,
+its public key for authentication in \f2pkey\f1, and a variable length
+array of endpoints, each of which describes the network endpoint
+for the \f4rpcbind\f1 daemon on the named machine. The client library
+uses the addresses to contact the server using a transport that both
+the client and server can communicate on and then queries the \f4rpcbind\f1
+daemon to get the actual transport address that the server is using.
+.LP
+Note that the first server in the \f2do_servers\f1 list is always the
+master server for the directory.
+.LP
+The \f2key_type\f1 field describes the type of key stored in the
+\f2pkey\f1 netobj (see
+.B /usr/include/rpcs/xdr.h
+for a definition of the network object structure).
+Currently supported types are
+.SB NIS_PK_NONE
+for no public key and
+.SB NIS_PK_DH
+for a Diffie-Hellman type public key.
+.LP
+The \f4do_ttl\f1 member contains a copy of the 
+\f4zo_ttl\f1 member from the common attributes. This is the duplicated so
+that the cache manager needs to cache the variant part of the directory
+object.
+.LP
+The \f4do_armask\f1 structure contains two members. \f4do_armask_val\f1 is
+an array of \f4oar_mask\f1 structures; \f4do_armask_len\f1 is the number of
+cells in the array. The \f4oar_mask\f1 structure contains two
+members: \f4oa_rights\f1 specifies the access rights allowed for
+objects of type \f4oa_otype\f1. These access rights are used for
+objects of the given type in the directory when they are
+present in this array.
+.LP
+The granting of access rights for objects contained within a
+directory is actually two-tiered.  If the directory object
+itself grants a given access right (using the \f4zo_access\f1 member in
+the \f4nis_object\f1 structure representing the directory), then all
+objects within the directory are allowed that access. Otherwise,
+the \f4do_armask\f1 structure is examined to see if the access is
+allowed specifically for that type of structure.  This allows
+the administrator of a namespace to set separate policies for
+different object types, for example, one policy for the creation of
+tables and another policy for the creation of other directories.
+.SS Link Objects
+.LP
+Link objects provide a means of providing \f2aliases\f1 or symbolic
+links within the namespace. Their variant part is defined as follows.
+.LP
+.nf
+.ft 4
+struct link_obj {
+	zotypes li_rtype;
+	struct {
+		u_int li_attrs_len;
+		nis_attr *li_attrs_val;
+	} li_attrs;
+	nis_name li_name;
+
+.ft
+.fi
+.LP
+The \f4li_rtype\f1 member contains the object type of the object pointed
+to by the link. This is only a hint, since the object which the link
+points to may have changed or been removed.
+The fully qualified name of the object (table or otherwise) is specified
+in the member \f4li_name\f1.
+.LP
+.SM NIS+
+links can point to either other objects within the
+.SM NIS+
+namespace, or to entries within a
+.SM NIS+
+table.
+If the object pointed to by the link is a table and the member \f4li_attrs\f1
+has a nonzero number of attributes (index name/value pairs) specified, the
+table is searched when this link is followed. All entries which
+match the specified search pattern are returned.
+Note, that unless the flag 
+.SB FOLLOW_LINKS
+is specified, the 
+.BR nis_lookup (3N)
+function will always return non-entry objects. 
+.SS Group Objects
+.LP
+Group objects contain a membership list of 
+.SM NIS+
+principals. The group objects' variant part is defined as follows.
+.LP
+.ft 4
+.nf
+struct group_obj {
+	u_long gr_flags;
+	struct {
+		u_int gr_members_len;
+		nis_name *gr_members_val;
+	} gr_members;
+
+.fi
+.ft
+.LP
+The \f4gr_flags\f1 member contains flags that are currently unused.
+The \f4gr_members\f1 structure
+contains the list of principals. For a complete description
+of how group objects are manipulated see 
+.BR nis_groups (3N).
+.SS Table Objects
+.LP
+The
+.SM NIS+
+table object is analogous to a
+.SM YP
+map. The differences stem from the access controls,
+and the variable schemas that
+.SM NIS+
+allows.
+The table objects data structure is defined as follows:
+.LP
+.nf
+.ft 4
+#define TA_BINARY 1
+#define TA_CRYPT 2
+#define TA_XDR 4
+#define TA_SEARCHABLE 8
+#define TA_CASE 16
+
+struct table_col {
+	char *tc_name;
+	u_long tc_flags;
+	u_long tc_rights;
+
+typedef struct table_col table_col;
+                   
+struct table_obj { 
+	char *ta_type;
+	u_int ta_maxcol;
+	u_char ta_sep;
+	struct {   
+		u_int ta_cols_len;
+		table_col *ta_cols_val;
+	} ta_cols; 
+	char *ta_path;
+
+.ft
+.fi
+.LP
+The \f4ta_type\f1 member contains a string that identifies the type of
+entries in this table.
+.SM NIS+
+does not enforce any policies as to the contents of this string. However,
+when entries are added to the table, the
+.SM NIS+
+service will check to see that they have the same ``type'' as the table
+as specified by this member.
+.LP
+The structure \f4ta_cols\f1 contains two members. \f4ta_cols_val\f1 is
+an array of \f4table_col\f1 structures. The length of the array
+depends on the number of columns in the table; it is defined
+when the table is created and is stored in \f4ta_cols_len\f1.
+\f4ta_maxcol\f1 also contains the number of columns in the table
+and always has the same value as \f4ta_cols_len\f1.
+Once the table is created, this length field cannot be changed.
+.LP
+The \f4ta_sep\f1 character is used by client applications that wish to
+print out an entry from the table. Typically this is either space (`` '')
+or colon (``:'').
+.LP
+The \f4ta_path\f1 string defines a concatenation path for tables. This
+string contains an ordered list of fully qualified table names, separated
+by colons, that are to be searched if a search on this table fails to
+match any entries. This path is only used with the flag
+.SB FOLLOW_PATH
+with a 
+.B nis_list(\|)
+call. See 
+.BR nis_tables (3N)
+for information on these flags.
+.LP
+In addition to checking the type, the service will  check  that
+the number of columns in an entry is the same as those in the
+table before allowing that entry to be added.
+.LP
+Each column has associated with it a name in \f4tc_name\f1,
+a set of flags in \f4tc_flags\f1, and a set of access rights in
+\f4tc_rights\f1. The name should be indicative of the contents of that
+column.
+.LP
+The
+.SB TA_BINARY
+flag indicates that data in the column is binary (rather than text).
+Columns that are searchable cannot contain binary data. The
+.SB TA_CRYPT
+flag specifies that the information in this column should be encrypted
+prior to sending it over the network. This flag has no effect in the
+export version of
+.SM NIS+.
+The 
+.SB TA_XDR
+flag is used to tell the client application that the data in this column
+is encoded using the XDR protocol. The
+.SB TA_BINARY
+flag must be specified with the XDR flag. Further, by convention, the
+name of a column that has the
+.SB TA_XDR
+flag set is the name of the XDR function that will decode the data
+in that column.
+.LP
+The 
+.SB TA_SEARCHABLE
+flag specifies that values in this column can be searched. Searchable
+columns must contain textual data and must have a name associated with
+them. The flag
+.SB TA_CASE
+specifies that searches involving this column ignore the case of the
+value in the column.
+At least one of the columns in the table should be searchable.
+Also, the combination of all searchable column values should uniquely
+select an entry within the table.
+.SS Entry Objects
+.LP
+Entry objects are stored in tables.
+The structure used to define the entry
+data is as follows.
+.LP
+.nf
+.ft 4
+#define EN_BINARY 1
+#define EN_CRYPT 2
+#define EN_XDR 4
+#define EN_MODIFIED 8
+ 
+struct entry_col {
+        u_long ec_flags; 
+        struct {
+                u_int ec_value_len;
+                char *ec_value_val;
+        } ec_value;
+
+typedef struct entry_col entry_col;
+ 
+struct entry_obj {
+        char *en_type; 
+        struct {
+                u_int en_cols_len;
+                entry_col *en_cols_val;
+        } en_cols; 
+
+.ft
+.fi
+.LP
+The \f4en_type\f1 member contains a string that specifies the type
+of data this entry represents. The
+.SM NIS+
+server will compare this string to the type string specified in the
+table object and disallow any updates or modifications if they differ.
+.LP
+The \f4en_cols\f1 structure contains two members: \f4en_cols_len\f1
+and \f4en_cols_val\f1. \f4en_cols_val\f1 is an array of \f4entry_col\f1
+structures.  \f4en_cols_len\f1 contains a count of the number of
+cells in the \f4en_cols_val\f1 array and reflects the number of
+columns in the table -- it always contains the same value as
+the \f4table_obj.ta_cols.ta_cols_len\f1 member from the table which
+contains the entry.
+.LP
+The \f4entry_col\f1 structure contains information about the entry's
+per-column values. \f4ec_value\f1 contains information about a
+particular value.  It has two members: \f4ec_value_val\f1, which is
+the value itself, and \f4ec_value_len\f1, which is the length (in
+bytes) of the value. \f4entry_col\f1 also contains the member
+\f4ec_flags\f1, which contains a set of flags for the entry.
+.LP
+.br
+.ne 7
+The flags in \f4ec_flags\f1 are primarily used when adding or modifying 
+entries in a table. All columns that have the flag
+.SB EN_CRYPT
+set will be encrypted prior to sending them over the network. Columns
+with
+.SB EN_BINARY
+set are presumed to contain binary data.
+The server will ensure that the
+column in the table object specifies binary data prior to allowing the
+entry to be added. When modifying entries in a table, only those columns
+that have changed need be sent to the server. Those columns should each
+have the
+.SB EN_MODIFIED
+flag set to indicate this to the server.
+.SH "SEE ALSO"
+.BR nis (1),
+.BR nis_admin (3N)
+.BR nis_groups (3N),
+.BR nis_names (3N),
+.BR nis_server (3N),
+.BR nis_subr (3N),
+.BR nis_tables (3N)

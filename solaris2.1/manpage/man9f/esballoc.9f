@@ -1,0 +1,122 @@
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.nr X
+.TH esballoc 9F "11 Apr 1991"
+.SH NAME
+esballoc \- allocate a message block using a caller-supplied buffer
+.SH SYNOPSIS
+.nf
+.na
+.ft 3
+#include <sys/stream.h>
+.ft 1
+.sp 0.5
+.BI "mblk_t *esballoc(unsigned char *" base ", int " size ", int " pri\c
+.BI  ", frtn_t *" fr_rtnp ");"
+.ad
+.fi
+.SH ARGUMENTS
+.TP
+.I "base"
+Address of user supplied data buffer.
+.TP
+.I "size"
+Number of bytes in data buffer.
+.TP
+.I "pri"
+Priority of allocation request (to be used by 
+.BR allocb (9F)
+function, called by 
+.BR "esballoc" (\|)).
+.TP
+.I "fr_rtnp"
+Free routine data structure.
+.SH "INTERFACE LEVEL"
+.LP
+Architecture independent level 1 (DDI/DKI).
+.SH DESCRIPTION
+.IX "STREAMS message blocks" "attach a user-supplied data buffer in place" "" "attach a user-supplied data buffer in place \(em \fLesballoc\fP"
+.BR "esballoc" (\|)
+creates a STREAMS message and attaches a user-supplied
+data buffer in place of a STREAMS data buffer.
+It calls 
+.BR allocb (9F)
+to get a message and data block header only.
+The user-supplied data buffer, pointed to by 
+.IR "base" ,
+is used as the data buffer for the message.
+.LP
+When 
+.BR freeb (9F)
+is called to free the message, the driver's message
+freeing routine (referenced through the 
+.B "free_rtn"
+structure) is called, with appropriate arguments, to free the data buffer.
+.LP
+The 
+.B "free_rtn"
+structure includes the following members:
+.LP
+.RS
+.ft 3
+.nf
+	void (*free_func)(); /* user's freeing routine */
+	char *free_arg;      /* arguments to free_func() */
+.fi
+.ft 
+.RE
+.LP
+Instead of requiring a specific number of arguments, the 
+.B "free_arg"
+field is defined of type 
+.BR "char *" .
+This way, the driver can pass a pointer to a structure if more than one
+argument is needed.
+.LP
+The method by which
+.B free_func
+is called is
+implementation-specific. The module writer must not assume that
+free_func will or will not be called directly from STREAMS utility
+routines like
+.BR freeb (9F)
+which free a message block.
+.LP
+.B free_func
+must not call another modules put
+procedure nor attempt to acquire a private module lock which may
+be held by another thread across a call to a STREAMS utility
+routine which could free a message block. Otherwise, the
+possibility for lock recursion and/or deadlock exists.
+.LP
+.B free_func
+must not access any dynamically allocated
+data structure that might no longer exist when it runs.
+.LP
+.SH "RETURN VALUES"
+On success, a pointer to the newly allocated message block is returned.
+On failure, 
+.B "NULL"
+is returned.
+.SH "CONTEXT"
+.LP
+.B "esballoc(\|)"
+can be called from user or interrupt context.
+.SH SEE ALSO
+.BR allocb (9F),
+.BR freeb (9F),
+.BR datab (9S),
+.BR free_rtn (9S)
+.LP
+.TZ DRIVER
+.br
+.TZ STREAMS
+.SH WARNINGS
+.LP
+The 
+.BR "free_func" (\|)
+must be defined in kernel
+space, should be declared 
+.B "void"
+and accept one argument.  It has
+no user context and must not sleep.

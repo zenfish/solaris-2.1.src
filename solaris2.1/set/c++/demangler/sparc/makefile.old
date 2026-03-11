@@ -1,0 +1,58 @@
+#ident	"@(#)C++env:tools/demangler/makefile	1.2"
+#ident	"@(#)makefile.old	1.2	91/04/18 SMI"
+# 
+#  C++ Demangler Source Code
+#  @(#)master	1.5
+#  7/27/88 13:54:37
+#
+CC	= cc
+COPTS	= -O
+SRC	= ../src
+HDRS	= $(SRC)/elf_dem.h $(SRC)/String.h
+TARGETS = dem c++filt errfilt libmangle.a
+
+is_bsd = test $(SYS) = BSD
+
+.INIT: $(HDRS)
+
+all: $(TARGETS)
+
+OFILES= nplist.o String.o demangle.o args.o strtol.o
+
+libmangle.a: $(OFILES)
+	rm -f libmangle.a
+	ar cr libmangle.a `lorder $(OFILES) | tsort`
+	if $(is_bsd) ; then ranlib libmangle.a; fi
+
+dem: dem.o config.o libmangle.a
+	$(CC) $(COPTS) -o dem dem.o config.o libmangle.a
+
+c++filt: c++filt.o config.o libmangle.a
+	$(CC) $(COPTS) -o c++filt c++filt.o config.o libmangle.a
+
+config.o: ../../config.c
+	rm -f config.*
+	ln ../../config.c .
+	$(CC) -c config.c
+
+../../config.c: ../../CONFIG.c
+	@sed -e "s?VERSION?${VERSION}?g" -e "s?DATE?${DATE}?g" \
+             < ../../CONFIG.c > ../../config.c
+
+errfilt: $(SRC)/errfilt.c
+	$(CC) $(COPTS) -o errfilt $(SRC)/errfilt.c
+
+%.o : $(SRC)/%.c
+	$(CC) $(COPTS) -c -I$(SRC) $<
+
+clean:
+	rm -f $(TARGETS) *[ao]
+
+sccsclean:
+	rm -f $(TARGETS) *[ao] $(SRC)/*.[ch]
+
+clobber: clean
+	rm -f $(TARGETS)
+
+cpio: dem.cpio
+	cat files | cpio -ocvu > dem.cpio

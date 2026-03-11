@@ -1,0 +1,69 @@
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.nr X
+.TH getrbuf 9F "11 Apr 1991"
+.SH NAME
+getrbuf \- get a raw buffer header 
+.SH SYNOPSIS
+.nf
+.na
+.ft B
+#include <sys/buf.h>
+#include <sys/kmem.h>
+#include <sys/ddi.h>
+.ft R
+.sp 0.5
+.BI "struct buf *getrbuf(long " sleepflag ");"
+.ad
+.fi
+.SH ARGUMENTS
+.TP 10
+.I "sleepflag"
+Indicates whether driver should sleep for free space.
+.SH "INTERFACE LEVEL"
+.LP
+Architecture independent level 1 (DDI/DKI).
+.SH DESCRIPTION
+.IX "raw buffer" "get a raw buffer header" "" "get a raw buffer header \(em \fLgetrbuf\fP"
+.IX "getrbuf" "" "\fLgetrbuf\fP \(em get a raw buffer header"
+.LP
+.B getrbuf(\|)
+allocates the space for a buffer header to the caller.  It is used in
+cases where a block driver is performing raw (character interface) I/O
+and needs to set up a buffer header that is not associated with the
+buffer cache.
+.LP
+.BR getrbuf (\|)
+calls 
+.BR kmem_alloc (9F)
+to perform the memory allocation.  
+.BR "kmem_alloc" (\|)
+requires the information included in the
+.I "sleepflag"
+argument.  If 
+.I "sleepflag"
+is set to
+.BR "KM_SLEEP" ,
+the driver may sleep until the space is freed up.  If
+.I "sleepflag"
+is set to  
+.BR "KM_NOSLEEP" ,
+the driver will not
+sleep.  In either case, a pointer to the allocated space is returned or
+.B "NULL"
+to indicate that no space was available.
+.SH "RETURN VALUES"
+.B getrbuf(\|)
+returns a pointer to the allocated buffer header, or 
+.B "NULL"
+if no space is available.
+.SH "CONTEXT"
+.LP
+.B "getrbuf(\|)"
+can be called from user or interrupt context. (Drivers must not allow
+.B "getrbuf(\|)" 
+to sleep if called from an interrupt routine.)
+.SH SEE ALSO
+.BR freerbuf (9F),
+.BR kmem_alloc (9F),
+.BR kmem_free (9F)

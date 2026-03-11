@@ -1,0 +1,1020 @@
+#!/bin/sh
+psh "$@" << '%EOF'
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%
+% This file is a product of Sun Microsystems, Inc. and is provided for
+% unrestricted use provided that this legend is included on all tape
+% media and as a part of the software program in whole or part.  Users
+% may copy or modify this file without charge, but are not authorized to
+% license or distribute it to anyone else except as part of a product
+% or program developed by the user.
+%
+% THIS FILE IS PROVIDED AS IS WITH NO WARRANTIES OF ANY KIND INCLUDING THE
+% WARRANTIES OF DESIGN, MERCHANTIBILITY AND FITNESS FOR A PARTICULAR
+% PURPOSE, OR ARISING FROM A COURSE OF DEALING, USAGE OR TRADE PRACTICE.
+%
+% This file is provided with no support and without any obligation on the
+% part of Sun Microsystems, Inc. to assist in its use, correction,
+% modification or enhancement.
+%
+% SUN MICROSYSTEMS, INC. SHALL HAVE NO LIABILITY WITH RESPECT TO THE
+% INFRINGEMENT OF COPYRIGHTS, TRADE SECRETS OR ANY PATENTS BY THIS FILE
+% OR ANY PART THEREOF.
+%
+% In no event will Sun Microsystems, Inc. be liable for any lost revenue
+% or profits or other special, indirect and consequential damages, even
+% if Sun has been advised of the possibility of such damages.
+%
+% Sun Microsystems, Inc.
+% 2550 Garcia Avenue
+% Mountain View, California  94043
+%
+%
+% @(#)fontview 1.21 92/09/03
+%
+% Copyright (c) 1991 by Sun Microsystems, Inc.
+%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+/NeWS 3 0 findpackage beginpackage
+/TNTCore 3 0 findpackage beginpackage
+/TNT 3 0 findpackage beginpackage
+ClassFramebuffer pop
+
+/progversion (2.0) def
+/progname (fontview) def
+
+% setup i18n
+/BeginLocale framebuffer send
+/TNTdemos.I18N.MessageDir
+/fontview.i18n.messagedir
+/string /getvalue DefaultsService send not {
+    (OPENWINHOME) {getenv} stopped {pop (/usr/openwin)} if
+    (/lib/locale) append
+} if
+/tnt.fontview bindtextdomain
+
+/busyCursor {
+    /Busy /setvisualstate propWin send
+    /Busy /setvisualstate gridWin send
+    /Busy /setvisualstate mainWin send
+    /busy /setcursor propWin send
+    /busy /setcursor gridWin send
+    /busy /setcursor mainCanvas send
+} def
+
+/clearCursor {
+    /Active /setvisualstate propWin send
+    /Active /setvisualstate gridWin send
+    /Active /setvisualstate mainWin send
+    null /setcursor propWin send
+    null /setcursor gridWin send
+    null /setcursor mainCanvas send
+} def
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+/ClassI18NPopupWindow ClassPopupWindow nullarray classbegin
+
+    /WinLabel null def
+
+    /setlabel { % override
+	/BeginLocale self send
+	dup /WinLabel exch promote
+	gettext /setlabel super send
+	/EndLocale self send
+    } def
+
+    /LocaleChanged {
+	/LocaleChanged super send
+	WinLabel /setlabel self send
+	/adjustsize self send
+    } def
+
+    /display_popup { % side? -> -
+	/reshaped? self send not {
+	    /location SuperWindow send
+	    /size SuperWindow send		% s x y w h (main_win)
+	    xyadd				% s urx ury (main_win)
+	    /preferredsize self send
+	    4 index {pop 0} {exch pop 0 exch} ifelse
+	    xysub				% s llx lly (prop_win)
+	    2 copy /preferredsize self send xyadd % s llx lly urx ury
+	    /bbox Parent send xyadd		% ...fw fh
+	    3 -1 roll lt 3 1 roll gt or {	% extends out top or right
+		pop pop
+		/location SuperWindow send
+		/size SuperWindow send		% s x y w h (main_win)
+		4 index {pop 0}	{exch pop 0 exch} ifelse
+		xyadd				% s lrx lry (main_win)
+		/preferredsize self send xysub	% s llx lly (prop_win)
+	    } if
+	    /preferredsize self send /reshape self send
+	} if
+	/pin self send
+	/totop self send
+	/map self send
+	pop
+    } def
+
+classend def
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+/FontName /Times-Roman def
+/FontEncoding /Default def
+/Text (a) def
+
+% dictionary of things interested in changes to above values:
+/FontTargets 10 dict def
+
+/SmokeCanvas ClassCanvas nullarray classbegin
+
+    /BackgroundColor 1 1 1 rgbcolor def
+
+    /preferredsize { % - => w h
+	300 300			% arbitrary...
+    } def
+
+    /FontSize 0 def
+    /FH 0 def
+    /FA 0 def
+    /FD 0 def
+    /X 0 def
+    /Y 0 def
+    /W 0 def
+    /H 0 def
+
+    /validate { % - => -
+	/validate super send
+	gsave self setcanvas
+	    size					% w h
+	    /H exch cvi promote				% w
+	    /W exch cvi promote				% -
+
+	    /FontSize
+		H .8 mul
+		FontName findfont 1000 scalefont fontheight
+		1000 div dup 0.0 eq {pop 1} if div
+		cvi promote				% -
+	    /TextFont
+		FontName findfont
+		FontEncoding encodefont
+		FontSize scalefont promote		% -
+
+	    /FH TextFont fontheight promote		% -
+	    /FA TextFont fontascent promote		% -
+	    /FD TextFont fontdescent promote		% -
+
+	    H FH sub 2 div cvi				% h-to-bottom
+	    FD add					% h-to-baseline
+	    /Y exch cvi promote				% -
+	    /X W .2 mul cvi promote			% -
+	grestore
+    } def
+
+    /Paint { % - => -
+	gsave %++%
+	    TextFont setfont
+	    BackgroundColor FillCanvas
+	    % draw the ascent top line:
+	    0 Y FA add moveto W Y FA add lineto
+	    % draw the baseline:
+	    0 Y moveto W Y lineto
+	    % draw the descent bottom line:
+	    0 Y FD sub moveto W Y FD sub lineto
+	    % draw the left edge line:
+	    X 0 moveto X H lineto
+	    FontRuleColor setcolorobject stroke
+	    mark {
+		% draw the character width line:
+		Text stringwidth pop X add dup 0 moveto H lineto stroke
+		% draw the character bounding box:
+		X Y moveto
+		Text stringbbox
+		4 2 roll X Y xyadd 4 2 roll
+		rectpath
+		StrRuleColor setcolorobject stroke
+		% draw the character:
+		X Y moveto
+		ForegroundColor setcolorobject
+		Text show}
+	    stopped cleartomark
+	grestore %--%
+    } def
+
+    /Keyable? true def
+
+    /KeyStart { pop [/StandardKey /ComposedChar] true } def
+
+    /StandardKey { % event => -
+	/Name get 1 string dup 0 4 -1 roll put
+	dup Text ne {
+	    /Text exch store
+	    FontTargets {pop /TextChanged exch send} forall
+	}{pop} ifelse
+    } def
+
+    /TextChanged { % - => -
+	paint
+    } def
+
+    /FontChanged { % - => -
+	invalidate
+	paint
+    } def
+
+    /EncodingChanged { % - => -
+	/FontChanged self send
+    } def
+
+    /FontRuleColor {
+	Color {
+	    0 .8 0 rgbcolor dup /FontRuleColor exch promote
+	} {
+	    ForegroundColor
+	} ifelse
+    } def
+
+    /StrRuleColor {
+	Color {
+	    .8 0 0 rgbcolor dup /StrRuleColor exch promote
+	} {
+	    ForegroundColor
+	} ifelse
+    } def
+
+    /cnamebuf 255 string def
+    /CharName { % - => string
+	TextFont /Encoding get dup null eq {
+	    pop Text
+	}{
+	    Text 0 get get cnamebuf cvs
+	} ifelse
+    } def
+	
+classend def
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+/SmokeWindow ClassBaseWindow nullarray classbegin
+
+    /WinLabel  null def
+    /IconLabel null def
+
+    /setlabel {
+	/BeginLocale self send
+	dup /WinLabel exch promote
+	gettext /setlabel super send
+	/EndLocale self send
+    } def
+
+    /seticonlabel {
+	/BeginLocale self send
+	dup /IconLabel exch promote
+	gettext /seticonlabel super send
+	/EndLocale self send
+    } def
+
+    /LocaleChanged {
+	/LocaleChanged super send
+	WinLabel /setlabel self send
+	IconLabel /seticonlabel self send
+	/adjustsize self send
+    } def
+
+    /FontChanged {
+	/CharName /Center /client self send pop send
+	FontName 255 string cvs
+	setfooter
+    } def
+
+    /TextChanged {
+	/CharName /Center /client self send pop send
+	footer exch pop
+	setfooter
+    } def
+
+    /EncodingChanged {
+	/TextChanged self send
+    } def
+
+classend def
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+/CharGrid ClassSettings nullarray classbegin
+
+    /NewInit {
+	/NewInit super send
+	/Exclusive /setchoicemode self send
+	[true 16 16] /setlayoutparameters self send
+	/FontChanged self send
+	[ 0 1 255 { 1 string dup 3 -1 roll 0 exch put } for ]
+	/setitemlist self send
+	/TextChanged self send
+    } def
+
+    /Paint {
+	Parent /Retained true put
+	/Paint super send
+    } def
+
+    /PaintItem { % item => -
+	begin
+	    TextFont setfont
+	    gsave
+	    3D? {
+		ItemX .5 add ItemY .5 add
+		CellSize 1 sub exch 1 sub exch
+	    }{
+		ItemX .5 add ItemY .5 sub CellSize
+	    } ifelse
+	    dtransform truncate exch truncate exch idtransform
+	    4 copy PaintChosen? PaintBox
+	    rectpath clip
+	    ItemHOrigin ItemX add ItemVOrigin ItemY add moveto
+	    ForegroundColor setcolor
+	    mark {/DisplayItem load show} stopped cleartomark
+	    grestore
+	end
+	pause
+    } def
+
+    /FontChanged { % - => -
+	/TextFont
+	FontName findfont 12 scalefont
+	FontEncoding encodefont
+	promote
+	/ItemVOrigin
+	23 TextFont fontheight sub
+	2 div 0 max
+	TextFont fontdescent add 16 min
+	promote
+	/opened? Parent send {
+	    gsave
+	    Parent setcanvas
+	    X Y translate	% x y = parent relative origin
+	    TextFont setfont
+	    ItemList {PaintItem} forall
+	    grestore
+	}{
+	    Parent /Retained false put
+	} ifelse
+    } def
+
+    /TextChanged { % - => -
+	Text 0 get 1 array astore setvalue
+    } def
+
+    /EncodingChanged { % - => -
+	/FontChanged self send
+    } def
+
+classend def
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+/ClassMyList ClassScrollList nullarray
+classbegin
+
+    /SetValue { % name => -
+	255 string cvs
+	[
+	    0
+	    /itemlist self send {
+		3 index eq {exit}{1 add} ifelse
+	    } forall
+	    dup /itemlist self send
+	    length eq { pop 0 } if
+	] /setvalue self send
+	pop
+    } def
+
+    /setitemlist {
+	pause
+	{gt} quicksort
+	/setitemlist super send
+    } def
+
+classend def
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+/ClassEncodingPanel ClassPanel
+dictbegin
+    /encodingList	   null def
+    /encodingListScrollbar null def
+    /encodingLabel	   null def
+    /useDefault		   null def
+dictend
+classbegin
+
+    /s 255 string def
+    /t null def
+
+    /changeLabels {
+	/BeginLocale self send
+	(Encoding:) gettext /setvalue encodingLabel send
+	[ (Use default encoding) gettext ] /setitemlist useDefault send
+	/EndLocale self send
+    } def
+
+    /LocaleChanged {
+	/LocaleChanged super send
+	/value useDefault send
+	/changeLabels self send
+	null /adjustclients self send
+	/adjustsize self send
+	/setvalue useDefault send
+    } def
+
+    /NewInit {
+	/NewInit super send
+	/tnt.fontview /settextdomain self send
+	/encodingList self /new ClassMyList send def
+	[
+	    /t null def
+	    EncodingDirectory {
+		dup t eq {pop pop}{
+		    /t exch def
+		    s cvs dup length string copy
+		} ifelse
+	    } forall
+	    (private)
+	] /setitemlist encodingList send
+
+	/minsize encodingList send pop
+	5 /heightfromrows encodingList send 2 array astore cvx
+	/preferredsize exch /promote encodingList send
+	/Exclusive /setchoicemode encodingList send
+
+	FontName DefaultEncoding /FontEncoding exch store
+
+	/encodingListScrollbar self /new ClassVScrollbar send def
+	encodingList /settarget encodingListScrollbar send
+	/scroll /setnotifier encodingListScrollbar send
+	/scroll /setpreviewer encodingListScrollbar send
+	encodingListScrollbar /setscrollbar encodingList send
+
+	/minsize encodingListScrollbar send pop
+	/preferredsize encodingList send exch pop
+	2 array astore cvx
+	/preferredsize exch /promote encodingListScrollbar send
+	/encodingLabel () self /new ClassLabel send def
+
+	/useDefault /Spaced self /new ClassCheckBoxes send def
+
+	/changeLabels self send
+
+	[ 0 ] /setvalue useDefault send
+
+	/useDefault useDefault
+	    [ /North { /North PARENT POSITION 0 5 xysub } ]
+		/addclient self send
+	/encodingList encodingList
+	    [/North { /South /useDefault POSITION  0 5 xysub } ]
+		/addclient self send
+	/encodingListScrollbar encodingListScrollbar
+	    [ /West { /East /encodingList POSITION }]
+		/addclient self send
+	/encodingLabel encodingLabel
+	    [ /NorthEast { /NorthWest /encodingList POSITION 10 0 xysub } ]
+		/addclient self send
+
+	/Inactive /setvisualstate encodingList send
+
+	{ /useDefaultNotifier encodingPanel send }
+	  /setnotifier useDefault send
+
+	{ /encodingListNotifier encodingPanel send }
+	  /setnotifier encodingList send
+
+    } def
+
+    /useDefaultNotifier {
+	pop 1 get {
+	    busyCursor
+	    /Inactive /setvisualstate encodingList send
+	    FontName /DefaultEncoding self send
+	    dup FontEncoding eq {pop}{
+		/FontEncoding exch store
+		FontTargets {pop /EncodingChanged exch send} forall
+	    } ifelse
+	    clearCursor
+	} {
+	    /Active /setvisualstate encodingList send
+	} ifelse
+    } def
+
+    /encodingListNotifier {
+	busyCursor
+	pop 0 get /itemlist encodingList send
+	exch get cvn dup FontEncoding eq {pop}{
+	    /FontEncoding exch store
+	    FontTargets {pop /EncodingChanged exch send} forall
+	} ifelse
+	clearCursor
+    } def
+
+    /DefaultEncoding { % fontname -> encodingname
+	findfont dup
+	/FontType get 3 eq
+	{ pop (private)}
+	{  /Encoding get false
+	    EncodingDirectory {
+		3 -1 roll pop
+		2 index eq
+		{true exit}
+		{pop false}
+		ifelse
+	    } forall
+	    { exch pop
+	      50 string cvs }
+	    { pop (private) }
+	    ifelse
+	}
+	ifelse
+	dup /SetValue encodingList send
+	/locatechoice encodingList send
+    } def
+
+classend def
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+/ClassFontPanel ClassPanel
+dictbegin
+    /fontListScrollbar null def
+    /fontLabel	       null def
+    /fontList	       null def
+dictend
+classbegin
+
+    /insetAdjust 10 def
+    /s 255 string def
+
+    /changeLabels {
+	/BeginLocale self send
+	(Font:) gettext /setvalue fontLabel send
+	/EndLocale self send
+    } def
+
+    /LocaleChanged {
+	/LocaleChanged super send
+	/changeLabels self send
+	null /adjustclients self send
+	/adjustsize self send
+    } def
+
+    /NewInit {
+
+	/NewInit super send
+	/tnt.fontview /settextdomain self send
+	/fontList self /new ClassMyList send promote
+
+	FontDirectory length array 0	% array index
+	FontDirectory {
+	    type /nametype eq	% ignore alias font names
+	    {pop}{
+		s cvs dup 0 get 45 eq {
+		    pop		% skip fonts starting with -
+		}{
+		    dup length string copy % array index string
+		    3 copy put		% array index string
+		    pop			% array index
+		    1 add		% index++
+		} ifelse
+	    } ifelse
+	} forall
+	0 exch getinterval /setitemlist fontList send
+
+	/minsize fontList send pop
+	5 /heightfromrows fontList send 2 array astore cvx
+	/preferredsize exch /promote fontList send
+	/Exclusive /setchoicemode fontList send
+
+	/fontListScrollbar self /new ClassVScrollbar send def
+	fontList /settarget fontListScrollbar send
+	/scroll /setnotifier fontListScrollbar send
+	/scroll /setpreviewer fontListScrollbar send
+	fontListScrollbar /setscrollbar fontList send
+
+	/preferredsize fontList send exch pop
+	/minsize fontListScrollbar send pop exch
+	2 array astore cvx
+	/preferredsize exch /promote fontListScrollbar send
+	/fontLabel () self /new ClassLabel send def
+
+	/changeLabels self send
+
+	/fontList fontList
+	    [ /North { /North PARENT POSITION 0 10 xysub }]
+		/addclient self send
+	/fontListScrollbar fontListScrollbar
+	    [ /West { /East /fontList POSITION }]
+		/addclient self send
+	/fontLabel fontLabel
+	    [ /NorthEast { /NorthWest /fontList POSITION 10 0 xysub } ]
+	       /addclient self send
+
+	FontName /SetValue fontList send
+	/locatechoice fontList send
+
+	{ /fontListNotifier fontPanel send }
+	/setnotifier fontList send
+
+    } def
+
+    /reshape {
+	gsave self setcanvas
+	4 copy 4 copy
+	/minsize fontList send 4 -1 roll pop pop exch
+	insetAdjust sub
+	/reshape fontList send
+	/minsize fontListScrollbar send 4 -1 roll pop pop exch
+	insetAdjust sub
+	/reshape fontListScrollbar send
+	grestore
+	/reshape super send
+    } def
+
+    /minsize {
+	[/minsize super send] cvx /minsize exch promote
+	minsize
+    } def
+
+    /fontListNotifier {
+	pop 0 get /itemlist fontList send exch get
+	cvn dup /FontName exch store
+	{ findfont } stopped
+	{ % invalid font found, popup notice
+	  [ exch cvns (is an invalid font!) 
+	    (It's possible missing from the font directory!) 
+	  ] /open-notice mainWin send
+	}{
+	   /FontType get
+	   {
+	     1 3 98 99 {
+		/value /useDefault encodingPanel send send length 0 ne {
+	    	FontName /DefaultEncoding encodingPanel send
+	       	/FontEncoding exch store
+	   	} if
+	   	{
+	   	    busyCursor
+	   	    FontTargets {pop /FontChanged exch send} forall
+	 	    clearCursor
+		} fork /ProcessName (fontview transient) put
+	       }
+	     0 { % Composite font, popup notice
+		 [(You have picked a composite font!) 
+		  (Fontview only supports basefont.)
+		 ] /open-notice mainWin send
+	       }
+	     /Default { % Unknown font type, ignored
+		 [ (Sorry, You've picked an unknown type font.)
+		   (I don't know how to handle it!)
+	         ] /open-notice mainWin send
+		}
+	   } case
+	} ifelse
+    } def
+
+classend def
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+/AboutCanvas ClassCanvas
+dictbegin
+    /TranslatedText null def
+dictend
+classbegin
+
+    /AboutText [
+	(% - version %)
+	(Copyright (c) 1990-91 Sun Microsystems, Inc.)
+	(All rights reserved.)
+	()
+	()
+	(FontView lets you see the characters defined in any font.)
+	(FontView lets you browse the fonts in the system.)
+	(FontView shows font )(ascent)(baseline)(descent)( and )(left edge)
+	(and the character )(bounding box) (. Keyboard input to the main)
+	(window will change the character displayed, or select a)
+	(character from the character grid with the mouse.)
+    ] def
+
+    /textdomain /tnt.fontview def
+
+    /changeStrings {
+	/BeginLocale self send
+	/TranslatedText AboutText { gettext } forall
+	AboutText length array astore store
+	TranslatedText 0 TranslatedText 0 get
+	[progname progversion] sprintf put
+	/EndLocale self send
+    } def
+
+    /LocaleChanged { % bool => -  override
+	/LocaleChanged super send
+	/changeStrings self send
+	/paint self send
+    } def
+
+    /NewInit {
+	/NewInit super send
+	/changeStrings self send
+    } def
+
+    /minsize {
+
+	% need to calculate the text line lengths
+	% this only works because the graphic +
+	% line 2 is shorter than the longest text line...
+
+	400
+	TranslatedText 7 get
+	TranslatedText 8 5 getinterval {append} forall
+	TranslatedText 13 get
+	TranslatedText 14 2 getinterval {append} forall
+	TranslatedText 0 7 getinterval aload pop
+	TranslatedText 16 2 getinterval aload pop
+	11 array astore
+	{stringwidth pop max} forall
+	300
+
+    } def
+
+    /firstline {
+	10 254 moveto
+    } def
+
+    /nextline {
+	currentpoint 20 sub exch pop 10 exch moveto
+    } def
+
+    /BackgroundColor {
+	Color {
+	    .9 .8 .8 rgbcolor
+	} {
+	    1 1 1 rgbcolor
+	} ifelse
+	dup /BackgroundColor exch promote
+    } def
+
+    /Paint {
+
+	BackgroundColor FillCanvas
+	TextFont setfont
+	TranslatedText 1 get
+	stringwidth pop 20 add dup
+	200 translate
+	    ForegroundColor setcolorobject
+	    17 17 moveto 17 64 lineto stroke
+	    0 20 moveto 64 20 lineto stroke
+	    /Times-Roman findfont 70 scalefont setfont
+	    17 20 moveto
+	    (a) show
+	neg -200 translate
+
+	TextFont setfont
+	ForegroundColor setcolorobject
+
+	firstline
+	TranslatedText 0 7 getinterval
+	    {show nextline} forall
+
+	% special colored text.
+
+	TranslatedText 7 get show
+	TranslatedText 8 3 getinterval
+	    { currentcolorobject /FontRuleColor mainCanvas send
+	      setcolorobject exch show
+	      setcolorobject (, ) show } forall
+	    TranslatedText 11 get show
+	    currentcolorobject /FontRuleColor mainCanvas send
+	    setcolorobject TranslatedText 12 get show
+	    setcolorobject (,) show
+	nextline TranslatedText 13 get show
+	    currentcolorobject /StrRuleColor mainCanvas send
+	    setcolorobject TranslatedText 14 get show
+	    setcolorobject
+	% end of colored text
+
+	TranslatedText 15 3 getinterval
+	    {show nextline} forall
+    } def
+
+classend def
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+/ClassErrNotice ClassNotice []
+classbegin
+
+     /NewInit { % basewin => -
+        /NewInit super send
+        maketail
+     } def
+
+     /maketail {
+        % replace notice's tail's /Paint to show different shadow pattern
+       3D? {
+        /Paint {
+             gsave
+             path1 clip
+             1 ApexName GetColor setcolor currentgray
+             [ exch /mul load ] cvx settransfer
+             currentcanvas imagecanvas
+             initclip
+             path2 clip
+             2 ApexName GetColor setcolor currentgray
+             [ exch /mul load ] cvx settransfer
+             currentcanvas imagecanvas
+             grestore
+        } /installmethod Tail send
+       } if
+     } def
+
+classend def
+
+%=======================================================================
+
+%% We create a minimal display and then map it. This is to provide
+%% immediate feedback while the program initializes.
+
+/mainCanvas framebuffer /new SmokeCanvas send def
+FontTargets mainCanvas dup put
+/mainWin mainCanvas framebuffer /new SmokeWindow send def
+FontTargets mainWin dup put
+
+/tnt.fontview /settextdomain mainWin send
+progname dup /setlabel mainWin send
+	     /seticonlabel mainWin send
+
+/new ClassEventMgr send
+dup /ProcessName (% LEM) [progname] sprintf put
+/activate mainWin send
+/place mainWin send
+/busy /setcursor mainCanvas send
+/map mainWin send
+(initializing...) /tnt.fontview dgettext
+null /setfooter mainWin send
+
+{
+    /paint eq {
+	BackgroundColor FillCanvas
+	gsave
+	    ForegroundColor setcolorobject
+	    17 17 moveto 17 64 lineto stroke
+	    0 20 moveto 64 20 lineto stroke
+	    /Times-Roman findfont 70 scalefont setfont
+	    17 20 moveto
+	    (a) show
+	grestore
+	ForegroundColor BorderStroke StrokeCanvas
+    } {
+	64 64
+    } ifelse
+} /seticonimage mainWin send
+
+pause
+
+%% Create the character grid.
+
+/gridSet /Grid mainWin /new CharGrid send def
+FontTargets gridSet dup put
+
+{   pop
+    0 get 1 string dup 0 4 -1 roll put
+    dup Text ne {
+	/Text exch store
+	FontTargets {pop dup gridSet ne {/TextChanged exch send}{pop} ifelse} forall
+    }{pop} ifelse
+} dup
+/setnotifier gridSet send
+/setpreviewer gridSet send
+
+/gridWin gridSet framebuffer /new ClassI18NPopupWindow send def
+gridWin /Retained true put
+gridWin /addsubwindow mainWin send
+
+/Reshape? false /setattribute gridWin send
+/tnt.fontview /settextdomain gridWin send
+(Character Grid) /setlabel gridWin send
+
+pause
+
+statusdict_jobtimeout 120 statusdict_setjobtimeout
+
+/propWin null framebuffer /new ClassI18NPopupWindow send def
+/tnt.fontview /settextdomain propWin send
+
+/encodingPanel /Calculated propWin /new ClassEncodingPanel send def
+
+(building font list...) /tnt.fontview dgettext
+null /setfooter mainWin send
+
+/fontPanel /Calculated propWin /new ClassFontPanel send def
+
+statusdict_setjobtimeout
+
+%% set up the interactions between the panels
+
+propWin /addsubwindow mainWin send
+(Font Properties) /setlabel propWin send
+/insets propWin send
+3 { 10 add 3 -1 roll } repeat
+/setinsets propWin send
+
+/Center fontPanel /addclient propWin send
+/South encodingPanel /addclient propWin send
+/FontChanged mainWin send
+
+/aboutCan framebuffer /new AboutCanvas send def
+/aboutWin aboutCan framebuffer /new ClassI18NPopupWindow send def
+aboutWin /addsubwindow mainWin send
+
+/tnt.fontview /settextdomain aboutWin send
+(About FontView) /setlabel aboutWin send
+/Reshape? false /setattribute aboutWin send
+
+/mainMenu /Grid framebuffer /new ClassMenu send def
+
+/setupMenu {
+    /BeginLocale self send
+    [
+	[(About FontView...) gettext {
+	    pop pop
+	    /reshaped? aboutWin send not {
+		/place aboutWin send
+	    } if
+	    /pin aboutWin send
+	    /totop aboutWin send
+	    /map aboutWin send
+	}]
+	[(Font Properties...) gettext {
+	    pop pop
+	    true /display_popup propWin send
+	}]
+	[(Character Grid...) gettext {
+	    pop pop
+	    busyCursor
+	    false /display_popup gridWin send
+	    clearCursor
+	}]
+    ] /setitemlist self send
+    (FontView) gettext /setlabel self send
+    /EndLocale self send
+} /installmethod mainMenu send
+
+/LocaleChanged {
+    /LocaleChanged super send
+    /setupMenu self send
+    /paint self send
+} /installmethod mainMenu send
+
+/tnt.fontview /settextdomain mainMenu send
+/setupMenu mainMenu send
+true /setpinnable mainMenu send
+mainMenu /setmenu mainCanvas send
+true /setmenuable mainCanvas send
+
+% setup ErrNotice...
+
+/ErrNotice mainWin framebuffer /new ClassErrNotice send def
+/tnt.fontview /settextdomain ErrNotice send
+
+/noticebutton /Spaced framebuffer /new ClassButtons send def
+mainWin /settarget noticebutton send
+[(Ok)] /setitemlist noticebutton send
+0 /setdefault noticebutton send
+/close-notice /setnotifier noticebutton send
+noticebutton /setbuttons ErrNotice send
+/open-notice {% string
+  BeginLocale
+    /settext ErrNotice send
+    EventMgr /activate ErrNotice send
+    [ currentcursorlocation ]
+    /open ErrNotice send
+  EndLocale
+} /installmethod mainWin send
+/close-notice {
+  pop pop
+  /close ErrNotice send
+  /deactivate ErrNotice send
+} /installmethod mainWin send
+
+/EndLocale framebuffer send
+null /setcursor mainCanvas send
+
+
+newprocessgroup currentfile closefile
+
+endpackage endpackage endpackage
+
+% Tell GNU emacs to use PostScript mode on this file.
+%Local Variables:
+%mode: PostScript
+%End:
+%EOF

@@ -1,0 +1,127 @@
+.\" @(#)XGL_CTX_LINE_AA_BLEND_EQ.3 1.10 92/10/22 SMI;
+.so man3/xgl.macs
+.TH XGL_CTX_LINE_AA_BLEND_EQ 3 "7 December 1992" "XGL Release 3.0" "XGL Graphics Library"
+.SH NAME
+XGL_CTX_LINE_AA_BLEND_EQ,
+.br
+XGL_CTX_LINE_AA_FILTER_WIDTH,
+.br
+XGL_CTX_LINE_AA_FILTER_SHAPE \- controls if and how lines are antialiased
+.SH SYNOPSIS
+.nf
+.B "#include\ <xgl/xgl.h>"
+.LP
+.B "Xgl_ctx		ctx;"
+.LP
+.Bs "xgl_object_set(ctx, " "XGL_CTX_LINE_AA_BLEND_EQ\s+1,\s0" " Xgl_blend_eq, 0);"
+.Bs "xgl_object_set(ctx, " "XGL_CTX_LINE_AA_FILTER_WIDTH\s+1,\s0" " Xgl_usgn32, 0);"
+.Bs "xgl_object_set(ctx, " "XGL_CTX_LINE_AA_FILTER_SHAPE\s+1,\s0" " Xgl_filter_shape, 0);"
+.LP
+.Bs "xgl_object_get(ctx, " "XGL_CTX_LINE_AA_BLEND_EQ\s+1,\s0" " Xgl_blend_eq *);"
+.Bs "xgl_object_get(ctx, " "XGL_CTX_LINE_AA_FILTER_WIDTH\s+1,\s0" " Xgl_usgn32 *);"
+.Bs "xgl_object_get(ctx, " "XGL_CTX_LINE_AA_FILTER_SHAPE\s+1,\s0" " Xgl_filter_shape *);"
+.br
+.fi
+.SH DESCRIPTION
+.\" indexing
+.IX XGL_CTX_LINE_AA_BLEND_EQ
+.IX XGL_CTX_LINE_AA_FILTER_WIDTH
+.IX XGL_CTX_LINE_AA_FILTER_SHAPE
+.IX Attribute XGL_CTX_LINE_AA_BLEND_EQ
+.IX Attribute XGL_CTX_LINE_AA_FILTER_WIDTH
+.IX Attribute XGL_CTX_LINE_AA_FILTER_SHAPE
+.\" also index on other Primary index terms
+.IX "Antialiasing" XGL_CTX_LINE_AA_BLEND_EQ
+.IX "Antialiasing" XGL_CTX_LINE_AA_FILTER_WIDTH
+.IX "Antialiasing" XGL_CTX_LINE_AA_FILTER_SHAPE
+.IX "Line" XGL_CTX_LINE_AA_BLEND_EQ
+.IX "Line" XGL_CTX_LINE_AA_FILTER_WIDTH
+.IX "Line" XGL_CTX_LINE_AA_FILTER_SHAPE
+.LP
+These attributes control if and how lines are antialiased.
+Antialiasing smooths out single-pixel-wide lines
+by spreading out the spectral energy of the
+stroke over 2 or more adjacent pixels.
+The result is that the sides of the stroke are slightly blurred and,
+as seen from a normal viewing distance, smoother than non-antialiased lines.
+.LP
+The blurring of the line is done by filtering the stroke
+onto neighboring pixels.
+The shape and size of this filter controls how the antialiased line will look.
+Currently, \s-2XGL_\%FILTER_\%GAUSSIAN\s0 is the only possible value for the
+.BR \s-2XGL_\%CTX_\%LINE_\%AA_\%FILTER_\%SHAPE (3)\s0
+attribute.
+.LP
+The width of the filter is controlled by the attribute
+.BR \s-2XGL_\%CTX_\%LINE_\%AA_\%FILTER_\%WIDTH (3)\s0 .
+This is the number of pixels touched by the filter.
+A Device will use the largest filter width it supports which is less
+than or equal to the specified filter width.
+A width of 0 is not an error and is treated as if the width was 1.
+.LP
+The attribute
+.BR \s-2XGL_\%CTX_\%LINE_\%AA_\%BLEND_\%EQ (3)\s0
+controls how the pixel values in the antialiased line are blended with the
+existing pixel values in the Device.
+The data type \fIXgl_blend_eq\fP has these values:
+.so man3/xgl_blend_eq.so
+.LP
+.nr F1 \w'ARBITRARY_BG     'u  
+.nr F2 \w'bmax     'u
+.in +0.5i
+.ta 0.03i +\n(F1u +\n(F2u
+The equations used are:
+.sp .5
+.nf
+\s-2NONE\s0	d = s
+\s-2ARBITRARY_BG\s0	d = (s * alpha) + (d * (1 - alpha))
+\s-2CONST_BG\s0	d = ((s - ctx_bg) * alpha) + d
+\s-2ADD_TO_BG\s0	d = (s * alpha) + d
+.sp .5
+where:
+.sp .2
+s = source pixel value
+d = destination pixel value
+alpha = weight of source pixel
+ctx_bg = Context background color
+.fi
+.in -0.5i
+.LP
+We strongly recommend that antialiasing use
+\s-2XGL_BLEND_ARBITRARY_BG\s0 or \s-2XGL_\%BLEND_\%CONST_\%BG\s0.
+.LP
+All three attributes must have consistent settings in order to
+achieve visually pleasing results.
+Some notes on using these attributes:
+.RS
+.IP \(bu 3
+Both the \s-2XGL_CTX_LINE_AA_BLEND_EQ\s0 and the
+\s-2XGL_\%CTX_\%LINE_\%AA_\%FILTER_\%WIDTH\s0 must be set to
+something other than defaults to achieve antialiasing.
+.IP \(bu 3
+Setting the \s-2XGL_CTX_LINE_AA_BLEND_EQ\s0 to \s-2XGL_BLEND_NONE\s0
+and the \s-2XGL_\%CTX_\%LINE_\%AA_\%FILTER_\%WIDTH\s0 to greater than 1
+is a way to "undraw" antialiased strokes.
+.IP \(bu 3
+Setting the \s-2XGL_\%CTX_\%LINE_\%AA_\%BLEND_\%EQ\s0 to other than
+\s-2NONE\s0 and the
+\s-2XGL_\%CTX_\%LINE_\%AA_\%FILTER_\%WIDTH\s0
+to 1 draws a 1 pixel wide "transparent" stroke.
+.RE
+.LP
+The default value for \s-2XGL_\%CTX_\%LINE_\%AA_\%BLEND_\%EQ\s0 is
+\s-2XGL_\%BLEND_\%NONE\s0.
+.LP
+The default value for \s-2XGL_\%CTX_\%LINE_\%AA_\%FILTER_\%WIDTH\s0 is 1.
+.LP
+The default value for \s-2XGL_\%CTX_\%LINE_\%AA_\%FILTER_\%SHAPE\s0 is
+\s-2XGL_\%FILTER_\%GAUSSIAN\s0.
+.LP
+All these attributes are pushed by
+.BR xgl_\%context_\%push (3) .
+.SH "SEE ALSO"
+.nf
+.BR xgl_\%object_\%set (3)
+.BR xgl_\%object_\%get (3)
+.BR xgl_\%context_\%push (3)
+.fi

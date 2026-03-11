@@ -1,0 +1,828 @@
+#!/bin/sh
+psh "$@" << '%EOF'
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%
+% This file is a product of Sun Microsystems, Inc. and is provided for
+% unrestricted use provided that this legend is included on all tape
+% media and as a part of the software program in whole or part.  Users
+% may copy or modify this file without charge, but are not authorized to
+% license or distribute it to anyone else except as part of a product
+% or program developed by the user.
+%
+% THIS FILE IS PROVIDED AS IS WITH NO WARRANTIES OF ANY KIND INCLUDING THE
+% WARRANTIES OF DESIGN, MERCHANTIBILITY AND FITNESS FOR A PARTICULAR
+% PURPOSE, OR ARISING FROM A COURSE OF DEALING, USAGE OR TRADE PRACTICE.
+%
+% This file is provided with no support and without any obligation on the
+% part of Sun Microsystems, Inc. to assist in its use, correction,
+% modification or enhancement.
+%
+% SUN MICROSYSTEMS, INC. SHALL HAVE NO LIABILITY WITH RESPECT TO THE
+% INFRINGEMENT OF COPYRIGHTS, TRADE SECRETS OR ANY PATENTS BY THIS FILE
+% OR ANY PART THEREOF.
+%
+% In no event will Sun Microsystems, Inc. be liable for any lost revenue
+% or profits or other special, indirect and consequential damages, even
+% if Sun has been advised of the possibility of such damages.
+%
+% Sun Microsystems, Inc.
+% 2550 Garcia Avenue
+% Mountain View, California  94043
+%
+%
+% @(#)gallery 1.7 91/04/02
+%
+% Copyright (c) 1991 by Sun Microsystems, Inc.
+%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+/NeWS 3 0 findpackage beginpackage
+/TNTCore 3 0 findpackage beginpackage
+/TNT 3 0 findpackage beginpackage
+/fboverlay framebuffer createoverlay def
+
+% setup for internationalization
+
+    ClassFramebuffer pop
+
+    /BeginLocale framebuffer send
+    /TNTdemos.I18N.MessageDir
+    /gallery.i18n.messagedir
+    /string /getvalue DefaultsService send
+    { /tnt.gallery bindtextdomain }
+    { (OPENWINHOME) {getenv} stopped 
+        { pop }
+        {(/lib/locale) append /tnt.gallery bindtextdomain} 
+        ifelse
+    }
+    ifelse
+    /EndLocale framebuffer send
+ 
+% the gallery items are the little squares which contain grabbed images.
+% They can be selected (paint popped-in) or not-selected (paint poped-out).
+% The gallery item is there to handle drag-n-drop (although this version 
+% does not accept drops).
+/ClassGalleryItem ClassCanvas []
+classbegin
+
+    % The canvas which will be dragged from this Gallery item
+    % this gets overriden as soon as a real image is loaded
+    /FullResCanvas { self } def
+
+    % we need to carry this def of fboverlay with us in case
+    % it gets used from other env than userdict
+    /fboverlay fboverlay def
+
+    % this method tells the gallery item to take a picture of the screen
+    % bounded by x y w h. This is the picture which will be dragged from
+    % this item.
+    /setsrc { % x y w h => -
+
+        % keep around the size of the full res image
+	/Height exch def
+	/Width exch def 
+	/OriY exch def
+	/OriX exch def
+
+	framebuffer setcanvas
+	OriX OriY translate Width Height scale
+
+	% create the real SnapShot canvas (the one which will hold 
+	% the full resolution data). 
+	/FullResCanvas framebuffer dup /Colormap get newcanvas def
+	FullResCanvas /Transparent false put
+	FullResCanvas /Retained true put
+	0 0 1 1 rectpath FullResCanvas reshapecanvas
+
+	% create a transparent canvas to overlay Canvas because we cannot
+	% take a direct 'writecanvas' of Canvas itself since it would be
+	% clipped by its own Opaque children
+	/PhotoCanvas framebuffer dup /Colormap get newcanvas def
+	PhotoCanvas /Transparent true put
+	0 0 1 1 rectpath PhotoCanvas reshapecanvas
+	PhotoCanvas /Mapped true put
+	
+	% copy PhotoCanvas to FullResCanvas and get rid of PhotoCanvas
+	FullResCanvas setcanvas
+	PhotoCanvas imagecanvas
+	/PhotoCanvas unpromote
+	framebuffer setcanvas
+	0 0 FullResCanvas movecanvas
+	/paint self send
+    } def
+
+    /preferredsize { 64 64 } def
+
+    /Paint {
+	0 1 62 61 /DefaultGI Parent send self eq Paint3DBox
+	FullResCanvas self ne {	    
+	    4 4 translate 55 55 scale
+	    FullResCanvas imagecanvas
+	} if
+    } def
+
+    /destroy {
+	[ /FullResCanvas ] { unpromote } forall
+	/destroy super send
+    } def
+
+    %%%
+    % Selection related methods and vars 
+    %%%
+    /Selectable? true def
+    /SelectableType /Graphics def
+
+    /NewSelection { % ev rank => sel
+	Holder /new ClassGallerySelection send
+	exch pop
+    } def
+
+    /SelectionStart { % ev sel => bool
+	pop pop true
+    } def
+
+    /SelectionAdjust { % ev sel => -
+	pop pop
+    } def
+
+    /SelectionStop { % ev sel => -
+	pop pop
+    } def
+
+    /SelectionContext { % ev sel => /SelectedObject
+	pop pop /SelectedObject
+    } def
+	
+    %%%
+    % DragNDrop
+    %%%
+    /DragStart { % ev seln => -
+	gsave
+	pop
+	fboverlay setcanvas erasepage
+	begin
+	XLocation YLocation 64 64 rectpath stroke
+	end
+	grestore
+    } def
+
+    /DragAdjust { /DragStart self send } def
+    /DragStop { 
+    	gsave
+	pop pop
+	fboverlay setcanvas erasepage
+	grestore
+    } def
+
+    /Receptible? true def
+    /HandleReception { % ev sel => bool
+
+	/seln exch def			% ev
+	pop				% -
+
+	% ask the selection for a canvas (if it can provide one)
+	/Canvas /query seln send	% { false | selcan true }
+	{				% selcan
+	    % canvas provided make a copy of it
+	    /DupCanvas self send	% copy-of-selcan
+	    true			% copy-of-selcan true
+
+	} {				% -
+
+	    % couldn't get a canvas, try to get a filename or string
+	    /ContentsFileName /query seln send {	% filepath
+		true					% filepath true
+	    } {						% -
+		/ContentsAscii /query seln send		% { f | filepath t }
+	    } ifelse			% { false | filepath true }
+	    % if we got the string (pathname), load it (carefully)
+	    {				% filepath
+		/LoadImageFile self send	% { can true | false }
+	    } {
+		false
+	    } ifelse			% { can true | false }
+
+	} ifelse			% { can true | false }
+
+	% if we got a canvas, replace FullResCanvas
+	{
+	    /FullResCanvas exch def
+            /paint self send
+	    true			% bool
+	} {
+	    false
+	} ifelse			% bool
+
+	/seln unpromote
+    } def
+
+
+    % carefully load an image from the file specified. If the filename
+    % ends with a .Z, do a zcat to uncompress it on the fly.
+    /LoadImageFile { % filepath => { can true | false }
+
+	/ImageName exch def
+
+	% many errors could happend, so we do it in stopped context
+	mark {
+
+	    % uncompress files on the fly if necessary ('Z' == 90)
+	    ImageName (.Z) search 
+	    { pop pop length 0 eq } { pop false } ifelse
+	    {
+		(zcat ) ImageName append
+		pipe pop
+	    } { 
+		ImageName (r) file
+	    } ifelse			% [ uncompressed_img_file
+	    readcanvas			% [ can
+	    exch pop true		% can true
+	} stopped {
+	    cleartomark false		% false
+	} if
+	/ImageName unpromote
+    } def
+
+
+    % given a canvas, make a copy of it which has the same resolution
+    % and contents as the original, but with a ctm such that its bbox
+    % is 0 0 1 1
+    /DupCanvas { % can => copy-of-can
+	gsave
+	dictbegin
+	/oc exch def
+	/nc framebuffer oc /Colormap get newcanvas def
+	nc /Retained true put
+	oc setcanvas
+	[ 1 0 0 1 0 0 ] setmatrix
+	clippath pathbbox /H exch def /W exch def pop pop
+	framebuffer setcanvas
+	W H scale
+	0 0 1 1 rectpath nc reshapecanvas
+	nc setcanvas oc imagecanvas
+	nc
+	end
+	grestore
+    } def
+
+    /loadimagefile { % filepath => bool
+	/LoadImageFile self send {		% can
+	    /FullResCanvas exch def
+            /paint self send
+	    true
+	} { 					% -
+	    false
+	} ifelse
+    } def
+
+    /saveimagefile { % filepath => bool
+	% lets be cautious and execute within stopped context
+	mark {
+	    gsave
+	    exch
+	    FullResCanvas setcanvas writecanvas
+	    grestore
+	    pop true
+	} stopped {
+	    cleartomark false
+	} if
+    } def
+	
+classend def
+
+
+
+/ClassGallerySelection ClassSelection []
+classbegin
+
+    /CanRenderAs 1 dict dup begin
+	/ContentsFilename null def
+    end def
+
+    % set Holder of new selection as default item in Gallery
+    /setselection { % - => -
+	/setselection super send
+	/Parent Holder send			% Gallery
+
+	% get current DefaultGI (to repaint it later)
+	dup /DefaultGI get exch			% oldDefaultGI Gallery
+ 
+	/DefaultGI Holder put			% oldDefaultGI
+	/paint exch send 			% -
+	/paint Holder send
+    } def
+
+    % why is this needed?
+    /Deselect { } def
+
+    % this is where we do the work
+    /SingleRequest { % oldval request => newval
+	exch pop
+	{
+	    % the /Canvas request simply returns the full res canvas
+	    /Canvas { Holder /FullResCanvas get }
+
+	    % when asked for FileName, the fullrescanvas is
+	    % written to /tmp/tools.gallery.image
+	    /ContentsFilename {
+		 gsave
+		 Holder /FullResCanvas get setcanvas
+		 (/tmp/tools.gallery.image) dup writecanvas  % filename
+		 grestore
+	    }
+
+	    /Default { /UnknownRequest }
+	} case
+    } def
+
+classend def
+
+
+/ClassGalleryFileMgr ClassPopupWindow
+dictbegin
+    /saveMsg     null def
+    /saveErrMsg  null def
+    /loadMsg     null def
+    /loadErrMsg  null def
+    /MBar        null def
+dictend
+classbegin
+
+    /textdomain /tnt.gallery def
+
+    /translateStrings { % - => -
+        /BeginLocale self send
+        /saveMsg ("%" Saved) gettext def
+	/saveErrMsg (Error Saving "%") gettext def
+  	/loadMsg ("%" Loaded) gettext def  
+	/loadErrMsg (Error Loading "%") gettext def
+        (File Path: ) gettext /setvalue TxtLabel send
+	[ [(Save) gettext /Save]
+	  [(Load) gettext /Load]
+	] /setitemlist MBar send
+        null /adjustclients Panel send
+        /EndLocale self send    
+    } def
+
+    /NewInit { % - => -
+	null /NewInit super send
+        10 10 10 10 /setgaps self send
+	/MBar /Spaced framebuffer /new ClassButtons send def
+        10 10 /setgaps MBar send
+        self /settarget MBar send
+       	/-North- MBar /addclient self send
+	% the Center panel
+	/Panel /Calculated self /new ClassPanel send def
+	/TxtLabel () Panel /new ClassLabel send def
+	/TxtFld Panel /new ClassTextField send def
+	20 /setminimumvisible TxtFld send
+	/TxtLabel TxtLabel 
+		[ /NorthWest { /NorthWest PARENT POSITION 10 sub} ]
+			/addclient Panel send
+	/TxtFld TxtFld [ /West { /East PREVIOUS POSITION } ]
+			/addclient Panel send
+        /Center Panel /addclient self send
+        /translateStrings self send
+    } def
+
+    /LocaleChanged { % bool => -
+        /LocaleChanged super send
+        /translateStrings self send
+        /adjustsize self send
+        /paint self send
+    } def
+
+    /unmap {
+	() () /setfooter self send
+	/unmap super send
+    } def
+
+    /Save { % idx buttons => -
+	pop pop
+	/value TxtFld send
+	dup /SaveNotify SuperWindow send {
+	    saveMsg [ 3 -1 roll ] sprintf () /setfooter SuperWindow send
+	    pinned? not { unmap } if
+	} {
+            saveErrMsg [ 3 -1 roll ] sprintf
+	    [ exch 1 0 0 rgbcolor ] () /setfooter SuperWindow send
+	    beep
+	} ifelse
+    } def
+
+    /Load { % idx buttons => -
+	pop pop
+	/value TxtFld send		% filepath
+	dup /LoadNotify SuperWindow send {
+            loadMsg [ 3 -1 roll ] sprintf () /setfooter SuperWindow send
+	    pinned? not { unmap } if
+	} {
+            loadErrMsg [ 3 -1 roll ] sprintf
+	    [ exch 1 0 0 rgbcolor ] () /setfooter SuperWindow send
+	    beep
+	} ifelse
+    } def
+
+    /destroy {
+	[ /Panel /TxtLabel /TxtFld /MBar ]
+	{ /unpromote self send } forall
+	/destroy super send
+    } def
+
+classend def
+
+
+/ClassGalleryWindow ClassBaseWindow []
+classbegin
+
+    /Reshape? false def
+    /nullcanvas framebuffer newcanvas def	% wasn't there a real one?
+    /Canvas nullcanvas def
+    /BaseWindow nullcanvas def
+    /PreviewProc null def
+    /NotifyProc null def
+    /Major 1 def
+    /Minor 3 def
+
+    /textdomain /tnt.gallery def
+
+    /FileMgr { % - => filemgrwindow
+	/FileMgr framebuffer /new ClassGalleryFileMgr send def
+	FileMgr /addsubwindow self send
+	/place FileMgr send
+	/map FileMgr send
+	FileMgr
+    } def
+
+    % we need to carry this def of fboverlay with us in case
+    % it gets used from other env than userdict
+    /fboverlay fboverlay def
+
+    /changeStrings {
+        /BeginLocale self send
+	[ [(Grab Canvas) gettext /LoadCanvas]
+	  [(Grab Area) gettext /LoadArea]
+	  [(File...) gettext /ActivateFileMgr ]
+	] /setitemlist ToolsButtons send
+        (Gallery %.%) gettext [Major Minor] sprintf
+        /setlabel self send
+        /EndLocale self send
+        /adjustsize self send           
+    } def
+
+    /NewInit { % - => -
+	null /NewInit super send
+	/ToolsButtons /Spaced framebuffer /new ClassButtons send def
+	self /settarget ToolsButtons send
+	/-North- ToolsButtons /addclient self send
+	% the Gallery is a simple Grid Panel
+	/Gallery /Grid self /new ClassPanel send def
+	[ true 2 4 ] /setlayoutparameters Gallery send
+	3 3 /setgaps Gallery send
+	0 1 8 {
+	    Gallery /new ClassGalleryItem send /addclient Gallery send
+	} for
+	Gallery /DefaultGI 0 /client Gallery send pop put
+	/-South- Gallery /addclient self send
+        /changeStrings self send
+    } def
+
+    /LocaleChanged {
+        /LocaleChanged super send
+        /changeStrings self send
+        () () /setfooter self send
+    } def
+
+    % Call this after adding or removing some clients to self.
+    % Why is this not done by default when the bag is invalidated?
+    /relayout { % - => -
+	gsave
+	    framebuffer setcanvas
+	    /location self send /preferredsize self send /reshape self send
+	grestore
+    } def
+
+    % This method should be called at the start of all button notify procs.
+    % It expects on the stack three things:
+    %	- a button idx
+    %	- a button group
+    % 	- a message
+    % sets all the buttons in the button group to inactive, and sets the 
+    % idx-button as busy. Also display the message in the left footer
+    /ButtonNotifyEnter { % idx button message => -
+
+        % set the footer to the message
+	() /setfooter self send
+
+	% deactivate all buttons
+	0 1 /itemcount ToolsButtons send 1 sub {
+	    /Inactive /setvisualstate 3 index send
+	} for
+	/Busy /setvisualstate 3 -1 roll send
+    } def
+
+    % This method should be called at the end of all button notify procs.
+    % It reenables all the buttons in ToolsButtons
+    /ButtonNotifyExit { % - => -
+
+	% reactivate all buttons
+	0 1 /itemcount ToolsButtons send 1 sub {
+	    /Active /setvisualstate ToolsButtons send
+	} for
+    } def
+
+    /ToolsFullScreen {
+
+	% create and express the mouse event grabbing interest
+	/GrabInterest createevent def
+	GrabInterest begin
+	    /IsPreChild true def
+	    /Priority 1000 def
+	    /Exclusivity true def
+
+	    /Name [ /LeftMouseButton /MiddleMouseButton
+		    /RightMouseButton /MouseDragged 
+		    /EnterEvent /ExitEvent ] def
+	end
+	GrabInterest expressinterest
+
+	gsave
+
+	% wait for a DownEvent
+	{
+	    awaitevent				% event
+	    dup /Action get /DownTransition eq	% event
+	    { exit } if
+	    pop
+	} loop
+
+	% 'preview' for all events (including the DownTransition)
+	% until an /UpTransition. If /PreviewProc is null, call
+	% defaultpreview directly
+	{
+	    begin XLocation YLocation Name end	% x y ev-name
+	    PreviewProc null ne {
+		PreviewProc cvx exec		% -
+	    } {
+		defaultpreview pop		% -
+	    } ifelse
+
+	    awaitevent 
+	    dup /Action get /UpTransition eq	% event
+	    { exit } if
+        } loop					% event
+
+	% if NotifyProc is not null, call it
+	NotifyProc null ne {
+	    begin XLocation YLocation Name end	% x y ev-name
+	    NotifyProc cvx exec			% -
+	} { pop } ifelse			% -
+
+	% cleanup evrything 
+	fboverlay setcanvas
+	erasepage
+	GrabInterest revokeinterest
+	[ /GrabInterest 
+	   /FBPath /Canvas /NeWSCanvas? 
+	   /BaseWindow /NeWSBaseWindow?
+	   /CanBBox /CanClassName
+	   /PreviewProc /NotifyProc ] 
+	{ /unpromote self send } forall
+	grestore
+
+    } def
+
+    % given any canvas this utility returns a dict of info
+    % on this canvas such as: NeWS or X, bounding box (in fb terms).
+    % NOTE: This routine sets the currentcanvas to framebuffer
+    /canvasinfo { % can => dict
+    } def
+
+    % given a bounding box, draw (in the fboverlay) a thick box
+    /overlaybox {  % x y w h => -
+	fboverlay setcanvas erasepage			% x y w h
+	3 {
+	    -1 5 1 roll insetrect			% x' y' h' w'
+	    4 copy rectpath stroke			% x' y' h' w'
+	} repeat pop pop pop pop			% -
+    } def
+	
+
+    % This default previewer does the following at each Enter event, or when
+    % Canvas is null:
+    %   - compute:
+    %		- FBPath
+    %		- Canvas, and NeWSCanvas?
+    %		- BaseWindow and NeWSBaseWindow?
+    %		- CanBBox CanClassName
+    %	- draws a bounding box around Canvas
+    % Finally it leaves true or false on the stack depending upon wether
+    % it modified Canvas.
+    /defaultpreview { % x y ev-name => bool
+
+        % is this an enter event, or is Canvas null?
+        /EnterEvent eq Canvas nullcanvas eq or {	% x y
+
+	    % compute canvas under mouse, its ancestors, and wether its
+	    % a NeWS canvas (only X canvas have a non-null XID field)
+	    canvasesunderpoint /FBPath exch def
+	    /Canvas FBPath 0 get def
+	    /NeWSCanvas? Canvas /XID get 0 eq def
+
+	    % compute canvas bounding box
+	    framebuffer setcanvas
+	    Canvas true getbbox points2rect		% x y w h
+	    4 array astore				% [x y h w]
+	    /CanBBox exch def				%
+
+	    % if a NeWS canvas, and a Class instance, get class name
+	    NeWSCanvas? Canvas /ParentDictArray known and {
+		Canvas /ParentDictArray get /ClassName get
+		100 string cvs
+	    } {
+		()			% X canvases have no class :-)!
+	    } ifelse 
+	    /CanClassName exch def				%
+
+	    % set BaseWindow to the canvas in Canvas' ancestry which sits 
+	    % right on top of the framebuffer. If none (i.e. canvas is a 
+	    % framebuffer), set it to null.
+	    FBPath length 2 gt {
+		/BaseWindow FBPath dup length 3 sub get	def
+	    } if
+	    /NeWSBaseWindow? BaseWindow nullcanvas ne 
+			     BaseWindow/XID get 0 eq 
+			     and def
+	
+	    % draw a box around the canvas
+	    CanBBox aload pop overlaybox		% -
+
+	    % leave true on stack to indicate that Canvas was recomputed
+	    true
+	} { 
+	    pop pop false 
+	} ifelse
+    } def
+
+    %%%%%%%%
+    % WhatIs
+    %%%%%%%%
+    /WhatIs { % idx buttons => -
+	/BeginLocale self send
+	(Drag the mouse to see canvases) gettext 
+	/ButtonNotifyEnter self send 
+	/PreviewProc /WhatIsPreview def
+	ToolsFullScreen
+	/ButtonNotifyExit self send
+	/EndLocale self send
+    } def
+
+    /WhatIsPreview { % x y ev-name => -
+
+	defaultpreview {
+	    /BeginLocale self send
+	    CanBBox aload pop	                % x y w h
+	    cvi (Height: %) gettext sprintf     % x y w (H:n)
+	    exch cvi (Width: %) gettext sprintf % x y (H:n) (W:n)
+	    exch /setfooter self send	        % x y
+	    pop pop		                % -
+	    /EndLocale self send
+	} if
+    } def
+
+    %%%%%%%%
+    % LoadCanvas
+    %%%%%%%%
+    /LoadCanvas { % idx buttons => -
+	/BeginLocale self send
+	(Release Select button on canvas to load) gettext 
+				/ButtonNotifyEnter self send
+	/PreviewProc /WhatIsPreview def
+	/NotifyProc  /LoadCanvasNotify def
+	ToolsFullScreen
+	/ButtonNotifyExit self send
+	/EndLocale self send
+    } def
+
+    % This notifier loads the area delimited by CanBBox in a Gallery item.
+    /LoadCanvasNotify { % x y ev-name => -
+	pop pop pop
+	CanBBox aload pop /setsrc		% x y w h /setsrc
+		/DefaultGI Gallery send  % x y w h /setsrc gi
+		send
+    } def
+
+
+    %%%%%%%%
+    % LoadArea
+    %%%%%%%%
+    /LoadArea { % idx buttons => -
+	/BeginLocale self send
+	(Drag Select button around area to load) gettext
+				/ButtonNotifyEnter self send
+	/PreviewProc /LoadAreaPreview def
+	/NotifyProc  /LoadAreaNotify def
+	ToolsFullScreen
+	/ButtonNotifyExit self send
+	/EndLocale self send
+    } def
+
+    /LoadAreaPreview { % x y ev-name => -
+	pop
+
+        % is this the DownTransition event?
+        self /BBoxCornerX known not {		% x y
+	    /BBoxCornerX 2 index def
+	    /BBoxCornerY 1 index def
+	} if
+	BBoxCornerY sub exch BBoxCornerX sub exch
+
+        % load the CanBBox
+	/CanBBox [ BBoxCornerX BBoxCornerY 6 -2 roll ] def
+
+        % paint area BBox in overlay buffer
+	CanBBox aload pop overlaybox		% -
+
+	/BeginLocale self send
+	% set the footers
+	CanBBox aload pop			% x y w h
+	cvi abs (Height: %) gettext sprintf	% x y w (H:n)
+	exch cvi abs (Width: %) gettext sprintf % x y (H:n) (W:n)
+	exch /setfooter self send		% x y
+	pop pop					% -
+	/EndLocale self send
+
+    } def
+
+    % canonize the CanBBox, load the image, and clear the BBoxCorner vars
+    /LoadAreaNotify { % x y ev-name => -
+	pop pop pop
+	CanBBox aload pop 			% x y w h
+	dup 0 lt {
+	    3 -1 roll 1 index add 3 1 roll neg	% x y' w h'
+	} if
+	1 index 0 lt {				% x y w h
+	    4 -1 roll 2 index add 4 1 roll
+	    exch neg exch			% x' y w' h
+	} if
+	/DefaultGI Gallery send  		% x y w h gi
+	/setsrc exch send
+	/BBoxCornerX unpromote
+	/BBoxCornerY unpromote
+    } def
+
+    %%%%
+    % FileMgr stuff
+    %%%%
+    /ActivateFileMgr { % idx buttons => -
+	pop pop
+	/map FileMgr send
+    } def
+
+    /SaveNotify { % filepath => bool
+	/saveimagefile /DefaultGI Gallery send send
+    } def
+
+    /LoadNotify { % filepath => bool
+	/loadimagefile /DefaultGI Gallery send send
+    } def
+
+
+
+    /QuitFromUser {
+	self /Gallery known {
+	    /DefaultGI /unpromote Gallery send 
+	} if
+	[ /ToolsButtons /Gallery
+	  /Canvas /BaseWindow /GrabInterest /FileMgr ]
+	{ unpromote } forall
+	/QuitFromUser super send
+    } def
+
+classend def
+
+/win framebuffer /new ClassGalleryWindow send def
+%[ (G) /ZapfChancery-MediumItalic findfont 50 scalefont ] /seticonlabel win
+[ (G) /Helvetica findfont 50 scalefont ] /seticonlabel win send
+/new ClassEventMgr send
+dup /ProcessName (gallery LEM) put
+/activate win send
+/place win send
+/map win send
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% ENHANCEMENT IDEAS 
+%-------------------
+% - SnapShot should (Shoulda, Woulda, Coulda...) offer 3 options:
+% 	1 - Snapshot only Canvas
+%	2 - Brighten (using settransfer and imagecanvas) the entire 
+%	    BaseWindow, except for Canvas.
+%	3 - Brighten (using settransfer and imagecanvas) all the area
+%	    covered by the children windows before snapshooting.
+%   And there ought to be a Numfield to let user specify by how much to
+%   brighten or darken the desired areas.
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+
+newprocessgroup currentfile closefile
+%EOF

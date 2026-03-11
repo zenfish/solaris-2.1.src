@@ -1,0 +1,122 @@
+.\" @(#)XGL_WIN_RAS_PIXEL_MAPPING.3 2.11 92/10/22 SMI;
+.so man3/xgl.macs
+.TH XGL_WIN_RAS_PIXEL_MAPPING 3 "7 December 1992" "XGL Release 3.0" "XGL Graphics Library"
+.SH NAME
+XGL_WIN_RAS_PIXEL_MAPPING \- pixel mapping from user index colors
+to window system index colors
+.SH SYNOPSIS
+.nf
+.B "#include\ <xgl/xgl.h>"
+.LP
+.B "Xgl_win_ras		ras;"
+.LP
+.Bs "xgl_object_set(ras, " "XGL_WIN_RAS_PIXEL_MAPPING\s+1,\s0" " Xgl_usgn32 *, 0);"
+.br
+.Bs "xgl_object_get(ras, " XGL_WIN_RAS_PIXEL_MAPPING ", Xgl_usgn32 *);"
+.br
+.fi
+.SH DESCRIPTION
+.\" indexing
+.IX XGL_WIN_RAS_PIXEL_MAPPING
+.IX Attribute XGL_WIN_RAS_PIXEL_MAPPING
+.IX Device XGL_WIN_RAS_PIXEL_MAPPING
+.\" also index on other Primary index terms
+.IX Color XGL_WIN_RAS_PIXEL_MAPPING
+.IX Device XGL_WIN_RAS_PIXEL_MAPPING
+.LP
+This attribute is the \fIpixel mapping array\fP,
+which maps the application's color indices to
+hardware color indices.
+This additional mapping (level of indirection)
+is required to permit an \s-1XGL\s0
+application to use color maps created by the
+OpenWindows and X window systems.
+.LP
+.\" This attribute should only be used if the
+.\" \s-2XGL_DEV_COLOR_TYPE\s0 of the Raster is
+.\" \s-2XGL_COLOR_INDEX\s0.
+.\" It is an error to set this attribute if the 
+.\" color type is \s-1RGB\s0.
+This attribute should only be used if the visual type
+of the raster device's window is PseudoColor.
+This attribute has no meaning on Xlib windows created
+from TrueColor or DirectColor visuals.
+.LP
+This pixel mapping is called \fIcontiguous\fP
+if the mapping of indices from the application's
+color table to the hardware color table is consecutive
+and monotonically increasing.
+The mapping may begin at some offset into the hardware
+color table, but there can be no ``holes'' in the mapping
+from application to hardware. 
+For example, if the application creates a color table
+array containing four \s-1RGB\s0 values in locations
+0-3 of the array, the pixel mapping is contiguous
+if these four indices are mapped to four consecutive
+indices within the hardware color table (such as 5-8).
+This example produces the following contiguous mapping:
+.RS 3
+.nf
+application index 0 \(-> hardware index 5
+application index 1 \(-> hardware index 6
+application index 2 \(-> hardware index 7
+application index 3 \(-> hardware index 8
+.RE
+.fi
+.LP
+The offset in this case is 5.
+.LP
+A contiguous mapping is guaranteed by
+\s-1XGL\s0 if an application creates its own color table
+array (see
+.BR \s-2XGL_\%CMAP_\%COLOR_\%TABLE (3)\s0
+)
+and attaches it to a Color Map object.
+However, if an application creates an X color map
+(an X color map is analogous to an \s-1XGL\s0 color table)
+through Xlib function calls, the pixel mapping
+may or may not be contiguous.
+In this case, the application is responsible for ensuring contiguity
+of the pixel mapping if the application requires it.
+.LP
+If an application sets the
+.BR \s-2XGL_\%CMAP_\%NAME (3)\s0
+attribute in the Color Map object associated with the Window Raster,
+then \s-2XGL_\%WIN_\%RAS_\%PIXEL_\%MAPPING\s0
+must be set immediately afterward.
+This guarantees that the application's indexed colors are
+properly mapped to the hardware indices.
+To do this, when creating an OpenWindows (X) color map,
+the application should save the pixel array returned by the
+window system and hand it to \s-1XGL\s0 through 
+.BR \s-2XGL_\%WIN_\%RAS_\%PIXEL_\%MAPPING (3)\s0 .
+(For more information about how to do this, see
+\s-2XGL_\%CMAP_\%NAME\s0.)
+.SH "SEE ALSO"
+.nf
+.BR xgl_\%object_\%get (3)
+.BR xgl_\%object_\%set (3)
+.BR xgl_\%object_\%create (3)
+.fi
+.LP
+.nf
+.BR \s-2XGL_\%CMAP_\%NAME (3)\s0
+.BR \s-2XGL_\%CMAP_\%COLOR_\%TABLE (3)\s0
+.fi
+.LP
+.SH NOTES
+.LP
+\fINon-contiguous\fP pixel mapping, when used with
+\s-1XGL\s0 primitives requiring interpolated colors,
+produces undefined results on various graphics hardware
+and may degrade rendering performance.
+To ensure correct results for interpolated color rendering,
+the application should use a contiguous
+pixel mapping.  (See discussion above for a definition of
+contiguous pixel mapping.)
+.LP
+If the application sets the \s-2XGL_\%CMAP_\%NAME\s0
+attribute, the \s-2XGL_\%WIN_\%RAS_\%PIXEL_\%MAPPING\s0
+should be set immediately afterward. 
+This guarantees that the application's indexed colors
+are properly mapped to the hardware indices.

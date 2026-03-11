@@ -1,0 +1,177 @@
+.\" @(#)ddi_add_softintr.9f 1.7 92/09/30 SMI; from _source_
+.TH ddi_add_softintr 9F "22 Feb 1992"
+.SH NAME
+ddi_add_softintr, ddi_remove_softintr, ddi_trigger_softintr \- add, remove or trigger a soft interrupt
+.SH SYNOPSIS
+.LP
+.nf
+.ft 3
+#include <sys/conf.h>
+.br
+#include <sys/ddi.h>
+.br
+#include <sys/sunddi.h>
+.sp .5v
+.BI "int\0ddi_add_softintr(dev_info_t *" dip ", int " preference ", ddi_softintr_t *" idp\c
+.BI ","
+.BI "    ddi_iblock_cookie_t *" ibcp ", ddi_idevice_cookie_t *" idcp\c
+.BI ","
+.BI "    u_int (*" int_handler ")(caddr_t " int_handler_arg ")"\c
+.BI ","
+.BI "    caddr_t " int_handler_arg ")"
+.sp .5v
+.BI "void\0ddi_remove_softintr(ddi_softintr_t " id ")"
+.sp .5v
+.BI "void\0ddi_trigger_softintr(ddi_softintr_t " id ")"
+.ft 1
+.fi
+.SH ARGUMENTS
+.SS ddi_add_softintr(\|)
+.TP 15
+.I dip
+Pointer to
+.B dev_info
+structure.
+.TP
+.I preference
+A hint value describing the type of soft interrupt to generate.
+.TP
+.I idp
+Pointer to a soft interrupt identifier where a returned 
+soft interrupt identifier is stored.
+.TP
+.I ibcp
+Optional pointer to an interrupt block cookie where a returned 
+interrupt block cookie is stored.
+.TP
+.I idcp
+Optional pointer to an interrupt device cookie where a returned 
+interrupt device cookie is stored.
+.TP
+.I int_handler
+Pointer to interrupt handler.
+.TP
+.I int_handler_arg
+Argument for interrupt handler.
+.SS ddi_remove_softintr(\|)
+.TP 15
+.I id
+The identifier specifying which soft interrupt handler to remove.
+.SS ddi_trigger_softintr(\|)
+.TP 15
+.I id
+The identifier specifying which soft interrupt to trigger and which
+soft interrupt handler will be called.
+.SH "INTERFACE LEVEL"
+SPARC architecture specific (SPARC DDI).
+.SH DESCRIPTION
+.LP
+.IX "DDI soft interrupt handling" "add a soft interrupt" "" "add a soft interrupt \(em \fLddi_add_softintr\fP"
+.IX "DDI soft interrupt handling" "remove a soft interrupt" "" "remove a soft interrupt \(em \fLddi_remove_softintr\fP"
+.IX "DDI soft interrupt handling" "trigger a soft interrupt" "" "trigger a soft interrupt \(em \fLddi_trigger_softintr\fP"
+.LP
+.BR ddi_add_softintr (\|)
+adds a soft interrupt to the system.
+The user specified hint
+.I preference
+identifies three suggested levels for the system to attempt to allocate the 
+soft interrupt priority at.  The possible values for
+.I preference
+are:
+.sp
+.RS
+.TS
+l l.
+DDI_SOFTINT_LOW	Low priority soft interrupt
+DDI_SOFTINT_MED	Medium priority soft interrupt
+DDI_SOFTINT_HIGH	High priority soft interrupt
+.TE
+.RE
+.LP
+The value returned in location pointed at by
+.I idp
+is the soft interrupt identifier.  This value is used in later calls to
+.BR ddi_remove_softintr (\|)
+and
+.BR ddi_trigger_softintr (\|)
+to identify the soft interrupt and the soft interrupt handler.
+.LP
+The value returned in the location pointed at by
+.I ibcp
+is an interrupt block cookie which
+contains information needed for initializing
+mutexes associated with this soft interrupt (see
+.BR mutex_init (9F).
+If the interrupt cookie pointer is set to
+.SB NULL
+no value will be returned.
+.LP
+The value returned in the location pointed at by
+.I idcp
+is an interrupt device cookie which
+contains the machine specific bits used by the system to program 
+a soft interrupt.
+This value is currently not useful to device drivers and is available only
+for future extensions to the DDI/DKI.
+If the device cookie pointer is set to
+.SB NULL
+no value will be returned.
+.LP
+The routine
+.IR intr_handler ,
+with its argument
+.IR int_handler_arg ,
+is called upon receipt of appropriate soft interrupt.
+The interrupt handler should return
+.SB DDI_INTR_CLAIMED
+if the interrupt
+was claimed,
+.SB DDI_INTR_UNCLAIMED
+otherwise.
+.LP
+If successful,
+.BR ddi_add_softintr (\|)
+will return
+.SB DDI_SUCCESS\c
+; if the interrupt information cannot be found, it will
+return
+.SB DDI_INTR_NOTFOUND.
+.LP
+.BR ddi_remove_softintr (\|)
+removes a soft interrupt from the system.
+The soft interrupt identifier
+.IR id ,
+which was returned from a call to
+.BR ddi_add_softintr (\|),
+is used to determine which soft interrupt and which soft interrupt handler
+to remove.
+Unloadable drivers should call this routine to detach themselves from the system.
+.LP
+.BR ddi_trigger_softintr (\|)
+triggers a soft interrupt.
+The soft interrupt identifier
+.IR id ,
+which was returned from a call to
+.BR ddi_add_softintr (\|),
+is used to determine which soft interrupt to trigger and subsequently
+which soft interrupt handler to call.
+This function is used by device drivers when they wish to trigger a soft 
+interrupt which they had set up using
+.BR ddi_add_softintr (\|).
+.SH "RETURN VALUES"
+.BR ddi_add_softintr (\|)
+returns:
+.TP 27
+.SB DDI_SUCCESS
+on success.
+.TP 27
+.SB DDI_INTR_NOTFOUND
+on failure. 
+.SH "CONTEXT"
+These functions can be called from user or interrupt context.
+.SH "SEE ALSO"
+.BR ddi_add_intr (9F),
+.BR ddi_remove_intr (9F),
+.BR mutex_init (9F)
+.LP
+.TZ DRIVER

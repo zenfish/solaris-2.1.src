@@ -1,0 +1,232 @@
+.\" @(#)xgl_multi_elliptical_arc.3 2.12 92/10/22 SMI;
+.so man3/xgl.macs
+.TH xgl_multi_elliptical_arc 3 "7 December 1992" "XGL Release 3.0" "XGL Graphics Library"
+.SH NAME
+xgl_multi_elliptical_arc \- draws a list of \s-13D\s0 elliptical arcs
+.SH SYNOPSIS
+.nr F1 \w'Xgl_ell_list     'u
+.nr F2 \w'ell_list );     'u
+.ta .25i +\n(F1u +\n(F2u
+.B "#include\ <xgl/xgl.h>"
+.LP
+.nf
+.IP \fBvoid\fP 5
+.B xgl_multi_elliptical_arc (
+.B	Xgl_ctx	ctx,
+.B	Xgl_ell_list	*ell_list );
+.fi
+.SH DESCRIPTION
+.\" indexing
+.IX xgl_multi_elliptical_arc
+.IX Operator xgl_multi_elliptical_arc
+.\" also index on other Primary index terms
+.IX Arc xgl_multi_elliptical_arc
+.IX Attribute XGL_CTX_ARC_FILL_STYLE
+.IX Primitive xgl_multi_elliptical_arc
+.IX "Annotation Primitive" xgl_multi_elliptical_arc
+.LP
+.SS Purpose
+.LP
+This operator
+draws a list of elliptical arcs according to
+the graphics state described in the \s-13D\s0 Context \fIctx\fP.
+Each elliptical arc in the list is transformed by the current
+transformation matrix (see
+.BR \s-2XGL_\%CTX_\%VIEW_\%TRANS (3)\s0
+and
+.BR \s-2XGL_\%CTX_\%MODEL_\%TRANS (3)\s0
+).
+The elliptical arcs are rendered in the plane described by the
+two direction vectors provided with each arc.
+The result is then projected using the current set of Transforms,
+so that all of the standard \s-13D\s0 pipeline applies.
+The elliptical arcs are approximated as polygons,
+using the following context attributes:
+.nf
+.RS 3
+.BR \s-2XGL_\%CTX_\%NURBS_\%CURVE_\%APPROX (3)\s0
+.BR \s-2XGL_\%CTX_\%NURBS_\%CURVE_\%APPROX_\%VAL (3)\s0
+.BR \s-2XGL_\%CTX_\%MAX_\%TESSELLATION (3)\s0
+.BR \s-2XGL_\%CTX_\%MIN_\%TESSELLATION (3)\s0
+.fi
+.RE
+.LP
+.SS Parameters
+.IP \fIctx\fP
+The \s-1XGL\s0 \s-13D\s0 Context containing the graphics
+state used when processing
+.BR xgl_\%multi_\%elliptical_\%arc (3) .
+.IP \fIell_list\fP
+A pointer to the list of arcs to draw. 
+It is a structure defined as:
+.so man3/xgl_ell_list.so
+.IP
+\fIell_list\(->num_ells\fP is the number of arcs in the list.
+.IP
+\fIell_list\(->type\fP is the data type of the center point
+and radius used to define each arc in the list.
+\fIXgl_multiell_type\fP currently defines the following enumerated
+values as possible multiell data types:
+.bp
+.nf
+.RS 10
+\s-2XGL_\%MULTIELLARC_\%F3D\s0
+\s-2XGL_\%MULTIELLARC_\%AF3D\s0
+\s-2XGL_\%MULTIELLARC_\%D3D\s0
+\s-2XGL_\%MULTIELLARC_\%AD3D\s0
+.fi
+.RE
+.IP
+Ultimately, this determines which member of the union
+\fIell_list\(->ells\fP (see below) points to the elliptical arc data.
+.IP
+\fIell_list\(->bbox\fP points to a structure describing a bounding
+box for all of the arcs in the list. 
+This may be \s-2NULL\s0 to indicate that no bounding box information
+is
+.br
+available.
+.IP
+\fIell_list\(->ells\fP is a union of pointers, one of which points to
+the array of structures that defines each elliptical arc in the list. 
+The \fIell_list\(->ells\fP structure for elliptical arcs of type
+\s-2XGL_\%MULTIELLARC_\%F3D\s0 looks as follows:
+.so man3/xgl_ell_f3d.so 
+.sp
+See
+.BR xgl_\%struct (3)
+for structures defining other elliptical arcs
+in the list.
+.IP
+\fIcenter\fP and \fImajor/minor\fP axis members of the structure
+are \fIXgl_pt_flag_f3d\fP and \fIfloat\fP, respectively.
+.IP
+The first two elements of the field \fIdir[3]\fP contain the
+two vectors in model coordinates (\s-1MC\s0) used to define
+the plane on which the elliptical arc is going to be built.
+The third element is used to specify a normal vector for the arc.
+.IP
+\fIdir_normalized\fP should be set to \s-2TRUE\s0 when the
+vectors are normalized (that is, unit vectors).
+\fIdir_normal\fP should be set to \s-2TRUE\s0 when the third
+element of \fIdir\fP is set to a valid vector.
+Otherwise, \s-1XGL\s0 will compute a normal vector to the
+elliptical arc, using the two vectors specified for the arc plane.
+.IP
+When specifying type \s-2XGL_\%MULTIELLARC_\%AF3D\s0 for elliptical arcs,
+\s-1XGL\s0 generates \fIannotation\fP elliptical arcs.
+In other words, the elliptical arcs \s-1XGL\s0 generates 
+are guaranteed to be in a plane parallel to the projection plane.
+In this particular case, the center of each arc represents
+the reference point and is specified in model coordinates.
+The major and minor axes are specified in
+virtual device coordinates (\s-1VDC\s0).
+There is no need to specify any direction vectors,
+and the primitive is always front-facing.
+.IP
+As shown in the \fIXgl_ell_f3d\fP structure, each elliptical arc
+is specified by an application-defined center point,
+major/minor axes, rotation angle, and start and stop angle. 
+The \fIcenter\fP and \fImajor/minor\fP axes are specified in
+the application's coordinate system, unless the application
+chooses to render annotation ellipses, as defined earlier.
+The \fIrotation\fP angle is the angle that specifies the
+rotation of the ellipse, measured between the axis defined by
+\fIdir[0]\fP in the plane of the ellipse and the major axis.
+.IP
+The \fIstart_angle\fP is the angle from the axis defined by
+\fIdir[0]\fP in the plane of the ellipse to the start point of the arc.
+The \fIstop_angle\fP is the angle from the axis defined by
+\fIdir[0]\fP in the plane of the ellipse to the end point. 
+All angles are specified in radians.
+.IP
+Elliptical arcs can be displayed in one of three ``styles''
+depending on the current setting for the attribute
+.BR \s-2XGL_\%CTX_\%ARC_\%FILL_\%STYLE (3)\s0.
+If the arc is closed
+(that is, if \s-2XGL_\%CTX_\%ARC_\%FILL_\%STYLE\s0 is set to either
+\s-2XGL_\%ARC_\%SECTOR\s0 or \s-2XGL_\%ARC_\%CHORD\s0),
+the following surface fill attributes control the appearance
+of the enclosed area of each arc:
+.RS 10
+.nf
+.BR \s-2XGL_\%CTX_\%SURF_\%FRONT_\%FILL_\%STYLE (3)\s0
+.BR \s-2XGL_\%CTX_\%SURF_\%FRONT_\%FPAT (3)\s0
+.BR \s-2XGL_\%CTX_\%SURF_\%FRONT_\%FPAT_\%POSITION (3)\s0
+.BR \s-2XGL_\%CTX_\%SURF_\%FRONT_\%COLOR (3)\s0
+.fi
+.RE
+.IP
+The following equivalent attributes for back-facing polygons also apply.
+.RS 10
+.nf
+.BR \s-2XGL_\%3D_\%CTX_\%SURF_\%BACK_\%FILL_\%STYLE (3)\s0
+.BR \s-2XGL_\%3D_\%CTX_\%SURF_\%BACK_\%FPAT (3)\s0
+.BR \s-2XGL_\%3D_\%CTX_\%SURF_\%BACK_\%FPAT_\%POSITION (3)\s0
+.BR \s-2XGL_\%3D_\%CTX_\%SURF_\%BACK_\%COLOR (3)\s0
+.fi
+.RE
+.IP
+The lighting and shading attributes are also in effect.
+.IP
+Edges can be drawn around closed arcs. 
+To do so, first set the attribute
+.BR \s-2XGL_\%CTX_\%SURF_\%EDGE_\%FLAG (3)\s0
+to \s-2TRUE\s0.
+Edges will be drawn around each elliptical arc within
+the arc list that has the flag associated with its
+\fIcenter\fP point set.
+Note that the \fIcenter\fP point of each arc always has a flag
+associated with it.
+\s-1XGL\s0 assumes the application will initialize these flags
+(to either \fB0\fP or \fB1\fP) before calling xgl_multi_elliptical_arc.
+If the flags are not initialized, unpredictable results may occur.
+.IP
+For open arcs (that is, arcs drawn when
+\s-2XGL_\%CTX_\%ARC_\%FILL_\%STYLE\s0 is set to
+\s-2XGL_\%ARC_\%OPEN\s0) the line attributes control how the
+arc is drawn on the Raster. 
+The following attributes are used:
+.RS 10
+.nf
+.BR \s-2XGL_\%CTX_\%LINE_\%STYLE (3)\s0
+.BR \s-2XGL_\%CTX_\%LINE_\%PATTERN (3)\s0
+.BR \s-2XGL_\%CTX_\%LINE_\%WIDTH_\%SCALE_\%FACTOR (3)\s0
+.BR \s-2XGL_\%CTX_\%LINE_\%CAP (3)\s0
+.BR \s-2XGL_\%CTX_\%LINE_\%JOIN (3)\s0
+.BR \s-2XGL_\%CTX_\%LINE_\%MITER_\%LIMIT (3)\s0
+.BR \s-2XGL_\%CTX_\%LINE_\%COLOR (3)\s0
+.BR \s-2XGL_\%CTX_\%LINE_\%ALT_\%COLOR (3)\s0
+.fi
+.RE
+.IP
+For a more complete summary of these attributes,
+see
+.BR xgl_\%multipolyline (3) .
+.SH "RETURN VALUE"
+.LP 
+Nothing is returned.
+.SH "SEE ALSO"
+.nf
+.BR xgl_\%multipolyline (3)
+.BR xgl_\%object_\%get (3)
+.BR xgl_\%object_\%set (3)
+.fi
+.LP
+.nf
+.BR \s-2XGL_\%CTX_\%ARC_\%FILL_\%STYLE (3)\s0
+.BR \s-2XGL_\%CTX_\%NURBS_\%CURVE_\%APPROX (3)\s0
+.BR \s-2XGL_\%CTX_\%NURBS_\%CURVE_\%APPROX_\%VAL (3)\s0
+.BR \s-2XGL_\%CTX_\%MAX_\%TESSELLATION (3)\s0
+.BR \s-2XGL_\%CTX_\%MIN_\%TESSELLATION (3)\s0
+.fi
+.so man3/xgl_att_surf.so
+.so man3/xgl_att_line.so
+.SH NOTES
+.LP
+xgl_multi_elliptical_arc is available only for \s-13D\s0 Contexts.
+.LP
+The \fIcenter\fP point of each arc must have the flag associated
+with it set to either \fB0\fP or \fB1\fP (to turn the arc's edge
+either Off or On).  
+If the flag is not set by the application, unpredictable results may occur.

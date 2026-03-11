@@ -1,0 +1,1345 @@
+/*      Copyright (c) 1991 Sun Microsystems, Inc.  All Rights Reserved.
+        Sun considers its source code as an unpublished, proprietary
+        trade secret, and it is available only under strict license
+        provisions.  This copyright notice is placed here only to protect
+        Sun in the event the source is deemed a published work.  Dissassembly,
+        decompilation, or other means of reducing the object code to human        readable form is prohibited by the license agreement under which
+        this code is provided to the user or company in possession of this        copy.
+
+        RESTRICTED RIGHTS LEGEND: Use, duplication, or disclosure by the
+        Government is subject to restrictions as set forth in subparagraph
+        (c)(1)(ii) of the Rights in Technical Data and Computer Software
+        clause at DFARS 52.227-7013 and in similar clauses in the FAR and
+        NASA FAR Supplement.
+ */
+
+#ident	"@(#).del-install_prod.c-Aug-27-92 1.54 92/03/31"
+
+#include "ibe.h"
+#include "ibe_install.h"
+#include "ife_2_ibe_fw.h"
+#include <sys/types.h>
+#include <sys/stat.h>
+#include <sys/time.h>
+#include <sys/wait.h>
+#include <fcntl.h>
+#include <unistd.h>
+#include <stdlib.h>
+#include <ulimit.h>
+#include <sys/utsname.h>
+#include <sys/systeminfo.h>
+#include <errno.h>
+
+#define MSG_PARTIAL_PKG	"May be partially installed pkg "
+
+extern char * build_cmd (PACKAGE_DEF * , char * , char * );
+extern int pkg_clean(PACKAGE_DEF *);
+extern FILE * open_file(PRODUCT_DEF *);
+extern char * build_entry(PACKAGE_DEF *, PRODUCT_DEF *);
+extern char g_basedir[];
+extern int select(int, fd_set *, fd_set *, fd_set *, struct timeval *);
+extern int bld_croot_bdir(char **, char *, char *, char *, char *,
+			  ARCHES *);
+
+
+FILE * softfile;
+#ifdef DEBUG
+FILE * admininfofile; 
+char   debug_array[100]; 
+#endif
+
+/* product id, version, architecture for usr and kvm default case */
+char  usr_id_ver_arch[LEN_ID_VER_ARCH];
+char  kvm_id_ver_arch[LEN_ID_VER_ARCH];
+
+static char * cmdline[PKG_CMD_LEN];
+
+int
+install_prod(
+	u_int install_flag, 
+	PRODUCT_DEF * product_def, 
+	ADMIN_FILES * admin_files,
+	REQ_PROPS * req_props)
+{
+
+	PRODUCT_DEF * current_prod;
+	int stat = EXIT_OK;
+	int is_os;
+	char	copyright[MAXPATHLEN+5];
+	FILE *fp;
+	int c;
+
+#ifdef DEBUG
+	fprintf (debug_file,"==> install_prod\n");
+#endif
+
+
+	for(current_prod = product_def; current_prod != NULL;
+	        		current_prod = current_prod->next) {
+#ifdef DEBUG
+		fprintf (debug_file,"print prod def\n");
+		print_prod_def (current_prod);
+#endif
+
+		/* if there are no packages in this product, skip it */
+		if(current_prod->packages == NULL) {
+			continue;
+		}
+		/* Print copyright for product to stdout and status file */
+		/* should probably optimize this to blk reads & writes   */
+		sprintf(copyright, "%s/%s", 
+		       current_prod->packages->lop_info->dev_or_dir, COPYRIGHT);
+		if((fp = fopen(copyright, "r")) == NULL) {
+			write_status(COPYRIGHT_ERROR, (char *)NULL, 
+			    (char *)NULL, (char *)NULL);
+		} else {
+			while ((c= getc(fp)) != EOF) {
+				putc(c, stdout);
+				putc(c, status_file);
+			}
+		}
+
+		if((is_os = root_usr_kvm(current_prod)) != NOT_OS) {
+		 	if((softfile = opensoft(current_prod)) == NULL) {
+				return(EXIT_FAIL);
+			}
+		}
+		
+		if (install_pkgs(install_flag, current_prod, admin_files, 
+		    req_props, is_os) == NOERR) {
+			if(strcmp(current_prod->name, NULL_STR) != 0) 
+				write_status(MSG_PRODUCT, current_prod->name, 
+			    	    MSG_SUCCESS_INST, (char *)NULL);
+			else
+				write_status(MSG_PACKAGE, 
+				    current_prod->packages->name,
+			    	    MSG_SUCCESS_INST, (char *)NULL);
+
+
+		}
+		else {
+#ifdef DEBUG
+			fprintf (debug_file,"install_prod: install_pkgs return ERROR\n");
+#endif
+			if (!BITS_SET(install_flag, MULTI_PROD)) {
+				write_status(MSG_PRODUCT, current_prod->name,
+				    MSG_FAIL_INST, MSG_ABORT);
+
+				if(is_os) {
+					fclose(softfile);
+				}
+
+				return(EXIT_FAIL);
+			}
+			else {
+				write_status(MSG_PRODUCT, current_prod->name,
+				    MSG_FAIL_INST, MSG_CONTINUE);
+				stat = EXIT_WARNING;
+			}
+		}
+
+		/* do post install file massaging on a per product basis */
+		post_install_file_massaging(install_flag);
+
+		if(is_os) {
+			fclose(softfile);
+		}
+
+	} /* for(current_prod ... */
+	return(stat);
+}
+
+int
+install_pkgs (u_int install_flag, PRODUCT_DEF * one_product, 
+			ADMIN_FILES * admin_files, REQ_PROPS * req_props,
+			int is_os)
+{
+	PACKAGE_DEF * cur_pkg;
+	char * pkg_adm = NULL;
+	int pid;
+	u_int status_loc = 0;
+	int options = WNOHANG;
+	int exit_stat;
+	int spool_only;
+	int stat;
+	u_int init_install;
+	int n;
+	u_int release_file = 0;
+	int installed_rel = OS_VER_NOMATCH;
+	int sel_stat;
+	pid_t waitstat;
+	int fildes[2];
+	int fildes1[2];
+	char buffer[READ_BUF_SZ];
+	int size;
+	int nfds;
+	struct timeval timeout;
+	fd_set readfds, writefds, execptfds;
+	int i;
+	long fds_limit;
+	int return_stat = NOERR;
+	char arch_buf[SYS_BUF_LEN];
+	long sys_stat;
+
+	usr_id_ver_arch[0] = NULL_CHAR;
+	kvm_id_ver_arch[0] = NULL_CHAR;
+
+	if(BITS_SET(install_flag, INITIAL_INSTALL))
+		init_install = TRUE;
+	else
+		init_install = FALSE;
+
+	if(init_install == FALSE) {
+		if((installed_rel = 
+		    is_installed(one_product)) == INST_FILE_ERR) {
+			write_status(MSG_BAD_INSTFILE, (char *)NULL, 
+			    (char *)NULL, (char *)NULL);
+
+			/* if this product contains root/usr/kvm 
+			 * packages, return with error.  do not
+			 * prevent installation of APP/OW packages
+			 * from continuing
+			 */
+			if (is_os != NOT_OS) 
+				return(ERROR);
+		}
+	}
+
+	for (cur_pkg = one_product->packages ; cur_pkg != NULL; 
+             cur_pkg = cur_pkg->next) {
+	
+		/* Only install root pkgs on dataless systems */
+		if(BITS_SET(install_flag, SYS_IS_DATALESS) && 
+						cur_pkg->pkg_type != ROOT )
+			continue;
+
+		spool_only = FALSE;
+
+		/* get/create admin file based on package type */
+		switch (cur_pkg->pkg_type) {
+
+		case ROOT:
+			if( ((stat = def_arch(cur_pkg->arch.arch_ids->arch)) ==
+			    DEF_ARCH) && (init_install || 
+			    (installed_rel == OS_VER_MATCH)) ) {
+				pkg_adm = build_admin(ROOT, 
+				             cur_pkg, install_flag, 
+					     admin_files, req_props,
+					     one_product);
+  				set_inst_bdir(admin_files->root);
+
+
+				if(release_file == 0 && init_install) {
+					if((write_release(one_product)) == ERROR) {
+						write_status(MSG_BAD_RELFILE,
+						    (char *)NULL, (char *)NULL,
+						    (char *)NULL);
+						return (ERROR);
+					}
+					release_file++;
+				}
+
+			}
+			else if((stat == NOT_DEF_ARCH) || (stat == DEF_ARCH &&
+				  !init_install) ) {
+					spool_only = TRUE;
+			}
+			else {
+				return(ERROR);
+			}
+			break;
+
+		case USR :
+
+                        /* 
+                         * ALL usr packages all.all will be changed to
+                         * arch_this_machine.all
+                         */
+  
+			
+                       /* see if this is an all.all USR package */
+			if((strcmp(cur_pkg->arch.arch_ids->arch, 
+				  ALL_DOT_ALL)) == STR_MATCH) {
+
+				 /* get machine impl arch */
+        			sys_stat = sysinfo(SI_ARCHITECTURE, 
+						   arch_buf, SYS_BUF_LEN);
+        			if (sys_stat == SYSINFOERR) {
+                			write_status(SYS_INFO_ERR, 
+						GET_MACH_ERR, (char *)NULL,
+                    				(char *)NULL);
+                			return(ERROR);
+        			}
+					strcpy(cur_pkg->arch.arch_ids->arch,
+						 arch_buf);
+					strcat(cur_pkg->arch.arch_ids->arch,
+						DOT_ALL);
+
+			}
+  
+
+
+			if (((stat = def_arch(cur_pkg->arch.arch_ids->arch)) ==
+			    DEF_ARCH) && 
+			    (init_install || (installed_rel == OS_VER_MATCH))) {
+				pkg_adm = build_admin(USR, 
+				             cur_pkg, install_flag, 
+					     admin_files, req_props,
+					     one_product);
+  				set_inst_bdir(admin_files->usr);
+
+				if(release_file == 0 && init_install) {
+					if((write_release(one_product)) == ERROR) {
+						write_status(MSG_BAD_RELFILE,
+						    (char *)NULL, (char *)NULL,
+						    (char *)NULL);
+						return (ERROR);
+					}
+					release_file++;
+				}
+			
+
+				/* 
+				 * build product information for the
+				 * installed /usr
+				 */
+			    if (usr_id_ver_arch[0] == NULL_CHAR) {
+				strcpy(usr_id_ver_arch, one_product->id);
+				strcat(usr_id_ver_arch, "_");
+				strcat(usr_id_ver_arch, one_product->version);
+				strcat(usr_id_ver_arch, "_");
+				strcat(usr_id_ver_arch, 
+				    cur_pkg->arch.arch_ids->arch);
+			    }
+					
+			}
+			else if( (stat == NOT_DEF_ARCH) || (stat == DEF_ARCH &&
+				 !init_install) ) {
+				pkg_adm = build_admin(CLIENT_USR, 
+				             cur_pkg, install_flag, 
+					     admin_files, req_props,
+					     one_product);
+				set_inst_bdir(admin_files->client_usr);
+			}
+			else
+				return(ERROR);
+			break;
+
+		case KVM :
+			if ( ((stat = def_arch(cur_pkg->arch.arch_ids->arch)) ==
+			    DEF_ARCH) && 
+			    (init_install || (installed_rel == OS_VER_MATCH))) {
+				pkg_adm = build_admin(KVM, 
+				             cur_pkg, install_flag, 
+					     admin_files, req_props,
+					     one_product);
+				set_inst_bdir(admin_files->kvm);
+
+				if(release_file == 0 && init_install) {
+					if((write_release(one_product)) == ERROR) {
+						write_status(MSG_BAD_RELFILE,
+						    (char *)NULL, (char *)NULL,
+						    (char *)NULL);
+						return (ERROR);
+					}
+					release_file++;
+				}
+
+				/* 
+				 * build product information for the
+				 * installed /usr/kvm
+				 */
+			    if (kvm_id_ver_arch[0] == NULL_CHAR) {
+				strcpy(kvm_id_ver_arch, one_product->id);
+				strcat(kvm_id_ver_arch, "_");
+				strcat(kvm_id_ver_arch, one_product->version);
+				strcat(kvm_id_ver_arch, "_");
+				strcat(kvm_id_ver_arch, 
+				    cur_pkg->arch.arch_ids->arch);
+			    }
+			}
+			else if( (stat == NOT_DEF_ARCH) || (stat == DEF_ARCH &&
+				  !init_install) ) {
+				pkg_adm = build_admin(CLIENT_KVM, 
+					      cur_pkg, install_flag,
+					      admin_files, req_props,
+					      one_product);
+				set_inst_bdir(admin_files->client_kvm);
+			}
+			else
+				return(ERROR);
+			break;
+
+		case APP :
+			pkg_adm = build_admin(APP, cur_pkg, 
+					install_flag, admin_files, 
+					req_props, one_product);
+			set_inst_bdir(admin_files->appl);
+			break;
+
+		case OPENWIN:
+			pkg_adm = build_admin(OPENWIN, cur_pkg, 
+					install_flag, admin_files, 
+					req_props, one_product);
+			set_inst_bdir(admin_files->openwin);
+			break;
+
+		default:
+			write_status(MSG_NO_ADMIN,BAD_PKG_TYPE,
+			    (char *)NULL, (char *)NULL);
+			pkg_adm = NULL;
+			break;
+		}
+
+
+		if(spool_only != TRUE) {
+
+			if(pkg_adm == NULL) {
+				write_status(MSG_NO_ADMIN, (char *)NULL, 
+				    (char *)NULL, (char *)NULL);
+				return(ERROR);
+			}
+
+			/* set INST_DATA_DIR environment variable */
+			set_inst_data_dir(cur_pkg->lop_info->dev_or_dir);
+
+#ifdef PIPES
+			/* set up pipes to collect output from pkgadd */
+			/* fcntl(status_file, F_SETFL, O_SYNC); */
+
+			if(pipe(fildes)== PIPE_ERROR) {
+				write_status(MSG_BAD_PIPE, (char *)NULL, 
+				    (char *)NULL, (char *)NULL);
+				return(ERROR);
+			}
+			if(pipe(fildes1)== PIPE_ERROR) {
+				write_status(MSG_BAD_PIPE, (char *)NULL, 
+				    (char *)NULL, (char *)NULL);
+				return(ERROR);
+			}
+#endif
+			if((pid = fork()) == 0) {
+#ifdef PIPES
+
+				/* set stderr and stderr to pipes */ 
+				fclose(stderr);
+				dup(fildes[1]);
+                		close(fildes[1]);
+                		close(fildes[0]);
+
+                		fclose(stdout); 
+                		dup(fildes1[1]);
+                		close(fildes1[1]);
+                		close(fildes1[0]);
+#endif
+
+				if((fds_limit = ulimit(UL_GDESLIM)) <= 0) {
+					write_status(MSG_BAD_ULIMIT, 
+					    (char *)NULL, (char *)NULL, 
+				   	    (char *)NULL);
+					return(ERROR);
+				}
+
+				/* close all file descriptors in child */
+				for (i = 3; i < fds_limit; i++)
+					close(i);
+				/* build args for pkgadd command line */
+				n = 0;
+				cmdline[n++] = PKGADD;
+				if( !BITS_SET(install_flag, INTERACTIVE) )
+					cmdline[n++] = NOT_INTER_FLAG;
+
+				cmdline[n++] = DEVICE_FLAG;
+				cmdline[n++] = cur_pkg->lop_info->dev_or_dir;
+
+				if (cur_pkg->response_file != (char *)NULL) {
+					cmdline[n++] = RESP_FLAG;
+					cmdline[n++] = cur_pkg->response_file;
+				}
+
+				cmdline[n++] = ADMIN_FLAG;
+				cmdline[n++] = pkg_adm;
+				cmdline[n++] = SILENT_FLAG;
+				cmdline[n++] = CHKSUM_FLAG;
+				cmdline[n++] = cur_pkg->pkg_dir;
+
+				cmdline[n++] = (char *)0; 
+#ifdef DEBUG
+				admininfofile=fopen(
+					"/tmp/init_install_data/pkginfo", "a");
+				for(i=0;i<n-1;i++)
+					fprintf(admininfofile,"%s ",cmdline[i]);
+				fprintf(admininfofile,"\n");
+				fclose(admininfofile);
+				sprintf(debug_array,"cat %s >> 
+					/tmp/init_install_data/pkginfo",pkg_adm);
+				system(debug_array);
+#endif
+
+				execv(PKGADD_PATH, cmdline);
+
+				/* i shouldn't be here, but ... */
+				write_status(MSG_EXEC_FAIL, PKGADD, 
+				    cur_pkg->pkg_dir, (char *)NULL);
+				return (ERROR);
+
+			}
+			else if (pid == -1) {
+				perror(MSG_FORK_FAIL);
+				write_status(MSG_FORK_FAIL, MSG_PKGADD, 
+		    		(char *)NULL, (char *)NULL);
+				return(ERROR);
+			}
+
+			else {
+
+#ifdef PIPES
+                		nfds = (fildes[0] > fildes1[0]) ? fildes[0] : 
+					fildes1[0];
+				nfds++;
+
+                		timeout.tv_sec = 1;
+                		timeout.tv_usec = 0;
+
+#endif
+
+                		do {
+#ifdef PIPES
+                        		FD_ZERO(&execptfds);
+                        		FD_ZERO(&writefds);
+                        		FD_ZERO(&readfds);
+
+                        		FD_SET(fildes[0], &readfds);
+                        		FD_SET(fildes1[0], &readfds);
+ 
+                        		sel_stat = select (nfds, &readfds, 
+					    &writefds, &execptfds, &timeout);
+ 
+                        		if (FD_ISSET(fildes[0], &readfds)) {
+ 
+                                		size = read(fildes[0], buffer, 
+						    sizeof(buffer));
+                                		buffer[size] = '\0';
+                                		fprintf(stderr, buffer);
+                                		fflush(stderr);
+                                		fprintf(status_file, buffer);
+                                		fflush(status_file);
+                        		}
+ 
+                        		if (FD_ISSET(fildes1[0], &readfds)) {
+ 
+                                		size = read(fildes1[0], buffer, 
+						    sizeof(buffer));
+                                		buffer[size] = '\0';
+                                		fprintf(stdout, buffer);
+                                		fflush(stdout);
+                                		fprintf(status_file, buffer);
+                                		fflush(status_file);
+                        		}
+#endif
+
+		 
+                        		waitstat = waitpid(pid,
+						(int*)&status_loc, options);
+
+					/* Just in case waitpid misbehaves */
+					if(errno == ECHILD && waitstat == -1)
+						status_loc = 0;
+        
+                		} while ( (!WIFEXITED(status_loc) &&
+                                		!WIFSIGNALED(status_loc)) || (waitstat == 0));
+
+#ifdef PIPES
+				close(fildes[0]);
+				close(fildes[1]);
+				close(fildes1[0]);
+				close(fildes1[1]);
+#endif PIPES
+
+				/* 
+				 * check to see if we were stopped by a
+				 * signal; if so, bail
+				 * we don`t care what the signal was
+				 */
+				if(WIFSIGNALED(status_loc)) {
+			    		one_product->status = PROD_PARTIAL;
+					cur_pkg->status = PKG_ERR_STATE;
+					return_stat = ERROR;
+					/* return(ERROR) */
+
+					continue;
+				}
+
+				exit_stat = WEXITSTATUS(status_loc);
+#ifdef DEBUG
+	fprintf (debug_file, "%s", "exit_status from pkgadd => ");
+	fprintf (debug_file, "%d\n", exit_stat);
+#endif
+				if(exit_stat == NOERR) {
+			    		one_product->status = PROD_PARTIAL;
+					cur_pkg->status = PKG_INSTALLED;
+
+				/* softinfo stuff here */
+
+					if (BITS_SET(install_flag,SYS_IS_SERVER)
+					&& (cur_pkg->pkg_type != APP) && 
+			   	   	(cur_pkg->pkg_type != ROOT) &&
+					(cur_pkg->pkg_type != OPENWIN)) {
+						if((add_soft(cur_pkg, 
+					    	    one_product, 
+						    req_props,
+						    installed_rel,
+						    init_install)) == ERROR)
+							return (ERROR);
+					}
+
+				}
+				else {
+			    	    if(exit_stat != PKG_ALREADY_INSTALLED) {
+			        	if((pkg_clean(cur_pkg)) != 
+			            	NOERR) {
+				        	write_status(MSG_BAD_PKGRM,
+				            	(char *) NULL, 
+				            	(char *) NULL, 
+				            	(char *) NULL); 
+			    		 one_product->status = PROD_PARTIAL;
+			        	}
+			    	    }
+			     	    return_stat = ERROR;
+				    cur_pkg->status = PKG_ERR_STATE;
+			    	   /*  return (ERROR); */
+				
+		        	}
+			}
+		} /* spool only != true	 */
+
+		/* if server, pkgadd package in template area for clients */
+		if( (cur_pkg->pkg_type  == ROOT) &&
+		    BITS_SET(install_flag, SYS_IS_SERVER) )
+
+			if((pkgtemplate(cur_pkg, install_flag, one_product,
+			    req_props, admin_files)) != NOERR) {
+				write_status(MSG_PKGADD_FAIL, MSG_CL_ROOT,
+				    cur_pkg->id, (char *)NULL);
+				/* return (ERROR); */
+				return_stat = ERROR;
+			}
+			else {	/* successful spool of root */
+				if((add_soft(cur_pkg, one_product, 
+				    req_props, installed_rel,
+				    init_install)) == ERROR) {
+					return (ERROR);
+				}
+			 	one_product->status = PROD_PARTIAL;
+			}
+	
+	} /* for */
+
+	if(return_stat == NOERR)
+		one_product->status = PROD_INSTALLED;
+	return (return_stat);
+}
+
+int pkgtemplate (PACKAGE_DEF * cur_pkg, 
+	u_int install_flag, 
+	PRODUCT_DEF * prod,
+	REQ_PROPS * req_props,
+	ADMIN_FILES * admin_files)
+
+/* pkgadd root packages in template area for client support */
+{
+	char cl_root_path[PATHNAMELENGTH + 1];
+	char cl_root_bdir[PATHNAMELENGTH + 1];
+	char * croot_basedir;
+	char pkg_loc[PATHNAMELENGTH + 1];
+	int pid;
+	int n;
+	u_int status_loc = 0;
+	int options = WNOHANG;
+	int exit_stat;
+	int fildes[2];
+        int fildes1[2];
+	char buffer[READ_BUF_SZ];
+        int size;
+        int nfds;
+        struct timeval timeout;
+        fd_set readfds, writefds, execptfds;
+	pid_t waitstat;
+	int i;
+	long fds_limit;
+	int sel_stat;
+
+
+	/* set up base directory for client packages to be spooled to */
+
+	if((req_props->client_root_bdir) != (char *)NULL) {
+		croot_basedir = strdup(req_props->client_root_bdir);
+	}
+	else {
+		write_status(MSG_NO_BASEDIR, (char *)NULL, (char *)NULL,
+	 	    (char *)NULL);
+		return (ERROR);
+	}
+
+	if(bld_croot_bdir(&croot_basedir, prod->id, prod->version, 
+	    cur_pkg->id, cur_pkg->version, 
+	    cur_pkg->arch.arch_ids) == ERROR) {
+
+		write_status(MSG_BASEDIR_ERR, (char *)NULL, (char *)NULL,
+		    (char *)NULL);
+		return (ERROR);
+	}
+
+	strcpy(cl_root_bdir,instmntpnt);
+	strcat(cl_root_bdir,croot_basedir);
+	croot_basedir = &cl_root_bdir[0];
+	create_dir(croot_basedir);
+
+	/* set INST_DATA_DIR environment variable */
+
+	set_inst_data_dir(cur_pkg->lop_info->dev_or_dir);
+
+#ifdef PIPES
+       /* set up pipes to collect output from pkgadd */
+       /* fcntl(status_file, F_SETFL, O_SYNC); */
+ 
+       if(pipe(fildes)== PIPE_ERROR) {
+       		write_status(MSG_BAD_PIPE, (char *)NULL,
+      		    (char *)NULL, (char *)NULL);
+      		return(ERROR);
+       }
+       if(pipe(fildes1)== PIPE_ERROR) {
+       		write_status(MSG_BAD_PIPE, (char *)NULL,
+      		    (char *)NULL, (char *)NULL);
+      		return(ERROR);
+        }
+#endif
+
+	if((pid = fork()) == 0) {
+
+#ifdef PIPES
+		/* set stderr and stderr to pipes */
+		fclose(stderr);
+		dup(fildes[1]);
+               	close(fildes[1]);
+               	close(fildes[0]);
+
+               	fclose(stdout);
+               	dup(fildes1[1]);
+               	close(fildes1[1]);
+               	close(fildes1[0]);
+#endif
+
+		if((fds_limit = ulimit(UL_GDESLIM)) <= 0) {
+			write_status(MSG_BAD_ULIMIT, 
+			    (char *)NULL, (char *)NULL, 
+		   	    (char *)NULL);
+			return(ERROR);
+		}
+
+		/* close file descriptors in child except stdin, stdout,stderr */
+		for (i = 3; i < fds_limit; i++)
+			close(i);
+
+		n = 0;
+		cmdline[n++] = PKGADD;
+		cmdline[n++] = SPOOL_FLAG;
+		cmdline[n++] = croot_basedir;
+	
+		cmdline[n++] = DEVICE_FLAG;
+		strcpy(cl_root_path, cur_pkg->lop_info->dev_or_dir);
+		strcat(cl_root_path, "/");
+		cmdline[n++] = cl_root_path;
+		cmdline[n++] = CHKSUM_FLAG;
+
+		cmdline[n++] = cur_pkg->pkg_dir;
+		cmdline[n++] = (char *)0;
+
+#ifdef DEBUG
+	fprintf(debug_file, "spooling root pkg, cmdline is \n");
+	for(n = 0; cmdline[n] != NULL; n++)
+		fprintf(debug_file, "cmdline[%d] = %s\n", n, cmdline[n]);
+
+#endif
+		execv(PKGADD_PATH, cmdline);
+
+		write_status(MSG_EXEC_FAIL, PKGADD, cur_pkg->pkg_dir,
+		    (char *)NULL);
+		return (ERROR);
+
+	}
+	
+	else if (pid == -1) {
+		perror(MSG_FORK_FAIL);
+		write_status(MSG_FORK_FAIL, MSG_PKGADD, 
+	    	(char *)NULL, (char *)NULL);
+		return(ERROR);
+	}
+
+	else {
+
+#ifdef PIPES
+		nfds = (fildes[0] > fildes1[0]) ? fildes[0] : 
+					fildes1[0];
+		nfds++;
+
+
+       		timeout.tv_sec = 1;
+       		timeout.tv_usec = 0;
+#endif
+
+       		do {
+
+#ifdef PIPES
+                        FD_ZERO(&readfds);
+               		FD_ZERO(&execptfds);
+               		FD_ZERO(&writefds);
+
+               		FD_SET(fildes[0], &readfds);
+               		FD_SET(fildes1[0], &readfds);
+ 
+               		sel_stat = select (nfds, &readfds, &writefds, &execptfds,
+                   		&timeout);
+ 
+               		if (FD_ISSET(fildes[0], &readfds)) {
+ 
+                       		size = read(fildes[0], buffer, sizeof(buffer));
+                       		buffer[size] = '\0';
+                       		fprintf(stderr, buffer);
+                       		fflush(stderr);
+                       		fprintf(status_file, buffer);
+                       		fflush(status_file);
+               		}
+ 
+               		if (FD_ISSET(fildes1[0], &readfds)) {
+
+                       		size = read(fildes1[0], buffer, sizeof(buffer));
+                       		buffer[size] = '\0';
+                       		fprintf(stdout, buffer);
+                       		fflush(stdout);
+                       		fprintf(status_file, buffer);
+                       		fflush(status_file);
+               		}
+#endif
+
+               		waitstat = waitpid(pid, (int *)&status_loc, options);
+        
+			/* Just in case waitpid misbehaves */
+			if(errno == ECHILD && waitstat == -1)
+				status_loc = 0;
+        
+       		} while ( (!WIFEXITED(status_loc) &&
+                       		!WIFSIGNALED(status_loc)) || (waitstat == 0));
+
+#ifdef PIPES
+		close(fildes[0]);
+		close(fildes[1]);
+		close(fildes1[0]);
+		close(fildes1[1]);
+#endif
+
+                /* 
+                 * check to see if we were stopped by a
+                 * signal; if so, bail 
+                 * we don`t care what the signal was 
+                 */
+                if(WIFSIGNALED(status_loc)) {
+			cur_pkg->status = PKG_ERR_STATE;
+                        return (ERROR); 
+		}
+ 
+		exit_stat = WEXITSTATUS(status_loc);
+		
+		if(exit_stat == NOERR) {
+			cur_pkg->status = PKG_INSTALLED;
+		}
+		return (exit_stat);
+	}
+
+}
+
+int def_arch(char * pkg_arch)
+{
+	/* returns:
+	 *		DEF_ARCH, NOT_DEF_ARCH, ERROR
+	 */ 
+
+	long sys_stat;
+	char buffer[SYS_BUF_LEN];
+	static char machine[SYS_BUF_LEN];
+	static char arch[SYS_BUF_LEN];
+	static int state;
+	char  pkg_impl[ARCHLEN];
+	char  pkg_inst[ARCHLEN];
+
+	if (state != BEEN_HERE) {
+		/* get machine impl arch */
+		sys_stat = sysinfo(SI_MACHINE, buffer, SYS_BUF_LEN);
+		if (sys_stat == SYSINFOERR) {
+			write_status(SYS_INFO_ERR, GET_MACH_ERR, (char *)NULL,
+		    	(char *)NULL);	
+			return(ERROR);
+		}
+		strcpy(machine, buffer);
+	
+		/* get machine instr arch */
+		sys_stat = sysinfo(SI_ARCHITECTURE, buffer, SYS_BUF_LEN);
+		if (sys_stat == SYSINFOERR) {
+			write_status(SYS_INFO_ERR, GET_ARCH_ERR, (char *)NULL,
+		    	(char *)NULL);	
+			return(ERROR);
+		}
+		strcpy(arch, buffer);
+		}
+	else
+		state = BEEN_HERE;
+
+	/* get package impl arch and package inst arch */
+	if(get_arch(pkg_arch, pkg_inst, pkg_impl) == ERROR) {
+		write_status(ARCH_ERROR, (char *)NULL, (char *)NULL,
+		    (char *)NULL);
+		return(ERROR);
+	}
+
+	/* exact match of architectures */
+	if( (strcmp(pkg_impl, machine) == STR_MATCH) && 
+	    (strcmp(pkg_inst, arch) == STR_MATCH) )
+		return(DEF_ARCH);
+
+	/* all.all  */  
+	if( (strcmp(pkg_inst, ALL_STR) == STR_MATCH) && 
+	    (strcmp(pkg_impl, ALL_STR) == STR_MATCH) ) 
+		return(DEF_ARCH);
+
+	/* sparc.all */
+	if( (strcmp(pkg_impl, ALL_STR) == STR_MATCH)  && 
+	    (strcmp(pkg_inst, SPARC_STR) == STR_MATCH) )
+		return(DEF_ARCH);
+
+	return(NOT_DEF_ARCH);
+
+
+}
+
+int
+pkg_clean(PACKAGE_DEF * cur_pkg)
+{
+	write_status(MSG_PARTIAL_PKG, cur_pkg->name, (char *)NULL, (char *)NULL);
+	return (NOERR);
+}
+
+
+int
+add_soft(PACKAGE_DEF * pkg, PRODUCT_DEF * prod, REQ_PROPS * req_props,
+	 int installed_rel, u_int init_install)
+{
+/* have root, usr, or kvm */
+
+	char entry[ENTRYLEN];
+	char path_entry[ENTRYLEN];
+        char  size_str[120];
+        char * inst_arch;
+        char * impl_arch;
+        char * first_inst_arch;
+        char * first_impl_arch;
+	ARCHES * cur_arch;
+	ARCHES * this_arch;
+	char * croot_basedir;
+
+	if((inst_arch = calloc(sizeof(ARCHLEN), sizeof(char))) == 
+	    (char *)NULL) {
+		write_status(CALLOC_ERR, (char *)NULL, (char *)NULL,
+		    (char *)NULL);
+		return(ERROR);
+	}
+
+	if((first_inst_arch = calloc(sizeof(ARCHLEN), sizeof(char))) == 
+	    (char *)NULL) {
+		write_status(CALLOC_ERR, (char *)NULL, (char *)NULL,
+		    (char *)NULL);
+		return(ERROR);
+	}
+
+	if((impl_arch = calloc(sizeof(ARCHLEN), sizeof(char))) == 
+	    (char *)NULL) {
+		write_status(CALLOC_ERR, (char *)NULL, (char *)NULL,
+		    (char *)NULL);
+		return(ERROR);
+	}
+
+	if((first_impl_arch = calloc(sizeof(ARCHLEN), sizeof(char))) == 
+	    (char *)NULL) {
+		write_status(CALLOC_ERR, (char *)NULL, (char *)NULL,
+		    (char *)NULL);
+		return(ERROR);
+	}
+	
+#ifdef DEBUG
+	fprintf(debug_file, "add_soft: pkg->arch.arch_ids->arch = %s\n",
+		pkg->arch.arch_ids->arch);
+#endif
+
+	if(get_arch(pkg->arch.arch_ids->arch, first_inst_arch, 
+	    first_impl_arch) == ERROR) {
+		write_status(ARCH_ERROR, PACKAGE_ID, pkg->id,
+		    (char *)NULL);
+		return(ERROR);
+	}
+
+	path_entry[0] = NULL_CHAR;
+
+
+
+	/* create an entry in the softinfo file for each architecture in
+	 * the package architecture list.  the first architecture is used to
+	 * create the path where the package was installed
+	 */
+
+	for(cur_arch = pkg->arch.arch_ids; cur_arch != NULL; 
+	    cur_arch = cur_arch->next) {
+
+		if(get_arch(cur_arch->arch, inst_arch, impl_arch) == ERROR) {
+			write_status(ARCH_ERROR, PACKAGE_ID, pkg->id,
+		    	    (char *)NULL);
+			return(ERROR);
+		}
+#ifdef DEBUG
+	fprintf(debug_file, "inst_arch = %s, impl_arch = %s\n",
+		inst_arch, impl_arch);
+#endif
+
+ 
+        switch(pkg->pkg_type) {
+ 
+                case ROOT:
+			/* SPOOLED_ROOT=<inst_arch>.<impl_arch>:/path */
+
+			strcpy(entry,"SPOOLED_ROOT=");
+			strcat(entry, inst_arch);
+			strcat(entry, ".");
+			strcat(entry, impl_arch);
+			strcat(entry, ":");
+
+			if((req_props->client_root_bdir) != (char *)NULL) {
+				croot_basedir = strdup(req_props->client_root_bdir);
+			}
+			else {
+				write_status(MSG_NO_BASEDIR, (char *)NULL, 
+				    (char *)NULL, (char *)NULL);
+				return (ERROR);
+			}
+
+			strcat(entry, croot_basedir);
+			strcat(entry, "/");
+			strcat(entry, prod->id);
+			strcat(entry, "_");
+			strcat(entry, prod->version);
+			strcat(entry, "/");
+			strcat(entry, pkg->id);
+			strcat(entry, "_");
+			strcat(entry, pkg->version);
+
+			for(this_arch = pkg->arch.arch_ids; this_arch != NULL; 
+	    		this_arch = this_arch->next) {
+				strcat(entry, "_");
+				strcat(entry, this_arch->arch);
+			}
+
+			strcat(entry, "\n");
+
+			fprintf(softfile, entry);
+
+                        /* ROOT=<inst_arch.impl_arch><pkg>,<size>,<version> */
+                          
+                        sprintf (size_str, "%d", pkg->pkg_size);
+                        strcpy(entry, "ROOT=");
+                        strcat(entry, inst_arch);
+                        strcat(entry, ".");
+                        strcat(entry, impl_arch);
+                        strcat(entry, ":");
+                        strcat(entry, pkg->id);
+                        strcat(entry, ",");
+                        strcat(entry, size_str);
+                        strcat(entry, ",");
+                        strcat(entry, pkg->version);
+			strcat(entry, "\n");
+                        break;
+ 
+                case USR:
+                        /* USR_PATH=<inst_arch>.<impl_arch>:/path */
+ 
+                        strcpy(entry, "USR_PATH=");
+                        strcat(entry, inst_arch);
+                        strcat(entry, ".");
+                        strcat(entry, impl_arch);
+                        strcat(entry, ":");
+
+			/* 
+			 *  the basedir is the actual place of
+			 *  installation - in the case of /usr, what we
+			 *  want is the name of the LINK to /usr
+		 	 */
+
+			/* if it`s first architecture, fill in path
+			 * entry for this architecture; otherwise, use
+			 * path for first architecture in package list
+			 */
+
+			if(path_entry[0] == NULL_CHAR) {
+				if(((def_arch(pkg->arch.arch_ids->arch)) == 
+				    DEF_ARCH) && (init_install || 
+				        installed_rel == OS_VER_MATCH)) {
+
+                        		strcpy(path_entry, USR_LINK_BASE);
+					strcat(path_entry, "/");
+					strcat(path_entry, prod->id);
+					strcat(path_entry, "_");
+					strcat(path_entry, prod->version);
+					strcat(path_entry, "_");
+					strcat(path_entry, inst_arch);
+					strcat(path_entry, ".");
+					strcat(path_entry, impl_arch);
+				}
+				else {
+                        		strcpy(path_entry, g_basedir);
+				}
+
+				/* appending /usr to end of path
+				 * because it is included in the
+				 * USR packages as the head of the
+				 * relocatable path.  should the
+				 * packages change, this define
+				 * needs to change accordingly.
+				 */
+
+				strcat(path_entry, SOFT_USR_PATH);
+				strcat(path_entry, "\n");
+			}
+
+			strcat(entry, path_entry);
+#ifdef DEBUG
+	fprintf(debug_file, "softinfo file entry <%s>\n", entry);
+#endif
+	
+                        break;
+ 
+                case KVM:
+                        /* KVM_PATH=<inst_arch>.<impl_arch>:/path */
+ 
+ 
+                        strcpy(entry, "KVM_PATH=");
+                        strcat(entry, inst_arch);
+                        strcat(entry, ".");
+                        strcat(entry, impl_arch);
+                        strcat(entry, ":");
+
+			/* 
+			 *  the basedir is the actual place of
+			 *  installation - in the case of /usr/kvm, what we
+			 *  want is the name of the LINK to /usr/kvm
+		 	 */
+
+			/* if it`s first architecture, fill in path
+			 * entry for this architecture; otherwise, use
+			 * path for first architecture in package list
+			 */
+
+			if(path_entry[0] == NULL_CHAR) {
+				if(((def_arch(pkg->arch.arch_ids->arch)) == 
+				    DEF_ARCH) && (init_install || 
+				        installed_rel == OS_VER_MATCH)) {
+
+                        		strcpy(path_entry, KVM_LINK_BASE);
+					strcat(path_entry, "/");
+					strcat(path_entry, prod->id);
+					strcat(path_entry, "_");
+					strcat(path_entry, prod->version);
+					strcat(path_entry, "_");
+					strcat(path_entry, inst_arch);
+					strcat(path_entry, ".");
+					strcat(path_entry, impl_arch);
+				}
+				else {
+                        		strcpy(path_entry, g_basedir);
+				}
+
+				/* appending /usr/kvm  to end of path
+				 * because it is included in the
+				 * KVM packages as the head of the
+				 * relocatable path.  should the
+				 * packages change, this define
+				 * needs to change accordingly.
+				 */
+
+				strcat(path_entry, SOFT_KVM_PATH);
+		         	strcat(path_entry, "\n");
+
+#ifdef DEBUG
+	fprintf(debug_file, "softinfo file entry <%s>\n", entry);
+#endif
+			}
+			strcat(entry, path_entry);
+                        break;
+ 
+                default:
+                        return (ERROR);
+        }/* switch */
+ 
+	fprintf(softfile, entry);
+
+	} /* for each architecture in this package list */
+
+	return(NOERR);
+}
+
+int
+get_arch(char * arch_string, char * inst_arch, char * impl_arch)
+{
+	char * token;
+	char * holder;
+	
+	if(arch_string != NULL)
+		holder = strdup(arch_string);
+	else
+		return(ERROR);
+
+	if((token = strtok(holder, ".")) != NULL) {
+                strcpy(inst_arch, token);
+	}
+	else
+		return(ERROR);
+
+        if ((token = strtok((char *) NULL, ".")) != NULL)  {
+                	strcpy(impl_arch, token);
+        }
+	else
+		return(ERROR);
+
+	return(NOERR);
+
+}
+
+int
+write_release(PRODUCT_DEF * prod)
+{
+	FILE * fp;
+	char * entry1;
+	char * entry2;
+
+        /* check for existence of /var/sadm/softinfo directory */
+        if(!(access(SOFTINFO, X_OK)) == EXIT_SUCCESS) {
+                if(!(mkdir(SOFTINFO, MKDIR_MODE)) == EXIT_SUCCESS) {
+                        write_status(MSG_BAD_MKDIR, SOFTINFO, (char *)NULL,
+                            (char *)NULL);
+                        return(ERROR);
+                }
+        }
+
+	if((fp = fopen(RELEASE_FILE, "w")) == NULL)
+		return(ERROR);
+	
+        if ( (entry1 = calloc(sizeof(OS_ENTRY) + sizeof(prod->id) + 3,
+            sizeof(char))) == (char *)NULL ) {
+                write_status(CALLOC_ERR, (char *)NULL, (char *)NULL,
+                    (char *)NULL);
+                return (ERROR);
+        }
+
+ 
+        if ( (entry2 = calloc(sizeof(VERSION_ENTRY) + sizeof(prod->version) + 3,
+            sizeof(char))) == (char *)NULL ) {
+                write_status(CALLOC_ERR, (char *)NULL, (char *)NULL,
+                    (char *)NULL);
+                return (ERROR);
+        }
+
+	strcpy(entry1, OS_ENTRY);
+        strcat(entry1, prod->id);
+        strcat(entry1, "\n");
+	
+ 
+        strcpy(entry2, VERSION_ENTRY);
+        strcat(entry2, prod->version);
+        strcat(entry2, "\n");
+ 
+        fprintf(fp, entry1);
+        fprintf(fp, entry2);
+
+	fclose(fp);
+	free(entry1);
+	free(entry2);
+
+	return(NOERR);
+}
+
+int
+is_installed(PRODUCT_DEF * product)
+{
+	FILE * fp;
+	char os[OS_ID_LEN];
+	char version[VERSION_LEN];
+	char * os_head;
+	char * ver_head;
+	char * crrt;
+
+	if((fp = fopen(RELEASE_FILE, "r")) == NULL)
+		return(INST_FILE_ERR);
+
+	if(fgets(os, sizeof(os), fp) == NULL) 
+		return(INST_FILE_ERR);
+
+	if(fgets(version, sizeof(version), fp) == NULL)
+		return(INST_FILE_ERR);
+
+	if(memcmp(os, OS_LINE, OS_LINE_LEN) != 0)
+		return(INST_FILE_ERR);
+
+	if(memcmp(version, VER_LINE, VER_LINE_LEN) != 0)
+		return(INST_FILE_ERR);
+
+	os_head = memchr(os, '=', OS_LINE_LEN);
+	ver_head = memchr(version, '=', VER_LINE_LEN);
+
+	os_head++;
+	ver_head++;
+
+
+        crrt = memchr(os, '\n', strlen(os));
+        *crrt = NULL_CHAR;
+        crrt = memchr(version, '\n', strlen(version));
+        *crrt = NULL_CHAR;
+
+#ifdef DEBUG
+        fprintf(debug_file, "os_head = <%s>\n", os_head);
+        fprintf(debug_file, "product->id = <%s>\n", product->id);
+        fprintf(debug_file, "ver_head = <%s>\n", ver_head);
+        fprintf(debug_file, "product->version = <%s>\n", product->version);
+#endif
+
+	if( (strlen(os_head) != strlen(product->id)) || (strlen(ver_head) !=
+	    strlen(product->version)) ) {
+#ifdef DEBUG
+	fprintf(debug_file, "product_version no match on strlen\n");
+#endif
+			return(OS_VER_NOMATCH);
+	}
+
+	if( (memcmp(os_head, product->id, strlen(product->id)) == STR_MATCH) &&
+	    (memcmp(ver_head, product->version, 
+	            strlen(product->version)) == STR_MATCH) ) {
+
+#ifdef DEBUG
+	fprintf(debug_file, "product_version match\n");
+#endif
+		return(OS_VER_MATCH);
+	}
+	else {
+#ifdef DEBUG
+	fprintf(debug_file, "product_version NO match\n");
+#endif
+		return(OS_VER_NOMATCH);
+	}
+
+		
+		
+}

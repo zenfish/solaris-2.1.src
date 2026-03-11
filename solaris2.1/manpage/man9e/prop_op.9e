@@ -1,0 +1,143 @@
+.\" @(#)prop_op.9e 1.23 92/05/29 SMI; from _source_
+.TH prop_op 9E "11 Apr 1991"
+.SH NAME
+prop_op \- report driver property information
+.SH SYNOPSIS
+.LP
+.nf
+.ft 3
+#include <sys/types.h>
+#include <sys/ddi.h>
+#include <sys/sunddi.h>
+.sp .5v
+.BI "int " prefix "prop_op(dev_t " dev ", dev_info_t *" dip\c
+.BI ", ddi_prop_op_t " prop_op ", int " flags ","
+.BI "     char *" name ", caddr_t " valuep ", int *" lengthp\c
+.BI ")"
+.ft 1
+.fi
+.LP
+.SH ARGUMENTS
+.TP 10
+.I dev
+Device number associated with this device.
+.TP
+.I dip
+A pointer to the 
+device information
+structure for this device.
+.TP
+.I prop_op
+Property operator.
+Valid operators are:
+.RS
+.LP
+.PD 0
+.TP 10
+.SB PROP_LEN:
+Get property length only. (valuep unaffected)
+.TP
+.SB PROP_LEN_AND_VAL_BUF:
+Get length and value into caller's buffer.
+(valuep used as input)
+.TP
+.SB PROP_LEN_AND_VAL_ALLOC:
+Get length and value into allocated buffer.
+(valuep returned as pointer to pointer to allocated buffer)
+.PD
+.RE
+.TP
+.I flags
+The only possible flag value is:
+.RS
+.SB DDI_PROP_DONTPASS: 
+Don't pass request to parent if property not found.
+.RE
+.TP
+.I name
+Pointer to name of property to be interrogated.
+.TP
+.I valuep
+If 
+.I prop_op 
+is 
+.SB PROP_LEN_AND_VAL_BUF, 
+this should be a pointer to the users buffer.  If 
+.I prop_op 
+is 
+.SB PROP_LEN_AND_VAL_ALLOC, 
+this should be 
+the 
+.I address 
+of a pointer.
+.TP
+.I lengthp
+On exit, 
+.I *lengthp 
+will contain the property length.  If 
+.I prop_op 
+is 
+.SB PROP_LEN_AND_VAL_BUF
+then before calling 
+.BR prop_op (\|),
+.I lengthp
+should point to an 
+.B int 
+that contains the length of callers buffer.
+.SH "INTERFACE LEVEL"
+.LP
+SPARC architecture specific (SPARC DDI).
+This entry point is
+.BR Required ,
+but it can be
+.BR ddi_prop_op (9F).
+.SH DESCRIPTION
+.IX "Driver entry point routines" "prop_op" "" "\(em \fLprop_op\fP"
+.IX "driver property information" "report" "" report \(em\fLprop_op\fP"
+.LP
+.B prop_op(\|)
+is an entry point which reports the values of certain
+"properties" of the driver or device to the system.
+Each driver must have an
+.IR xx prop_op
+entry point,
+but most drivers which do not need to create
+or manage their own properties can use
+.B ddi_prop_op(\|)
+for this entry point.  Then the driver can use
+.BR ddi_prop_create (9F)
+to create properties for its device.
+.\" Massoud: we need a real good descriptive example here of some driver that
+.\" would have to use its own prop_op entry point, rather than
+.\" using ddi_prop_op.    -deborah
+.br
+.ne 10
+.SH "RETURN VALUES"
+.BR prop_op (\|)
+should return:
+.TP 28
+.SB DDI_PROP_SUCCESS
+Property found and returned.
+.TP 28
+.SB DDI_PROP_NOT_FOUND
+Property not found.
+.TP 28
+.SB DDI_PROP_UNDEFINED
+Prop explicitly undefined.
+.TP 28
+.SB DDI_PROP_NO_MEMORY
+Property found, but unable to allocate memory.
+.I lengthp
+has the correct property length.
+.TP 28
+.SB DDI_PROP_BUF_TOO_SMALL
+Property found, but the supplied buffer is too small.
+.I lengthp
+has the correct property length.
+.\" This value defined but never used or compared against.
+.\".SB DDI_PROP_NOT_INT_PROP
+.\" Defined in propdefs.h, but never used anywhere. All the comment
+.\" says is "not-integer sized prop. Obsolete?
+.SH "SEE ALSO"
+.BR ddi_prop_create (9F),
+.BR ddi_prop_op (9F)

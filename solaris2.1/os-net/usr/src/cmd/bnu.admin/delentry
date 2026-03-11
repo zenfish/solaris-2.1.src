@@ -1,0 +1,44 @@
+#ident	"@(#)delentry	1.4	92/07/14 SMI"       /* SVr4.0 1.2 */
+################################################################################
+#	Module Name: delentry.sh
+#	
+#	Inputs:
+#		$1 - filename 
+#               $2,... arguments
+#
+#	Description: Remove an entry from a system file
+#
+###############################################################################
+trap 'exit 0' 1 2  15
+
+TMP=/tmp/temp$$
+DIFILE=/tmp/diffile$$
+BNUS1=$1
+BNUS2=$2
+shift
+shift
+for i in $*
+do
+BNUS2=$BNUS2.$i
+done
+BNUS2=`echo $BNUS2 | sed -e 's|/|\/|'`
+cat $BNUS1 | sed "/^$BNUS2/d" > ${TMP} 2>&1
+if [ $? != 0 ]
+then
+ 	exit 1
+fi
+
+diff ${TMP} $BNUS1 1>${DIFILE}
+
+if [ -s ${DIFILE} ]
+then
+	cp ${TMP} $BNUS1
+	if [ $? != 0 ]
+	then
+ 		exit 1
+	fi
+else
+	exit 1
+fi
+
+rm ${TMP} ${DIFILE}

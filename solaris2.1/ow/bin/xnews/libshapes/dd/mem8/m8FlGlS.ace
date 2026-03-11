@@ -1,0 +1,369 @@
+#ident "@(#)m8FlGlS.ace	23.11 91/07/08 LIBSHAPES_DD_MEM8 SMI"
+
+/*
+ *   ----------------------------------------------------------------- 
+ *          Copyright (C) 1986,1991  Sun Microsystems, Inc
+ *                      All rights reserved. 
+ *            Notice of copyright on this source code 
+ *            product does not indicate publication. 
+ *   
+ *                    RESTRICTED RIGHTS LEGEND: 
+ *   Use, duplication, or disclosure by the Government is subject 
+ *   to restrictions as set forth in subparagraph (c)(1)(ii) of 
+ *   the Rights in Technical Data and Computer Software clause at 
+ *   DFARS 52.227-7013 and in similar clauses in the FAR and NASA 
+ *   FAR Supplement. 
+ *   ----------------------------------------------------------------- 
+ */
+
+
+
+/*
+	Poly_Glyph routine for 8 bit memory rasters
+ */
+
+#include <sys/types.h>
+#include "shapes.h"
+#include "di/shapes.h"
+#include "di/fb_ctx.h"
+#include "di/fb_render.h"
+#include "di/sh_SCR.h"
+#include "sh_access.h"
+#include "ace_rules.h"
+
+#ifdef i386
+
+extern  void    glyph_386_1_8();
+extern  void    glyph_386o32_1_8();
+extern  void    glyph_386o16_1_8();
+
+#endif  /* i386 */
+
+static Unsgn32 expanded_masks[16] = {
+    0x00000000,
+    0x000000FF,
+    0x0000FF00,
+    0x0000FFFF,
+    0x00FF0000,
+    0x00FF00FF,
+    0x00FFFF00,
+    0x00FFFFFF,
+    0xFF000000,
+    0xFF0000FF,
+    0xFF00FF00,
+    0xFF00FFFF,
+    0xFFFF0000,
+    0xFFFF00FF,
+    0xFFFFFF00,
+    0xFFFFFFFF,
+};
+
+/* the leftmost 4 pixels of a word: high order on big-endian, low on little */
+#define left4(word) BIGLITTLE(word >> 28, word & 0xF)
+#define getmask(word) (plane_enable & expanded_masks[left4(word)])
+#define swap4(b) BIGLITTLE(b, ((b)>>3)&1 | ((b)>>1)&2 | ((b)<<1)&4 | ((b)<<3)&8)
+
+#ifdef NEWSHAPE
+#undef lfloorfr
+#define lfloorfr(x) ((int)(x))
+#endif
+
+sh_mem8_FLGLs___(ras, attrs, ref, nref, org, dim, opt, interclip)
+    RASTER      ras;
+    FBATTR     *attrs;
+    GLYPH_REF  *ref;
+    POINT_2D   *org,
+               *dim;
+    Sgn32       opt;
+    SHAPE       interclip;
+{
+    extern SHAPE sh_shape_temp,
+                sh_shape_temp2;
+    extern CURSER sh_cursor;
+    Unsgn32     color,
+                plane_enable;
+    Sgn32       x,
+                y;
+    Sgn32  	offst_x,
+                offst_y;
+    Sgn32       spans[4];
+    ENTRY      *rectangle_above_band,
+               *sh_testband();
+    FAST GLYPH  glyph;
+    FAST Unsgn32 word;
+    Sgn32       linebytes = ras->RAS_LINEBYTES;
+    PIXROP(ROP, attrs->rop, attrs->col, 8);
+
+    if (interclip == 0)
+	interclip = &(ras->ras_clip_shape);
+
+    if (nref <= 0)
+	return;
+
+    plane_enable = attrs->plane_enable & 
+	           ras->ras_screen->SCR_MAX_PLANE_MASK;
+;
+    plane_enable = plane_enable | (plane_enable << 8);
+    plane_enable = plane_enable | (plane_enable << 16);
+    color = attrs->col;
+    color = color | (color << 8);
+    color = color | (color << 16);
+    switch (ROP) {
+    case CTX_ROP_NOT(CTX_ROP_DST):
+	ROP = CTX_ROP_SRC ^ CTX_ROP_DST;
+	color = ~0;
+	break;
+    case 0:
+	ROP = CTX_ROP_SRC;
+	color = 0;
+	break;
+    case 0xF:
+	ROP = CTX_ROP_SRC;
+	color = ~0;
+	break;
+    }
+
+    /*- Testband decomposes a shape into a band that contains
+     *  five rectangels: One completely inside, two completely outside,
+     *  and two that are unknown.  Characters are clipped to these
+     *  rectangles in the inner rendering loop.
+     *
+     *  top    ----------+------------+----------+------------+----------
+     *          Outside  |  Touching  |  Inside  |  Touching  |  Outside
+     *  bottom ----------+------------+----------+------------+----------
+     *                   ^spans[0]    ^spans[1]  ^spans[2]    ^spans[3]
+     */
+      /* absolute glyph positioning used when stippling or opaque stippling*/
+    if (opt & GLYPH_OPT_ABSOLUTE)
+      {
+        offst_x = 0;
+        offst_y = 0;
+      }
+    else
+      {
+    	offst_x = Get_Raster(ras, RAS_XORG);
+    	offst_y = Get_Raster(ras, RAS_YORG);
+      }
+    x = offst_x + lfloorfr(org->x);
+    y = offst_y + lfloorfr(org->y);
+    rectangle_above_band = sh_testband(interclip, y, y + lfloorfr(dim->y),
+				       spans);
+    if (spans[0] >= spans[3]	/* empty span */
+	    ||x >= spans[3]	/* Entirely off to the right */
+	    ||x + lfloorfr(dim->x) <= spans[0])	/* Entirely off to the left */
+	return;
+    assert((linebytes & 3) == 0);
+restart:
+#ifndef i386
+    $alwayspullout(plane_enable == ~0)
+/*-	$fastrops(ROP, 8) */
+	$specialcase(ROP, (CTX_ROP_SRC, CTX_ROP_SRC ^ CTX_ROP_DST))
+#endif  /* i386 */
+	while (--nref >= 0) {
+	FAST Unsgn8 *dstp,
+	           *dst;
+	glyph = ref->gr_glyph;
+	x = ref->gr_x + offst_x;
+	y = ref->gr_y + offst_y;
+	ref++;
+	if (x < spans[1] || (Sgn32) (x + glyph->gl_WIDTH) > spans[2])
+	    goto one_slow;	/* Outside of the "Inside" span */
+	x -= ras->ras_base.x;
+	y -= ras->ras_base.y;
+#ifdef i386
+        dst = ras->RAS_DATA + linebytes * y + x;
+        if (glyph->gl_LINEBYTES == 2)
+          glyph_386o16_1_8(dst, glyph->gl_WIDTH, glyph->gl_HEIGHT,
+                      ras->RAS_LINEBYTES, 
+                      (Unsgn8 *) ((Unsgn32)((Unsgn8 *)glyph + sizeof(struct sh_glyph))),
+                      glyph->gl_LINEBYTES, color, ROP, plane_enable);
+        else if (glyph->gl_LINEBYTES == 4)
+          glyph_386o32_1_8(dst, glyph->gl_WIDTH, glyph->gl_HEIGHT,
+                      ras->RAS_LINEBYTES, 
+                      (Unsgn8 *) ((Unsgn32)((Unsgn8 *)glyph + sizeof(struct sh_glyph))),
+                      glyph->gl_LINEBYTES, color, ROP, plane_enable);
+        else
+          glyph_386_1_8(dst, glyph->gl_WIDTH, glyph->gl_HEIGHT,
+                      ras->RAS_LINEBYTES, 
+                      (Unsgn8 *) ((Unsgn32)((Unsgn8 *)glyph + sizeof(struct sh_glyph))),
+                      glyph->gl_LINEBYTES, color, ROP, plane_enable);
+#else /* not i386 */
+	dst = ras->RAS_DATA + linebytes * y + (x & ~3);
+	if (glyph->gl_LINEBYTES == 2) {
+	    /* Each row of the glyph is exactly one Unsgn16 */
+	    FAST Unsgn16 *src = (Unsgn16 *) (glyph + 1);
+	    y = glyph->gl_HEIGHT - 1;	/* y is now used for the height */
+	    x = BIGLITTLE(16 - (x & 3), x & 3);
+	    $repeat(y) {
+		dstp = dst;
+		word = *src++ << x;
+		do {
+		    if (ROP == CTX_ROP_SRC &&  plane_enable == -1) {
+			switch(left4(word)) {
+			    case swap4(1): dstp[3] = color; break;
+			    case swap4(2): dstp[2] = color; break;
+			    case swap4(3): *(Unsgn16 *)(dstp+2) = color; break;
+			    case swap4(4): dstp[1] = color; break;
+			    case swap4(5): dstp[1] = color; dstp[3] = color; break;
+			    case swap4(6): dstp[1] = color; dstp[2] = color; break;
+			    case swap4(7): dstp[1] = color; *(Unsgn16 *)(dstp+2) = color; break;
+			    case swap4(8): dstp[0] = color; break;
+			    case swap4(9): dstp[0] = color; dstp[3] = color; break;
+			    case swap4(10): dstp[0] = color; dstp[2] = color; break;
+			    case swap4(11): dstp[0] = color; *(Unsgn16 *)(dstp+2) = color; break;
+			    case swap4(12): *(Unsgn16 *)dstp = color; break;
+			    case swap4(13): *(Unsgn16 *)dstp = color; dstp[3] = color; break;
+			    case swap4(14): *(Unsgn16 *)dstp = color; dstp[2] = color; break;
+			    case swap4(15): *(Unsgn32 *)dstp = color; break;
+			}
+		    } else {
+		    FAST Unsgn32 mask;
+		    if ((mask = getmask(word)) != 0)
+			*(Unsgn32 *) dstp = boolm(color, *(Unsgn32 *) dstp, ROP, mask);
+		    }
+		    dstp += sizeof(Unsgn32);
+		} while ((word = SHIFTLEFT(word, 4)) != 0);
+		dst += linebytes;
+	    }
+	}
+#ifdef undef			/* an optimization that doesn't seem
+				 * worthwhile */
+	else if (glyph->gl_WIDTH <= 32 - 3) {
+	    /*
+	     * Each row of the glyph fits in one Unsgn32, with enough room to
+	     * spare for an alignment shift
+	     */
+	    FAST Unsgn32 *src = (Unsgn32 *) (glyph + 1);
+	    assert(glyph->gl_LINEBYTES == 4);
+	    y = glyph->gl_HEIGHT - 1;	/* y is now used for the height */
+	    x &= 3;
+	    $repeat(y) {
+		dstp = dst;
+		word = SHIFTRIGHT(*src++, x);
+		do {
+		    FAST Unsgn32 mask;
+		    if ((mask = getmask(word)) != 0)
+			*(Unsgn32 *) dstp = boolm(color, *(Unsgn32 *) dstp, ROP, mask);
+		    dstp += sizeof(Unsgn32);
+		} while ((word = SHIFTLEFT(word, 4)) != 0);
+		dst += linebytes;
+	    }
+	}
+#endif /* undef */
+	else {
+	    FAST Unsgn16 *src = (Unsgn16 *) (glyph + 1);
+	    FAST Sgn32  xcnt;
+	    y = glyph->gl_HEIGHT - 1;	/* y is now used for the height */
+	    x = BIGLITTLE(16 - (x & 3), x & 3);
+	    $repeat(y) {
+		FAST Unsgn32 mask;
+		dstp = dst;
+		word = 0;
+		for (xcnt = glyph->gl_LINEBYTES; (xcnt -= 2) >= 0;) {
+		    word |= *src++ << x;
+		    if ((mask = getmask(word)) != 0)
+			((Unsgn32 *) dstp)[0] = boolm(color,
+					   ((Unsgn32 *) dstp)[0], ROP, mask);
+		    word = SHIFTLEFT(word, 4);
+		    if ((mask = getmask(word)) != 0)
+			((Unsgn32 *) dstp)[1] = boolm(color,
+					   ((Unsgn32 *) dstp)[1], ROP, mask);
+		    word = SHIFTLEFT(word, 4);
+		    if ((mask = getmask(word)) != 0)
+			((Unsgn32 *) dstp)[2] = boolm(color,
+					   ((Unsgn32 *) dstp)[2], ROP, mask);
+		    word = SHIFTLEFT(word, 4);
+		    if ((mask = getmask(word)) != 0)
+			((Unsgn32 *) dstp)[3] = boolm(color,
+					   ((Unsgn32 *) dstp)[3], ROP, mask);
+		    word = SHIFTLEFT(word, 4);
+		    dstp += 4 * sizeof(Unsgn32);
+		}
+		if ((x != 16) && (mask = getmask(word)) != 0)
+		    ((Unsgn32 *) dstp)[0] = boolm(color,
+					((Unsgn32 *) dstp)[0], ROP, mask);
+		dst += linebytes;
+	    }
+	}
+#endif  /* i386 */
+    }
+    return;
+one_slow:
+    if (x >= spans[3] || (Sgn32) (x + glyph->gl_WIDTH) <= spans[0])
+	goto restart;		/* Ignore this glyph: it's entirely outside */
+    /* a case that needs fancy clipping */
+    $scanshape(sptr = rectangle_above_band) {
+	if ((Sgn32) y0 >= (Sgn32) (y + glyph->gl_HEIGHT))
+	    goto restart;
+	else if ((Sgn32) y1 > y) {
+	    FAST Unsgn8 *src;
+	    FAST Unsgn8 *dst;
+	    FAST Sgn16  xcnt,
+	                ycnt,
+	                firstbit,
+	                slinebytes,
+	                xcnt0;
+	    x -= ras->ras_base.x;
+	    y -= ras->ras_base.y;
+	    src = (Unsgn8 *) (glyph + 1);
+	    dst = ras->RAS_DATA
+		+ linebytes * y;
+	    if ((Sgn32) y0 > y) {
+		src += (y0 - y) * glyph->gl_LINEBYTES;
+		dst += (y0 - y) * linebytes;
+		if ((Sgn32) (y + glyph->gl_HEIGHT) > (Sgn32) y1)
+		    ycnt = y1 - y0;
+		else
+		    ycnt = y + glyph->gl_HEIGHT - y0;
+	    } else {
+		if ((Sgn32) (y + glyph->gl_HEIGHT) > (Sgn32) y1)
+		    ycnt = y1 - y;
+		else
+		    ycnt = glyph->gl_HEIGHT;
+	    }
+	    ycnt--;
+	    if (x > (Sgn32) x0)
+		x0 = x, firstbit = 0;
+	    else {
+/*		src += ((x0 >> 4) - (x >> 4)) << 1; */
+		src += ((x0 - x) >> 4) << 1;
+		firstbit = (x0 - x) & 0xF;
+	    }
+	    if ((Sgn32) (x + glyph->gl_WIDTH) < (Sgn32) x1)
+		x1 = x + glyph->gl_WIDTH;
+	    if (x0 >= x1)
+		continue;
+	    dst += x0;
+	    xcnt0 = x1 - x0 - 1;
+	    slinebytes = glyph->gl_LINEBYTES -
+			(((((x1 - x) + 15) >> 4) - ((x0 - x) >> 4)) << 1);
+	    linebytes -= xcnt0 + 1;
+    	    $alwayspullout(plane_enable == ~0)
+	    $specialcase(ROP, (CTX_ROP_SRC, CTX_ROP_SRC ^ CTX_ROP_DST)) {
+		$repeat(ycnt) {
+		    Sgn16       bitsleft,
+		                word;
+		    xcnt = xcnt0;
+		    word = SHIFTLEFT((*(short *) src), firstbit);
+		    src += sizeof(short);
+		    bitsleft = 16 - firstbit;
+		    $repeat(xcnt) {
+			if (--bitsleft < 0) {
+			    bitsleft = 15;
+			    word = *(short *) src;
+			    src += sizeof(short);
+			}
+			if (BIGLITTLE(word < 0, word & 1))
+			    *dst = boolm(color, *dst, ROP, plane_enable);
+			dst++;
+			word = SHIFTLEFT(word, 1);
+		    }
+		    src += slinebytes;
+		    dst += linebytes;
+		}
+	    }
+	    linebytes += xcnt0 + 1;
+	}
+    }
+    goto restart;
+}

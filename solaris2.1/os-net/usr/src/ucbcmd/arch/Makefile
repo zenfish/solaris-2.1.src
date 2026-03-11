@@ -1,0 +1,129 @@
+#ident	"@(#)Makefile	1.5	92/06/15 SMI"
+#
+# Copyright (c) 1989 by Sun Microsystems, Inc.
+#
+
+PROG=        arch
+
+include ../Makefile.ucbcmd
+
+#
+# The installation is `interesting'. Although the current implementation
+# supports all current sun platforms identical versions are installed in
+# /usr/kvm for each machine type because (at this point in time) we have
+# no guarentee that a common version can be madefor all potential sparc
+# machines (eg: ICL, solbourn,...).
+#
+
+#
+# Need to make sure bunches of directories exist for installation.
+#
+ROOTSUN4	= $(ROOT)/sun4
+ROOTSUN4C	= $(ROOT)/sun4c
+ROOTSUN4M	= $(ROOT)/sun4m
+ROOTSUN4D	= $(ROOT)/sun4d
+ROOTSUN4E	= $(ROOT)/sun4e
+ROOTSUN4USR	= $(ROOTSUN4)/usr
+ROOTSUN4CUSR	= $(ROOTSUN4C)/usr
+ROOTSUN4MUSR	= $(ROOTSUN4M)/usr
+ROOTSUN4DUSR	= $(ROOTSUN4D)/usr
+ROOTSUN4EUSR	= $(ROOTSUN4E)/usr
+ROOTSUN4USRKVM	= $(ROOTSUN4USR)/kvm
+ROOTSUN4CUSRKVM	= $(ROOTSUN4CUSR)/kvm
+ROOTSUN4MUSRKVM	= $(ROOTSUN4MUSR)/kvm
+ROOTSUN4DUSRKVM	= $(ROOTSUN4DUSR)/kvm
+ROOTSUN4EUSRKVM	= $(ROOTSUN4EUSR)/kvm
+ROOTSUN4PROG	= $(ROOTSUN4USRKVM)/$(PROG)
+ROOTSUN4CPROG	= $(ROOTSUN4CUSRKVM)/$(PROG)
+ROOTSUN4MPROG	= $(ROOTSUN4MUSRKVM)/$(PROG)
+ROOTSUN4DPROG	= $(ROOTSUN4DUSRKVM)/$(PROG)
+ROOTSUN4EPROG	= $(ROOTSUN4EUSRKVM)/$(PROG)
+
+ROOTSYMLINK	= $(ROOTPROG)
+LINKPATH	= ../kvm/$(PROG)
+
+$(ROOTSUN4) $(ROOTSUN4C) $(ROOTSUN4M) $(ROOTSUN4D) $(ROOTSUN4E) \
+	:= OWNER = root
+$(ROOTSUN4) $(ROOTSUN4C) $(ROOTSUN4M) $(ROOTSUN4D) $(ROOTSUN4E) \
+	:= GROUP = sys
+$(ROOTSUN4USR) $(ROOTSUN4CUSR) $(ROOTSUN4MUSR) $(ROOTSUN4DUSR) $(ROOTSUN4EUSR) \
+	:= OWNER = bin
+$(ROOTSUN4USR) $(ROOTSUN4CUSR) $(ROOTSUN4MUSR) $(ROOTSUN4DUSR) $(ROOTSUN4EUSR) \
+	:= GROUP = bin
+$(ROOTSUN4USRKVM) $(ROOTSUN4CUSRKVM) $(ROOTSUN4MUSRKVM) $(ROOTSUN4DUSRKVM) \
+$(ROOTSUN4EUSRKVM) \
+	:= OWNER = bin
+$(ROOTSUN4USRKVM) $(ROOTSUN4CUSRKVM) $(ROOTSUN4MUSRKVM) $(ROOTSUN4DUSRKVM) \
+$(ROOTSUN4EUSRKVM) \
+	:= GROUP = bin
+$(ROOTSUN4PROG) $(ROOTSUN4CPROG) $(ROOTSUN4MPROG) $(ROOTSUN4DPROG) \
+$(ROOTSUN4EPROG) \
+	:= OWNER = bin
+$(ROOTSUN4PROG) $(ROOTSUN4CPROG) $(ROOTSUN4MPROG) $(ROOTSUN4DPROG) \
+$(ROOTSUN4EPROG) \
+	:= GROUP = sys
+
+.KEEP_STATE:
+
+all: $(PROG) $(PROG).mk
+
+install: all $(ROOTSUN4PROG) $(ROOTSUN4CPROG) $(ROOTSUN4MPROG) \
+	$(ROOTSUN4DPROG) $(ROOTSUN4EPROG) $(ROOTLINK)
+
+$(ROOTSUN4) $(ROOTSUN4C) $(ROOTSUN4M) $(ROOTSUN4D) $(ROOTSUN4E):
+	$(INS.dir)
+
+$(ROOTSUN4USR):		$(ROOTSUN4)
+	$(INS.dir)
+
+$(ROOTSUN4CUSR):	$(ROOTSUN4C)
+	$(INS.dir)
+
+$(ROOTSUN4MUSR):	$(ROOTSUN4M)
+	$(INS.dir)
+
+$(ROOTSUN4DUSR):	$(ROOTSUN4D)
+	$(INS.dir)
+
+$(ROOTSUN4EUSR):	$(ROOTSUN4E)
+	$(INS.dir)
+
+$(ROOTSUN4USRKVM):	$(ROOTSUN4USR)
+	$(INS.dir)
+
+$(ROOTSUN4CUSRKVM):	$(ROOTSUN4CUSR)
+	$(INS.dir)
+
+$(ROOTSUN4MUSRKVM):	$(ROOTSUN4MUSR)
+	$(INS.dir)
+
+$(ROOTSUN4DUSRKVM):	$(ROOTSUN4DUSR)
+	$(INS.dir)
+
+$(ROOTSUN4EUSRKVM):	$(ROOTSUN4EUSR)
+	$(INS.dir)
+
+$(ROOTSUN4USRKVM)/%:	% $(ROOTSUN4USRKVM)
+	$(INS.file)
+
+$(ROOTSUN4CUSRKVM)/%:	% $(ROOTSUN4CUSRKVM)
+	$(INS.file)
+
+$(ROOTSUN4MUSRKVM)/%:	% $(ROOTSUN4MUSRKVM)
+	$(INS.file)
+
+$(ROOTSUN4DUSRKVM)/%:	% $(ROOTSUN4DUSRKVM)
+	$(INS.file)
+
+$(ROOTSUN4EUSRKVM)/%:	% $(ROOTSUN4EUSRKVM)
+	$(INS.file)
+
+$(ROOTLINK):
+	-$(RM) $@
+	$(SYMLINK) $(LINKPATH) $@
+
+clean:
+
+lint:
+
+include ../Makefile.ucbtarg

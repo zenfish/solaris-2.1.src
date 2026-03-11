@@ -1,0 +1,2987 @@
+% Copyrighe (c) 1989, Sun Microsystems, Inc.  RESTRICTED RIGHTS LEGEND:
+% Use, duplication, or disclosure by the Government is subject to
+% restrictions as set forth in subparagraph (c)(1)(ii) of the Rights in
+% Technical Data and Computer Software clause at DFARS 52.227-7013 and
+% in similar clauses in the FAR and NASA FAR Supplement.
+%
+%      @(#) menu.ps 1.107 92/09/22
+%
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% ClassMenu
+
+/ClassMenu ClassPopupWindow []
+classbegin
+
+% Canvas defaults:
+
+    /SaveBehind		false def	% Default Canvas SaveBehind value
+    /Transparent	false def
+    /Mapped		false def
+    /Retained		false def
+
+    /Trackable?		true def	% Lower priority than menu tracking
+    /Menuable?		true def	% For pinned menus (see /MenuStart)
+
+    /FocusForwardable?	false def	% Don't take focus from real window
+    /FocusNoticeable?	false def	% Don't paint header feedback if
+					% somehow we get focus anyway
+
+% Menu defaults:
+
+    /ChoiceMode		/Command def
+
+    /BaseMenu?		false def
+    /SkipNextDamage?	false def
+
+    /Invoker		null def	% Object that invoked the menu
+    /SecondaryInvoker	null def	% promoted if invoker is a pinned menu
+    /OriginalCopy	null def	% promoted in OtherCopy
+    /OtherCopy		null def	% promoted in OriginalCopy
+    /Label		null def
+    /PinnedLabel	null def	% overrides /Label for pinned copy
+    /NGap		1 def		% For cosmetic reasons
+
+    % Initial values only; passed to northern client during initialisation.
+    % Subclassers can override these values in ClassMenu to change the
+    % initial values.
+    %
+    /Pin?		false def
+    /Reshape?		false def
+    /Justification	/Left def
+    /LayoutArgCount	0 def
+
+% Methods:
+
+    /NewInit {	% placementname => -
+	null /NewInit super send			% placementname
+	/CreateMenuClient self send			%
+	/HeaderChanged self send
+	GlobalEventMgr /activate self send
+    } def
+
+    /destroy { % - => -
+	OtherCopy null ne {
+	    /destroy OtherCopy send
+	    /OtherCopy null def
+	} if
+	OriginalCopy null ne {
+	    /OriginalCopy null def
+	} if
+	Pinned? { self /removepinnedclient MenuService send } if
+	null /setinvoker self send
+	/SecondaryInvoker unpromote
+	/MenuStateData unpromote
+	/deactivate super send
+	/destroy super send
+    } def
+
+    % The menu activates itself in /NewInit, and deactivates itself in /destroy,
+    % so we want to ignore calls to /deactivate.
+    %
+    /deactivate % - => -
+	nullproc
+    def
+
+    /CreateMenuClient { % placementname => -
+	dup /Absolute eq 1 index /Calculated eq or {
+	    /LayoutArgCount 1 promote
+	} if
+
+	ChoiceMode /Command eq {
+	    self /new ClassCommandMenu send
+	} {
+	    self /new ClassSettingsMenu send
+	} ifelse
+	/Center exch /addclient self send
+    } def
+
+    % When a menu is pinned, it gets /MenuStart events when the menu
+    % button goes down over it, just like any other menuable canvas.
+    % But the menu returns itself as its menu, and the MenuService
+    % spots this as a special case.
+    %
+    /MenuStart { % invoker posname event => invoker posname event menu true
+	dup /EventInCenter? self send {
+	    self true
+	} {
+	    /MenuStart super send
+	    dup {
+		self /settarget 3 index send
+	    } if
+	} ifelse
+    } def
+
+    /EventInCenter? { % event => bool
+	gsave /setdrawable self send
+	    { /bbox self send /path self send } SendClient
+	    begin XLocation YLocation end
+	    pointinpath
+	grestore
+    } def
+
+    % Pop up a base menu at the coordinates of the event.  Return the
+    % (possibly different) coordinates that the cursor got moved to.
+    % This is a toolkit-private interface between menus and the MenuService.
+    %
+    /ShowAt { % posname event => x y
+	/BaseMenu? true promote
+	Parent setcanvas
+	dup 3 1 roll begin
+	    XLocation YLocation
+	end					% event posname x y
+	/PopUp self send			% event x' y'
+	3 -1 roll begin				% x' y'
+	    /XLocation 2 index def
+	    /YLocation 1 index def
+	    currentdict
+	end					% x' y' event
+	/MenuTrackStart self send		% x' y'
+    } def
+
+    % Position the menu correctly, map it, and paint it.  Returns position
+    % that cursor ended up at.  Another toolkit-private interface.
+    %
+    /PopUp { % posname x y => x' y'
+	/?validate self send
+	2 copy
+
+	% compute desired offset between cursor and lower left corner;
+	% current placements all have dx = 0, but we'll keep this code general
+	5 -1 roll {				% x y x y
+
+	    /NorthWest {0 /SelfSize self send exch pop}
+
+	    /North {/SelfSize self send exch 2 div exch}
+
+	    /Default {
+		/setdrawable self send
+		/default self send dup null eq { pop 0 } if % x y x y item#
+		{  dup /itemcount self send ge {
+		    pop /bbox self send
+		} {
+		    /itembbox self send
+		} ifelse
+		    exch pop .5 mul add exch pop
+		    /location self send exch pop add
+		} SendClient
+		0 exch
+	    }
+
+	} case					% x y x y dx dy
+
+	Parent setcanvas
+	/Matrix self send dtransform idtransform xysub % x y llx lly
+	/SelfSize self send
+	/Matrix self send dtransform idtransform % x y llx lly w' h'
+	exch dup 0.0 lt { % w' < 0
+	    dup 5 -1 roll add 4 1 roll		% llx += w
+	    neg
+	} if
+	exch dup 0.0 lt { % h' < 0
+	    dup 4 -1 roll add 3 1 roll		% lly += h
+	    neg
+	} if					% x y llx lly w h
+
+	% compute desired placement of canvas, compare against parent dims
+	/size Parent send			% x y llx lly w h fw fh
+	4 2 roll xysub				% x y llx lly fw-w fh-h
+	3 index 3 index xymin 0.0 0.0 xymax	% x y llx lly llx' lly'
+	2 copy /move self send			% x y llx lly llx' lly'
+
+	% if not at desired placement, adjust cursor xy also
+	xysub 2 copy 0 eq exch 0 eq and {	% x y dx dy
+	    pop pop				% x y
+	}{
+	    xysub 2 copy setcursorlocation	% x' y'
+	} ifelse
+
+	/open self send
+    } def
+
+    /PopDown { % event notify? => -
+	{ /TrackStop self send } { /TrackCancel self send } ifelse
+	Pinned? not {
+	    /unmap self send
+	    false /SetSelected self send
+	} if
+	/SaveBehind false def
+	BaseMenu? {
+	    currentcanvas
+		/CurrentClient MenuService send dup null eq {pop} {
+		    /alive? 1 index send {
+			dup setcanvas
+
+			% REMIND: We want self instead of OriginalCopy because
+			% ClassBag's MenuStop asks us who our invoker is, and
+			% if the original copy was pinned to another invoker
+			% then the wrong invoker gets notified.  Either this,
+			% or /setinvoker should carefully update both menus.
+%%%			OriginalCopy dup null eq { pop self } if
+			self
+
+			/MenuStop 3 -1 roll send
+		    } {
+			pop
+		    } ifelse
+		} ifelse
+		/BaseMenu? unpromote
+	    setcanvas
+	} if
+    } def
+
+    % Copy this menu for pinning.  Factored out to keep the pinning code
+    % easier to read.  The clone has a few important differences, but is
+    % otherwise as close a copy as we can manage.
+    %
+    /Clone { % - => menu
+	/placement self send
+	Parent
+	/new /class self send send
+
+	/objectrotation self send /setobjectrotation 2 index send
+	/objectscale self send /setobjectscale 3 index send
+
+	/label self send /setlabel 2 index send
+	/pinnedlabel self send /setpinnedlabel 2 index send
+
+	/properties self send dup nulldict eq {	pop }{	% menu' props
+	    /Properties exch /promote 3 index send
+	} ifelse
+
+	ChoiceMode /Command ne {
+	    ChoiceMode /setchoicemode 2 index send
+	    Justification /setjustification 2 index send
+	} if
+
+	/layoutparameters self send dup null eq { pop } {
+	    /setlayoutparameters 2 index send
+	} ifelse
+
+	/textfont 1 index send /textfont self send ne {
+	    /textfont self send /settextfont 2 index send
+	} if
+
+% Not needed with parent scoping
+%	/colors 1 index send /colors self send
+%	3 -1 roll ne 3 1 roll ne or {
+%	    /allcolors self send /setallcolors 8 index send
+%	} if
+
+	/itemlist+layout self send /setitemlist 2 index send
+	/notifier self send /setnotifier 2 index send
+	/defaultnotifier self send /setdefaultnotifier 2 index send
+	/pinnable? self send /setpinnable 2 index send
+	/default self send /setdefault 2 index send
+	/value self send /setvalue 2 index send
+	/helpable? self send /sethelpable 2 index send
+	0 1 /itemcount self send 1 sub {
+	    dup /visualstate self send			% menu' index state
+	    dup /Active eq { pop pop } {
+		/setvisualstate 3 index send		% menu'
+	    } ifelse
+	} for
+	self /setinvoker 2 index send
+    } def
+
+    /open { % - => -
+	Mapped not {
+	    Pinned? not {
+		/SaveBehind true def
+	    } if
+	    /open super send
+	    /paint super send
+	    /SkipNextDamage? true promote
+	    /damage self send
+	} {
+	    /open super send
+	} ifelse
+    } def
+
+    /pinnable? { % - => bool
+	Pin?
+    } def
+
+    /setpinnable { % bool => -
+	OtherCopy null ne {
+	    dup /setpinnable OtherCopy send
+	} if
+	/Pin? exch /setattribute self send
+	/HeaderChanged self send
+    } def
+
+    /pinned? { % - => boolean
+	Pinned? dup not {
+	    pop OtherCopy null ne dup {
+		pop /pinned? OtherCopy send
+	    } if
+	} if
+    } def
+
+    /PinFromUser { % ctl => -
+	pop
+	Pinned? {
+	    /UnPin self send
+	} {
+	    /Pinned? true def
+	    /PinNotify self send
+	    OtherCopy dup null eq { pop OriginalCopy } if
+	    dup null eq { pop } {
+		{ % send to the other or original menu:
+		    /pinned? self send { /UnPin self send } if
+		} exch send
+	    } ifelse
+	} ifelse
+    } def
+
+    /DismissFromUser { % ctl => -
+	pop Pinned? { /UnPin self send } if
+    } def
+
+    /HandleOpen { % event => -
+	Pinned? {
+	    dup /Action get {
+		/Close {pop /close self send}
+		/Open {pop /open self send}
+		/Toggle
+		/Default {/CloseFromUser self send}
+	    } case
+	} {pop} ifelse
+    } def
+
+    /PinNotify { % - => -
+	gsave
+	    Parent setcanvas
+	    self /addpinnedclient MenuService send
+	    /open self send
+	    /SaveBehind false def
+	    [{true /PaintLabel self send /PaintState self send}]
+	    /PaintWindow self send
+	    /FindBaseWindow self send {
+		self soften /addsubwindow 3 -1 roll send
+	    } if
+	    /setdrawable self send
+	    /PaintBorder self send
+	grestore
+    } def
+
+    % Called by the pinned copy when it's been unpinned or dismissed.
+    %
+    /UnpinNotify { % - => -
+	/unmap self send
+	false /SetSelected self send
+	self /removepinnedclient MenuService send
+	/CloseOrPinDepressed? unpromote
+	/SuperWindow promoted? {
+	    self /removesubwindow SuperWindow send
+	} if
+    } def
+
+
+    % ClassWindow override
+    %
+    /unpin { % - => -
+	Pinned? {
+	    /UnPin self send
+	} {
+	    OtherCopy null ne {
+		/unpin OtherCopy send
+	    } if
+	} ifelse
+    } def
+
+    /UnPin { % - => -
+	/Pinned? false def
+	/UnpinNotify self send
+    } def
+
+    % Public method that lets a client programmatically control the position
+    % of the northwest corner of the pinned window.
+    %
+    % Note that this has different args than ClassPopupWindow's /pin!
+    %
+    /pin { % x y => -
+	2 copy /size self send exch pop sub /move self send
+	Pinned? not {
+	    /Pinned? true def
+	    2 copy 2 array astore
+	    /PinNotify self send
+	} if
+	OtherCopy dup null eq { pop } {
+	    /pinned? 1 index send {
+		/unpin exch send
+	    } { pop } ifelse
+	} ifelse
+	pop pop
+    } def
+
+    % ClassWindow override
+    %
+    /togglepinned { % - => -
+	Pinned? not /Pinned? 1 index def
+	{ /PinNotify self send } { /UnpinNotify self send } ifelse
+    } def
+
+    % This message is sent from the menu service to the menu that the client
+    % returns from /MenuStart, to determine which menu to actually pop up.
+    %
+    /PopupableMenu { % - => menu
+	Pinned? {
+	    OtherCopy null ne { OtherCopy } {
+		OriginalCopy null ne { OriginalCopy } {
+		  /Clone self send
+		  /OtherCopy 1 index promote
+		  /OriginalCopy self soften /promote 3 index send
+		} ifelse
+	    } ifelse
+	} { self } ifelse
+    } def
+
+    /submenu { % event => false | menu true
+	ChoiceMode /Command eq {
+	    /submenu /sendtranslated SendClient
+	}{
+	    pop false
+	} ifelse
+    } def
+
+    /FindBaseWindow { % - => window true | false
+	/invoker self send {
+	    dup null eq {exit} if
+	    dup /descendantof? ClassMenu send not {exit} if
+	    /invoker exch send
+	} loop
+	dup null eq {pop false} {
+	    dup type /canvastype ne {/Parent get} if
+	    dup /descendantof? ClassWindow send { true } {
+		/parentdescendant ClassWindow send
+	    } ifelse
+	} ifelse
+    } def
+
+    /HeaderChanged { % - => -
+	/label self send null ne Pin? or % should we have a label?
+	Label? ne {
+	    /Label? Label? not /setattribute self send
+	    Mapped { /damage self send } if
+	} if
+	/size self send pop /preferredsize self send pop lt {
+	    /invalidate self send /damage self send
+	} if
+    } def
+
+    % Returns the correct label depending on whether this menu is pinned
+    %
+    /label {
+	Pinned? {
+	    PinnedLabel
+	    dup null eq {pop /Label load} if
+	}{
+	    /Label load
+	} ifelse
+    } def
+
+    % Change the label at the top of the menu.  Use 'null' to have no label;
+    % 'nullstring' gives no text but does still draw a separator line.  If
+    % the menu is pinned, sending /setlabel to the OriginalCopy changes both
+    % labels (unless there is an explicit PinnedLabel), but sending /setlabel
+    % to the pinned copy is treated the same as calling /setpinnedlabel (q.v.).
+    %
+    /setlabel { % displayitem => -
+	OtherCopy null ne {
+	    dup /setlabel OtherCopy send
+	} if
+	/setlabel super send
+	Pinned? /pinnedlabel self send null ne and {
+	    [{true /PaintLabel self send /PaintState self send}]
+	    /PaintWindow self send
+	} if
+	/HeaderChanged self send
+    } def
+
+    % Set the label to be used for the pinned window if this menu gets
+    % pinned.  If the menu is already pinned the new label takes effect
+    % immediately.  Use 'null' to get the pinned window to use the same
+    % label as the OriginalCopy menu (this is the default).  Note that Open
+    % Look requires that every pinned menu have a label, which means the
+    % client is expected to call either /setlabel or /setpinnedlabel for
+    % every pinnable menu; however, the toolkit does not enforce this.
+    %
+    /setpinnedlabel { % displayitem|null => -
+	OtherCopy null ne {
+	    dup /setpinnedlabel OtherCopy send
+	} if
+	/PinnedLabel exch promote
+	Pinned? {
+	    [{true /PaintLabel self send /PaintState self send}]
+	    /PaintWindow self send
+	} if
+	/HeaderChanged self send
+    } def
+
+    % Get the label to be used for the pinned menu.  If null, the pinned
+    % menu will use the same label as the OriginalCopy, but this method still
+    % returns the null.
+    %
+    /pinnedlabel { % - => displayitem|null
+	/PinnedLabel load
+    } def
+
+    /choicemode { % - => mode
+	ChoiceMode
+    } def
+
+    /setchoicemode { % mode => -
+	OtherCopy null ne {
+	    dup /setchoicemode OtherCopy send
+	} if
+
+	/ChoiceMode exch def				%
+	/itemlist+layout self send			% [items]
+	/placement self send				% [items] p
+
+	/Center /removeclient self send pop		% [items] p c
+	exch /CreateMenuClient self send		% [items] c
+
+	ChoiceMode /Command ne {
+	    ChoiceMode /setchoicemode SendClient
+	    Justification /setjustification SendClient
+	} if
+	exch /setitemlist self send			% c
+	/notifier 1 index send /setnotifier self send
+	/defaultnotifier 1 index send /setdefaultnotifier self send
+	% It doesn't make much sense to copy the value...
+	/default 1 index send /setdefault self send
+	/properties 1 index send dup nulldict eq { pop } {
+	    /Properties exch /promote SendClient
+	} ifelse
+	/layoutparameters 1 index send dup null eq { pop } {
+	    /setlayoutparameters self send
+	} ifelse
+	/textfont 1 index send dup /textfont SendClient eq { pop } {
+	    /settextfont SendClient
+	} ifelse
+% Not needed with parent scoping
+%	/colors 1 index send /colors SendClient
+%	3 -1 roll ne 3 1 roll ne or {
+%	    /allcolors 1 index send /setallcolors SendClient
+%	} if
+
+	/destroy exch send				%
+    } def
+
+    % Obtain the item descriptions PLUS the layout info (if any), i.e. the
+    % OriginalCopy argument to /setitemlist.
+    % REMIND: This probably ought to be a utility in ClassItemGroup.
+    %
+    /itemlist+layout { % - => [item item...] | [item layout item layout...]
+	/placement self send dup /Absolute eq exch /Calculated eq or {
+	    {	/itemcount self send 2 mul dup array
+		0 2 4 -1 roll 2 sub {
+		    2 copy 2 idiv 2 copy
+		    /Item self send /LayoutData self send % a i a i/2 a lay
+		    4 index 1 add exch put	% array index array index/2
+		    /item self send		% array index array item
+		    exch 4 1 roll		% array array index item
+		    put				% array
+		} for
+	    } SendClient
+	} {
+	    /itemlist self send
+	} ifelse
+    } def
+
+    % Execute the default notifier for this menu, with the given object as
+    % the invoker (for determining the LEM and maybe the target).  Used by
+    % menu-buttons.
+    %
+    /ExecuteDefault { % invoker => -
+	/default self send dup null eq {pop pop} {	% invoker index
+	    dup /visualstate SendClient /Active ne {pop pop} {
+		exch /setinvoker self send		% index
+		/NotifyItem SendClient
+	    } ifelse
+	} ifelse
+    } def
+
+    % Return the object which caused this menu to be shown this or the
+    % last time.  Can be a canvas, instance of ClassMenuButtons, or a
+    % parent menu.
+    %
+    /invoker { % - => object
+	Invoker
+    } def
+
+    % Set the invoking object of this menu.  The last invoker is remembered
+    % *after* the menu comes down, so we need to be careful about dangling
+    % references here.
+    %
+    /setinvoker { % object|null => -
+	dup Invoker eq { pop } {
+	    Invoker null ne {
+		Invoker self /removeclient ObsoleteService send
+	    } if
+	    /Invoker exch soften def
+	    Invoker null ne {
+		Invoker self /addclient ObsoleteService send
+		% if invoker is pinned menu, remember its OriginalCopy also,
+		% in case the pinned menu later goes away
+		Invoker /descendantof? ClassMenu send
+		Invoker /OriginalCopy known and {
+		    /SecondaryInvoker Invoker /OriginalCopy get promote
+		} if
+	    } if
+	} ifelse
+	Invoker /CheckMenuTransform self send
+    } def
+
+%% OLScaling
+    /CheckMenuTransform { % invoker => -
+	pop /FindBaseWindow self send
+	{
+	    /ScaleSubwindows? 1 index send not
+	    { pop /framebufferof self send } if
+	} {
+	    /framebufferof self send
+	} ifelse
+	/InheritTransform self send
+    } def
+%% End OLScaling
+
+    % Override: null out the Invoker if it becomes obsolete.
+    %
+    /HandleObsoleteTarget { % object => -
+	dup Invoker eq {
+	    SecondaryInvoker /setinvoker self send
+	    /SecondaryInvoker unpromote
+	} if
+	/HandleObsoleteTarget super send
+    } def
+
+    % We define the local event manager for a menu to be the local event
+    % manager of whatever its invoker is.
+    %
+    /eventmgr { % - => process
+	Invoker dup null eq {
+	    pop /eventmgr super send
+	} {
+	    /eventmgr exch send
+	} ifelse
+    } def
+
+
+    % override
+    %	The version of /active? we inherit from ClassCanvas checks
+    %	/EventMgr, but since we often want to use our invoker's event
+    %	manager, we should check the result of /eventmgr instead.
+    %
+    %	-  =>  bool
+    /active? {	%   -  =>  bool
+	/eventmgr self send null ne
+    } def
+
+
+    % override
+    %	The relationship with our invoker muddles the semantics of
+    %	`life' testing...
+    %
+    %	I think we get the right semantics by clearing our Invoker
+    %	if it isn't alive, then returning the inherited /alive? value
+    %	for ourselves.
+    %
+    %	-  =>  bool
+    /alive? {	%   -  =>  bool
+	Invoker null ne {				%  -
+	    /alive? Invoker send not {			%  -
+		%   our invoker is dead, but not obsolete, clean up
+		%   our references to it by pretending that it went
+		%   obsolete.  (I think this will generate `better'
+		%   semantics than just doing a `null setinvoker'.)
+		%
+		Invoker /HandleObsoleteTarget self send	%  -
+
+		%   This may have replaced Invoker with SecondaryInvoker,
+		%   which may also be dead...
+		%
+		Invoker null ne {			%  -
+		    /alive? Invoker send not {		%  -
+			null /setinvoker self send	%  -
+		    } if				%  -
+		} if					%  -
+	    } if					%  -
+	} if						%  -
+
+	/alive? super send				%  bool
+    } def
+
+
+    % The target of a menu is defined as follows: If the application
+    % programmer has set the target, then it stays that way.  If not,
+    % then the target is the target of the menu's invoker if the
+    % invoker understands about targets (i.e. is a control).  If not
+    % then the target is the invoker itself.  This method is used by
+    % the region client to handle the latter two cases when /settarget
+    % has not been called.
+    %
+    /DefaultTarget { % - => object
+	Invoker null eq {
+	    null
+	} {
+	    /target /understands? Invoker send {
+		/target Invoker send
+	    }{
+		Invoker
+	    } ifelse
+	} ifelse
+    } def
+
+    /FixAll { % - => -
+	SkipNextDamage? {
+	    /SkipNextDamage? unpromote
+	} {
+	    /FixAll super send
+	} ifelse
+    } def
+
+    /PaintBorder { % - => -
+	Pinned? 3D? not or {
+	    /PaintBorder super send
+	} {
+%% OLScaling: this code makes it look correct at all scales
+	    0 setlinewidth
+	    %% gsave
+	    matrix currentmatrix
+
+	    /OriginalMatrix /framebufferof self send send setmatrix
+	    self true getbbox
+	    exch 1 sub exch 3 -1 roll 1 add 3 1 roll
+
+	    BG0 setcolor
+	    3 index 3 index moveto
+	    3 index 1 index lineto
+	    2 copy lineto
+	    stroke
+
+	    BG3 setcolor
+	    3 index 1 add 3 index moveto
+	    1 index 3 index lineto
+	    2 copy lineto
+	    stroke
+
+	    4 { pop } repeat
+	    %% grestore
+	    setmatrix
+	} ifelse
+    } def
+
+    /paint { % - => -
+	OtherCopy null ne {
+	    /PaintPinned OtherCopy send
+	} if
+	/PaintPinned self send
+    } def
+
+    /PaintPinned { % - => -
+	Pinned? {
+	    /damage self send
+	    /SkipNextDamage? unpromote
+	} if
+    } def
+
+    /PaintHeader { % erase? => -
+	/PaintHeader super send
+	% if there is a label, paint a dividing line below it:
+	/label self send null ne {
+	    0 1 0 0 /HeaderRect self send pop	% x y w
+	    0 /PaintLine self send
+	} if
+    } def
+
+    % Override to force reshape to preferredsize, and to precompute
+    % the paint procs.
+    %
+    /validate { % - => -
+	/?validate SendClient
+	/Cursed promoted? not {
+	    /Cursed true promote
+	    Parent setcanvas
+	    /size self send exch pop	% h'
+	    /location self send		% h' x y
+	    /preferredsize self send	% h' x y w h
+	    3 -1 roll			% h' x w h y
+	    5 -1 roll			% x w h y h'
+	    2 index sub			% x w h y h'-h
+	    add				% x w h y+(h'-h)
+	    3 1 roll			% x y w h
+	    /?reshape self send
+	    /Cursed unpromote
+	} if
+	/validate super send
+    } def
+
+    /preferredsize { % - => w h
+	gsave /setdrawable self send
+	    /preferredsize super send exch
+	    LabelFont setfont
+	    /label self send DisplayItemSize pop
+	    Pin? {
+		/pinnedlabel self send DisplayItemSize pop max
+		Closexwh pop add add
+	    } if
+	    BorderEdge 3 mul add
+	    max exch
+	grestore
+	TransformSize
+    } def
+
+% Tracking:
+
+    /TrackRegion? { % event => bool
+	/Name get dup PointButton eq exch MenuButton eq or
+    } def
+
+    % These two methods are implemented as new methods that invoke the
+    % standard ones, rather than overriding the standard ones and calling
+    % super.  This is because the return values are significantly different
+    % from the standard methods, so overriding could lead to stack confusion.
+
+    /MenuTrackStart { % event => -
+	/WindowTracking? unpromote
+	dup /TrackRegion? self send {
+	    dup /TrackStartRegion self send { pop } if
+	} if
+	gsave /setdrawable self send
+	    /MenuTrackPin self send
+	grestore
+    } def
+
+    /TrackStart { % event => name bool
+	dup /EventInCenter? self send not {
+	    /TrackStart super send
+	} {
+	    pop false
+	} ifelse
+    } def
+
+    /MenuTrackPin { % event => -
+	InCloseArea? CloseOrPinDepressed? ne Pin? and {
+	    /TrackTogglePin self send
+
+	    OtherCopy null ne OriginalCopy null ne or {
+		{ /pinned? self send { /TrackTogglePin self send } if }
+		OriginalCopy dup null eq { pop OtherCopy } if
+		send
+	    } if
+	} if
+    } def
+
+    /TrackTogglePin { % - => -
+	gsave /setdrawable self send
+	    /CloseOrPinDepressed? CloseOrPinDepressed? not promote
+	    CloseOrPinDepressed?		% bool
+	    Pinned? xor PaintPin		% -
+	grestore
+    } def
+
+    % Same as TrackMotion, except it also checks the pullright status.
+    % Returns false if it didn't change; <menu bool true> if it did change.
+    % <menu> is the menu that changed status, and bool is true if the menu
+    % just popped up, false if down.  Menus popping up are detected by
+    % looking for special info from the region; menus popping down are
+    % detected directly by the X coord going negative.
+    %
+    /MenuTrackMotion { % event => false | menu bool true
+	gsave /setdrawable self send
+
+	    dup /MenuTrackPin self send
+	    dup /TrackMotion super send
+
+	    % NOTE: The following is sort of dirty, since it accesses (and
+	    % unpromotes!) a region instance var directly, but to do it
+	    % properly would add a cross-object send per mouse-motion.
+	    % Let's do it this way and maybe later see if the "clean" way
+	    % is snappy enough.
+	    dup /XLocation get -1 lt BaseMenu? not and
+	    Pinned? not and {				% event
+		false /PopDown self send
+		self false true
+	    } {
+		pop
+		NewPullRight dup null ne {
+		    /NewPullRight unpromote
+		    true true
+		}{
+		    pop false
+		} ifelse
+	    } ifelse
+	grestore
+    } def
+
+    % This is sent from the CommandMenu client when it wants to pop up
+    % a pull-right menu.  This mechanism needs to be re-worked...
+    %
+    /PopupPullRight { % menu direction x y => -
+	4 array astore /NewPullRight exch promote
+    } def
+
+    % ClassBag Override
+    %
+    /TrackCrossing { % event => -
+	WindowTracking? { pop } {
+	    /TrackCrossing super send
+	} ifelse
+    } def
+
+    % When this is promoted to a menu, MenuTrackMotion pops it up.
+    %
+    /NewPullRight null def
+
+    /TrackStop { % event => -
+       WindowTracking? {
+	    /TrackStop super send
+	} {
+	    gsave /setdrawable self send
+		dup /MenuTrackPin self send
+		/TrackStop super send
+		CloseOrPinDepressed? {
+		    Pinned? {
+			/unpin self send
+		    } {
+			null /PinFromUser self send
+		    } ifelse
+		} if
+		/CloseOrPinDepressed? unpromote
+	    grestore
+	} ifelse
+    } def
+
+    /TrackCancel { % event => -
+	CloseOrPinDepressed? Pin? and {
+	    gsave /setdrawable self send
+		nullevent /MenuTrackPin self send
+	    grestore
+	} if
+	/TrackCancel super send
+    } def
+
+    % OVERRIDE: our root window is the root window of our first invoker
+    %
+    /FindRootWindow { % - => false | window true
+	/FindBaseWindow self send
+    } def
+
+    /TrackDefaultKey { % keydown? => -
+	/TrackDefaultKey SendClient
+    } def
+
+
+    % Pass various methods through to the central client.  This loop
+    % constructs (at class definition time) several methods of the form
+    %	 /foo {/foo SendClient} def
+    %
+    [	/itemlist /item /itemcount
+	/value /default
+	/visualstate /layoutparameters /placement /textfont
+	/itemhelpkeyword /setitemhelpkeyword
+	/notifier
+	/defaultnotifier
+	/sendtarget /target
+    ] {
+	dup /SendClient cvx 2 packedarray cvx def
+    } forall
+
+    % Utilities that send a method to the central or northern client.
+    %
+    /SendClient { % <args> /methodname => <results>
+	ClientDict /Center get send
+    } def
+
+    /setcolors { % fg bg => -
+	self isinstance? {
+	    /valid? self send 3 1 roll
+	    /invalidate SendClient
+% Not needed with parent scoping
+%	    2 copy /setcolors SendClient
+	    OtherCopy null ne {
+		2 copy /setcolors OtherCopy send
+	    } if
+	    /setcolors super send
+	    {/paint self send} if
+	}{
+% Not needed with parent scoping
+%	    2 copy /setcolors ClassSettingsMenu send
+%	    2 copy /setcolors ClassCommandMenu send
+	   /setcolors super send
+	} ifelse
+    } def
+
+    /setallcolors { % 2dfg 2dbg fg bg0 bg bg2 bg3 => -
+	OtherCopy null ne {
+	    7 copy /setallcolors OtherCopy send
+	} if
+% Not needed with parent scoping
+%	7 copy /setallcolors SendClient
+	/setallcolors super send
+	/invalidate self send
+    } def
+
+    /setvisualstate { % index|null state => -
+	1 index null eq {
+	    dup /setvisualstate super send
+	} if
+	OtherCopy null ne {
+	    2 copy /setvisualstate OtherCopy send
+	} if
+	/setvisualstate SendClient
+    } def
+
+    /setwinvisualstate { % state => -
+	OtherCopy null ne {
+	    dup /setwinvisualstate OtherCopy send
+	} if
+	/setvisualstate super send
+    } def
+
+    /HelpKeyword { % - => string
+	OriginalCopy null eq {(tnt.info:menuBackground)} {
+	    /HelpKeyword OriginalCopy send
+	} ifelse
+    } def
+
+    /SendClients { % arg1..n /method n+1 => -
+	OtherCopy null eq { pop } {	% arg1..n /method n+1
+	    copy			% arg1..n /method arg1..n /meth
+	    OtherCopy send		% arg1..n /method
+	} ifelse
+	/SendClient self send
+    } def
+
+    /setitemlist { % list => -
+	/setitemlist 2 SendClients
+    } def
+
+    /insertitem { % index item [layout] => -
+	/insertitem 3 LayoutArgCount add SendClients
+    } def
+
+    /replaceitem { % index item => -
+	/replaceitem 3 SendClients
+    } def
+
+    /deleteitem { % index => -
+	/deleteitem 2 SendClients
+    } def
+
+    /appenditem { % item [layout] => -
+	/appenditem 2 LayoutArgCount add SendClients
+    } def
+
+    /setvalue { % value => -
+	/setvalue 2 SendClients
+    } def
+
+    /setdefault { % default => -
+	/setdefault 2 SendClients
+    } def
+
+    /setlayoutparameters { % [parameters] => -
+	/setlayoutparameters 2 SendClients
+    } def
+
+    /settextfont { % font => -
+	dup /settextfont super send
+	/settextfont 2 SendClients
+    } def
+
+    /setnotifier { % notifier => -
+	/setnotifier 2 SendClients
+    } def
+
+    /setdefaultnotifier { % notifier => -
+	/setdefaultnotifier 2 SendClients
+    } def
+
+    /settarget { % target => -
+	/settarget 2 SendClients
+    } def
+
+    /cleartarget { % target => -
+	/cleartarget 2 SendClients
+    } def
+
+    /setjustification { % /Left|/Centered => -
+	/Justification exch promote
+	ChoiceMode /Command ne {
+	    Justification /setjustification 2 SendClients
+	} if
+    } def
+
+    /justification { % - => /Left|/Centered
+	Justification
+    } def
+
+    /chosen? { % item => bool
+	ChoiceMode /Command eq {pop false} {
+	    /chosen? SendClient
+	} ifelse
+    } def
+
+    % NOTE: The next few methods are not published, but have lower-case names
+    % because they (a) are not expected to be subclassed and (b) are intended
+    % to be called from methods in other objects.  They are for use by other
+    % toolkit components; the API is to be kept flexible at least for now.
+
+    % Utility for use by toolkit classes that need to build "standard" menus,
+    % where "standard" means:
+    %	strings translated using given dict rather than via gettext
+    %	(the title is used to look up the particular dict of translated strs)
+    %	each item has a help keyword (the overall menu might or might not)
+    %	notifier looks up index-based data then does some fixed piece of code
+    % In some cases the menu may be modified afterward, e.g. to add a submenu.
+    %
+    /buildTNTmenu { % [[str /name help]... ] notifier menuhelp title sdict => -
+	dup 3 -1 roll dup ?get			% [[..]..] nt help sdict title'
+	/setlabel self send			% [[..]..] nt help sdict
+	true /sethelpable self send
+	3 1 roll dup null eq {pop} {
+	    /sethelpkeyword self send
+	} ifelse				% [[..]..] sdict nt
+	% now build the notifier proc
+	[[ 4 index {1 get} forall ]]		% [[..]..] sdict nt [[names]]
+	{3 -1 roll get} append			% [[..]..] sdict nt [[nms] ...]
+	exch append aload length packedarray	% [[..]..] sdict {notifier}
+	/setnotifier self send			% [[..]..] sdict
+
+	[ exch dup 3 index {			% [[..]..] [ .. sd sd [str ..]
+	    0 get dup ?get exch dup		% [[..]..] [ .. str' sd sd
+	} forall pop pop ]			% [[..]..] [translated strings]
+	/setitemlist self send			% [[..]..]
+	0 0 3 -1 roll {				% index index [str /name help]
+	    2 get dup null eq {pop pop} {	% index index help
+		/setitemhelpkeyword self send
+	    } ifelse
+	    1 add dup				% index+1 index+1
+	} forall pop pop			% -
+	0 /setdefault self send
+    } def
+
+    % Utility for modifying a menu in preparation for popping it up.  Used by
+    % ClassBaseWindow and ClassPopupWindow.  Consumes some number of values
+    % off the stack, one per element in the /MenuStateData array.  Note that
+    % the topmost value on the stack corresponds to the FIRST element.
+    %
+    /checkmenustate { % stateN-1 .. state0 => -
+	MenuStateData {				% .. stateK [dataK]
+	    1 index type /booleantype eq {exch {1} {0} ifelse exch} if
+	    dup 1 get 2 index eq {		% .. stateK [dataK]
+		pop pop				% .. state(K+1)
+	    } {
+		/UpdateOneMenuState self send	% .. state(K+1)
+	    } ifelse				% .. state(K+1)
+	} forall
+    } def
+
+    /UpdateOneMenuState { % newState [dataSubarray] => -
+	2 copy 1 3 -1 roll put			% state [data]
+	dup 0 get dup /Label eq {		% state [data] /Label
+	    pop exch 2 add get			% dpyitem
+	    /setlabel self send			% -
+	} {					% state [data] itemindex
+	    2 index type /integertype eq {	% state [data] itemindex
+		3 1 roll exch			% itemindex [data] state
+		1 add 2 mul 2 getinterval	% itemindex [dpyitem helpstr]
+		aload pop exch			% itemindex helpstr dpyitem
+		2 index /item self send		% index help dpy [olditem]
+		dup 0 4 -1 roll put		% index help [newitem]
+		2 index exch /replaceitem self send	% index help
+		dup null eq {pop} {
+		    /setitemhelpkeyword self send
+		} ifelse			% -
+	    } {					% state [data] itemindex
+		3 1 roll pop			% itemindex state
+		/setvisualstate self send	% -
+	    } ifelse
+	} ifelse
+    } def
+
+    % State data used by /checkmenustate.  Each element of MenuStateData is
+    % itself an array of the form
+    %		[itemindex state dpyitem0 helpstr0 dpyitem1 helpstr1 ...]
+    %	  or	[itemindex /visualstate]
+    %	  or	[/Label state dpyitem0 dpyitem1 ...]
+    % The helpstrs and/or some of the /Label dpyitems can be null,
+    % but the regular item dpyitems must not.  Note: The array passed to
+    % /setmenustatedata will be modified by the menu, so the caller should
+    % not use the same array body for multiple menus.
+    %
+    /MenuStateData nullarray def
+
+    /setmenustatedata { % array => -
+	dup {					% array subarray
+	    dup 1 get type /booleantype eq {
+		1 2 copy get {1} {0} ifelse put
+	    } {
+		pop
+	    } ifelse
+	} forall
+	/MenuStateData exch promote
+    } def
+
+
+IncludeDemos? {
+    /demo { % - => window [menu submenu1 submenu2 submenu3]
+	100 dict begin % localdict
+	% Make a submenu in which all the items share the one callback.
+	% Demonstrates how to use a display item to specify a menu item.
+	/submenu1 /Grid framebuffer /new ClassMenu send def
+	/BeginLocale submenu1 send
+	[
+	    [[(Text in Red) /tnt dgettext    1 0 0 rgbcolor]]
+	    [[(Text in Green) /tnt dgettext  0 1 0 rgbcolor]]
+	    [[(Text in Blue)   /tnt dgettext 0 0 1 rgbcolor]]
+	] /setitemlist submenu1 send
+	/changecolor /setnotifier submenu1 send
+	2 /setdefault submenu1 send
+
+	% A submenu using /Calculated placement.  Illustrates a placement
+	% style that requires per-item layout data.  Note the alternating
+	% format: <item specification> alternates with <layout data>.  In
+	% this submenu, all the items are simple strings without per-item
+	% notifiers, so they don't need to be wrapped inside arrays.  (The
+	% last item is inside an array just to show how it would look.)
+	/submenu2 /Calculated framebuffer /new ClassMenu send def
+	[
+	    (North) /tnt dgettext	[/South {/Center PARENT POSITION 0 10 xyadd}]
+	    (West) /tnt dgettext	[/East  {/Center PARENT POSITION 10 0 xysub}]
+	    (East) /tnt dgettext	[/West  {/Center PARENT POSITION 10 0 xyadd}]
+	    [(South) /tnt dgettext]	[/North {/Center PARENT POSITION 0 10 xysub}]
+	] /setitemlist submenu2 send
+	(Directions) /tnt dgettext /setlabel submenu2 send
+	true /setpinnable submenu2 send
+	0 /setdefault submenu2 send
+	/changedirection /setnotifier submenu2 send
+
+	% Make a submenu of exclusive settings.
+	/submenu3 /Grid framebuffer /new ClassMenu send def
+	/NonExclusive /setchoicemode submenu3 send
+	/font12 /ZapfDingbats findfont 12 scalefont false printermatchfont def
+	/font32 /ZapfDingbats findfont 32 scalefont false printermatchfont def
+	(NonExclusive) /tnt dgettext /setlabel submenu3 send
+	font32 /settextfont submenu3 send
+	[ 16 {
+	    rand 95 mod 33 add cvis
+	  } repeat
+	] /setitemlist submenu3 send
+	[true 4 4] /setlayoutparameters submenu3 send
+	true /setpinnable submenu3 send
+	/Centered /setjustification submenu3 send
+	0 /setdefault submenu3 send
+	/dingbat /setnotifier submenu3 send
+
+	% Make the main menu. It contains two submenus and two regular items.
+	/menu /Grid framebuffer /new ClassMenu send def
+	[
+	    [(Change Text Color) /tnt dgettext	submenu1]
+	    [(Flood Canvas) /tnt dgettext		/flood]
+	    [(More Directions) /tnt dgettext		submenu2]
+	    [[(Dingbats) /tnt dgettext font12]	submenu3]
+	] /setitemlist menu send
+
+	% Give it a label, and make it pinnable.
+	(Demo Menu) /tnt dgettext /setlabel menu send
+	true /setpinnable menu send
+	0 /setdefault menu send
+	/defaultchanged /setdefaultnotifier menu send
+
+	% Create a canvas class whose methods will be called by our menu.
+	/MyCanvas ClassPanel []
+	classbegin
+	    /NewInit { % - => -
+		/Calculated /NewInit super send
+		/Text
+		    (What's on the menu today?) /tnt dgettext
+		    self /new ClassLabel send
+		    /Times-Bold findfont 20 scalefont false printermatchfont
+			/settextfont 2 index send
+		    [/Center {/Center PARENT POSITION}]
+		    /addclient self send
+	    } def
+
+	    /flood { % itemindex menu => -
+		pop pop
+		/Center /setdirection self send
+		gsave /setdrawable self send
+		    ForegroundColor /FillCanvas self send
+		grestore
+	    } def
+
+	    /changecolor { % itemindex menu => -
+		/item exch send			% [[(Text in foo) colorfoo]]
+		0 get 1 get			% colorfoo
+		/colors self send exch pop	% colorfoo BackgroundColor
+		2 copy /setcolors self send
+		/setcolors /Text /client self send pop send
+		/paint self send
+	    } def
+
+	    /changedirection { % itemindex menu => -
+		/item exch send			% [(Direction)]
+		0 get cvn			% /Direction
+		/setdirection self send
+		/paint self send
+	    } def
+
+	    /setdirection { % /direction => -
+		/Text /removeclient self send pop	% /direction label
+		/Text exch [ 4 -1 roll			% /Text label [ /dir
+		dup {PARENT POSITION} aload pop
+		3 packedarray cvx ]		% /Text label [/dir {...}]
+		/addclient self send
+	    } def
+
+	    /dingbat { % [index bool] menu => -
+		pop					% [index bool]
+		self /parentdescendant ClassWindow send { % [i b] window
+		    ([% %]) 3 -1 roll sprintf null	% window left right
+		    /setfooter 4 -1 roll send
+		}{
+		    pop
+		} ifelse
+	    } def
+
+	    /defaultchanged { % index menu => -
+		pop
+		self /parentdescendant ClassWindow send { % index window
+		    [ 3 -1 roll ] (Demo Menu default item: %) exch sprintf null
+		    /setfooter 4 -1 roll send
+		} {
+		    pop
+		} ifelse
+	    } def
+	classend def
+
+	% Make one of these canvases.
+	/can framebuffer /new MyCanvas send def
+	/preferredsize {270 100 TransformSize} /promote can send
+
+	% Make our menu the default menu for this canvas, and target
+	% the menu at this canvas.
+	menu /setmenu can send
+	true /setmenuable can send
+
+	/win can framebuffer /new ClassBaseWindow send def
+	ClassName (% Demo) /tnt dgettext sprintf
+	dup /setlabel win send
+	dup /seticonlabel win send
+	/new ClassEventMgr send
+	dup /ProcessName 4 -1 roll put
+	/place win send
+	/activate win send
+	/map win send
+	/EndLocale submenu1 send
+
+	win [menu submenu1 submenu2 submenu3]
+	end % localdict
+    } def
+} if
+
+classend def
+
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% ClassCommandMenu
+
+/ClassCommandMenu [ClassItemGroup ClassControl]
+[
+    /paintmenubutton
+    /invertmenubutton
+    /paintmenudefault
+    /paintcontents
+    /submenuregionX
+]
+classbegin
+
+% Menu Defaults
+
+    /Default		null def
+    /DefaultNotifier	null def
+    /PullRightDelta	16 def
+    /TextFont		{BeginLocale locale_DefaultFont EndLocale} def
+
+% Override layout defaults
+
+    /LayoutByRow?	false def
+    /Columns		1 def
+    /Rows		{List length} def
+
+    /MinX		0 def		% used in menu tracking
+
+    %	These are the glyphs used for the middle part of the button.
+    %	Each key in the dictionary refers to how many pixels wide the
+    %	corresponding glyphs are.  For each width there are three
+    %	glyphs for the top, middle, and bottom portions of the button
+    %	in that order.
+    %
+    /MenuGlyphs 5 dict dup begin
+	16 [ (\042) (\054) (\047) ] def
+	8  [ (\041) (\053) (\046) ] def
+	4  [ (\040) (\052) (\045) ] def
+	2  [ (\037) (\051) (\044) ] def
+	1  [ (\036) (\050) (\043) ] def
+    end def
+
+    % These may want to go in MenuGlyphs
+    %
+    /MonoMenuPullRight	(\060\061) def
+    /3DMenuPullRightTop (\060) def
+    /3DMenuPullRightBot (\061) def
+    /3DMenuPullRightMid (\062) def
+
+% Defaults:
+
+    % Class Method
+    %	Check the defaults database to determine whether there is a
+    %	value for the /PullRightDelta
+    %
+    %	-  =>  -
+    /HandleDefaults { % -  => -
+	/OpenWindows.DragRightDistance /tnt.dragrightdistance
+	/integer /getvalue DefaultsService send {
+	    /PullRightDelta exch store
+	} if
+    } def
+
+% Methods:
+
+    % Convert polymorphic input form into an itemdict.
+    %
+    /NewItem { % string | [di <notify|submenu>*] => itemdict
+	dictbegin
+	    dup type /stringtype eq {			% string
+		/DisplayItem exch def			% -
+	    }{						%  [ di stuff(opt.) ]
+		dup 0 get /DisplayItem exch def
+		dup length 1 eq {pop}{
+		    1 get dup isobject? {
+			/SubMenu exch def
+		    }{
+			/Notifier exch def
+		    } ifelse
+		} ifelse
+	    } ifelse
+	dictend
+    } def
+
+    % REQUIRED OVERRIDE: If region goes invalid, must also invalidate
+    % parent canvas so it'll reshape itself.
+    %
+    /invalidate { % - => -
+	/invalidate Parent send
+	/invalidate super send
+    } def
+
+    % Return the item specification for the given index.
+    %
+    /item { % index => string | [di <notify|submenu>*]
+	/Item self send					% dict
+	dup /DisplayItem get exch			% di dict
+	dup /Notifier known {
+	    /Notifier get 2
+	} {
+	    dup /SubMenu known {
+		/SubMenu get 2
+	    } { pop 1 } ifelse
+	} ifelse
+	array astore
+    } def
+
+    /setvisualstate { % index state => -
+	exch dup null ne {				% state index
+	    /Item self send				% state child
+	    /VisualState 3 -1 roll put			%
+	}{						% state nullindex
+	    pop						% state
+	    /VisualState exch promote
+	    /List self send {/VisualState undef} forall
+	} ifelse
+	/valid? self send {
+	    /invalidate self send
+	    /paint self send
+	} if
+    } def
+
+    /visualstate { % index => state
+	dup null eq {
+	    pop /visualstate super send
+	} {
+	    /Item self send
+	    begin VisualState end
+	} ifelse
+    } def
+
+    % Set the default to be the specified item.  The first item is at
+    % index 0.  Specifying null will turn off the default for this menu.
+    %
+    /setdefault { % index|null => -
+	Default /Default 2 index promote		% new old
+	Valid? {
+	    gsave /setdrawable self send
+		dup null ne { dup /PaintButton self send } if
+		1 index eq { pop } {
+		    dup null eq { pop } { /PaintButton self send } ifelse
+		} ifelse
+	    grestore
+	} {pop pop} ifelse
+    } def
+
+    % Return the index that represents the current default.
+    %
+    /default { % - => index|null
+	Default
+    } def
+
+    % Sets the notifier that is called when the default menu item is
+    % changed by the user.
+    %
+    /setdefaultnotifier { % notifier|null => -
+	dup null eq {
+	    pop
+	    /DefaultNotifier unpromote
+	}{
+	    /DefaultNotifier exch promote
+	} ifelse
+    } def
+
+    /defaultnotifier { % - => notifier
+	/DefaultNotifier load
+    } def
+
+    /PaintedDefault { % - => index|null
+	Default
+    } def
+
+    /PaintedValue null def
+
+    % Override: Return size of a single button.
+    %
+    /CellSize {1 1} def		% promoted during ValidateItemList
+    /ItemWidth {CellSize pop} def
+    /ItemHeight {CellSize exch pop} def
+
+    % /dopullright % x y => x y	(but only in tempdict, not in instance)
+    % /paintmenubutton % displayitem pullright? x y => -
+    % /invertmenubutton % displayitem pullright? x y => -
+    % /paintmenudefault % x y => -
+
+    /ValidatePaintButtons { % tempdict => -
+	begin % tempdict
+	    /dopullright mark % x y => x y
+		MidStr stringwidth pop
+		subitemstrwidth add
+		2 /index load /add load
+
+		MidStr stringbbox 4 1 roll pop pop pop
+		MonoMenuPullRight stringbbox 4 1 roll pop pop pop
+		add .5 mul
+		2 /index load /add load
+
+		3D? {
+		    /currentcolor load 3 1 /roll load
+		    BG3 /setcolor cvx
+		    2 /copy load /moveto load
+		    3DMenuPullRightTop /show load
+
+		    BG0 /setcolor cvx
+		    2 /copy load /moveto load
+		    3DMenuPullRightBot /show load
+
+		    BG2 /setcolor cvx
+		    /moveto load
+		    3DMenuPullRightMid /show load
+		    /setcolor cvx
+		} {
+		    /moveto load
+		    MonoMenuPullRight /show load
+		} ifelse
+	    counttomark packedarray cvx exch pop def
+	    % NOT store; /dopullright lives only in the tempdict!
+
+	    /paintmenubutton mark % displayitem pullright? x y => -
+		GraphicFont /setfont load
+		BackgroundColor /setcolor cvx
+
+		2 /copy load 1 /sub load
+		olglyphoffset 0 ne {
+		    olglyphoffset /add load
+		} if
+	        2 /copy load /moveto load MidStr /show load
+		2 /copy load /moveto load TopStr /show load
+	        /moveto load BotStr /show load
+
+		ForegroundColor /setcolor cvx
+
+		3 -1 /roll load
+		    /dopullright load
+		/if load
+
+		TextFont /setfont load
+		/moveto load
+		endcapwidth olglyphoffset
+		2 /index load /DisplayItemSize cvx /exch load /pop load
+		/sub load .5 /mul load
+		/rmoveto load
+
+		/DisplayItemPaint cvx
+	    counttomark packedarray cvx exch pop store
+
+	    /invertmenubutton mark % displayitem pullright? x y => -
+		GraphicFont /setfont load
+
+		2 /copy load 1 /sub load
+		olglyphoffset 0 ne {
+		    olglyphoffset /add load
+		} if
+
+		3D? {
+		    BG2 /setcolor cvx
+		    2 /copy load /moveto load MidStr /show load
+		    BG3 /setcolor cvx
+		    2 /copy load /moveto load TopStr /show load
+		    BG0 /setcolor cvx
+		    /moveto load BotStr /show load
+		    FG /setcolor cvx
+		} {
+		    2DFG /setcolor cvx
+		    /moveto load MidStr /show load
+		    2DBG /setcolor cvx
+		} ifelse
+
+		3 -1 /roll load
+		    /dopullright load
+		/if load
+
+		TextFont /setfont load
+		/moveto load
+		endcapwidth olglyphoffset
+		2 /index load /DisplayItemSize cvx /exch load /pop load
+		/sub load .5 /mul load
+		/rmoveto load
+
+		/DisplayItemPaint cvx
+	    counttomark packedarray cvx exch pop store
+
+	    /paintmenudefault mark % x y => -
+		GraphicFont /setfont load
+		ForegroundColor /setcolor cvx
+
+		olglyphoffset 0 ne {
+		    olglyphoffset /add load
+		} if
+		1 /sub load 2 /copy load
+		/moveto load TopStr /show load
+		/moveto load BotStr /show load
+	    counttomark packedarray cvx exch pop store
+	end % of tempdict
+    } def
+
+    % /paintcontents % - => -
+
+    /ValidatePaintContents { % tempdict => -
+	begin % tempdict
+	/paintcontents mark % - => -
+	    % code for painting pullright marks
+	    GraphicFont /setfont load
+	    ForegroundColor /setcolor cvx
+
+	    GraphicFont setfont
+
+	    % Some of the pieces of this displaylist are wrapped inside
+	    % nested arrays to keep the operand stack from overflowing
+	    % as we construct them.
+
+	    mark
+	    0 1 /itemcount self send 1 sub {		% index
+		dup /Item self send			% index child
+		/SubMenu known {			% index
+		    /itemlocation self send
+		    /dopullright load /exec load
+		    /pop load dup
+		} {
+		    pop
+		} ifelse
+	    } for
+	    counttomark packedarray exch pop
+	    dup length 0 eq { pop }{ cvx /exec load } ifelse
+
+	    ForegroundColor /setcolor cvx
+	    TextFont /setfont load
+
+	    /?PaintDefault cvx
+
+	    % code for painting menu text
+	    TextFont setfont
+	    mark
+	    0 1 /itemcount self send 1 sub {		% index
+		/Item self send begin
+		    ItemX ItemY				% x y
+		    endcapwidth olglyphoffset
+		    /DisplayItem load
+		    DisplayItemSize exch pop sub .5 mul
+		    xyadd
+		    /moveto load			% x y moveto
+		    /DisplayItem load
+		    DisplayItemInlinePaint		% ...index [dlist]
+		    aload pop
+		    VisualState /Active ne {
+			VisualState /Inactive eq {
+			    BackgroundColor /setcolor cvx
+			    ItemX ItemY ItemWidth ItemHeight
+			    /StippleRect cvx
+			    ForegroundColor /setcolor cvx
+			} {
+			    ForegroundColor /setcolor cvx
+			    Gray12Stipple
+			    ItemX ItemY ItemWidth ItemHeight
+			    {rectpath} /StipplePath cvx
+			} ifelse
+		    } if
+		end
+		% wrap up one nested array if it's getting too large
+		counttomark dup 100 lt { pop }{
+		    packedarray cvx /exec load		% ... mark {...} exec
+		    3 -1 roll
+		} ifelse
+	    } for
+	    counttomark packedarray exch pop
+	    dup length 0 eq { pop }{ cvx /exec load } ifelse
+
+	counttomark packedarray cvx exch pop store
+	end % tempdict
+    } def
+
+    /?PaintDefault { % - => -
+	PaintedDefault dup null eq { pop } {
+	    currentfont exch
+	    /itemlocation self send paintmenudefault
+	    setfont
+	} ifelse
+    } def
+
+    % Create a dict with various values used to construct the paint procs.
+    %
+    /ValidationTempDict { % - => tempdict
+	dictbegin % tempdict
+	    /TopStr (\030) def
+	    /BotStr (\031) def
+	    /MidStr (\032) def
+
+% REMIND: this should also calculate the height, but until we get
+% fonts that will scale, it is pretty meaningless.
+
+	    % Calculate the width of the menu buttons
+	    0 /List self send {
+		begin % item
+		    currentdict /SubMenu known {
+			GraphicFont setfont
+			MonoMenuPullRight stringbbox 4 2 roll pop pop pop
+			ceiling 8 add
+		    } {
+			0
+		    } ifelse
+		    TextFont setfont
+		    /DisplayItem load DisplayItemSize pop add
+		    max
+		end % item
+	    } forall
+
+	    % Construct the strings for painting the button outlines.
+	    2 dict begin % localdict
+		/w exch def
+
+		{16 8 4 2 1} {
+		    /gw exch def
+		    {
+			w gw lt {
+			    exit
+			} if
+			/w w gw sub store
+			MenuGlyphs gw get aload pop
+			BotStr exch append /BotStr exch store
+			MidStr exch append /MidStr exch store
+			TopStr exch append /TopStr exch store
+		    } loop
+		} forall
+	    end % localdict
+	    /BotStr BotStr  (\033) append store
+	    /TopStr TopStr  (\034) append store
+	    /MidStr MidStr  (\035) append store
+	    GraphicFont setfont
+	    /endcapwidth (\030) stringwidth pop def
+	    /olglyphoffset (\030) stringbbox pop pop exch pop neg 4 add def
+	    /subitemstrwidth MonoMenuPullRight stringbbox 4 2 roll pop pop pop
+		    endcapwidth add neg def
+
+	dictend % tempdict (left on operand stack)
+    } def
+
+    % Override to compute /CellSize based on /MidStr.
+    %
+    /ValidateItemList { % - => -
+	gsave /setdrawable self send
+	    /ValidationTempDict self send
+	    /MidStr get stringbbox 4 2 roll pop pop pop 2 add 20
+	    dxyforcepixel 2 packedarray cvx /CellSize exch promote
+	    /ValidateItemList super send
+	grestore
+    } def
+
+    /OriginalParent { % - => menu
+	Parent
+	dup /OriginalCopy known { /OriginalCopy get } if
+    } def
+
+    /validate { % - => -
+	% We're doing this checking here, because the user may have
+	% changed the default, without the application knowing about
+	% it. It's easier to take care of that case here, than leaving
+	% it up to applications to make sure the default is always valid.
+	Default null ne {
+	    Default ItemList length ge {
+		/PaintedDefault unpromote
+		ItemList length 1 sub
+		dup 0 lt { pop null } if
+		/setdefault OriginalParent send
+	    } if
+	} if
+	currentfont
+	/validate super send
+
+	% pass temp dict in to each of these menu-specific subprocs
+
+	/ValidationTempDict self send
+	dup /ValidatePaintButtons self send
+	dup /ValidatePaintContents self send
+
+	/subitemstrwidth get	% (last use of temp dict)
+	ItemWidth add
+	/submenuregionX exch def
+	setfont
+    } def
+
+    /Paint { % - => -
+	/Paint super send
+	/paintcontents self send
+%0 1 ItemList length 1 sub { PaintButton } for
+	PaintedValue null ne {
+	    PaintedValue /ItemExpand self send
+	    /invertmenubutton self send
+	} if
+    } def
+
+    /NotifyItem { % index => -
+	dup /Item self send				% index child
+	dup /SubMenu known {				% index child
+	    /SubMenu get exch pop			% sub
+	    Parent /ExecuteDefault 3 -1 roll send	% -
+	}{						% index child
+	    begin /Notifier load end			% index proc
+	    /ExecuteNotifier self send			% -
+	} ifelse
+    } def
+
+    % REQUIRED OVERRIDE: The notifier wants the menu on the stack, not the
+    % region client!
+    %
+    /NotificationObject { % - => object
+	Parent
+	dup /OriginalCopy known { /OriginalCopy get } if
+    } def
+
+    % REQUIRED OVERRIDE: ClassRegion tries to be speedy by accessing the
+    % Parent's instance variable /EventMgr; that fails for menu clients!
+    %
+    /eventmgr { % - => emgr
+	/eventmgr Parent send
+    } def
+
+    % Given an event, return submenu if the coords are over a submenu item.
+    % Assumes we've been translated to a 0,0 origin.  Used for evaluating
+    % clicks on a stay-up menu.  (Clicking on a command item executes it;
+    % clicking on a submenu item pops up the submenu.)  Also sets our value
+    % to be this item in case the submenu's notifier proc wants to know the
+    % item index.
+    %
+
+    /submenu { % event => false | [menu dir x y] true
+	begin XLocation dup YLocation end		% x x y
+	/pointtoitem self send {			% x index
+	    [1 index] /setvalue self send
+	    /Item self send				% x item
+	    dup /SubMenu known {
+		begin					% x
+		    VisualState /Active eq {		% x
+			ItemHeight .5 mul ItemY add	% x y
+			gsave /framebufferof Parent send setcanvas
+			/Transform self send		% x y
+			grestore
+			SubMenu /Default		% x y meny dir
+			4 2 roll 4 array astore true	% [meny dir x y] true
+		    } {					% x
+			pop false			% false
+		    } ifelse
+		end
+	    } {						% x item
+		pop pop false				% false
+	    } ifelse
+	} {						% x
+	    pop false					% false
+	} ifelse
+    } def
+
+    % If target has not been explicitly set, use default as defined by
+    % ClassMenu.
+    %
+    /target { % - => object
+	/target super send dup null eq {
+	    pop /DefaultTarget Parent send
+	} if
+    } def
+
+    % Tracking:
+
+    /TrackStart { % event => -
+	/DefaultKeyDown? unpromote
+	/TrackStart super send
+    } def
+
+    /TrackMotion { % event => -
+	/TrackMotion super send
+	CurrentItem null eq {
+	    /RestoreDefault self send
+	} if
+    } def
+
+    /TrackCancel { % event => -
+	/TrackCancel super send
+	/RestoreDefault self send
+    } def
+
+    /TrackStop { % event => -
+	/TrackStop super send
+	/RestoreDefault self send
+    } def
+
+    /RestoreDefault { % - => -
+	Default PaintedDefault ne {
+	    PaintedDefault /PaintedDefault unpromote
+	    dup null eq { pop }
+	    { /PaintButton self send } ifelse
+	    Default dup null eq { pop }
+	    { /PaintButton self send } ifelse
+	} { /PaintedDefault unpromote } ifelse
+    } def
+
+    /ItemStart { % index => -
+	dup
+	/MinX currentcursorlocation pop promote
+	DefaultKeyDown? {
+	    PaintedDefault dup null eq { pop } {
+		/PaintedDefault null promote
+		/PaintButton self send
+	    } ifelse
+	    dup null eq { pop Default } if
+	    /PaintedDefault exch promote
+	} {
+	    PaintedDefault dup null eq { pop } {
+		/PaintedDefault null promote
+		2 copy eq { pop } { /PaintButton self send } ifelse
+	    } ifelse
+	    /PaintedValue exch promote
+	} ifelse
+	/PaintButton self send
+    } def
+
+    /ItemCancel { % index => -
+	DefaultKeyDown? {
+	    /PaintedDefault null promote
+	} {
+	    /PaintedValue unpromote
+	} ifelse
+	/PaintButton self send
+    } def
+
+    /ItemStop { % index => -
+	[1 index] /setvalue self send
+	/PaintedValue unpromote
+	dup /NotifyItem self send
+	/PaintButton self send
+    } def
+
+    /ItemMotion { % index => -
+	/MinX MinX currentcursorlocation pop min promote
+	dup /Item self send			% index child
+	dup /SubMenu known {
+	    currentcursorlocation pop		% index child X
+	    dup MinX sub PullRightDelta ge	% index child X bool
+	    3 index /itemlocation self send pop	% index child X bool iX
+	    submenuregionX add 2 index le or {	% index child X
+		[3 index] /setvalue self send	% index child X
+		exch /SubMenu get /Default	% index X submenu /Default
+		4 -2 roll exch			% submenu /Default X index
+		/itembbox self send		% submenu /Default X x y w h
+		2 div exch pop add exch pop	% submenu /Default X Y
+		/MinX 2 index promote
+		/framebufferof self send setcanvas
+		/Transform self send		% submenu /Default X Y
+		/PopupPullRight Parent send	%
+	    }{
+		pop pop pop			%
+	    } ifelse
+	}{
+	    pop pop				%
+	} ifelse
+    } def
+
+    % Utility to expand an item index into the parameters needed for the
+    % various private painting methods.
+    %
+    /ItemExpand { % index => dpyitem submenu? x y
+	dup /Item self send			% index item
+	dup /DisplayItem get			% index item dpyitem
+	exch /SubMenu known			% index dpyitem submenu?
+	3 -1 roll /itemlocation self send	% dpyitem submenu? x y
+    } def
+
+    /PaintButton { % i => -
+       /?validate self send
+       dup /Item self send begin		% i
+	    /DisplayItem load			% i di
+	    currentdict /SubMenu known		% i di menu?
+	    ItemX ItemY				% i di menu? x y
+	    4 index PaintedValue eq {
+		invertmenubutton		% i
+	    } {
+		paintmenubutton			% i
+		dup PaintedDefault eq {
+		    ItemX ItemY paintmenudefault
+		} if
+	    } ifelse				% i
+	    VisualState /Active ne {
+		VisualState /Inactive eq {
+		    BackgroundColor setcolor
+		    ItemX ItemY ItemWidth ItemHeight
+		    /StippleRect self send
+		} {
+		    ForegroundColor setcolor
+		    Gray12Stipple
+		    ItemX ItemY ItemWidth ItemHeight
+		    {rectpath} /StipplePath self send
+		} ifelse
+	    } if
+	end
+	pop					%
+    } def
+
+    % Our root window is the root window of our Parent's invoker!
+    %
+    /FindRootWindow { % - => false | window true
+	/FindRootWindow Parent send
+    } def
+
+    % Let the menu decide the default keyword for the command menu item group
+    %
+    /HelpKeyword { % - => keyword
+	/HelpKeyword Parent send
+    } def
+
+    /itemhelpkeyword { % item => string
+	Parent /OriginalCopy known {
+	    /itemhelpkeyword Parent /OriginalCopy get send
+	} {
+	    /itemhelpkeyword super send
+	} ifelse
+    } def
+
+    /DefaultKeyDown? { % - => bool
+	/defaultkeydown? MenuService send
+	/DefaultKeyDown? 1 index promote
+    } def
+
+    /TrackDefaultKey { % keydown? => -
+	/DefaultKeyDown? 1 index promote
+	{   CurrentItem dup null eq { pop Default } if
+	    /PaintedDefault exch promote
+	    /PaintedValue null promote
+	    PaintedDefault dup null eq { pop } {
+		gsave /setdrawable self send
+		    TextFont setfont
+		    /PaintButton self send
+		grestore
+	    } ifelse
+	} {
+	    PaintedDefault
+	    /PaintedValue CurrentItem promote
+	    /PaintedDefault unpromote
+	    dup /DefaultNotifier load /ExecuteNotifier self send
+	    /setdefault OriginalParent send
+	} ifelse
+    } def
+
+classend def	    %-%	    ClassCommandMenu
+
+ClassCommandMenu /addclient DefaultsService send
+
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% ClassSettingsMenu
+
+/ClassSettingsMenu ClassSettings []
+classbegin
+
+% Class variables:
+
+    /LayoutByRow?	false def
+    /Columns		1 def
+    /Rows		{List length} def
+    /Default		null def
+    /DefaultNotifier	null def
+    /TextFont		{BeginLocale locale_DefaultFont EndLocale} def
+
+% Methods:
+
+    % Convert polymorphic input form into an itemdict.
+    %
+    /NewItem { % string | [di <notify>*] => itemdict
+	dictbegin
+	    dup type /stringtype eq {			% string
+		/DisplayItem exch def			% -
+	    }{						%  [ di stuff(opt.) ]
+		dup 0 get /DisplayItem exch def
+		dup length 1 eq {pop}{
+		    /Notifier exch 1 get def
+		} ifelse
+	    } ifelse
+	    /Chosen? false def
+	dictend
+    } def
+
+    % Return the item specification for the given index.
+    %
+    /item { % index => string | [di <notify|submenu>*]
+	/Item self send					% dict
+	dup /DisplayItem get exch			% di dict
+	dup /Notifier known {
+	    /Notifier get 2
+	} {
+	    dup /SubMenu known {
+		/SubMenu get 2
+	    } { pop 1 } ifelse
+	} ifelse
+	array astore
+    } def
+
+    /OriginalParent { % - => menu
+	Parent
+	dup /OriginalCopy known { /OriginalCopy get } if
+    } def
+
+    /validate { % - => -
+	% We're doing this checking here, because the user may have
+	% changed the default, without the application knowing about
+	% it. It's easier to take care of that case here, than leaving
+	% it up to applications to make sure the default is always valid.
+	Default null ne {
+	    Default ItemList length ge {
+		/PaintedDefault unpromote
+		ItemList length 1 sub
+		dup 0 lt { pop null } if
+		/setdefault OriginalParent send
+	    } if
+	} if
+	/validate super send
+    } def
+
+    % REQUIRED OVERRIDE: If region goes invalid, must also validate
+    % parent canvas so it'll reshape itself.
+    %
+    /invalidate { % - => -
+	/invalidate Parent send
+	/invalidate super send
+    } def
+
+    /NotificationObject { % - => object
+	Parent
+	dup /OriginalCopy known { /OriginalCopy get } if
+    } def
+
+    /ExecuteSettingNotify { % i /name => -
+	exch ItemList 1 index get begin		% /name i
+	    exch load exch PaintChosen?		% proc i bool
+	    2 array astore exch			% [i bool] proc
+	    /ExecuteNotifier self send
+	end
+    } def
+
+    /NotifyItem { % index => -
+	gsave /setdrawable self send
+	    TextFont setfont
+	    ChoiceMode /NonExclusive eq {
+		dup /ToggleButton self send
+		/value self send
+	    } {
+		ChoiceMode /ExclusiveVariation eq
+		ItemList 2 index get /Chosen? get and {
+		    nullarray
+		} {
+		    [1 index]
+		} ifelse
+	    } ifelse
+	    /setvalue OriginalParent send
+	grestore
+	/Notifier /ExecuteSettingNotify self send
+    } def
+
+    /eventmgr { % - => emgr
+	/eventmgr Parent send
+    } def
+
+    % If target has not been explicitly set, use default as defined by
+    % ClassMenu.
+    %
+    /target { % - => object
+	/target super send dup null eq {
+	    pop /DefaultTarget Parent send
+	} if
+    } def
+
+    /setdefault { % index|null => -
+	Default /Default 3 -1 roll promote		% oldval
+	Valid? {
+	    gsave /setdrawable self send
+		TextFont setfont
+		[exch PaintedDefault] {
+		    dup null eq {pop} {
+			/Item self send begin
+			    currentdict /PaintItem self send
+			end
+		    } ifelse
+		} forall
+	    grestore
+	} { pop } ifelse
+    } def
+
+    /default { % - => index
+	Default
+    } def
+
+    % Sets the notifier that is called when the default menu item is
+    % changed by the user.
+    %
+    /setdefaultnotifier { % notifier|null => -
+	dup null eq {
+	    pop
+	    /DefaultNotifier unpromote
+	}{
+	    /DefaultNotifier exch promote
+	} ifelse
+    } def
+
+    /defaultnotifier { % - => notifier
+	/DefaultNotifier load
+    } def
+
+    /setvisualstate { % index|null state => -
+	exch dup null ne {				% state index
+	    /Item self send				% state child
+	    /VisualState 3 -1 roll put			%
+	} {						% state index
+	    pop
+	    /VisualState exch promote
+	    /List self send {/VisualState undef} forall
+	} ifelse
+	/invalidate self send
+    } def
+
+    /visualstate { % index => -
+	dup null eq {
+	    pop /visualstate super send
+	} {
+	    /Item self send
+	    begin VisualState end
+	} ifelse
+    } def
+
+    /PaintedDefault { % - => index
+	Default
+    } def
+
+    /PaintItem { % item => -
+	begin
+	    TextFont setfont
+	    ItemX ItemY .1 sub xyforcepixel 2 copy
+	    ItemWidth ItemHeight dxyforcepixel
+	    3D? { 
+		1 1 xysub
+	    } if
+	    PaintChosen? PaintBox
+
+	    /DisplayItem load			% x y di
+	    Justification /Centered eq {
+		dup DisplayItemSize
+		ItemHeight sub -.5 mul exch
+		ItemWidth sub -.5 mul exch
+	    } {
+		ItemHOrigin ItemVOrigin
+	    } ifelse				% x y di dx dy
+	    5 -2 roll xyadd moveto
+	    ForegroundColor setcolor
+	    DisplayItemPaint
+
+	    PaintedDefault dup null eq { pop } {
+		ItemList exch get currentdict eq {
+		    %ItemX 2.5 add ItemY 1.5 add
+		    ItemX 2 add ItemY 2 add
+		    ItemWidth 5 sub ItemHeight 5 sub
+		    rectpath ForegroundColor setcolor stroke
+		} if
+	    } ifelse
+
+	    VisualState /Active ne {
+		ItemX 1 add ItemY ItemWidth 2 sub ItemHeight 2 sub
+		VisualState /Inactive eq {
+		    BackgroundColor setcolor
+		    StippleRect
+		} {
+		    Gray12Stipple 5 1 roll
+		    {rectpath} /StipplePath self send
+		} ifelse
+	    } if
+	end
+    } def
+
+    /ItemStart { % index => -
+	DefaultKeyDown? {
+	    Default dup null ne  exch PaintedDefault eq  and
+	    /PaintedDefault 2 index promote
+	    { ItemList Default get /PaintItem self send } if
+	    /Item self send /PaintItem self send
+	} {
+	    /ItemStart super send
+	} ifelse
+    } def
+
+    /ItemCancel { % index => -
+	DefaultKeyDown? {
+	    /PaintedDefault null def
+	    /Item self send /PaintItem self send
+	    /PaintedDefault unpromote
+	} {
+	    /ItemCancel super send
+	} ifelse
+    } def
+
+    /TrackMotion { % event => -
+	/TrackMotion super send
+	DefaultKeyDown? {
+	    CurrentItem null eq
+	    /PaintedDefault promoted? not  and {
+		/PaintedDefault Default promote
+		Default null ne {
+		    ItemList Default get /PaintItem self send
+		} if
+	    } if
+	} if
+    } def
+
+    /RestoreDefault { % - => -
+	DefaultKeyDown?  Default null ne  and {
+	    ItemList Default get /PaintItem self send
+	} if
+    } def
+
+    /TrackStop { % event => -
+	/PaintedDefault unpromote
+	/TrackStop super send
+	/RestoreDefault self send
+	/value self send /setvalue OriginalParent send
+    } def
+
+    /TrackCancel { % event => -
+	/PaintedDefault unpromote
+	/TrackCancel super send
+	/RestoreDefault self send
+    } def
+
+    % Our root window is the root window of our Parent's invoker!
+    %
+    /FindRootWindow { % - => false | window true
+	/FindRootWindow Parent send
+    } def
+
+    % Let the menu decide the default keyword for the settings menu item group
+    %
+    /HelpKeyword { % - => keyword
+	/HelpKeyword Parent send
+    } def
+
+    /itemhelpkeyword { % item => string
+	Parent /OriginalCopy known {
+	    /itemhelpkeyword Parent /OriginalCopy get send
+	} {
+	    /itemhelpkeyword super send
+	} ifelse
+    } def
+
+    /DefaultKeyDown? { % - => bool
+	/defaultkeydown? MenuService send
+	/DefaultKeyDown? 1 index promote
+    } def
+
+    /TrackDefaultKey { % keydown? => -
+	/DefaultKeyDown? 1 index promote
+	gsave /setdrawable self send
+	    {	CurrentItem null ne {
+		    /PaintedDefault CurrentItem promote
+		    CurrentItem RestoreItem
+		    Default null ne {
+			Default RestoreItem
+		    } if
+		} if
+		TrackStartValue dup null eq
+		1 index CurrentItem eq  or {pop} {
+		    RestoreItem
+		} ifelse
+	    } {
+		/PaintedDefault unpromote
+		CurrentItem dup null ne  exch Default ne  and {
+		    CurrentItem
+		    dup /DefaultNotifier load /ExecuteNotifier self send
+		    /setdefault OriginalParent send
+		} if
+		CurrentItem null ne {
+		    /TrackBackground? true store
+		    CurrentItem /ItemStart self send
+		} if
+	    } ifelse
+	grestore
+    } def
+
+classend def
+
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% ClassMenuService
+
+%
+% This is a service that implements menu event handling.  It is basically
+% just a notify interest that sits on all "menuable" canvases, and a bunch
+% of code that implements the OpenLook menu state machine.  There is one
+% notify interest, and a couple of dependent interests that manage all
+% menus in the system.  When a tree of menus is being manipulated, no
+% processes are forked, and no additional interests (besides the single
+% set of dependents) are expressed.
+%
+% In fact, the code is almost literally a finite state machine.  Six
+% tracker states are defined, each corresponding to a method, and each
+% state(method) sets up the states(methods) to which the FSM goes in
+% response to the various mouse actions.  The states are:
+%	FirstTrack
+%	DetermineMode
+%	PullrightTrack
+%	CheckClick
+%	ClickDown
+%	ExecDone
+% There is also a no-op methods for transitions that do not change the state:
+%	NullActionUnblock
+%
+% The transition diagram is shown below.
+% REMIND: Currently does not support ctrl-modifier for setting the default.
+%
+%				(start)
+%				   |
+%				   | /Down
+%				   V
+%			(PopUp, activate dependents)
+%			   |			|
+%		       /Up |			| /Drag
+%			   V			V
+%		[DetermineMode]		     [FirstTrack]
+%		if "click": stayup	     if < threshhold: ignore
+%		else => ExecDone	     else => PullrightTrack
+%			   |			:
+%		     /Down |			:
+%			   V			V
+%	     +----> [ClickDown]		     [PullrightTrack]
+%	     |	    highlight item --------> highlight item,
+%	     |		   |		     if submenu: PopUp
+%      /Down |		   | /Up		|
+%	     |		   V		<-------+ /MenuUp (=> CheckClick if
+%	     |	    [CheckClick]		|	   via ClickDown)
+%	     +----- if submenu and used		V
+%		    menubutton: PopUp	     [ExecDone]
+%		    else => ExecDone	     {exec, *DONE*}
+%
+
+/ClassMenuService [
+    ClassNotifyInterest ClassFullScreenInterest
+] [
+    /CurrentMenu	% which canvas we're currently tracking in
+    /MenuList		% array of active menus not including CurrentMenu
+    /ButtonDict		% which up/downs to watch for during tracking
+    /PoppedUpAt		% [time x y] of cursor after menu first popped up
+
+    % The state machine:
+    /MouseDragged
+    /UpTransition
+    /DownTransition
+]
+classbegin
+
+% Class variables:
+
+    /MenuName MenuButton def		% for popping up menus
+    /PointName PointButton def		% alternative button if stayup/pinned
+
+    % Defaults
+    %	/DragThresh will be automatically updated to match the associated
+    %	.Xdefaults value.  There doesn't seem to be an .Xdefaults value
+    %	corresponding to the /MenuClickThresh.  If one is defined, we
+    %	need to add a Defaults handler to update it in UserProfile.
+    %
+    /ClickTime {
+	UserProfile /MenuClickThresh [0 500000] ?get
+    } def
+    /DragThresh {
+	UserProfile /DragThresh 5 ?get		% in framebuffer coords
+    } def
+
+    % Secondary interest used to detect initial point-downs in pinned menus.
+    % Note that this interest is a private class var in the MenuService.
+    %
+    /PinnedMenuService
+	growabledict /DownTransition dictbegin
+	    PointName { % event => -
+		{/trigger MenuService send}
+		/SendInContext 2 index /Interest get send
+	    } def
+	    MenuName PointName load def
+	dictend /new ClassInterest send
+	dup /Synchronous true put
+	dup /Priority MenuButtonPriority .2 sub put
+	def
+    PinnedMenuService /addclient GlobalEventMgr send
+
+% Methods:
+
+    % intialize the menu interest; create and install its dependents
+    %
+    /NewInit { % - => -
+	/Exclusivity true def
+	/Priority MenuButtonPriority .1 sub def
+		% ensures that dependent interest in mouse-down is higher
+	growabledict /DownTransition TriggerName
+	    /NewInit super send
+
+	/CurrentMenu null def
+	/MenuList nullarray def
+	/ButtonDict 2 dict def
+	CreateDependents
+
+	self /addclient GlobalEventMgr send
+    } def
+
+    % Override: Deactivate the PinnedMenuService since a new one is about
+    % to be created.  This strands existing pinned menus if this file is
+    % reloaded, but that shouldn't happen in a normal environment.
+    %
+    /cleanoutclass { % - => -
+	/deactivate PinnedMenuService send
+	/cleanoutclass super send
+    } def
+
+    % Methods called from ClassMenu to add/remove pinned menus from the
+    % private interest in point-down.
+    %
+    /addpinnedclient { % canvas => -
+	/addclient PinnedMenuService send
+    } def
+    /removepinnedclient { % canvas => -
+	/removeclient PinnedMenuService send
+    } def
+
+    % the Default NotifyInterest name
+    %
+    /TriggerName 1 dict dup begin
+	MenuName { % event => -
+	    /trigger /SendInContext 2 index /Interest get send
+	} def
+    end def
+
+    % Override: Popdown all menus, remove any references to them.
+    %
+    /CancelNotify { % - => -
+	CurrentMenu null ne {
+	    createevent false /PopDown CurrentMenu send
+	    /CurrentMenu null def
+	} if
+	MenuList {
+	    createevent false /PopDown 4 -1 roll send
+	} forall
+	/MenuList nullarray def
+	/CancelNotify super send
+    } def
+
+    /NullActionUnblock { % event => -
+	pop unblockinputqueue
+    } def
+
+    % Include the stopped/Unwind stuff in the executable matches rather
+    % than having to include it in every procedure that might get stored
+    % as one of the DownTransition/UpTransition/MouseDragged methods.
+    %
+    /MenuAction 2 dict dup begin
+	/DownTransition { % event => -
+	    {{gsave DownTransition grestore} stopped {grestore Unwind} if}
+	    1 index /Interest get /NotifyInterest get send
+	} def
+	/UpTransition { % event => -
+	    {{gsave UpTransition grestore} stopped {grestore Unwind} if}
+	    1 index /Interest get /NotifyInterest get send
+	} def
+    end def
+
+    /MotionName 1 dict dup begin
+	/MouseDragged { % event => -
+	    {{gsave MouseDragged grestore} stopped {grestore Unwind} if}
+	    1 index /Interest get /NotifyInterest get send
+	} def
+    end def
+
+    /SetDefaultAction 2 dict dup begin
+	/UpTransition { % event => -
+	    /DefaultKey 1 index /Interest get
+	    /NotifyInterest get send
+	    unblockinputqueue
+	} def
+	/DownTransition //UpTransition def
+    end def
+
+    /SetMenuDefaultKeys [
+	UserProfile /SetMenuDefaultModifier [/LeftControl /RightControl] ?get
+	{   /keyforsymbol ClassKeyboard send
+	    dup null eq { pop } if
+	} forall
+    ] def
+
+    % Create a set of dependent interests that can manage a menu
+    %
+    /CreateDependents { % - => -
+	/MenuClick
+	    null MenuAction ButtonDict DepCreate
+	    dup /Priority MenuButtonPriority put
+	    dup /Synchronous true put
+	    dup /Exclusivity true put
+	    pop
+	/MenuMotion
+	    null null MotionName DepCreate
+	    dup /Priority MenuButtonPriority put
+	    dup /Synchronous true put
+	    dup /Exclusivity true put
+	    pop
+	/MenuSetDefault
+	    null SetDefaultAction SetMenuDefaultKeys DepCreate
+	    dup /Priority FunctionKeyPriority put
+	    dup /Synchronous true put
+	    dup /Exclusivity false put
+	    pop
+    } def
+
+    % Utility that ensures ButtonDict contains only the given name.
+    %
+    /ButtonDictDef { % name => -
+	ButtonDict MenuName undef
+	ButtonDict PointName undef
+	ButtonDict exch dup put
+    } def
+
+    /ActivateDependents { % event => -
+	CurrentClient /Default 3 -1 roll	% invoker posname event
+	/MenuStart CurrentClient send {		% invoker posname event menu
+	    % REMIND: Placeholder for null menu.  For now, just swallow the
+	    % event.  Later, want to change it to start a tracker with no
+	    % menu showing, and add an interface to allow belated installation
+	    % of the menu associated with this mouse-down event.
+	    dup null ne {
+		% If the CurrentClient isn't a pinned menu (returning itself
+		% from MenuStart), then ask the menu for the menu that should
+		% be popped up. If it's not pinned, it returns itself;
+		% otherwise it makes a copy of itself and returns that.
+		%
+		dup CurrentClient ne {
+		    /PopupableMenu exch send	% invoker posname event menu'
+		} if
+
+		/activatefullscreen self send
+		true /inhibitfocus ClassFocus send
+		1 index 5 1 roll		% ev invoker posname ev menu
+		/StartMenuTracking self send	% event
+		/ActivateDependents super send	% -
+	    }{					% invoke posname event null
+		pop pop pop pop
+		/CancelNotify self send
+	    } ifelse
+	}{					% invoker posname event
+	    /CancelNotify self send
+	    dup /Canvas null put
+	    % Let event continue up the canvas tree; the Canvas field got
+	    % set to this particular canvas when it was distributed to it.
+	    % REMIND: Do we need to be hairy like the ReceptionService and
+	    % avoid having modified the Canvas field in the first place (to
+	    % avoid marking the event as /Synthetic)?
+	    redistributeevent
+	    pop pop
+	} ifelse
+    } def
+
+    /DeactivateDependents { % - => -
+	/deactivatefullscreen self send
+	false /inhibitfocus ClassFocus send
+	/DeactivateDependents super send
+    } def
+
+    % If the menu == invoker, we're actually triggering on a pinned menu,
+    % in which case we don't need to call /ShowAt and instead want to enter
+    % the state machine as if we'd clicked to get a stay-up menu and have
+    % now moused-down again.
+    %
+    /StartMenuTracking { % invoker posname event menu => -
+	/CurrentMenu exch def
+	/MenuList 0 array def			% invoker posname event
+
+	SetMenuDefaultKeys /modifierdown? ClassKeyboard send	% i p ev bool
+	/DefaultKeyDown? 1 index promote {
+	    true /TrackDefaultKey CurrentMenu send
+	} if					% invoker posname event
+
+	gsave
+	2 index CurrentMenu ne {
+	    3 -1 roll /setinvoker CurrentMenu send  % posname event
+	    dup /Name get ButtonDictDef		    % posname event
+	    dup /TimeStamp get 3 1 roll		    % time posname event
+	    /ShowAt CurrentMenu send		    % time x y
+	    3 array astore /PoppedUpAt exch def	    % -
+
+	    /MouseDragged /FirstTrack load def
+	    /UpTransition /DetermineMode load def
+	    /DownTransition /NullActionUnblock load def
+	}{					% invoker(==menu) posname event
+	    3 1 roll pop pop			% event
+	    /ClickDownInternal self send
+	} ifelse
+
+	grestore
+    } def
+
+    /PullrightTrack { % event => -
+	CurrentMenu setcanvas
+	dup /MenuTrackMotion CurrentMenu send {		% ev submenu up?
+	    {	% new menu was just popped up		% event [menu dir x y]
+		aload pop				% event menu dir x y
+		/PopupableMenu 5 -1 roll send		% event dir x y menu
+		4 1 roll				% event menu dir x y
+		CurrentMenu /setinvoker 5 index send
+		gsave
+		    /PopUp 4 index send			% event menu x' y'
+		    3 index begin
+			/YLocation exch def
+			/XLocation exch def
+		    end					% event menu
+		grestore
+		/MenuList MenuList CurrentMenu arrayappend def
+		/CurrentMenu exch def			% event
+		DefaultKeyDown? {
+		    true /TrackDefaultKey CurrentMenu send
+		} if
+		dup /MenuTrackStart CurrentMenu send	% event
+		/PullrightTrack self send		% -
+	    } { % new menu was just popped down
+		MenuList dup length 1 sub get
+		/CurrentMenu exch def
+		/MenuList
+		    MenuList 0 1 index
+		    length 1 sub
+		    getinterval def
+		pop
+		/PullrightTrack self send
+	    } ifelse
+	} {
+	    pop
+	    unblockinputqueue	% do it here so only once despite recursion
+	} ifelse
+    } def
+
+    /FirstTrack { % event => -
+	PoppedUpAt aload pop				% ev time oldx oldy
+	/framebufferof CurrentMenu send setcanvas
+	3 index begin XLocation YLocation end		% ev time oldx oldy x y
+	xysub abs exch abs max exch pop			% ev maxdelta
+	DragThresh ge {
+	    /UpTransition /ExecDone load def
+	    /MouseDragged /PullrightTrack load def
+	    /PullrightTrack self send
+	} {
+	    pop
+	} ifelse
+	unblockinputqueue
+    } def
+
+    /ExecDone { % event => -
+	{
+	CurrentMenu setcanvas
+	DefaultKeyDown? {
+	    false /TrackDefaultKey CurrentMenu send
+	    dup false /PopDown CurrentMenu send
+	    dup MenuList arrayreverse {			% ev ev menu
+		{ % batched send to menu
+		    false /TrackDefaultKey self send
+		    false /PopDown self send
+		} exch send				% ev
+		dup
+	    } forall					% ev ev
+	} {
+	    dup true /PopDown CurrentMenu send
+	    dup MenuList arrayreverse {			% ev ev menu
+		false /PopDown 3 -1 roll send		% ev
+		dup
+	    } forall					% ev ev
+	} ifelse
+	pop						% ev
+
+	/MenuList nullarray def
+	/CurrentMenu null def
+	/untrigger self send
+	} stopped {/CurrentClient null def Unwind} if
+    } def
+
+    /DetermineMode { % event => -
+	dup /TimeStamp get
+	PoppedUpAt 0 get timeval subtimeval ClickTime cmptimeval 1 ne {
+	    pop
+	    /MouseDragged /NullActionUnblock load def
+	    /DownTransition /ClickDown load def
+	    /UpTransition /NullActionUnblock load def
+	    % add pointbutton interest; note only menubutton uses this proc
+	    ButtonDict PointName dup put
+	    unblockinputqueue
+	} {
+	    /ExecDone self send
+	} ifelse
+    } def
+
+    /ClickDown { % event => -
+	ClickDownInternal
+	unblockinputqueue
+    } def
+
+    /ClickDownInternal { % event => -
+	/MouseDragged /PullrightTrack load def
+	/UpTransition /CheckClick load def
+	/DownTransition /NullActionUnblock load def
+	% Watch for uptransitions only on the button that just went down
+	dup /Name get ButtonDictDef
+	CurrentMenu
+	dup setcanvas
+	1 index begin XLocation YLocation end		% ev cv x y
+
+	canvasesunderpoint 0 get			% ev cv cv'
+	dup 2 index ne {
+	    MenuList 1 index arrayindex {		% ev cv cv' i
+		1 add
+		MenuList dup length 2 index sub		% ev cv cv' i arr l
+		2 index exch getinterval		% ev cv cv' i subarray
+		CurrentMenu arrayappend arrayreverse {	% ev cv cv' i submenu
+		    4 index
+		    false /PopDown 4 -1 roll send
+		} forall				% ev cv cv' i
+		MenuList 0 3 -1 roll 1 sub getinterval
+		/MenuList exch def			% ev cv cv'
+		exch pop /CurrentMenu 1 index def	% ev cv'
+		dup setcanvas
+		2 copy /TrackCancel exch send
+		null
+	    } if
+	} if
+	pop
+	DefaultKeyDown? {
+	    true /TrackDefaultKey CurrentMenu send
+	} if
+	/MenuTrackStart exch send		% -
+    } def
+
+    /CheckClick { % event => -
+	/MouseDragged /NullActionUnblock load def
+	/UpTransition /NullActionUnblock load def
+	/DownTransition /ClickDown load def
+	% If we keep tracking we want to watch for either button going down
+	ButtonDict PointName dup put
+	ButtonDict MenuName dup put
+
+	CurrentMenu setcanvas
+	dup /Name get MenuName eq {		% event
+	    dup /submenu CurrentMenu send	% event [menu dir x y]
+	}{
+	    % never bring up submenu on point-up, only on menu-up
+	    false
+	} ifelse				% ev [m d x y] true | ev false
+	{   exch pop aload pop			% menu dir x y
+	    4 -1 roll /PopupableMenu exch send 4 1 roll
+	    CurrentMenu /setinvoker 5 index send
+
+	    /MenuList MenuList CurrentMenu arrayappend def
+	    /CurrentMenu 5 -1 roll def		% dir x y
+
+	    DefaultKeyDown? {
+		true /TrackDefaultKey CurrentMenu send
+	    } if
+
+	    /PopUp CurrentMenu send pop pop
+	    unblockinputqueue
+	} {
+	    /ExecDone self send
+	} ifelse
+    } def
+
+    /DefaultKeyDown? false def
+
+    /defaultkeydown? { % - => bool
+      DefaultKeyDown?
+    } def
+
+    /DefaultKey { % event => -
+	/Action get /DownTransition eq
+	/DefaultKeyDown? 1 index promote
+	MenuList {
+	    1 index /TrackDefaultKey 3 -1 roll send
+	} forall
+	/TrackDefaultKey CurrentMenu send
+    } def
+classend def	    %%	ClassMenuService
+
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% MenuService
+
+% Menu service; only created the first time this file is loaded (so reloading
+% to modify the classes won't strand existing menu clients).
+%
+currentdict /MenuService 2 copy known {
+    2 copy get type /eventtype ne
+}{
+    true
+} ifelse			% sysdict /MS buildIt?
+{
+    /new ClassMenuService send put
+    {triggered? {CancelNotify} if} MenuService /addclient StopService send
+}{
+    pop pop
+} ifelse

@@ -1,0 +1,138 @@
+.\" @(#)rpc.yppasswdd.1m 1.14 92/08/16 SMI
+.TH rpc.yppasswdd 1M "17 Jan 1992"
+.SH NAME
+rpc.yppasswdd \- server for modifying NIS password file
+.SH SYNOPSIS
+.B /usr/etc/rpc.yppasswdd
+.I filename
+[
+.I adjunct_file
+]
+.if n .ti +5n
+[
+.B \-nogecos
+]
+[
+.B \-noshell
+]
+[
+.B \-nopw
+]
+.if t .ti +.5i
+.if n .ti +5n
+[
+.B \-m
+.I argument1
+.I argument2
+\&.\|.\|.
+]
+.SH DESCRIPTION
+.IX  "yypasswdd command"  ""  "\fLyppasswdd\fP \(em NIS password server"
+.IX  "servers"  "NIS password server" "" "NIS password server \(em \fLrpc.yppasswdd\fP"
+.LP
+.B rpc.yppasswdd
+is a server that handles password change requests from
+.BR yppasswd (1).
+Unless an
+.I adjunct_file
+is specified,
+it changes a password entry in
+.IR filename ,
+which is assumed to be in the format of
+.BR passwd (4).
+.I filename
+is the password file that provides the basis for the
+.B passwd.byname
+and
+.B passwd.byuid
+maps. 
+This should not be confused with the server's 
+.B /etc/passwd
+file which controls access to the server.
+In particular, this file should not contain an entry for the super-user.
+.LP
+If an
+.I adjunct_file
+is specified or
+.B /etc/security/passwd.adjunct
+exists, this file will be changed instead of the
+.IR filename .
+An entry in
+.I filename
+or
+.I adjunct_file
+will only be changed if the password presented by
+.BR yppasswd (1)
+matches the encrypted password of that entry.
+.LP
+This server is not run by default, nor can it be started from
+.BR inetd (1M).
+To enable remote password updating for 
+.SM NIS\s0,
+then an entry for
+.B rpc.yppasswdd
+should be put in the
+.B /etc/rc
+file of the host serving as the master for the 
+.SM NIS
+.B passwd
+file.
+.SH OPTIONS
+.TP 
+.B \-nogecos 
+.TP 
+.B \-noshell 
+.TP 12
+.B \-nopw
+If these are given, then these fields may not be changed remotely
+using the 
+.BR passwd (1).
+.TP 12 
+.B \-m
+If this option is given, then after
+.I filename
+or
+.I adjunct_file
+is modified, a
+.BR make (1S)
+will be performed in
+.BR /var/yp .
+Any arguments following the flag will be passed to
+.BR make (1S).
+.SH EXAMPLES
+.LP
+If the 
+.SM NIS
+password file is stored as
+.BR /var/yp/passwd ,
+then to have password changes propagated immediately,
+the server should be invoked as
+.RS
+.IP
+.B example% /usr/etc/rpc.yppasswdd
+.B /var/yp/passwd \-m passwd
+.SB DIR\s0=/var/yp
+.RE
+.SH FILES
+.PD 0
+.TP 20
+.B /var/yp/Makefile
+.TP
+.B /etc/security/passwd.adjunct
+.TP
+.B /etc/rc
+.PD
+.SH SEE ALSO
+.BR make (1S),
+.BR passwd (1),
+.BR yppasswd (1),
+.BR inetd (1M),
+.BR ypmake (1M),
+.BR passwd (4),
+.BR ypfiles (4)
+.\".BR passwd.adjunct (4),
+.SH NOTES
+.LP
+The password file specified to 
+.B rpc.yppasswdd
+cannot be a link.

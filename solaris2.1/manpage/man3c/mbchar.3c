@@ -1,0 +1,113 @@
+.\" @(#)mbchar.3c 1.22 92/09/18 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.nr X
+.TH mbchar 3C "13 Jul 1990"
+.SH NAME
+mbchar, mbtowc, mblen, wctomb \- multibyte character handling
+.SH SYNOPSIS
+.LP
+.B #include <stdlib.h>
+.LP
+.B #include <limits.h>
+.LP
+.BI "int mbtowc(wchar_t *" "pwc" ,
+.BI "const char *" "s" ,
+.BI "size_t " "n" );
+.LP
+.BI "int mblen(const char *" "s" ,
+.BI "size_t " "n" );
+.LP
+.BI "int wctomb(char *" "s" ,
+.BI "wchar_t " "wchar" );
+.SH DESCRIPTION
+.IX "multibyte character handling" "mbchar" "" "\(em \fLmbchar\fP"
+.IX "multibyte character handling" "mbtowc" "" "\(em \fLmbtowc\fP"
+.IX "multibyte character handling" "mblen" "" "\(em \fLmblen\fP"
+.IX "multibyte character handling" "wctomb" "" "\(em \fLwctomb\fP"
+.PP
+Multibyte characters are used to represent characters in an extended
+character set.  This is needed for locales where 8 bits are not enough
+to represent all the characters in the character set.
+.PP
+The multibyte character handling functions provide the means of
+translating multibyte characters into wide characters and back again.
+Wide characters have type \f4wchar_t\f1 (defined in \f4<stdlib.h>\f1), 
+which is an integral type whose range of values can represent distinct codes for
+all members of the largest extended character set specified among the supported locales.
+.PP
+A maximum of 3 extended character sets are supported for each locale.
+The number of bytes in an extended character set is defined by the
+.SB LC_CTYPE
+category of the locale (see
+.BR setlocale (3C)).
+However, the maximum number of bytes in any multibyte character
+will never be greater than
+.BR \s-1MB_LEN_MAX\s+1 .
+which is defined in \f4<limits.h>\f1.
+The maximum number of bytes in a character in an extended character set in the
+\f4current\f1 locale is given by the macro, 
+.BR \s-1MB_CUR_MAX\s+1 ,
+defined in \f4<stdlib.h>\f1.
+.PP
+.B mbtowc(\|)
+determines the number of bytes that comprise the multibyte character
+pointed to by \f2s\f1. Also, if \f2pwc\f1 is not a null pointer,
+.B mbtowc(\|)
+converts the multibyte character to a wide character and places
+the result in the object pointed to by \f2pwc\f1.  
+(The value of the wide character corresponding to the null character is zero.)
+At most \f2n\f1
+bytes will be examined, starting at the byte pointed to by \f2s\f1.
+.PP
+If \f2s\f1 is a null pointer,
+.B mbtowc(\|)
+simply returns 0.
+If \f2s\f1 is not a null pointer, then,
+if \f2s\f1 points to the null character, 
+.B mbtowc(\|)
+returns 0; 
+if the next \f2n\fP or fewer bytes form a valid multibyte character,
+.B mbtowc(\|)
+returns the number of bytes that comprise the converted multibyte character;
+otherwise, \f2s\f1 does not point to a valid multibyte character and
+.B mbtowc(\|)
+returns \-1.
+.PP
+.B mblen(\|)
+determines the number of bytes comprising the multibyte
+character pointed to by \f2s\f1.  It is equivalent to 
+.PP
+.RS
+.ft 4
+mbtowc((wchar_t *)0, s, n);
+.ft 1
+.RE
+.PP
+.B wctomb(\|)
+determines the number of bytes needed to represent the
+multibyte character corresponding to the code whose value is \f2wchar\f1,
+and, if \f2s\f1 is not a null pointer, stores the multibyte character
+representation in the array pointed to by \f2s\f1.
+At most
+.SB MB_CUR_MAX
+bytes are stored. 
+.PP
+.br
+.ne 5
+If \f2s\f1 is a
+null pointer,
+.B wctomb(\|)
+simply returns 0.  If \f2s\f1 is not a null pointer,
+.B wctomb(\|)
+returns \-1 if the value of \f2wchar\f1 does not correspond
+to a valid multibyte character;
+otherwise it returns the number of bytes that comprise
+the multibyte character corresponding to the value of \f2wchar\f1.
+.SH "SEE ALSO"
+.BR chrtbl (1M),
+.BR mbstring (3C),
+.BR setlocale (3C),
+.BR environ (5)
+.\"	@(#)mbchar.3c	
+.\".Ee

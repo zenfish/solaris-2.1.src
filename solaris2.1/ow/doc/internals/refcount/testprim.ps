@@ -1,0 +1,67 @@
+%
+% @(#)testprim.ps 1.2 90/10/17
+%
+% testprimitive - proc to test NeWS primitives for refcnt errors
+% call it with:
+%	argsproc - a proc which produces the desired args (from scratch)
+%	execproc - a proc which acts upon those args
+%	diffarray- an array containing the differences in refs expected
+%		   a null value will cause testprimitive to make one for you
+%	procname - a name to be printed in the diagnostics (str, lit, etc)
+%
+
+/testprimitive { % argsproc execproc [diffarray]/null procname
+    debugdict begin 20 dict begin	% ? args exec diff name
+	/TPname exch def		% ? args exec diff
+	/TPdiffs exch def		% ? args exec
+	/TPexecproc exch def		% ? args
+	/TPargproc exch def		% ?
+	count array astore		% [ ? ]
+	/TPjunk exch def		% -
+	TPargproc			% args
+	count array astore		% [args]
+	/TPargarray exch def		% -
+	TPargarray {			% ref1 ... argk
+	    refcnt pop			% ref1 ... refk
+	} forall			% ref1 ... refn
+	count array astore		% [refs]
+	/TPrefarray exch def		% -
+	TPargarray aload pop		% arg1 ... argn
+	TPexecproc			% results ...
+	clear				% -
+	TPargarray {			% ref1 ... argk
+	    refcnt pop			% ref1 ... refk
+	} forall			% ref1 ... refn
+	count array astore		% [newrefs]
+	/TPnewrefarray exch def		% -
+	TPdiffs null eq {		% -
+	    TPargarray {		% 0 ... argk
+		pop 0			% 0 ... 0(k)
+	    } forall			% 0 ... 0(n)
+	    count array astore		% [0's]
+	    /TPdiffs exch def		% -
+	} if				% -
+	0 1 TPrefarray length 1 sub {	% k
+	    /TPk exch def		% -
+	    TPnewrefarray TPk get	% newrefk
+	    TPrefarray TPk get sub	% diffk
+	    TPdiffs TPk get ne		% fail?
+	    {				% -
+		(error executing: ) print TPname ==
+		(	references before: ) print TPrefarray ==
+		(	expected change:   ) print TPdiffs ==
+		(	references after:  ) print TPrefarray ==
+		flush
+		exit
+	    } if
+	} for				% -
+	clear
+	TPjunk aload pop
+    end end
+} def
+
+%  badpoptest is an example of a test giving an error
+{10 array} {pop} [1] /badpoptest testprimitive
+{10 array} {pop} null /poptest testprimitive
+{currentfile} {bytesavailable} null /bytesavail testprimitive
+(END OF REFERENCE COUNT TEST\n) print flush

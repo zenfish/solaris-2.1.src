@@ -1,0 +1,220 @@
+.\" @(#)XGL_CTX_VDC_MAP.3 2.15 92/10/22 SMI;
+.so man3/xgl.macs
+.TH XGL_CTX_VDC_MAP 3 "7 December 1992" "XGL Release 3.0" "XGL Graphics Library"
+.SH NAME
+XGL_CTX_VDC_MAP,
+.br
+XGL_CTX_VDC_WINDOW,
+.br
+XGL_CTX_DC_VIEWPORT \- control mapping from Virtual Device
+Coordinates (\s-1VDC\s0) to Device Coordinates (\s-1DC\s0)
+.SH SYNOPSIS
+.nf
+.B "#include\ <xgl/xgl.h>"
+.LP
+.B "Xgl_ctx		ctx;"
+.LP
+.Bs "xgl_object_set(ctx, " XGL_CTX_VDC_MAP ", Xgl_vdc_map, 0);"
+.Bs "xgl_object_get(ctx, " XGL_CTX_VDC_MAP ", Xgl_vdc_map *);"
+.LP
+\fIFor a 2D Context\fP:
+.br
+.Bs "xgl_object_set(ctx, " XGL_CTX_VDC_WINDOW ", Xgl_bounds_d2d *, 0);"
+.Bs "xgl_object_set(ctx, " XGL_CTX_DC_VIEWPORT ", Xgl_bounds_d2d *, 0);"
+.LP
+.Bs "xgl_object_get(ctx, " XGL_CTX_VDC_WINDOW ", Xgl_bounds_d2d *);"
+.Bs "xgl_object_get(ctx, " XGL_CTX_DC_VIEWPORT ", Xgl_bounds_d2d *);"
+.LP
+\fIFor a 3D Context\fP:
+.br
+.Bs "xgl_object_set(ctx, " XGL_CTX_VDC_WINDOW ", Xgl_bounds_d3d *, 0);"
+.Bs "xgl_object_set(ctx, " XGL_CTX_DC_VIEWPORT ", Xgl_bounds_d3d *, 0);"
+.LP
+.Bs "xgl_object_get(ctx, " XGL_CTX_VDC_WINDOW ", Xgl_bounds_d3d *);"
+.Bs "xgl_object_get(ctx, " XGL_CTX_DC_VIEWPORT ", Xgl_bounds_d3d *);"
+.fi
+.SH DESCRIPTION
+.\" indexing
+.IX XGL_CTX_VDC_MAP
+.IX XGL_CTX_DC_VIEWPORT
+.IX XGL_CTX_VDC_WINDOW
+.IX Attribute XGL_CTX_VDC_MAP
+.IX Attribute XGL_CTX_DC_VIEWPORT
+.IX Attribute XGL_CTX_VDC_WINDOW
+.\" also index on other Primary index terms
+.IX Viewing XGL_CTX_VDC_MAP
+.IX Viewing XGL_CTX_DC_VIEWPORT
+.IX Viewing XGL_CTX_VDC_WINDOW
+.LP
+These attributes control the mapping of the primitives'
+geometrical data from virtual device coordinates (\s-1VDC\s0)
+to device coordinates (\s-1DC\s0).
+The mapping transforms a rectangular region (an area for
+\s-12D\s0 Contexts and a volume for \s-13D\s0 Contexts),
+aligned with the axes, from \s-1VDC\s0 to \s-1DC\s0.
+It cannot represent rotations or the perspective transform;
+these types of transformations are handled by the
+\s-1XGL\s0 Transform objects specified by the
+.BR \s-2XGL_\%CTX_\%LOCAL_\%MODEL_\%TRANS (3)\s0 ,
+.BR \s-2XGL_\%CTX_\%GLOBAL_\%MODEL_\%TRANS (3)\s0 ,
+and
+.BR \s-2XGL_\%CTX_\%VIEW_\%TRANS (3)\s0
+attributes.
+.LP
+The attribute
+.BR \s-2XGL_\%CTX_\%VDC_\%MAP (3)\s0
+specifies
+whether the application provides the mapping from
+\s-1VDC\s0 to \s-1DC\s0, or whether \s-1XGL\s0 
+provides part of the mapping.
+Another Context attribute,
+.BR \s-2XGL_\%CTX_\%VDC_\%ORIENTATION (3)\s0
+controls the
+interpretation of coordinates in the \s-1VDC\s0 system.
+.LP
+\s-2XGL_CTX_\%VDC_MAP\s0 can take on one of four
+values as specified by the enumerated type \fIXgl_vdc_map\fP:
+.TP
+\s-2XGL_VDC_MAP_OFF\s0
+The application specifies the \s-1VDC\s0 mapping by
+specifying both \s-2XGL_CTX_\%VDC_\%WINDOW\s0 
+and \s-2XGL_CTX_\%DC_\%VIEWPORT\s0.
+In this case, to supply the correct regions for the mapping,
+the application must know the size limits
+of the Device and the value of \s-2XGL_CTX_\%VDC_\%ORIENTATION\s0.
+.IP
+If the \s-2XGL_CTX_\%VDC_\%ORIENTATION\s0 is 
+\s-2XGL_Y_DOWN_Z_AWAY\s0, the \s-1VDC\s0 window
+points are mapped to the \s-1DC\s0 viewport points as follows:
+.in +1.0i
+.rn TH Jh
+.TS
+tab (&);
+c c c
+lI c lI.
+VDC&&DC
+(xmin, ymin [, zmin])&\(->&(xmin, ymin [, zmin])
+(xmax, ymax [, zmax])&\(->&(xmax, ymax [, zmax])
+.TE
+.rn Jh TH
+.in -1.0i
+.IP
+If the \s-2XGL_CTX_\%VDC_\%ORIENTATION\s0 is 
+\s-2XGL_Y_UP_Z_TOWARD\s0, the \s-1VDC\s0 window
+points are mapped to the \s-1DC\s0 viewport
+points as follows:
+.in +1.0i
+.rn TH Jh
+.TS
+tab (&);
+c c c
+lI c lI.
+VDC&&DC
+(xmin, ymin [, zmin])&\(->&(xmin, ymax [, zmax])
+(xmax, ymax [, zmax])&\(->&(xmax, ymin [, zmin])
+.TE
+.rn Jh TH
+.in -1.0i
+.IP 
+If you specify the \s-1VDC\s0 window or \s-1DC\s0
+viewport bounds, \s-1XGL\s0 always requires that 
+\fIxmin < xmax\fP,  \fIymin < ymax\fP, and,
+for \s-13D\s0, \fIzmin < zmax\fP.
+.IP
+If the application tries to set the value of
+\s-2XGL_\%CTX_\%DC_\%VIEWPORT\s0 so that the \s-1DC\s0
+viewport extends partly or entirely outside of the
+Device's boundaries, \s-1XGL\s0 will not accept this value. 
+Instead, \s-1XGL\s0 will set \s-2XGL_\%CTX_\%DC_\%VIEWPORT\s0
+to the entire extent of the Device. 
+This is usually not the desired effect,
+so applications should detect this condition
+and act accordingly. 
+If the \s-1DC\s0 viewport is partially outside
+the Device's boundaries, the application should reduce
+the size of the \s-1DC\s0 viewport so that it is
+entirely inside the Device, and it should reduce the
+\s-1VDC\s0 window by a proportional amount. 
+If the \s-1DC\s0 viewport is entirely outside of the
+Device's boundaries, the application can set the
+value of \s-2XGL_\%CTX_\%RENDERING\s0 to \s-2FALSE\s0
+so that primitives will not draw into the Device.
+.TP
+\s-2XGL_VDC_MAP_ALL\s0
+The application supplies the \s-2XGL_CTX_\%VDC_\%WINDOW\s0
+and \s-1XGL\s0 sets the \s-2XGL_CTX_\%DC_\%VIEWPORT\s0 
+to use the full range of the Device's coordinate space.
+This may result in the image being scaled differently
+along the \fIx\fP-axis and \fIy\fP-axis. 
+.TP
+\s-2XGL_VDC_MAP_ASPECT\s0
+Similar to \s-2XGL_\%VDC_MAP_ALL\s0,
+except that the aspect ratio (ratio of the width
+to the height) of the \s-2XGL_CTX_\%VDC_\%WINDOW\s0
+is preserved in the transformation to \s-1DC\s0.
+The \s-1VDC\s0 window is scaled so that it uses as much of the
+\s-1DC\s0 space as possible while maintaining its aspect ratio.
+Thus, not all of the \s-1DC\s0 space may be used.
+The top left corner of the \s-2XGL_CTX_\%VDC_\%WINDOW\s0
+is mapped to the top left corner (0, 0) of the Device.
+.TP
+\s-2XGL_VDC_MAP_DEVICE\s0
+\s-2XGL_CTX_\%VDC_\%WINDOW\s0 
+is ignored. 
+\s-1XGL\s0 sets the \s-2XGL_CTX_\%DC_\%VIEWPORT\s0
+to use the full range of the Device's coordinate space,
+and sets the \s-1DC\s0 mapping so that \s-1VDC\s0 maps
+directly to \s-1DC\s0; one unit in \s-1VDC\s0 is equal
+to one unit in \s-1DC\s0. 
+.IP
+In the case of a Raster Device, this allows the application
+to access pixels directly.
+.LP
+If the Device is a Window Raster Device, its size can be changed
+by the operator; this affects the \s-1VDC\s0-to-\s-1DC\s0 mapping.
+When the window is resized, the application must adjust the
+\s-1VDC\s0-to-\s-1DC\s0 map itself if the \s-2XGL_CTX_VDC_MAP\s0
+is \s-2XGL_VDC_MAP_OFF\s0.  If the \s-2XGL_CTX_VDC_MAP\s0
+is some other value, the application needs to call 
+.BR xgl_\%window_\%raster_\%resize (3) .
+.LP
+The default value for \s-2XGL_CTX_\%VDC_MAP\s0 is
+\s-2XGL_\%VDC_MAP_DEVICE\s0.
+.LP
+The default value for \s-2XGL_\%CTX_\%VDC_\%WINDOW\s0
+is [-1, 1]\(mu[-1, 1] for \s-12D\s0 Contexts and
+.br
+[-1, 1]\(mu[-1, 1]\(mu[0, 1] for \s-13D\s0 Contexts.
+.LP
+The default value for \s-2XGL_\%CTX_\%DC_\%VIEWPORT\s0 is [-1, 1]\(mu[-1, 1]
+for \s-12D\s0 Contexts and [-1, 1]\(mu[-1, 1]\(mu[0, 1] for \s-13D\s0 Contexts.
+However, as long as \s-2XGL_\%CTX_\%VDC_\%MAP\s0 is different from
+\s-2XGL_\%VDC_\%MAP_\%OFF\s0, each time the \s-2XGL_\%CTX_\%DEVICE\s0 is
+changed, \s-2XGL_\%CTX_\%DC_\%VIEWPORT\s0 is reset to
+[0, \fIM\fP\s-4\dx\u\s0]\(mu[0, \fIM\fP\s-4\dy\u\s0]
+for \s-12D\s0 Contexts and
+[0, \fIM\fP\s-4\dx\u\s0]\(mu[0, \fIM\fP\s-4\dy\u\s0]\(mu[0, \fIM\fP\s-4\dz\u\s0]
+for \s-13D\s0 Contexts where
+(\fIM\fP\s-4\dx\u\s0, \fIM\fP\s-4\dy\u\s0, \fIM\fP\s-4\dz\u\s0)
+are a function of both \s-2XGL_\%CTX_\%VDC_\%MAP\s0 and
+the maximum dimensions of the device
+.BR \s-2XGL_\%DEV_\%MAXIMUM_\%COORDINATES (3)\s0
+(see the rules above).
+.LP
+These attributes are pushed by
+.BR xgl_\%context_\%push (3) .
+.SH "SEE ALSO"
+.nf
+.BR xgl_\%object_\%set (3)
+.BR xgl_\%object_\%get (3)
+.BR xgl_\%context_\%push (3)
+.BR xgl_\%window_\%raster_\%resize (3)
+.fi
+.LP
+.nf
+.BR \s-2XGL_\%CTX_\%GLOBAL_\%MODEL_\%TRANS (3)\s0
+.BR \s-2XGL_\%CTX_\%LOCAL_\%MODEL_\%TRANS (3)\s0
+.BR \s-2XGL_\%CTX_\%VDC_\%ORIENTATION (3)\s0
+.BR \s-2XGL_\%CTX_\%VIEW_\%TRANS (3)\s0
+.BR \s-2XGL_\%DEV_\%MAXIMUM_\%COORDINATES (3)\s0
+.fi

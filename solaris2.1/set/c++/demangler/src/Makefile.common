@@ -1,0 +1,59 @@
+# /*ident	"@(#)ctrans:tools/demangler/makefile	1.5" */
+#ident	"@(#)Makefile.common	1.12	92/03/25 SMI"
+
+###############################################################################
+#			Copyright (c) 1991 AT&T and 
+#			UNIX System Laboratories, Inc
+#	  		  All Rights Reserved  	
+#
+#	THIS IS UNPUBLISHED PROPRIETARY SOURCE CODE OF AT&T
+#	
+#	The copyright notice above does not evidence any   	
+#	actual or intended publication of such source code.
+#
+###############################################################################
+
+#
+#  C++ Demangler Source Code
+#
+#BSD=1
+CC = cc
+MACHINC		= ../../../inc/common/sys
+COPTS = -O
+CFLAGS = $(COPTS) $(ELF_OBJ) -I$(MACHINC) -DDBX_SUPPORT
+TARGETS = c++filt
+SRC = ../src
+HDRS = $(SRC)/dem.h
+
+is_4.x          = test $(CPU) = 4.x 
+is_svr4		= test $(CPU) = sparc
+
+.INIT: $(HDRS)
+
+all: $(TARGETS)
+
+OFILES= dem.o 
+
+dem.o:	$(SRC)/dem.c $(SRC)/dem.h 
+	$(CC) $(CFLAGS) -I$(SRC) -c $(SRC)/dem.c 
+
+c++filt: $(SRC)/dem.c $(SRC)/dem.h
+	if $(is_4.x) ; then \
+		$(CC) -DDEM_MAIN $(CFLAGS) -DDEM_4_x  -I$(SRC) -o c++filt $(SRC)/dem.c; \
+	elif $(is_svr4);then  \
+		$(CC) -DDEM_MAIN $(CFLAGS) -DDEM_sparc -I$(SRC) -o c++filt $(SRC)/dem.c; \
+	fi
+
+# Note: cdem.c used to be called dem.c in 2.1
+dem:	$(SRC)/cdem.c dem.o
+	$(CC) $(CFLAGS) $(SRC)/cdem.c dem.o -o dem
+
+demmer: $(SRC)/dem.c $(SRC)/dem.h
+	$(CC) -DDBX_SUPPORT -DDEM_MAIN -DDEMMER $(CFLAGS) -I$(SRC) -o demmer $(SRC)/dem.c
+
+clean:
+	rm -f $(TARGETS) *.o 
+
+sccsclean: clean
+	rm -f $(SRC)/*.[ch]
+

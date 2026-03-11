@@ -1,0 +1,114 @@
+.\" @(#)XGL_MARKER_DESCRIPTION.3 2.11 92/10/22 SMI;
+.so man3/xgl.macs
+.TH XGL_MARKER_DESCRIPTION 3 "7 December 1992" "XGL Release 3.0" "XGL Graphics Library"
+.SH NAME
+XGL_MARKER_DESCRIPTION \- geometric points defining a Marker object
+.SH SYNOPSIS
+.nf
+.B "#include\ <xgl/xgl.h>"
+.LP
+.B "Xgl_marker		marker;"
+.LP
+.Bs "xgl_object_set(marker, " "XGL_MARKER_DESCRIPTION\s+1,\s0" " Xgl_pt_list_list *, 0);"
+.Bs "xgl_object_get(marker, " "XGL_MARKER_DESCRIPTION\s+1,\s0" " Xgl_pt_list_list *);"
+.br
+.fi
+.SH DESCRIPTION
+.\" indexing
+.IX XGL_MARKER_DESCRIPTION
+.IX Attribute XGL_MARKER_DESCRIPTION
+.\" also index on other Primary index terms
+.IX Marker XGL_CTX_MARKER
+.IX Marker XGL_MARKER_DESCRIPTION  
+.IX Marker xgl_multimarker
+.IX Marker "application-defined"
+.LP
+This attribute is the description for a Marker object. 
+All Marker objects consist of a list of 
+\s-12D\s0 float coordinates that define one or more
+polylines that comprise the marker. 
+The application can get and set the coordinates that define
+a Marker for application-created Markers. 
+But the Xgl default Marker objects are read-only, and the
+application cannot set the geometry associated with them.
+.LP
+When setting a Marker description, the application should fill in an
+\fIXgl_pt_list_list\fP data structure and set the Marker object description
+to this data structure.
+.LP
+When getting a Marker description, the application need only declare
+the Xgl_pt_list_list variable and pass \s-1XGL\s0 a pointer to it.
+\s-1XGL\s0 assumes that the application will not know the size of the point
+lists and thus will not be able to allocate memory to hold the point list 
+information; therefore, \s-1XGL\s0 allocates the memory for the
+\fIXgl_pt_list_list\fP data structure on behalf of the application.
+Once the memory is allocated, however, it is the responsibility of the
+application to free the memory with a free system call.
+The following lines of code show how to free the memory for an 
+\fIXgl_pt_list_list\fP data structure:
+.LP
+.RS
+.ft L
+.ps 8
+.nf
+.ta +0.5i +1.0i
+for ( i=0; i < point_list_list.num_pt_lists; i++)
+	free (point_list_list.pt_lists[i].pts.f2d);
+free (point_list_list.pt_lists);
+.fi
+.ft
+.ps
+.RE
+.LP
+Marker object descriptions are limited to float \s-12D\s0
+coordinates only. 
+Thus, the application must use either \s-2XGL_\%PT_\%F2D\s0,
+\s-2XGL_\%PT_\%COLOR_\%F2D\s0 or \s-2XGL_\%PT_\%FLAG_\%F2D\s0 when
+specifying a Marker description. 
+If any other point types are used, the results may by incorrect.
+Marker object descriptions are limited to 128 \s-12D\s0 float coordinates.
+.LP
+For the application to define
+its own Marker objects, it: 1) creates a Marker object
+using
+.BR xgl_\%object_\%create (3) ,
+2) attaches an application-defined
+Marker description to that object using 
+\s-2XGL_\%MARKER_\%DESCRIPTION\s0, and 3) uses the Context attribute
+.BR \s-2XGL_\%CTX_\%MARKER (3)\s0
+to attach
+the application-defined marker to the current Context.
+Then a call to
+.BR xgl_\%multimarker (3)
+renders the application-defined
+markers into an \s-1XGL\s0 Raster.
+.LP
+If the \s-2XGL_CTX_MARKER\s0 attribute is set to
+an application-defined Marker that doesn't have a description, a call to
+.BR xgl_\%multimarker (3)
+results in nothing being rendered.
+.LP
+The default value depends on the Marker object. 
+The default value for application-defined Markers is \s-2NULL\s0
+\(em no geometry.
+.bp
+.SH "SEE ALSO"
+.nf
+.BR xgl_\%object_\%create (3)
+.BR xgl_\%object_\%get (3)
+.BR xgl_\%object_\%set (3)
+.BR xgl_\%multimarker (3)
+.fi
+.LP
+.BR \s-2XGL_\%CTX_\%MARKER (3)\s0
+.fi
+.\" .SH "NOTES"
+.\" .LP
+.\" Two similarly sounding attributes are used with Markers,
+.\" \s-2XGL_\%CTX_\%MARKER_\%DESCRIPTION\s0 and
+.\" \s-2XGL_\%MARKER_\%DESCRIPTION\s0.
+.\" \s-2XGL_\%CTX_\%MARKER_\%DESCRIPTION\s0
+.\" specifies the Marker to be used for rendering.
+.\" \s-2XGL_\%MARKER_\%DESCRIPTION\s0
+.\" specifies the points that define a Marker
+.\" created by the applcation.

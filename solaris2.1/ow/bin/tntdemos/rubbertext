@@ -1,0 +1,434 @@
+#!/bin/sh
+psh "$@" << '%EOF'
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%
+% This file is a product of Sun Microsystems, Inc. and is provided for
+% unrestricted use provided that this legend is included on all tape
+% media and as a part of the software program in whole or part.	 Users
+% may copy or modify this file without charge, but are not authorized to
+% license or distribute it to anyone else except as part of a product
+% or program developed by the user.
+% 
+% THIS FILE IS PROVIDED AS IS WITH NO WARRANTIES OF ANY KIND INCLUDING THE
+% WARRANTIES OF DESIGN, MERCHANTIBILITY AND FITNESS FOR A PARTICULAR
+% PURPOSE, OR ARISING FROM A COURSE OF DEALING, USAGE OR TRADE PRACTICE.
+% 
+% This file is provided with no support and without any obligation on the
+% part of Sun Microsystems, Inc. to assist in its use, correction,
+% modification or enhancement.
+% 
+% SUN MICROSYSTEMS, INC. SHALL HAVE NO LIABILITY WITH RESPECT TO THE
+% INFRINGEMENT OF COPYRIGHTS, TRADE SECRETS OR ANY PATENTS BY THIS FILE
+% OR ANY PART THEREOF.
+% 
+% In no event will Sun Microsystems, Inc. be liable for any lost revenue
+% or profits or other special, indirect and consequential damages, even
+% if Sun has been advised of the possibility of such damages.
+% 
+% Sun Microsystems, Inc.
+% 2550 Garcia Avenue
+% Mountain View, California  94043
+%
+%
+% @(#)rubbertext 1.5 92/01/28
+%
+% Copyright (c) 1991 by Sun Microsystems, Inc.
+%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+/NeWS 3 0 findpackage beginpackage
+/TNTCore 3 0 findpackage beginpackage
+/TNT 3 0 findpackage beginpackage
+
+/debug 1 0 findpackage beginpackage
+
+true setpacking
+
+%%% setup internationalization
+
+    ClassFramebuffer pop
+
+    /BeginLocale framebuffer send
+    /TNTdemos.I18N.MessageDir
+    /rubbertext.i18n.messagedir
+    /string /getvalue DefaultsService send
+    { /tnt.rubbertext bindtextdomain }
+    { (OPENWINHOME) {getenv} stopped 
+        {pop} 
+        { (/lib/locale) append /tnt.rubbertext bindtextdomain } 
+        ifelse
+    }
+    ifelse
+    /EndLocale framebuffer send
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% ScaleCanvas
+%
+/ScaleCanvas ClassCanvas
+dictbegin
+    /String null def
+    /FontName /Helvetica def
+    /X 0 def
+    /Y 0 def
+    /Xscale 50 def
+    /Yscale 50 def
+    /Angle 0 def
+    /Factor 1 def
+    /OffScreen null def
+dictend
+classbegin
+
+    /calcFactor {
+        gsave
+        /minsize self send pop
+        TextFont 100 scalefont setfont
+        String stringbbox 4 2 roll pop pop pop
+        div
+        .9 mul  % for rounding errors in the computations.
+        grestore
+    } def
+
+    /changeText {
+        /BeginLocale self send
+        /String (RubberText) gettext store
+        /Factor calcFactor store
+        /EndLocale self send
+    } def
+
+    /NewInit {
+	/NewInit super send
+        /tnt.rubbertext /settextdomain self send
+	FontName findfont /settextfont self send
+        /changeText self send
+        /OffScreen
+            framebuffer dup /Colormap get newcanvas
+            dup /Retained true put
+        def
+    } def
+
+    /LocaleChanged {
+        /LocaleChanged super send
+        /changeText self send
+        true /draw self send
+    } def
+
+    /Paint {
+	OffScreen imagecanvas
+    } def
+
+    /Draw {   % notify-mode => -
+	gsave
+	OffScreen setcanvas
+	clippath 1 setgray fill
+	TextFont setfont
+	0 setgray
+	X Y translate
+	Xscale Factor mul Yscale Factor mul scale
+	String stringbbox 4 2 roll pop pop  	    % w h
+	2 div neg exch 2 div neg exch               % -w/2 -h/2
+        Angle rotate
+	moveto
+ 	{
+	    String show
+	} {
+	    String false charpath
+	    0 setlinewidth stroke
+	} ifelse
+	grestore
+    } def
+
+    /draw {
+	/Draw self send
+	/paint self send
+    } def
+
+    /notify {	% value slider-instance => -
+	/gettype exch send
+	exch def
+	true	% notify mode
+	/draw self send
+    } def
+
+    /preview {	% value slider-instance => -
+	/gettype exch send
+	exch def
+	false	% preview mode
+	/draw self send
+    } def
+
+    /minsize { 
+        500 dup
+    } def
+    
+    /reshape {
+	/reshape super send
+	/size self send 2 div /Y exch def 2 div /X exch def
+        0 0 /size self send rectpath OffScreen reshapecanvas
+        true /draw self send
+    } def
+
+classend def
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% ClassType
+% A mixin class that helps initalize the controls
+%
+/ClassType ClassObject
+dictbegin
+    /Type   null def
+dictend
+classbegin
+    /NewInit {	%   type target => -
+	/NewInit super send
+	2 copy send /setvalue self send
+	/settarget self send
+	/settype self send
+	
+	/preview /setpreviewer self send
+	/notify /setnotifier self send
+    } def
+
+    /settype {	%   type => -
+	/Type exch def
+    } def
+
+    /gettype {	%   - => type
+	Type
+    } def
+classend def
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% ClassDial
+% A poor man's round slider, but without deltas, tickmarks nor offsets.
+%
+/ClassDial [ClassCanvas ClassControl] []
+classbegin
+
+    /Value	0 def
+    /Min	0 def
+    /Max	360 def
+    /Coeff	1 def
+
+    /KnobColor { BG3 } def		% the Knob's color
+
+    % this should be cached from the /reshape method
+    /radius { % - => r
+	/size self send
+	min 2 div
+    } def
+
+    /NewInit { % - => -
+	/NewInit super send
+    } def
+
+    /path { % x y w h => - <creates path>
+	min 2 div			% x y r
+	3 1 roll 2 index dup xyadd	% r x' y'
+	3 -1 roll 0 360			% x' y' r 0 360
+	arc % reversepath
+    } def
+
+    %%%
+    % Normalize, Range & Value stuff
+    %%%
+    /Normalize nullproc def % value => value'
+
+    /setnormalizer { % proc => -
+	dup null eq {
+	    pop
+	    /Normalize unpromote
+	}{
+	    /Normalize exch promote
+	} ifelse
+    } def
+
+    /normalizer { % - => proc
+	/Normalize load
+    } def
+    
+    /setrange { % min max => -
+	/Max exch def
+	/Min exch def
+	/Coeff Max Min sub 360 div def
+    } def
+
+    /range { % - => min max
+	Min Max
+    } def
+
+    %%%
+    % Painting
+    %%%
+    /Paint {
+	clippath BG setcolorobject fill
+	2 setlinewidth
+	radius dup dup 45 225 arc
+	BG0 setcolorobject stroke 
+	radius dup dup 225 45 arc
+	BG2 setcolorobject stroke 
+	Value PaintKnob
+    } def
+
+    /PaintKnob { % value => -
+	gsave
+
+	% first compute the new value's shape
+	radius exch Min sub Coeff div		% radius angle
+        2 copy
+	cos .6 mul 1 add mul			% radius angle Xpos
+	3 1 roll sin .6 mul 1 add mul		% Xpos Ypos
+	radius .2 mul 0 360 arc currentpath	% new-value-pathobj
+
+        % compute old value path' (plus tidbit to makeup for
+	% pixelization bug) less new value's path
+	radius Value Min sub Coeff div		% radius angle
+        2 copy
+	cos .6 mul 1 add mul			% radius angle Xpos
+	3 1 roll sin .6 mul 1 add mul		% Xpos Ypos
+	radius .2 mul 1 add 0 360 arc		% new-value-pathobj
+	BG setcolorobject eofill
+
+	% paint the new value
+	setpath KnobColor setcolorobject fill
+
+	grestore
+    } def
+
+    /paintvalue { % value => -
+	gsave
+	self setcanvas
+	PaintKnob
+	grestore
+    } def
+
+    %%%
+    % Tracking and notification
+    %%%
+    /Trackable? true def
+
+    /TrackStart { %
+	TrackMotion
+	[ /TrackMotion /TrackStop ] true
+    } def
+
+    /TrackMotion { % ev => -
+	self setcanvas
+	/Coordinates get aload pop
+	radius dup xysub exch
+	dup 0 eq { 1 index 0 eq { pop 1 } if } if
+	atan					% angle
+	Coeff mul Min add Normalize		% newvalue 
+	dup /paintvalue self send
+	/setvalue self send
+	Value /previewer self send
+	/ExecuteNotifier self send
+    } def
+
+    /TrackStop { % ev => -
+	TrackMotion
+	Value /notifier self send
+	/ExecuteNotifier self send
+    } def
+classend def
+
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% XSlider
+%
+/XSlider [ClassType ClassHSlider] []
+classbegin
+    /preferredsize { % - => w h
+	/preferredsize super send exch pop
+	/size /target self send send pop 10 sub
+	exch
+    } def
+classend def
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% YSlider
+%
+/YSlider [ClassType ClassVSlider] []
+classbegin
+    /preferredsize { % - => w h
+	/preferredsize super send pop
+	/size /target self send send exch pop 10 sub
+    } def
+classend def
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% ADial
+%
+/ADial [ClassType ClassDial] []
+classbegin
+    /preferredsize { % - => w h
+	30 dup
+    } def
+classend def
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% Main Program
+%
+/pan /Calculated framebuffer /new ClassPanel send def
+
+/can framebuffer /new ScaleCanvas send def
+can dup [/NorthWest {/NorthWest PARENT POSITION}] /addclient pan send
+true /setdamageable can send
+
+/Xscale can framebuffer /new XSlider send
+dup [/North {/South can POSITION}] /addclient pan send
+
+/Yscale can framebuffer /new YSlider send
+dup [/West {/East can POSITION}] /addclient pan send
+
+/Angle can framebuffer /new ADial send
+dup [/NorthWest {/SouthEast can POSITION}] /addclient pan send
+
+/win pan framebuffer /new ClassBaseWindow send def
+
+/changeLabels {
+    /BeginLocale self send
+    (RubberText) gettext dup /setlabel win send
+    /seticonlabel win send
+    /EndLocale self send
+} /installmethod win send
+
+/LocaleChanged {
+    /LocaleChanged super send
+    /changeLabels self send
+} /installmethod win send
+
+/tnt.rubbertext /settextdomain win send
+/changeLabels win send
+
+{   /paint eq {
+    /BackgroundColor framebuffer send FillCanvas
+    gsave
+        /Helvetica findfont 6 scalefont setfont
+        /label self send stringbbox
+        /ypos exch 2 div neg def
+        /xpos exch 2 div neg def
+        pop pop
+        0 setgray
+        32 40 translate
+        4 { xpos ypos moveto /label self send show 45 rotate } repeat
+    grestore
+    } {
+      64 64
+    } ifelse
+} /seticonimage win send
+
+/Reshape? false /setattribute win send
+/new ClassEventMgr send 
+dup /ProcessName (RubberText LEM) put
+/activate win send
+/place win send
+/map win send
+
+newprocessgroup
+
+endpackage  % TNT
+endpackage  % TNTCore
+endpackage  % NeWS
+
+currentfile closefile
+%EOF

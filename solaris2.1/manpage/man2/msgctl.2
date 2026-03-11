@@ -1,0 +1,146 @@
+.\" @(#)msgctl.2 1.19 92/05/21 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.nr X
+.TH msgctl 2 "5 Jul 1990"
+.SH NAME
+msgctl \- message control operations
+.SH SYNOPSIS
+.LP
+.nf
+.ft 3
+#include <sys/types.h>
+#include <sys/ipc.h>
+#include <sys/msg.h>
+.ft
+.fi
+.LP
+.BI "int msgctl(int " "msqid" ,
+.BI "int " "cmd" ,
+.BI "/* struct msqid_ds *" "buf" " */ \|.\|.\|.);"
+.SH DESCRIPTION
+.IX "msgctl" "" "\fLmsgctl\fP \(em message control operations"
+.IX "message control operations" "msgctl" "" "\(em \fLmsgctl\fP"
+.B msgctl(\|)
+provides a variety of message control operations as specified by
+.IR cmd .
+The following
+.IR cmd s
+are available:
+.TP 12
+\f4IPC_STAT\f1
+Place the current value of each member of the data structure associated with
+.I msqid
+into the structure pointed to by
+.IR buf .
+The contents of this structure are defined in
+.BR intro (2).
+.TP
+\f4IPC_SET\f1
+Set the value of the following members of the data structure associated with
+.I msqid
+to the corresponding value found in the structure pointed to by
+.IR buf :
+.RS 18
+.nf
+.ft 3
+msg_perm.uid
+msg_perm.gid
+msg_perm.mode /\(** only access permission bits \(**/
+msg_qbytes
+.ft 1
+.fi
+.RE
+.IP "" 12
+This \f2cmd\fP can only be executed by a process that has an effective user
+.SM ID
+equal to either
+that of super user,
+or to the value of
+\f4msg_perm.cuid\f1
+or
+\f4msg_perm.uid\f1
+in the data structure associated with
+.IR msqid .
+Only super user can raise the value of
+\f4msg_qbytes\f1.
+.TP
+\f4IPC_RMID\f1
+Remove the message queue identifier specified by
+.I msqid
+from the system and destroy the message queue and data structure
+associated with it.
+This \f2cmd\fP can only be executed by a process that has an effective user
+.SM ID
+equal to either that of super user, or to the value of
+\f4msg_perm.cuid\f1
+or 
+\f4msg_perm.uid\f1
+in the data structure associated with
+.IR msqid .
+.SH "RETURN VALUES"
+Upon successful completion, a value of 0 is returned. Otherwise, a
+value of \-1 is returned and
+\f4errno\fP
+is set to indicate the error.
+.SH ERRORS
+.PP
+.B msgctl(\|)
+fails if one or more of the following are true:
+.TP 15
+\f4EACCES\fP
+.I cmd
+is
+\f4IPC_STAT\f1
+and
+operation permission is denied to the calling process (see
+.BR intro (2)).
+.TP 15
+\f4EFAULT\fP
+.I buf
+points to an illegal address.
+.TP
+\f4EINVAL\fP
+.I msqid
+is not a valid message queue identifier.
+.TP
+\f4EINVAL\fP
+.I cmd
+is not a valid command.
+.TP
+\f4EINVAL\fP
+\f2cmd\f1 is \f4IPC_SET\fP and \f4msg_perm.uid\fP or \f4msg_perm.gid\fP
+is not valid.
+.TP
+\f4EPERM\fP
+.I cmd
+is
+\f4IPC_RMID\f1
+or
+\f4IPC_SET\f1.
+The effective user of the calling process is not super-user,
+or the value of \f4msg_perm.cuid\f1
+or
+\f4msg_perm.uid\f1
+in the data structure associated with
+.IR msqid .
+.TP
+\f4EPERM\fP
+.I cmd
+is
+\f4IPC_SET\f1,
+an attempt is being made to increase to the value of
+\f4msg_qbytes,\f1
+and the effective user
+.SM ID
+of the calling process is not that of super user.
+.TP
+\f4EOVERFLOW\fP
+\f2cmd\f1 is \f4IPC_STAT\fP and \f2uid\f1 or \f2gid\f1 is too large
+to be stored in the structure pointed to by \f2buf\f1.
+.SH SEE ALSO
+.BR intro (2),
+.BR msgget (2),
+.BR msgop (2)
+.\"	@(#)msgctl.2	6.2 of 9/6/83
+.\"	.Ee

@@ -1,0 +1,102 @@
+.\" @(#)nlsrequest.3n 1.20 92/05/21 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.nr X
+.TH nlsrequest 3N "3 Jul 1990"
+.SH NAME
+nlsrequest \- format and send listener service request message
+.SH SYNOPSIS
+.LP
+.B
+#include <listen.h>
+.LP
+.BI "int nlsrequest(int " "fildes" ,
+.BI "char *" "service_code" );
+.LP
+.nf
+.ft 3
+extern int _nlslog, t_errno;
+extern char *_nlsrmsg;
+.ft
+.fi
+.SH DESCRIPTION
+.IX "network listener service" "format and send listener service request message" "" "format and send listener service request message \(em \fLnlsrequest\fP"
+Given a virtual circuit to a listener process (\f2fildes\f1) and a 
+service code of a server process,
+.B nlsrequest(\|)
+formats and sends
+a \f2service request message\f1 to the remote listener process 
+requesting that it start the given service.  
+.B nlsrequest(\|)
+waits for the remote listener process
+to return a \f2service request response message\f1, 
+which is made available to the caller
+in the static, null terminated data buffer pointed to by
+.BR _nlsrmsg .
+The \f2service request response message\f1 includes a success or failure code
+and a text message.
+The entire message is printable.
+.SH "RETURN VALUES"
+The success or failure code is the integer
+return code from
+.BR nlsrequest(\|) .
+Zero indicates success, other negative 
+values indicate
+.B nlsrequest(\|)
+failures as follows:
+.TP
+.B \-1
+Error encountered by
+.BR nlsrequest(\|) ,
+see \f4t_errno\f1.
+.PP
+Positive values are error return codes from the \f2listener\f1 process.
+Mnemonics for these codes are defined in \f4<listen.h>\f1.
+.TP
+.B 2
+Request message not interpretable.
+.TP
+.B 3
+Request service code unknown.
+.TP
+.B 4
+Service code known, but currently disabled.
+.PP
+If non-null,
+.B _nlsrmsg
+contains a pointer to a static, null terminated
+character buffer containing the \f2service request response message\f1.
+Note that both
+.B _nlsrmsg
+and the data buffer are overwritten by each call to
+.BR nlsrequest(\|) .
+.PP
+If \f4_nlslog\f1 is non-zero,
+.B nlsrequest(\|)
+prints error messages on stderr.
+Initially, \f4_nlslog\f1 is zero.
+.SH FILES
+.PD 0
+.TP 20
+.B /usr/lib/libnls.a
+.TP
+.B /usr/lib/libslan.a
+.TP
+.B /usr/lib/libnsl_s.a
+.PD
+.SH SEE ALSO
+.BR nlsadmin (1M),
+.BR t_error (3N)
+.SH WARNING
+.B nlsrequest(\|)
+cannot always be certain that the remote server process
+has been successfully started.  In this case,
+.B nlsrequest(\|)
+returns with no indication of an error and the caller will receive
+notification of a disconnect event via a
+.SB T_LOOK
+error before or during the first
+.B t_snd(\|)
+or
+.B t_rcv(\|)
+call.

@@ -1,0 +1,144 @@
+% Copyright (c) 1990, Sun Microsystems, Inc.  RESTRICTED RIGHTS LEGEND:
+% Use, duplication, or disclosure by the Government is subject to
+% restrictions as set forth in subparagraph (c)(1)(ii) of the Rights in
+% Technical Data and Computer Software clause at DFARS 52.227-7013 and
+% in similar clauses in the FAR and NASA FAR Supplement.
+%
+%	@(#)ccompact.ps 1.6 92/05/06
+%
+% ccompact.ps - Colormap Compaction Initialization
+%
+% This is invoked just prior to accepting client connections in the 
+% initialization sequence.  It's purpose is to adjust the predefined 
+% colormaps of the server to coincide with colors saved with 
+% 'cmap_compact save'.
+%
+% The following adjustments are made:
+%
+%    1) If the default colormap is dynamic, the screen BlackPixel()
+%	and WhitePixel() are moved to the top of the colormap.
+%
+%    2) If the default NeWS colormap is different from the default
+%	colormap, the cube in it is shifted down by the amount
+%	of saved colors + 2 (to avoid black and white).
+%	
+% In this way, black and white are put into the most favored positions,
+% and NeWS colors are shifted to try to avoid the saved colors.
+
+dictbegin
+
+% moves the black and white pixels to the top of the 
+% given colormap.  
+%
+% returns true on success, false on failure.
+%
+/cmc_movebw {     % cmap => bool
+4 dict begin
+    /cmap exch def
+    /size cmap /Visual get /MapEntries get def
+    /black size 1 sub def
+    /white black 1 sub def
+    { cmap 0 black white shiftcube } stopped not
+end
+} def 
+
+
+% shifts the color cube in the default NeWS colormap (if it's
+% not the default) down by the given count, and overrides
+% black and white to be at the top of the colormap.
+%
+% returns false on failure, true on success or if nothing
+% is done.
+%
+% Note: the cube is only shifted for colormaps with
+% entries > 16.   This is because it doesn't make much 
+% sense to do this to a 4-bit visual--there is no flashing
+% benefit.
+%
+/cmc_shift_defnewscmap {     % rootcv count => bool 
+6 dict begin
+    framebuffer /Visual get /MapEntries get 16 gt {    
+        /shftcnt exch def
+        /rootcv exch def
+        /cmap rootcv newcanvas /Colormap get def
+        rootcv /Colormap get cmap eq not {    
+            /size cmap /Visual get /MapEntries get def
+            /black size 1 sub def
+            /white black 1 sub def
+            { cmap shftcnt black white shiftcube } stopped not
+        }{
+    	    false
+        } ifelse
+    }{ 
+	pop pop
+	false
+    } ifelse
+end
+} def
+
+% returns true if the given visual is dynamic
+/cmc_dynamic_visual {     % visual => bool
+    /Class get dup dup		% class class class
+    /GrayScale eq 3 -1 roll	% class bool class
+    /PseudoColor eq 3 -1 roll	% bool bool class
+    /DirectColor eq 		% bool bool
+    or or
+} def
+
+
+% the given screen has the given number of compaction colors.
+% if nonzero, colormap compaction is active.  If active,
+% we try to move black and white up to the top of the
+% default colormap for this screen and shift the StaticColor
+% cube downward to avoid flashing with the compaction colors.
+%
+% Don't do anything if the default visual for the screen
+% is static.
+%
+/cmap_compact_rearrange_scr {    % scr_num ncolors => bool
+2 dict begin
+    /ncolors exch def
+    ncolors 0 eq not {
+
+	% Make selected screen the current framebuffer canvas
+        % Note: X11 screen numbers are identical to the
+        % indices of this array
+        rootcanvases exch get 
+        /rootcv exch def	
+
+        rootcv /Colormap get /Visual get cmc_dynamic_visual {
+
+            % try to move black and white to the top in the default
+	    % colormap
+            rootcv /Colormap get cmc_movebw {
+
+	        % account for b/w at top 
+	        /ncolors ncolors 2 add def
+
+	        % shift default NeWS colormap downward
+	        rootcv ncolors neg 1 add cmc_shift_defnewscmap 	    
+
+	        % ignore return status
+	        pop   	
+            } if
+	} if
+    }{ 
+        pop 	% toss the scr_num
+    } ifelse
+end    
+} def
+
+/cmap_compact_init {
+    OPENWINHOME (/bin/cmap_compact NeWSinit) append
+    { pipe } stopped not {
+        pop cvx exec
+    }{
+        pop pop
+    } ifelse
+} def
+
+cmap_compact_init
+
+dictend
+
+pop	% pop the dictionary

@@ -1,0 +1,96 @@
+.\" @(#)cgeight.7 1.10 92/05/21 SMI;
+.TH cgeight 7 "27 Mar 1992"
+.SH NAME
+cgeight \- 24-bit color memory frame buffer
+.SH SYNOPSIS
+.LP
+.B /dev/fbs/cgeight
+.SH DESCRIPTION
+.IX  "cgeight device"  ""  "\fLcgeight\fP \(em 24-bit color memory frame buffer"  ""
+.IX  "color graphics interface"  "24-bit color memory frame buffer"  ""  "24-bit color memory frame buffer \(em \fLcgeight\fP" 
+.LP
+The
+.B cgeight
+is a 24-bit color memory frame buffer with a
+monochrome overlay plane and an overlay enable
+plane implemented optionally on the Sun-4/110,
+Sun-4/150, Sun-4/260 and Sun-4/280 system models.
+It provides the standard frame buffer interface
+as defined in
+.BR fbio (7).
+.LP
+In addition to the ioctls described under
+.BR fbio (7) ,
+the
+.B cgeight
+interface responds to two
+.BR cgeight -specific
+colormap ioctls,
+.SB FBIOPUTCMAP
+and
+.BR \s-1FBIOGETCMAP\s0 .
+.SB FBIOPUTCMAP
+returns no information other than success/failure
+using the ioctl return value.
+.SB FBIOGETCMAP
+returns its information in the arrays pointed to by
+the red, green, and blue members of its
+.B fbcmap
+structure argument;
+.B fbcmap
+is defined in
+.B <sys/fbio.h>
+as:
+.RS
+.nf
+.ft 3
+struct fbcmap {
+	int		index;		/* first element (0 origin) */
+	int		count;		/* number of elements */
+	unsigned char	*red;		/* red color map elements */
+	unsigned char	*green;		/* green color map elements */
+	unsigned char	*blue;		/* blue color map elements */
+};
+.ft 1
+.fi
+.RE
+.LP
+The driver uses color board vertical-retrace
+interrupts to load the colormap.
+.LP
+The systems have an overlay plane colormap,
+which is accessed by encoding the plane group
+into the index value with the
+.SB PIX_GROUP
+macro (see
+.BR <sys/pr_planegroups.h >).
+.LP
+When using the
+.BR mmap (2)
+system call to map in the
+.B cgeight
+frame buffer.
+The device looks like:
+.RS
+.nf
+.ft 3
+\s-1DACBASE\s0: 0x200000 	-> Brooktree Ramdac		16 bytes
+	 0x202000 	-> P4 Register			 4 bytes
+\s-1OVLBASE\s0: 0x210000	-> Overlay Plane		1152x900x1
+	 0x230000	-> Overlay Enable Planea	1152x900x1
+	 0x250000	-> 24-bit Frame Buffera		1152x900x32
+.ft 1
+.fi
+.RE
+.SH FILES
+.PD 0
+.TP 20
+.B /dev/fbs/cgeight0
+.TP
+.B <sys/fbio.h>
+.TP
+.B <sys/pr_planegroups.h>
+.PD
+.SH "SEE ALSO
+.BR mmap (2),
+.BR fbio (7)

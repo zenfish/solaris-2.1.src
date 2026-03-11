@@ -1,0 +1,419 @@
+% Copyright (c) 1989, Sun Microsystems, Inc.  RESTRICTED RIGHTS LEGEND:
+% Use, duplication, or disclosure by the Government is subject to
+% restrictions as set forth in subparagraph (c)(1)(ii) of the Rights in
+% Technical Data and Computer Software clause at DFARS 52.227-7013 and
+% in similar clauses in the FAR and NASA FAR Supplement.
+%	@(#)eventmgr.ps 23.18 92/08/14
+%
+
+/ClassEventMgr ClassObject
+dictbegin
+    /DoItInterest   null    def
+    /SelfRef	    null    def
+    /NextXId	    1	    def
+dictend
+classbegin
+
+% Class Variables
+    % The Name dict for the "doit" interest used by event managers
+    % to send executable code segments to each other.  This is shared
+    % among all event managers, saving 44 bytes per event manager.
+    %
+    /DoItNameDict 2 dict dup begin
+	/DoItEvent { % event => -; execute event's ClientData proc
+	    /ClientData get exec	% ClientData: - => -
+	} def
+	/SendEvent { % event => -; send ClientData as method
+	    /ClientData get		% [<args> /method obj]
+	    aload pop send
+	} def
+    end def
+
+% Defaults:
+    /DefaultProcessName (ClassEventMgr) def
+    /Robust? false def
+
+% Methods:
+
+    % /new  % - => instance
+
+    % Override: make our object a magic instance of a NeWS process.
+    %
+    /NewObject { % - => instance
+	{   createevent dup /Name DoItNameDict put
+	    currentprocess /DoItInterest 2 index put
+	    currentprocess /SelfRef currentprocess soften put
+	    expressinterest
+	    InitContext
+	    {
+		{{awaitevent} loop} stopped {
+		    /HandleError currentprocess send
+		} {
+		    exit
+		} ifelse
+	    } loop
+	} fork /NewMagic self send
+	dup /ProcessName DefaultProcessName put
+	dup /ErrorDetailLevel 1 put
+	% Let forked process start running.  Note: the process will
+	% be an object by the time the fork procedure runs!
+	pause
+    } def
+
+    % Override: Exit the event management loop.
+    %
+    /destroy { % - => -; remove clients and quit eventmgr
+	/SelfRef null def
+	State /zombie ne {
+	    null blockinputqueue
+	    /removeallclients self send
+	    {unblockinputqueue quit} /callmanager self send
+	} if
+    } def
+    % Destroy eventmgr after pending events processed.  Used by clients
+    % needing existing events to be processed before quitting eventmgr.
+    %
+    /queuedestroy { % - => -; destroy via callmanager
+	/SelfRef null def
+	State /zombie ne {
+	    null blockinputqueue
+	    {unblockinputqueue quit} /callmanager self send
+	} if
+    } def
+
+    % Interests passed to an eventmanager specify executable matches.
+    % That is, at least one of the matching fields in the interest will
+    % have a dict with executable values which will run on exit from the
+    % awaitevent; when all executable matches have run, the event will be
+    % consumed -- the operand stack should be restored to the state it
+    % had before the awaitevent was executed.
+    % 
+    % To create a simple callback style ClassInterest instance, use:
+    %    can /DownTransition 1 dict dup begin	    
+    %        PointButton {  % event => -    	    	    	    %--%
+    %            ...
+    %        } def
+    %    end /new ClassInterest send
+
+    % Add a new set of client interests to the running manager process.
+    %
+    /addclients { % interests => -
+	{/addclient self send} forall
+    } def
+    % Add a single client
+    %
+    /addclient { % interest => -
+	dup /Process self put
+	nullevent /activate 3 -1 roll send
+    } def
+
+    % Remove a set of client interests and associated data from the
+    % running manager process.
+    %
+    /removeclients { % interests => -
+	{/removeclient self send} forall
+    } def
+    % Remove a single client
+    %
+    /removeclient { % interest => -
+	/deactivate exch send
+    } def
+
+    % Remove all the interests expressed on behalf of a client. This
+    % will leave the event manager running with only the interest used
+    % by /callmanager.
+    %
+    /removeallclients { % - => -
+        Interests {
+            dup DoItInterest eq {
+                pop
+            } {
+		/removeclient self send
+            } ifelse
+         } forall
+    } def
+
+    % Clear the context of the event managers process.
+    %
+    /clearcontext { % - => -; clears the running event manager context
+	{/ClearContext currentprocess send} /callmanager self send
+    } def
+
+    % Return whether or not the process is dead.
+    %
+    /active? { % - => bool; return whether the eventmgr is active
+	State /zombie ne
+    } def
+
+    % Return whether or not the process will recover from errors.
+    %
+    /robust? { % - => bool; return whether the eventmgr is robust
+	Robust?
+    } def
+
+    % Set whether or not the process will recover from errors.
+    %
+    /setrobust { % bool => -; set whether the eventmgr is robust
+	/Robust? exch def
+    } def
+
+
+    % public
+    %	Execute proc within the eventmgr's process, but not until at least
+    %	the given time.  Done using DoItEvent.
+    %
+    %	proc  timeval  =>  -
+    /callmanagerat {   %    proc  timeval  =>  -
+	createevent begin   	    	    	% proc timeval
+	    /TimeStamp  exch	    def		% proc
+	    /ClientData	exch	    def		% -
+	    /Name	/DoItEvent  def		% -
+	    /Process	self	    def		% -
+	    currentdict				% event
+	end DoItInterest			% event interest
+	/IsInterest get {
+	    %	We need to use sendevent here because the /TimeStamp
+	    %	is only significant when distributing from the global
+	    %	queue to the process's queue.  (Deliverevent goes
+	    %	directly to the process's queue.)
+	    sendevent				% -
+	} {
+	    pop pop				% -
+	} ifelse
+    } def
+
+
+    % public
+    %	Execute a proc within the eventmgr's process.
+    %
+    % 	This is not done as `currenttime callmanagerat' because we
+    %	occasionally need to take advantage of the fact that deliverevent
+    %	bypasses the global event queue, and therefore cannot be blocked.
+    %
+    %	proc  =>  -
+    /callmanager {  %	proc  =>  -
+	createevent begin   	    	    	% proc
+	    /ClientData	exch	    def		% -
+	    /Name	/DoItEvent  def
+	    currentdict
+	end DoItInterest			% event interest
+	dup /IsInterest get {
+	    deliverevent			% -
+	} {
+	    pop pop				% -
+	} ifelse
+    } def
+    
+
+    % public
+    %	Perform a "send" within eventmgr's context, but not until at
+    %	least the given time.	Done using /SendEvent interest.
+    %
+    %	[ <args> /method obj ]  timeval  =>  -
+    %	[ <args> proc    obj ]  timeval  =>  -
+    /sendmanagerat {	%   [ <args> /method obj ]  timeval  =>  -
+	createevent begin   	    	    	% array timeval
+	    /TimeStamp	exch	    def	    	% array
+	    /ClientData	exch	    def		% -
+	    /Name	/SendEvent  def
+	    /Process	self	    def
+	    currentdict
+	end DoItInterest			% event interest
+	/IsInterest get {
+	    %	We need to use sendevent here because the /TimeStamp
+	    %	is only significant when distributing from the global
+	    %	queue to the process's queue.  (Deliverevent goes
+	    %	directly to the process's queue.)
+	    sendevent				% -
+	} {
+	    pop pop				% -
+	} ifelse
+    } def
+
+
+    % public
+    % 	Perform a "send" within eventmgr's context.
+    %
+    % 	This is not done as `currenttime sendmanagerat' because we
+    %	occasionally need to take advantage of the fact that deliverevent
+    %	bypasses the global event queue, and therefore cannot be blocked.
+    %
+    % 	[ <args> /method obj ]  =>  -
+    % 	[ <args> proc	 obj ]  =>  -
+    /sendmanager {  %	[ <args> /method obj ]  =>  -
+	createevent begin   	    	    	% array
+	    /ClientData	exch	    def		% -
+	    /Name	/SendEvent  def
+	    currentdict
+	end DoItInterest			% event interest
+	dup /IsInterest get {
+	    deliverevent			% -
+	} {
+	    pop pop				% -
+	} ifelse
+    } def
+
+
+    %	Initialize the context for the event manager.
+    %
+    %	There are some minor differences between global event managers
+    %	and local event managers.  (LEMs keep the userdict from their
+    %	creator, and get an X11 client Id; GEMs are robust.)  Deciding
+    %	which type of initialization is to occur requires a bit of
+    %	subtlety.
+    %
+
+    % Vanilla initialization for global event managers:
+    %	-become robust
+    %	-new process group
+    %	-new, empty userdict
+    %
+    /initglobalmanager { % - => -; (re) initialize a global manager
+	true /setrobust self send
+	{
+	    cleardictstack end
+	    dictbegin
+	    newprocessgroup 	    %exdent%
+	} /callmanager self send
+    } def
+
+    % Initialize the context for an event manager.
+    %
+    /InitContext { % .. => ..; initialize the context for this manager
+	ClearContext
+	% Note: we may want to check for userdict here.  It does not
+	% seem to be needed, however, due to all eventmgrs in v3 and
+	% beyond being created in an environment which has a userdict.
+	% Packages are initialized with a bare process which has an
+	% empty userdict, for example.
+	% This would work: {userdict} stopped {dictbegin} {pop} ifelse
+    } def
+
+    % Re-initialize the context for this manager
+    %
+    /ClearContext { % .. => ..; re-initialize the context for this manager
+	clearsendcontexts
+%	countdictstack countpackagestack sub 2 sub 0 max {end} repeat
+	cleardictstack
+	clear
+% Following removed since server bug is fixed, but left here for now
+% in case the server fix turns out not to work.
+%	% workaround for server bug where some operators crash if no canvas
+%	% has been set; can't use globalroot because then 'setcolor' fails
+%	rootcanvases 0 get setcanvas
+    } def
+
+    % The default error handler: report the error and clear the context.
+    % To have errors exit the event manager, simply use:
+    %		/HandleError {/queuedestroy self send} def
+    % Note: there is a fine point: "killprocess" is implemented as
+    % an error.  A robust manager should probably not survive a
+    % killprocess.  An exception may be made for a global manager.
+    %
+    /KillProcessError? { % - => bool
+	$error type /dicttype ne {false} {
+	    $error /errorname get /killprocess eq
+	} ifelse
+    } def
+    /HandleError { % .. => ..; handle error in event loop
+	Robust? {
+	    unblockinputqueue
+	    /deactivateall ClassFullScreenInterest send
+% REMIND: FullScreen may become obsolete if server changes to allow true
+% X grabs on behalf of NeWS.
+	    ExecutiveErrorHandler
+	    ClearContext
+	} {
+	    KillProcessError? not {ExecutiveErrorHandler} if
+	    % don't just quit; must queue the quit so we can be sure
+	    % no Synchronous events are left hanging waiting for this
+	    % LEM to process them
+	    /queuedestroy self send
+	} ifelse
+    } def
+
+
+    % NOTE: The following two methods may only be used if the
+    %       event manager has initialized an X11 resource database.
+
+
+    %	-  =>  xclientid
+    /xclientid {    %	-  =>  xclientid
+	/XClientId self send
+    } def
+    
+    
+    %	Return the next available XId.
+    %
+    %	-  =>  int
+    /nextxid {	%	-  =>  int
+	/X11 3 0 findpackage beginpackage	    %indent%
+	    XIdMonitor {
+		NextXId
+		{
+		    1 add 16#0007FFFF and
+		    dup xlookupid {
+			pop
+			dup NextXId eq {
+			    % We have to do -something- if we run out
+			    % of XIds, and hanging here doesn't seem
+			    % to be a particularly good choice.  So we
+			    % will return an XId that is in use.
+			    exit
+			} if
+		    } {
+			exit
+		    } ifelse
+		} loop
+		/NextXId 1 index store
+	    } monitor
+	    XClientId 20 bitshift or
+	endpackage	    	    	    	    %exdent%
+    } def
+
+classend def
+
+% Package Utilities:
+
+    % Perform "event /method can send" within canvases's eventmgr process.
+    %
+    /SendCanvasHandler { % event method => -;
+	1 index /Canvas get dup /EventMgr get       % ev /method can emgr
+	dup null ne {
+	    /DoItInterest get dup /IsInterest get {     % ev /method can int
+		createevent begin
+		    /ClientData 5 -3 roll 3 array astore def    % int
+		    /Name /SendEvent def
+		    currentdict			    % int event
+		end exch deliverevent
+	    } {
+		pop pop pop pop
+	    } ifelse
+	} {
+	    pop pop pop pop
+	} ifelse
+    } def
+    
+%    % OBSOLETE
+%    %   Execute proc with process's userdict & stdout.
+%    %
+%    /DoInContext { % proc process => <results>;
+%	% Note: load used in case file is executable!
+%	currentprocess begin
+%	    /Temp /Stdout load def		% save my stdout
+%	    /Stdout 1 index /Stdout get def	% install context's stdout
+%	end
+%	/DictionaryStack get
+%	1 1 index length 1 sub getinterval {
+%	    dup /PackageName known {pop} {exit} ifelse
+%	} forall
+%	begin				% push context's userdict
+%	    exec
+%	end
+%	currentprocess begin
+%	    /Stdout /Temp load def
+%	    /Temp null def
+%	end
+%    } def
+
+

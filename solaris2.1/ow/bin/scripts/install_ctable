@@ -1,0 +1,119 @@
+#! /bin/sh
+# @(#)install_ctable 1.4 92/01/15
+#
+#         Copyright (C) 1991  Sun Microsystems, Inc
+#                   All rights reserved.
+#           Notice of copyright on this source code
+#           product does not indicate publication.
+# 
+# RESTRICTED RIGHTS LEGEND: Use, duplication, or disclosure by 
+# the U.S. Government is subject to restrictions as set forth 
+# in subparagraph (c)(1)(ii) of the Rights in Technical Data
+# and Computer Software Clause at DFARS 252.227-7013 (Oct. 1988) 
+# and FAR 52.227-19 (c) (June 1987).
+#
+# Sun Microsystems, Inc.
+# 2550 Garcia Avenue
+# Mountain View, California 94043
+
+# This script installs a fixed version of /usr/share/lib/locale/LC_CTYPE/C.
+# See bugids 1041074 and 1052849 for details.
+#
+# The fix is necessary for SunOS4.1 and SunOS4.1.1 only.
+#
+# The old .../C file will be moved to .../C.broken
+#
+# The OPENWINHOME environment variable must be set to OpenWindow's location.
+#
+# This script must be run as superuser
+
+PATH=/usr/bin:/etc
+export PATH
+
+user_name ()
+{
+	# Split a string of the form "uid=11033(philr)" into two strings of the
+	# form "uid=11033" and "philr)".  Repeat to get the user name alone.
+
+	id | awk '
+		{
+			split( $1,        array1, "(" )
+			split( array1[2], array2, ")" )
+			print array2[1]
+		}'
+}
+
+echo
+echo install_ctable:  Fixing /usr/share/lib/locale/LC_CTYPE/C.
+
+# Execute this script only if configuring a SunOS 4.1.1* system.
+
+case `uname -r` in
+	4.1.1*) break ;;
+	*)	echo
+		echo install_ctable:  The C table fix which install_ctable
+		echo installs is only applicable to SunOS 4.1.1*.  Your machine
+		echo is running `uname -r`.
+		echo
+		echo File .../C was not fixed.
+		echo
+		break ;;
+esac
+	
+if [ "sparc" != `uname -p` ]; then
+	echo
+	echo install_ctable:  The machine you are trying to configure does not
+	echo use a Sparc cpu. This configuration script is only for Sparc
+	echo systems.
+	echo
+	echo File .../C was not fixed.
+	echo
+	exit 1
+fi
+
+if [ "root" != `user_name` ]; then
+	echo
+	echo install_ctable:  You must be root to run this program.  Please
+	echo switch user to root and then rerun this script.
+	echo
+	echo File .../C was not fixed.
+	echo
+	exit 1
+fi
+
+if [ -z "$OPENWINHOME" ]; then
+	echo
+	echo install_ctable:  The OPENWINHOME environment variable is not set.
+	echo It should be set to the location of "(path to)" OpenWindows.
+	echo Please set it and then rerun this script.
+	echo
+	echo File .../C was not fixed.
+	echo
+	exit 1
+fi
+
+if [ ! -f "$OPENWINHOME/lib/C.ct" ]; then
+	echo
+	echo install_ctable:  The data file, $OPENWINHOME/lib/C.ct,
+	echo was not found.  Your version of OpenWindows may not be complete.
+	echo Please ensure that you have installed and mounted OpenWindows
+	echo correctly.  Please ensure that the OPENWINHOME environment variable
+	echo is set correctly.
+	echo
+	echo Rerun this script after verifing the above.
+	echo
+	echo File .../C was not fixed.
+	echo
+	exit 1
+fi
+
+mv /usr/share/lib/locale/LC_CTYPE/C /usr/share/lib/locale/LC_CTYPE/C.broken
+cd /usr/share/lib/locale/LC_CTYPE
+chrtbl $OPENWINHOME/lib/C.ct
+chmod 644 /usr/share/lib/locale/LC_CTYPE/C
+
+echo
+echo install_ctable:  Finished fixing /usr/share/lib/locale/LC_CTYPE/C.
+echo
+
+exit 0

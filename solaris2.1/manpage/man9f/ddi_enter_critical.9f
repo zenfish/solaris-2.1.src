@@ -1,0 +1,82 @@
+.\" @(#)ddi_enter_critical.9f 1.1 91/11/04 SMI; from 5.0/Jupiter
+.TH ddi_enter_critical 9F "4 Nov 1991"
+.SH NAME
+ddi_enter_critical, ddi_exit_critical \- enter and exit a critical region of control
+.SH SYNOPSIS
+.LP
+.nf
+.ft 3
+#include <sys/conf.h>
+.br
+#include <sys/ddi.h>
+.br
+#include <sys/sunddi.h>
+.sp .5v
+.B unsigned int ddi_enter_critical(void)
+.BI "void\0ddi_exit_critical(unsigned\0int " ddic ")
+.ft 1
+.fi
+.SH "INTERFACE LEVEL"
+SPARC architecture specific (SPARC DDI).
+.SH DESCRIPTION
+.IX "DDI device critical region of control" "enter" "" "enter \(em \fLddi_enter_critical\fP"
+.IX "DDI device critical region of control" "exit" "" "exit \(em \fLddi_exit_critical\fP"
+.LP
+Nearly all driver operations can be done without any special
+synchronization and protection mechanisms beyond those
+provided by, e.g.,
+.I mutexes
+(see
+.BR mutex (9F)).
+However, for certain devices there can exist a very short critical
+region of code which
+.I must
+be allowed to run uninterrupted. The function
+.BR ddi_enter_critical (\|)
+provides a mechanism by which a driver can ask the system to guarantee
+to the best of its ability that the current thread of execution will
+neither be preempted nor interrupted. This stays in effect until
+a bracketing call to
+.BR ddi_exit_critical (\|)
+is made (with an argument which was the returned value from
+.BR ddi_enter_critical (\|)).
+.LP
+The driver may not call any functions external to itself in between
+the time it calls
+.BR ddi_enter_critical (\|)
+and the time it calls
+.BR ddi_exit_critical (\|).
+.SH "ARGUMENTS"
+.TP 10
+.I ddic
+The returned value from the call to
+.BR ddi_enter_critical (\|)
+must be passed to
+.BR dd_exit_critical (\|).
+.SH "RETURN VALUES"
+.LP
+.BR ddi_enter_critical (\|)
+returns an opaque unsigned integer which must be used
+in the subsequent call to
+.BR ddi_exit_critical (\|).
+.SH "CONTEXT"
+This function can be called from user or interrupt context.
+.SH "WARNINGS"
+Driver writers should note that in a multiple processor system 
+this function does not temporarily suspend other processors from
+executing. This function also cannot guarantee to actually
+block the hardware from doing such things as interrupt acknowledge
+cycles. What it
+.I can
+do is guarantee that the currently executing thread will not
+be preempted.
+.LP
+Do not write code 
+bracketed by
+.BR ddi_enter_critical (\|)
+and
+.BR ddi_exit_critical (\|)
+that can get caught in an infinite loop,
+as the machine may crash if you do.
+.SH "SEE ALSO"
+.BR mutex (9F)

@@ -1,0 +1,186 @@
+.\" @(#)ping.1m 1.20 92/09/19 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.nr X
+.TH ping 1M "14 Sep 1992"
+.UC 6
+.SH NAME
+ping \- send ICMP ECHO_REQUEST packets to network hosts
+.SH SYNOPSIS
+.B /usr/sbin/ping
+.I host
+[
+.I timeout
+]
+.LP
+.B /usr/sbin/ping
+[
+.B \-s
+] [
+.B \-dlLnrRv      
+] [
+.B \-i
+.I interface
+] [
+.B \-I
+.I interval
+]
+.if n .ti +5n
+[
+.B \-t
+.I ttl
+] 
+.I host
+[
+.I packetsize
+]
+.if n .ti +5n
+.if t .ti +5n
+[
+.I count
+]
+.SH AVAILABILITY
+.LP
+SUNWcsu
+.SH DESCRIPTION
+.IX "Internet" "send ICMP ECHO_REQUEST packets to network hosts" "" "send ICMP ECHO_REQUEST packets to network hosts \(em \fLping\fP"
+.IX "network" "test connections to hosts using ICMP" "" "test connections to hosts using ICMP \(em \fLping\fP"
+.LP
+\f4ping\f1
+utilizes the
+.SM ICMP
+protocol's 
+\f4ECHO_REQUEST\f1
+datagram to elicit an
+.SM ICMP 
+\f4ECHO_RESPONSE\f1
+from the specified
+\f2host\f1 or network gateway.
+If
+.I host
+responds,
+\f4ping\f1
+will print
+\f2host \f4is alive\f1
+on the standard output and exit.  Otherwise after
+.I timeout
+seconds, it will write
+\f4no answer from \f2host\f1.
+The default value of
+.I timeout
+is 20 seconds.
+.LP
+When the
+\f4\-s\f1
+flag is specified,
+\f4ping\f1
+sends one datagram per 
+second (adjustable with
+\f4\-I\f1), and
+prints one line of output for every
+\f4ECHO_RESPONSE\f1
+that it receives.  No output is produced if there is no response.
+In this second form,
+\f4ping\f1
+computes round trip times and packet loss statistics;
+it displays a summary of this information upon termination or timeout.
+The default datagram packet size is 64 bytes, or you can specify
+a size with the
+.I packetsize
+command-line argument.  If an optional
+.I count
+is given,
+\f4ping\f1
+sends only that number of requests.
+.LP
+When using
+\f4ping\f1
+for fault isolation, first
+ping
+the local host to verify that the local network interface is running.
+.LP
+If 
+.B ping
+is successful and the host responds, the exist status is 0.
+If a host does not respond, or an error was returned, the exit status
+is 1.
+.SH OPTIONS
+.TP
+\f4\-d\f1
+Set the 
+\f4SO_DEBUG\f1
+socket option.
+.TP
+\f4\-l\f1
+Loose source route. Use this option in the
+.SM IP
+header to send the packet to the given host and back again.
+Usually specified with the
+\f4\-R\f1
+option.
+.TP
+\f4\-L\f1
+Turn off loopback of multicast packets. Normally, if there are members in the
+host group on the outgoing interface, a copy of the multicast packets will
+be delivered to the local machine.
+.TP
+\f4\-n\f1
+Show network addresses as numbers.
+.B ping
+normally displays addresses as
+host names.
+.TP
+\f4\-r\f1
+Bypass the normal routing tables and send directly to a host on an
+attached network.  If the host is not on a directly-attached network,
+an error is returned.
+This option can be used to
+\f4ping\f1
+a local host through an interface that has been dropped by the
+router daemon (see
+.BR in.routed (1M)).
+.TP
+\f4\-R\f1
+Record route.
+Sets the
+.SM IP
+record route option, which will store the route
+of the packet inside the
+.SM IP
+header.  The contents of the record route
+will only be printed if the
+\f4\-v \f1
+option is given, and only be set on return packets if the target host
+preserves the record route option across echos, or the
+\f4\-l\f1
+option is given.
+.TP
+\f4\-v\f1
+Verbose output.  List any
+.SM ICMP
+.ne 5 
+packets, other than
+\f4ECHO_RESPONSE\f1,
+that are received.
+.TP
+\f4\-i \f2interface\f1
+Specify the outgoing interface to use for multicast packets. The default
+interface for multicast packets is determined from the (unicast) 
+routing tables.
+.TP
+\f4\-I \f2interval\f1
+Specify the interval between successive transmissions. The default is
+one second.
+.TP
+\f4\-t \f2ttl\f1
+Specify the
+.SM IP
+time to live for multicast packets. The default time to live for multicast is one hop.
+.\".SH AUTHOR
+.\"Mike Muuss
+.SH SEE ALSO
+.BR ifconfig (1M),
+.BR in.routed (1M),
+.BR netstat (1M),
+.BR rpcinfo (1M),
+.BR icmp (7)

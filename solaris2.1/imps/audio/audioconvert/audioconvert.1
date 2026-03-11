@@ -1,0 +1,297 @@
+.\"  @(#)audioconvert.1	1.2	92/02/26 SMI
+.TH audioconvert 1 "26 Feb 1992"
+.SH NAME
+audioconvert \- convert audio file formats
+.SH SYNOPSIS
+.B audioconvert 
+[
+.B \-pF
+] [
+.BI \-f " output-format"
+] [
+.BI \-o " output-file"
+]
+.\".if t .ti +.5i
+[ [
+.BI \-i " input-format"
+] [
+.IR file \|.\|.\|.
+] ] .\|.\|.
+.SH DESCRIPTION
+.IX "audioconvert" "" "\fLaudioconvert\fP \(em convert audio file formats"
+.IX "audio file formats" "convert" "" "convert \(em \fLaudioconvert\fP"
+.LP
+.B audioconvert
+converts audio data between a set of supported audio encodings and file
+formats. It can be used compress and decompress audio data, to add audio file
+headers to raw audio data files, and to convert between standard data
+encodings, such as \fIu\fP\-law and linear \s-1PCM\s0.
+.LP
+If no filenames are present,
+.B audioconvert
+reads the data from the standard input
+stream and writes an audio file to the standard output.
+Otherwise, input files are processed in order, concatenated,
+and written to the output file. If
+.I file
+is specified as
+.BR \- ,
+.B audioconvert
+reads the standard input.
+.LP
+Input files are expected to contain audio file headers that identify
+the audio data format. If the audio data does not contain a recognizable
+header, the format may be specified by the
+.B \-i
+option, using the
+.IR rate ,
+.IR encoding ,
+and
+.I channels
+keywords to identify the input data format.
+.LP
+The output file format is derived by updating the format of the
+first input file with the format options in the
+.B \-f
+specification.
+If
+.B \-p
+is not specified, all subsequent input files are converted to this
+resulting format and concatenated together. The output file contains an
+audio file header, unless
+.IB format = raw
+is specified in the output format options.
+.LP
+Input files may be converted in place by using the
+.B \-p
+option. When
+.B \-p
+is in effect, the format of each input file is modified according to the
+.B \-f
+option to determine the output format. The existing files are then overwritten
+with the converted data.
+.LP
+The
+.BR file (1)
+command decodes and prints the audio data format of Sun audio files.
+.SH OPTIONS
+.TP 15
+.B \-p
+The input files are individually converted to the format specified by the
+.B \-f
+option and rewritten. If a target file is a symbolic link, the
+underlying file will be rewritten. The
+.B \-o
+option cannot be specified with the 
+.B \-p 
+option.
+.TP
+.B \-F
+This option forces
+.B audioconvert
+to ignore any file header for input files whose format is specified by the
+.B \-i
+option. If
+.B \-F
+is not specified,
+.B audioconvert
+ignores the
+.B \-i
+option for input files that contain valid audio file headers.
+.TP
+.BI \-f " output-format"
+The output format describes the format and encoding of the output file.
+Defaults for unspecified fields are derived from the input file format.
+Valid keywords and values are listed in the next section.
+.TP
+.BI \-o " output-file"
+All input files are concatenated, converted to the output
+format, and written to the named output file. If
+.B \-o
+and
+.B \-p
+are not specified, the concatenated output is written to the standard output.
+The
+.B \-p
+option cannot be specified with
+.BR \-o .
+.br
+.ne 3
+.TP
+.BI \-i " input-format"
+Specify the encoding and format of the input file(s).
+Ordinarily, the input data format is derived from the audio file header.
+This option is required when converting raw input data, in order to describe
+the audio format.
+If
+.B \-i
+is specified for an input file that contains a valid audio file header,
+the input format string will be ignored, unless
+.B -F
+is present.
+The format specification string is the same as that used to describe
+the output file format.
+.IP
+Multiple input formats may be specified. An input format describes all
+input files following that specification, until a new input format is
+specified.
+.SH FORMAT SPECIFICATION
+.LP
+The syntax for the input and output format specification is:
+.IP
+\f2keyword\f3=\f2value\f1[,\f2keyword\f3=\f2value \f1\|.\|.\|.\|]
+.LP
+There are no intervening whitespace.
+Format keywords and values may be abbreviated as long as they are uniquely
+identifiable.
+Alphabetic values may be used without the preceding
+.IR keyword= .
+.TP 10
+.B rate
+The audio sampling rate is specified in samples per second.
+If a number is followed by the letter
+.BR k ,
+it is multiplied by 1000 (for example, 44.1k = 44100).  Standard sample rates are:
+8k, 16k, 32k, 44.1k (\s-1CD\s0 quality), and 48k (\s-1DAT\s0 quality).
+.TP
+.B channels
+The number of interleaved channels. The words
+.B mono
+and
+.B stereo
+may be used to specify one and two channel data, respectively.
+.TP
+.B encoding
+This field describes the data encoding for digital audio data.
+Encodings determine precision implicitly (\fBulaw\fP implies
+8-bit precision) or explicitly as part of the name (for example,
+.BR pcm16 ).
+Valid encoding values are:
+.RS
+.TP 10
+.B ulaw
+.SM CCITT G.711
+\fIu\fP-law encoding.
+This is an 8-bit format primarily used for telephone quality speech.
+.\" .TP
+.\" .B alaw
+.\" .SM CCITT G.711
+.\" A-law encoding.
+.\" This is an 8-bit format primarily used for telephone quality speech
+.\" in Europe.
+.TP
+.B pcm8, pcm16, pcm32
+Linear Pulse Code Modulation (\s-1PCM\s0) encoding, used for
+.SM CD
+and
+.SM DAT
+audio data. The name identifies the number of bits of precision.
+.TP
+.B pcm
+Same as \fBpcm16\fP.
+.\" .TP
+.\" .B float32, float64
+.\" Linear floating-point \s-1PCM\s0 format. The name identifies the
+.\" number of bits of precision.
+.TP
+.B g721
+.SM CCITT G.721
+compression format.
+This encoding uses Adaptive Delta Pulse Code Modulation (\s-1ADPCM\s0)
+with 4 bit precision. It is primarily used for compressing
+8khz \fIu\fP-law data (achieving a 2:1 compression ratio).
+.\" .TP
+.\" .B g722
+.\" This audio coding system uses Sub-band Adaptive Differential Pulse Code
+.\" Modulation (SB-ADPCM) for a wide band (50 - 7000Hz) signal with a bit rate
+.\" of 64 Kbit/s. Its decoded signal is a uniform digital signal with 14-bit
+.\" resolution and 16kHz sampling.
+.\" .TP
+.\" .B g723
+.\" This is an extension of G.721 (32 kbit/s) to 24 and 40 kbit/s. It only
+.\" changes the 4-bit quantization table in G.721 to 3-bit or 5-bit tables. The
+.\" principal application of 24 kbit/s compression is for overload channels
+.\" carrying voice. The principal application of 40 kbit/s is to carry data
+.\" modem signals especially for modems operating at greater than 4800 bit/s.
+.LP
+The following encoding values are also accepted as shorthand to
+set the sample rate, number of channels, and data encoding:
+.TP 10
+.B voice
+Equivalent to
+.BR "encoding=ulaw,rate=8k,channels=mono" .
+.TP
+.B cd
+Equivalent to
+.BR "encoding=pcm16,rate=44.1k,channels=stereo" .
+.TP
+.B dat
+Equivalent to
+.BR "encoding=pcm16,rate=48k,channels=stereo" .
+.RE
+.TP
+.B format
+Specify the audio file format. Valid formats include:
+.RS
+.TP 10
+.B sun
+Sun compatible file format (the default).
+.\" .TP
+.\" .B aiff
+.\" Audio Interchange File Format (AIFF).
+.TP
+.B raw
+Use this format when reading or writing raw audio data (with no audio
+header), or in conjunction with an 
+.B offset
+to import a foreign
+audio file format.
+.RE
+.TP
+.B offset
+(\fIraw input format only\fP)
+Specify a byte offset to locate the start of the audio data.
+This option may be used to import an audio file that contains
+an unrecognized file header.
+.\" .TP
+.\" .B length
+.\" (\fIraw input format only\fP)
+.\" Specify the length, in bytes, of the audio data. This option may be
+.\" used with to import audio data that is embedded within other data
+.\" in an input file.
+.\" .TP
+.\" .B info
+.\" (\fIoutput format only\fP)
+.\" This option may be used to specify a quoted string to write to the
+.\" .I info
+.\" field of the file header (only used if the file format supports it).
+.SH "EXAMPLES"
+.LP
+Record voice data and compress it before storing it to a file:
+.IP "" 5
+.B "example% audiorecord | audioconvert \-f g721 \> mydata.au"
+.LP
+Concatenate two Sun format audio files and output a single 8-bit
+8khz \fIu\fP-law file:
+.IP "" 5
+.B "example% audioconvert \-f ulaw \-o outfile.au infile1 infile2"
+.LP
+Convert a directory containing raw \fIu\fP-law data files, in place,
+to Sun format (that is, add a file header):
+.IP "" 5
+.B "example% audioconvert \-p \-i ulaw \-f sun *.au"
+.SH "BUGS"
+.LP
+Sample rate and multi-channel (for example,
+.B stereo
+to
+.BR mono )
+conversions are not yet implemented. 
+.\" .LP
+.\" The algorithm used for converting multi-channel data to mono is implemented
+.\" by simply adding PCM samples together. This may produce undesireable
+.\" results depending on the input data.
+.SH "SEE ALSO"
+.BR play (6),
+.BR record (6),
+.BR file(1)

@@ -1,0 +1,339 @@
+.\" @(#)ddi_soft_state.9f 1.17 92/09/16 SMI;
+.TH ddi_soft_state 9F "15 Sep 1992"
+.SH NAME
+ddi_soft_state, ddi_get_soft_state, ddi_soft_state_fini, ddi_soft_state_free, ddi_soft_state_init, ddi_soft_state_zalloc \- driver soft state utility routines
+.SH SYNOPSIS
+.LP
+.nf
+.B #include <sys/ddi.h>
+.B #include <sys/sunddi.h>
+.fi
+.LP
+.BI "void\0*ddi_get_soft_state(void " *state ", int " item ");"
+.LP
+.BI "void\0ddi_soft_state_fini(void " **state_p ");"
+.LP
+.BI "void\0ddi_soft_state_free(void " *state ", int " item ");"
+.LP
+.BI "int\0ddi_soft_state_init(void " **state_p ", size_t " size\c
+.BI ", size_t " n_items ");"
+.LP
+.BI "int\0ddi_soft_state_zalloc(void " *state ", int " item ");"
+.ft 1
+.fi
+.SH "ARGUMENTS"
+.LP
+.TP 15
+.I state_p
+Address of the opaque state pointer which will be initialized by
+.BR ddi_soft_state_init ()
+to point to implementation dependent data.
+.TP 15
+.I size
+Size of the item which will be allocated by subsequent calls to
+.BR ddi_soft_state_zalloc ().
+.TP 15
+.I n_items
+A hint of the number of items which will be preallocated;
+zero is allowed.
+.TP 15
+.I state
+An opaque pointer to implementation-dependent data that describes the
+soft state.
+.TP 15
+.I item
+The item number for the state structure; usually the instance number
+of the associated devinfo node.
+.SH "INTERFACE LEVEL"
+SPARC architecture specific (SPARC DDI).
+.SH DESCRIPTION
+.IX "DDI soft state utility routines" "ddi_soft_state" "" "\(em \fLddi_soft_state\fP"
+.IX "DDI soft state utility routines" "initialize state" "" "initialize state \(em \fLddi_soft_state_init\fP"
+.IX "DDI soft state utility routines" "allocate state structure" "" "allocate state structure \(em \fLddi_soft_state_zalloc\fP"
+.IX "DDI soft state utility routines" "get pointer to soft state" "" "get pointer to soft state \(em \fLddi_get_soft_state\fP"
+.IX "DDI soft state utility routines" "free soft state entry" "" "free soft state entry \(em \fLddi_soft_state_free\fP"
+.IX "DDI soft state utility routines" "remove all state info" "" "remove all state info \(em \fLddi_soft_state_fini\fP"
+.LP
+Most device drivers maintain state information with each instance of the
+device they control;
+for example,
+a soft copy of a device control register, a mutex that must be held while
+accessing a piece of hardware, a partition table, unit structure
+.I etc.
+These utility routines are intended to help device drivers manage the
+space used by the driver to hold such state information.
+.LP
+For example, if the driver holds the state of each instance in a
+single state structure, these routines can be used to dynamically
+allocate and deallocate a separate structure for each instance of
+the driver as the instance is attached and detached.
+.LP
+To use the routines, the driver writer needs to declare a state pointer,
+.IR state_p ,
+which the implementation uses as a place to hang a set of per-driver
+structures; everything else is managed by these routines.
+.LP
+A pointer to the space previously allocated for a soft state structure can
+be obtained by calling
+.BR ddi_get_soft_state ()
+with the appropriate item number.
+.LP
+The space used by all the soft state structures allocated on a given
+state pointer, together with the housekeeping information used by the
+implementation can be returned to the system using
+.BR ddi_soft_state_fini ().
+This routine can be called from the drivers
+.BR _fini (9E)
+routine.
+.LP
+The space used by a given soft state structure can be returned to the
+system using
+.BR ddi_soft_state_free ().
+This routine is usually called from the drivers
+.BR detach (9E)
+entry point.
+.LP
+The routine
+.BR ddi_soft_state_init ()
+is usually called in the drivers
+.BR _init (9E)
+routine to initialize the state pointer, set the size of the soft
+state structure, and to allow the driver to pre-allocate a given number
+of such structures if required.
+.LP
+The routine
+.BR ddi_soft_state_zalloc ()
+is usually called in the drivers
+.BR attach (9E)
+routine.  The routine is passed an item number which is used to
+refer to the structure in subsequent calls to
+.BR ddi_get_soft_state ()
+and
+.BR ddi_soft_state_free ().
+The item number is usually just the instance number of the devinfo
+node, obtained with
+.BR ddi_get_instance (9F).
+The routine attempts to allocate space for the new structure,
+and if the space allocation was successful,
+.SB DDI_SUCCESS
+is returned to the caller.
+.LP
+The
+.BR ddi_soft_state_zalloc (),
+.BR ddi_soft_state_free ()
+and
+.BR ddi_get_soft_state ()
+routines coordinate access to the underlying data structures in
+an MT-safe fashion, thus no additional locks should be necessary.
+.SH "RETURN VALUES"
+.LP
+.B ddi_get_soft_state():
+.TP 15
+.SB "(void *)0"
+The requested state structure was not allocated at the time of the call.
+.TP 15
+.I pointer
+The pointer to the state structure.
+.LP
+.B ddi_soft_state_init():
+.TP 15
+.SB 0
+The allocation was successful.
+.TP 15
+.SB EINVAL
+Either the
+.I size
+parameter was zero, or the
+.I state_p
+parameter was invalid.
+.LP
+.B ddi_soft_state_zalloc():
+.TP 15
+.SB DDI_SUCCESS
+The allocation was successful.
+.TP 15
+.SB DDI_FAILURE
+The routine failed to allocate the storage required; either the
+.I state
+parameter was invalid, the item number was negative, or an attempt was
+made to allocate an item number that was already allocated.
+.SH "CONTEXT"
+.BR ddi_soft_state_init (),
+and
+.BR ddi_soft_state_alloc ()
+can be called from user context only, since they may internally call
+.BR kmem_zalloc (9F)
+with the
+.SB KM_SLEEP
+flag.
+.LP
+The
+.BR ddi_soft_state_fini (),
+.BR ddi_soft_state_free ()
+and
+.BR ddi_get_soft_state ()
+routines can be called from any driver context.
+.SH EXAMPLE
+.LP
+The following example shows how the routines described above can be used
+in terms of the driver entry points of a character-only driver.
+The example concentrates on the portions of the code that deal with
+creating and removing the drivers data structures.
+.LP
+.RS
+.ft 3
+.nf
+typedef struct {
+	caddr_t		*csr;		/* device registers */
+	kmutex_t	csr_mutex;	/* protects 'csr' field */
+	unsigned int	device_state;
+	dev_info_t	*dip;		/* back pointer to devinfo */
+} devstate_t;
+
+.br
+.ne 3
+static void *state;
+
+int
+_init(void)
+{
+	int e;
+
+	if ((e = ddi_soft_state_init(&state, sizeof (devstate_t), 1) != 0)
+		return (e);
+	if ((e = mod_install(&modlinkage)) != 0) {
+		ddi_soft_state_fini(&state);
+	return (e);
+}
+
+int
+_fini(void)
+{
+	int e;
+
+	if ((e = mod_remove(&modlinkage)) != 0) {
+		return (e);
+	ddi_soft_state_fini(&state);
+	return (0);
+}
+
+static int
+xxattach(dev_info_t *dip, ddi_attach_cmd_t cmd)
+{
+	int instance;
+
+	switch (cmd) {
+	case DDI_ATTACH:
+		instance = ddi_get_instance(dip);
+		if (ddi_soft_state_zalloc(state, instance) != DDI_SUCCESS)
+			return (DDI_FAILURE);
+		softc = ddi_get_soft_state(state, instance);
+		softc->devi = dip;	
+		...
+		return (DDI_SUCCESS);
+	default:
+		return (DDI_FAILURE);
+	}
+}
+
+.br
+.ne 3
+static int
+xxdetach(dev_info_t *dip, ddi_detach_cmd_t cmd)
+{
+	int instance;
+
+	switch (cmd) {
+
+	case DDI_DETACH:
+		instance = ddi_get_instance(dip);
+		ddi_soft_state_free(dip);
+		return (DDI_SUCCESS);
+
+	default:
+		return (DDI_FAILURE);
+	}
+}
+
+static int
+xxopen(dev_t *dev, int flag, int otyp, cred_t *cred_p)
+{
+	devstate_t *softc;
+
+	if ((softc = ddi_get_soft_state(state, getminor(*dev)) == NULL)
+		return (ENXIO);
+	...
+	softc->state |= XX_IN_USE;
+	...
+	return (0);
+}
+.fi
+.ft
+.RE
+.LP
+.SH "SEE ALSO"
+.BR _fini (9E),
+.BR _init (9E),
+.BR attach (9E),
+.BR detach (9E),
+.BR ddi_get_instance (9F),
+.BR getminor (9F),
+.BR kmem_zalloc (9F)
+.LP
+.TZ DRIVER
+.SH WARNINGS
+.LP
+There is no attempt to validate the
+.BR item
+parameter given to
+.BR ddi_soft_state_zalloc ();
+other than it must be a positive signed integer.
+Therefore very large item numbers may cause the driver to hang forever
+waiting for virtual memory resources that can never be satisfied.
+.SH NOTES
+.LP
+If necessary, a hierarchy of state structures can be constructed
+by embedding state pointers in higher order state structures.
+.br
+.ne 5
+.SH DIAGNOSTICS
+.LP
+All of the messages described below usually indicate bugs in the driver and
+should not appear in normal operation of the system.
+.LP
+.RS
+.ft 3
+.nf
+WARNING: ddi_soft_state_zalloc: bad handle
+WARNING: ddi_soft_state_free: bad handle
+WARNING: ddi_soft_state_fini: bad handle
+.fi
+.ft
+.RE
+.LP
+The implementation-dependent information kept in the state variable is
+corrupt.
+.LP
+.RS
+.ft 3
+.nf
+WARNING: ddi_soft_state_free: null handle
+WARNING: ddi_soft_state_fini: null handle
+.fi
+.ft
+.RE
+.LP
+The routine has been passed a null or corrupt state pointer.  Check that
+.BR ddi_soft_state_init ()
+has been called.
+.LP
+.RS
+.ft 3
+.nf
+WARNING: ddi_soft_state_free: item %d not in range [0..%d]
+.fi
+.ft
+.RE
+.LP
+The routine has been asked to free an item which was never allocated.
+The message prints out the invalid item number and the acceptable range.

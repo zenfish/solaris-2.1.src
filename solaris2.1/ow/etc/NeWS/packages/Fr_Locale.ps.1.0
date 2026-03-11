@@ -1,0 +1,195 @@
+%   @(#)
+
+%   Allocate into shared VM
+true setshared
+
+%   Make sure that we will bind to/load the definitions from the NeWS
+%   package, even if there are other packages/dicts that redefine them
+%   already loaded
+%   
+/NeWS 3 0 findpackage beginpackage
+
+
+%   Now define the France_Display package
+/Fr_Locale 100 dict dup begin
+
+    /PackageType	1   	    	 	    def
+    /PackageName	/Fr_Locale		    def
+    /MajorVersion	1			    def
+    /MinorVersion	0			    def
+
+    % public
+    %	What is the name of the locale as used by the client.
+    /LocaleName	    	/France	    	    	    def
+
+
+    % private
+    %	A writeable dict that the sub-locale functions can use for
+    %	locale-specific state information.
+    /LocaleState    	growabledict		def
+
+
+    %=%	    Functions from the NUMERIC component
+
+    %	What is the character used to represent the decimal point?
+    /locale_RadixString		(,) 	    	    	    def
+    /locale_RadixChar    	locale_RadixString 0 get    def
+
+
+    % public
+    %	Produce a text representation of an arbitrary object.
+    %
+    %	This differs from the NeWS cvs operator in that it uses the
+    %	locale_RadixChar (,) instead of a period as the decimal point in
+    %	numeric conversions.
+    %
+    %	any  string  =>  substring
+    /locale_cvs {  %	any  string  =>  substring
+	1 index type { 	    	    	    	%  any str
+	    /realtype	{    	    	    	%  any str
+		cvs 				%  substr
+		dup (.) search {		%  str post match pre
+		    3 1 roll pop pop		%  str pre
+		    length			%  str i
+		    1 index exch		%  str str i
+		    locale_RadixChar put		%  str'
+		} {				%  str str
+		    pop				%  str
+		} ifelse			%  str'
+	    }
+	    
+	    /Default	{ cvs }
+	} case
+    } def
+
+
+    % public
+    % 	Convert a number or string to an integer
+    %
+    %	This differs from the NeWS cvs operator in that it uses the
+    %	locale_RadixChar (,) instead of a period as the decimal point in
+    %	numeric conversions.
+    %
+    %	num     =>  int
+    %	string  =>  int
+    /locale_cvi {  %   num|string  =>  int
+	dup type /stringtype eq {	    	    	    	%  str
+	    %   We are going to replace the locale_RadixChar with a period,
+	    %   so we must copy the string in case this isn't the only
+	    %   reference.
+	    dup length string copy  	    	    	%  str'
+	    dup locale_RadixString search {		%  str' post match pre
+		3 1 roll pop pop			%  str' pre
+		length					%  str' i
+		1 index exch				%  str' str' i
+		46 put					%  str' 
+	    } {						%  str' str'
+		pop					%  str'
+	    } ifelse					%  str'
+	} if						%  str'|num
+
+	%   Now do the standard cvi
+	cvi 	    	    	    	    	    	%  int
+    } def
+
+
+    % public
+    % 	Convert a number or string to an real
+    %
+    %	This differs from the NeWS cvs operator in that it uses the
+    %	locale_RadixChar (,) instead of a period as the decimal point in
+    %	numeric conversions.
+    %
+    %	num     =>  real
+    %	string  =>  real
+    /locale_cvr {  %   num|string  =>  real
+	dup type /stringtype eq {	    	    	    	%  str
+	    %   We are going to replace the locale_RadixChar with a period,
+	    %   so we must copy the string in case this isn't the only
+	    %   reference.
+	    dup length string copy  	    	    	%  str'
+	    dup locale_RadixString search {		%  str' post match pre
+		3 1 roll pop pop			%  str' pre
+		length					%  str' i
+		1 index exch				%  str' str' i
+		46 put					%  str' 
+	    } {						%  str' str'
+		pop					%  str'
+	    } ifelse					%  str'
+	} if						%  str'|num
+
+	%   Now do the standard cvr
+	cvr 	    	    	    	    	    	%  int
+    } def
+
+
+    %=%	    Functions from the MESSAGES component
+
+    % public
+    % 	Translate a string into the local language using the
+    % 	given textdomain.
+    %
+    %	string textdomain  =>  string'
+    /dgettext {	%   string textdomain  =>  string'
+	%   Now find a gettext server that will handle this local and
+	%   that text domain.  For our first implementation; we won't
+	%   worry about caching a reference to the gettext server.  This
+	%   is more robust in the face of the possiblity that the gettext
+	%   server will crash and restart; at the expense of some performance.
+	%   I don't think that the performance hit will be too big a
+	%   percentage of the total; given that we are shipping a message
+	%   up the wire and back.
+	%
+	dup 	    	    	    	    	    	    %  str td td
+	null /GetTextService /findservice ServiceRegistry send { %  s td td ob
+	    %  string name dict name object
+	    LocaleName 3 1 roll 	    	    	    %  str td LN td ob
+	    /providers exch send	    	    	    %  str td arr
+	    dup length 0 eq {				    %  str td []
+		%   There is a gettext service; but no servers will handle
+		%   this locale/textdomain combination.  Just return the
+		%   original string
+		pop pop	    	    	    	    	    %  str
+	    } {						    %  str td arr
+		%   Ok, now we've got a string, text domain name, and
+		%   an array of gettext servers.  Select a server from
+		%   the array (just use the first for now) and ask it
+		%   to translate the string for us.
+		0 get	    	    	    	    	    %  str td obj
+		LocaleName 3 1 roll			    %  str LN td obj
+		/gettext exch send			    %  str'
+	    } ifelse					    %  str'
+	} {	    	    	    	    	    	    %  str td td
+	    %   No gettext service at all -> just return the original string
+	    pop pop			    	    	    %  str
+	} ifelse					    %  str'
+    } def
+
+
+    % public
+    % 	Translate a string into the local language.
+    % 	This code assumes that /textdomain will be defined somewhere
+    % 	in the current send/dictionary context.  Typically, it will
+    % 	be a method which grovels up the container hierarchy until
+    % 	it finds an appropriate value.
+    %
+    %	string  =>  string'
+    /gettext {	%   string  =>  string'
+	%   Get the name of the current text domain
+	textdomain  	    	    	    	    	    %  str td
+	dgettext					    %  str'
+    } def
+
+
+    %=%	    Functions from the CTYPE component
+
+    %=%	    Functions from the COLLATE component
+
+    %=%	    Functions from the TIME component
+
+    %=%	    Functions from the MONETARY component
+
+end definepackage 	    %=%	    /France_Locale package
+
+
+endpackage  %=%	    /NeWS

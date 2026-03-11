@@ -1,0 +1,163 @@
+.\" @(#)audioplay.1	1.14	92/07/30 SMI
+.TH audioplay 1 "27 July 1992"
+.SH NAME
+audioplay \- play audio files
+.SH SYNOPSIS
+.B audioplay 
+[
+.B \-iV
+] [
+.B \-v
+.I vol
+] [
+.B \-b
+.I bal
+]
+.if n .ti +5n
+[
+.B \-p
+.IR speaker \||\| headphone \||\| line
+] [
+.B \-d
+.I dev
+] [
+.IR file \|.\|.\|.
+]
+.SH DESCRIPTION
+.IX "audioplay" "" "\fLaudioplay\fP \(em play audio files"
+.IX "audio files" "play" "" "play \(em \fLaudioplay\fP"
+.LP
+.B audioplay
+copies the named audio files (or the standard input
+if no filenames are present) to the audio device.
+If no input file is specified and standard input is a tty, the port,
+volume, and balance settings specified on the command line will be applied
+and the program will exit.
+.LP
+The input files must contain a valid audio file header.
+The encoding information in this header is matched against
+the capabilities of the
+audio device; if the data formats are incompatible, an error message
+is printed and the file is skipped.  
+Compressed
+.SM ADPCM
+(G.721) audio data is automatically uncompressed before playing.
+.LP
+Minor deviations in sampling frequency (that is, less than 1%)
+are ordinarily ignored.
+This allows, for instance, data sampled at 8012 Hz to be played
+on an audio device that only supports 8000 Hz. 
+If the
+.B \-V
+option is present, such deviations are flagged with warning messages.
+.SH OPTIONS
+.TP 10
+.B \-i
+.IR Immediate :
+If the audio device
+is unavailable (that is, another process currently has write access),
+.B audioplay
+ordinarily waits until it can obtain access to the device.  
+When the
+.B \-i
+option is present,
+.B audioplay
+prints an error message and exits immediately if the device is busy.
+.TP
+.B \-V
+.IR Verbose :
+Print messages on
+the standard error when waiting for access to the audio device or
+when sample rate deviations are detected.
+.TP
+.BI \-v " vol"
+.IR Volume :
+The output volume is set to the specified value before playing begins,
+and is reset to its previous level when
+.B audioplay
+exits.
+The
+.I vol
+argument is an integer value between 0 and 100, inclusive.
+If this argument is not specified, the output volume remains at the
+level most recently set by any process.
+.TP
+.BI \-b " bal"
+.IR Balance :
+The output balance is set to the specified value before playing begins,
+and is reset to its previous level when
+.B audioplay
+exits.
+The
+.I bal
+argument is an integer value between -100 and 100, inclusive.
+A value of -100 indicates left balance, 0 middle, and 100 right. 
+If this argument is not specified, the output balance remains at the
+level most recently set by any process.
+.TP
+.BI \-p " speaker\f1\||\|\f2headphone\f1\||\|\f2line\f1"
+.IR "Output Port" :
+Select the built-in
+.BR speaker ,
+.B headphone
+jack, or
+.B line
+out as the destination of the audio output signal.
+If this argument is not specified, the output port will remain unchanged.
+.ft 2
+Some SPARC systems support a subset of the output ports.
+If the named port does not exist, an appropriate substitute will be used.
+.ft 1
+.TP
+.BI \-d " dev"
+.IR Device :
+The
+.I dev
+argument specifies an alternate audio device to which output should be
+directed.
+If the
+.B \-d
+option is not specified, the 
+.SB AUDIODEV
+environment variable is consulted (see below). Otherwise,
+.B /dev/audio
+is used as the default audio device.
+.TP
+.B file
+.IR "File Specification" :
+Audio files named on the command line are played sequentially.
+If no filenames are present, the standard input
+stream (if it is not a tty) is played (it, too, 
+must contain an audio file header).
+The special filename `\-' may be used to read the
+standard input stream instead of a file.
+If a relative path name is supplied, the
+.SB AUDIOPATH
+environment variable is consulted (see below).
+.TP
+.B \-?
+.IR Help :
+Print a command line usage message.
+.SH "ENVIRONMENT"
+.TP
+.B AUDIODEV
+The full path name of the audio device to write to,
+if no \-d argument is supplied. If the
+.SB AUDIODEV
+variable is not set,
+.B /dev/audio
+is used.
+.TP
+.B AUDIOPATH
+A colon-separated list of directories in which to search for audio files
+whose names are given by relative pathnames.
+The current directory ("\f3.\fP") may be specified explicitly in the search
+path.  If the
+.SB AUDIOPATH
+variable is not set, only the current directory will be searched.
+.SH "SEE ALSO"
+.BR audioconvert (1),
+.BR audiorecord (1),
+.BR audio (7),
+.BR audioamd (7),
+.BR dbri (7)

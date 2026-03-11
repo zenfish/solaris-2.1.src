@@ -1,0 +1,31 @@
+From robin Mon Jul 11 15:57:58 1988
+To:  geoffw@brillig
+Subject: PostScript test files
+Cc:  /usr/xnews/doc/misc_lore/final_frontier
+
+When the server starts up, it reads a PostScript file.  The default is init.ps, but you can specify anything.
+
+Owen has a .ps file which he uses in ps2bits, also known as NeWS-as-a-filter.  His .ps file does none of the complicated initialization init.ps does behind the scene.  It doesn't even call startkeyboardandmouse.  It does a createdevice on a rasterfile instead of a screen, so it doesn't take over a display.
+
+I'm thinking of a series of PostScript routines to be called from something like Owen's simpler .ps file.  Since we know there are inconsistent refcounts surrounding canvases, some of the following simple test cases should show up basic inconsistencies.  (They are untested, don't take literally.  "checkpoint" is a fictitious operator - we occaisionally add debugging operators that won't be in the final product.)
+
+% create and destroy a canvas
+createdevice dup newcanvas checkpoint pop checkpoint
+
+% express a "global" interest (beware - the definition has changed)
+createdevice dup createevent checkpoint dup begin
+	/Name /Foo def
+end dup expressinterest revokeinterest checkpoint
+
+% send an event to null, with no interest to catch it
+createdevice dup createevent checkpoint dup begin
+	/Name /Foo def
+end dup expressinterest sendevent checkpoint
+
+And so on, gradually building up more & more complex test cases.
+For example, create a canvas, express interest on it, pop it
+(to remove all references to it).
+Should be very very simple to do.
+					-- Robin
+
+

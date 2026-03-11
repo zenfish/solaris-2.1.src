@@ -1,0 +1,301 @@
+.\" @(#)getutxent.3c 1.18 92/05/21 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+'\"! tbl | mmdoc
+'\"macro stdmacro
+.nr X
+.TH getutxent 3C "13 Jul 1990"
+.SH NAME
+getutxent, getutxid, getutxline, pututxline, setutxent, endutxent, utmpxname, getutmp, getutmpx, updwtmp, updwtmpx \- access utmpx file entry
+.SH SYNOPSIS
+.LP
+.B
+#include <utmpx.h>
+.LP
+.B
+struct utmpx *getutxent(void);
+.LP
+.BI "struct utmpx *getutxid(const struct utmpx *" "id" );
+.LP
+.BI "struct utmpx *getutxline(const struct utmpx *" "line" );
+.LP
+.BI "struct utmpx *pututxline(const struct utmpx *" "utmpx" );
+.LP
+.B
+void setutxent(void);
+.LP
+.B
+void endutxent(void);
+.LP
+.BI "int utmpxname(const char *" "file" );
+.LP
+.BI "void getutmp(struct utmpx *" "utmpx" ,
+.BI "struct utmp *" "utmp" );
+.LP
+.BI "void getutmpx(struct utmp *" "utmp" ,
+.BI "struct utmpx *" "utmpx" );
+.LP
+.BI "void updwtmp(char *" "wfile" ,
+.BI "struct utmp *" "utmp" );
+.LP
+.BI "void updwtmpx(char *" "wfilex" ,
+.BI "struct utmpx *" "utmpx" );
+.SH DESCRIPTION
+.IX "getutxent" "" "\fLgetutxent\fP \(em access utmpx file entry"
+.IX "getutxid" "" "\fLgetutxid\fP \(em access utmpx file entry"
+.IX "getutxline" "" "\fLgetutxline\fP \(em access utmpx file entry"
+.IX "pututxline" "" "\fLpututxline\fP \(em access utmpx file entry"
+.IX "setutxent" "" "\fLsetutxent\fP \(em access utmpx file entry"
+.IX "endutxent" "" "\fLendutxent\fP \(em access utmpx file entry"
+.IX "utmpxname" "" "\fLutmpxname\fP \(em access utmpx file entry"
+.IX "getutmp" "" "\fLgetutmp\fP \(em access utmpx file entry"
+.IX "getutmpx" "" "\fLgetutmp\fP \(em access utmpx file entry"
+.IX "updwtmp" "" "\fLupdwtmp\fP \(em access utmpx file entry"
+.IX "updetmpx" "" "\fLupdwtmp\fP \(em access utmpx file entry"
+.IX "utmpx file" "access entry" "" "access entry \(em \fLgetutxent\fP"
+.LP
+.BR getutxent(\|) ,
+.BR getutxid(\|) ,
+and
+.BR getutxline(\|)
+each return a pointer to a 
+.B utmpx
+ structure with the following members:
+.PP
+.ta 5n +15n +20n
+.nf
+.ft 3
+.\"struct     utmpx {
+	char	ut_user[32];	/* user login name */
+	char	ut_id[4];	/* /sbin/inittab id (usually line #) */
+	char	ut_line[32];	/* device name (console, lnxx) */
+	pid_t	ut_pid;	/* process id */
+	short	ut_type;	/* type of entry */
+	struct	exit_status ut_exit;	/* exit status of a process
+				/* marked as \s-1DEAD_PROCESS\s+1 */
+	struct	timeval ut_tv;	/* time entry was made */
+	short	ut_syslen;	/* significant length of ut_host */
+				/* including terminating null */
+	char	ut_host[257];	/* host name, if remote */
+.\"};
+.ft
+.fi
+.LP
+.PP
+The structure exit status includes the following members:
+.PP
+.nf
+.ft 3
+.ta 5n +15n +20n
+	short	e_termination;	/* termination status */
+	short	e_exit;	/* exit status */
+.fi
+.ft 1
+.PP
+.B getutxent(\|)
+reads in the next entry from a
+.BR utmpx -like
+file.
+If the file is not already open, it opens it.
+If it reaches the end of the file, it fails.
+.PP
+.B getutxid(\|)
+searches forward from the current point in the
+.B utmpx
+file until it
+finds an entry with a
+.B ut_type
+matching
+\f2id\(->\f4ut_type\f1
+if the type specified is
+.BR \s-1RUN_LVL\s+1 ,
+.BR \s-1BOOT_TIME\s+1 ,
+.BR \s-1OLD_TIME\s+1 ,
+or
+.BR \s-1NEW_TIME\s+1 . 
+If the type specified in
+\f2id\fP
+is
+.BR \s-1INIT_PROCESS\s+1 ,
+.BR \s-1LOGIN_PROCESS\s+1 ,
+.BR \s-1USER_PROCESS\s+1 ,
+or
+.BR \s-1DEAD_PROCESS\s+1 ,
+then
+.B getutxid(\|)
+will return a pointer to the first entry whose type is one of these
+four and whose
+.I ut_id
+field matches
+\f2id\(->\f4ut_id\f1.
+If the
+end of file is reached without a match, it fails.
+.br
+.ne 5
+.PP
+.B getutxline(\|)
+searches forward from the current point in the
+.B utmpx
+file until it
+finds an entry of the type
+.SB LOGIN_PROCESS
+or
+.SB USER_PROCESS
+which also has a
+\f2ut_line\fP
+string matching the
+\f2line\(->\f4ut_line\f1
+string.  If the end of file is reached without a match, it fails.
+.PP
+.B pututxline(\|)
+writes out the supplied
+.B utmpx
+structure into the
+.B utmpx
+file.  It uses
+.B getutxid(\|)
+to search forward for the proper place if it finds that it is
+not already at the proper place.  It is expected that normally
+the user of
+.B pututxline(\|)
+will have searched for the proper entry using one of the
+.B getutx(\|)
+routines.  If so,
+.B pututxline(\|)
+will not search.  If
+.B pututxline(\|)
+does not find a matching slot for the new entry, it will add
+a new entry to the end of the file.  It returns a pointer to the 
+.B utmpx
+structure.
+.PP
+.B setutxent(\|)
+resets the input stream to the beginning of the file.  This should
+be done before each search for a new entry if it is desired that
+the entire file be examined.
+.PP
+.B endutxent(\|)
+closes the currently open file.
+.PP
+.B utmpxname(\|)
+allows the user to change the name of the file examined, from
+.B /var/adm/utmpx
+to any other file.  It is most often expected that this other
+file will be
+.BR /var/adm/wtmpx .
+If the file does not exist, this will not be apparent until the
+first attempt to reference the file is made.
+.B utmpxname(\|)
+does not open the file.  It just closes the old file if it is
+currently open and saves the new file name.
+The new file name must end with the ``\f4x\f1'' character to allow
+the name of the corresponding \f4utmp\f1 file to be easily obtainable
+(otherwise an error code of 1 is returned).
+.PP
+.B getutmp(\|)
+copies the information stored in the fields of the
+.B utmpx
+structure to the corresponding fields of the
+.B utmp
+structure. If the information in any field of 
+.B utmpx
+does not fit in the corresponding 
+.B utmp
+field, the data is truncated.
+.PP
+.B getutmpx(\|)
+copies the information stored in the fields of the
+.B utmp
+structure to the corresponding fields of the
+.B utmpx
+structure.
+.PP
+.B updwtmp(\|)
+checks the existence of
+.I wfile
+and its parallel file, whose name is obtained by appending an ``\f4x\f1'' to
+\f2wfile\f1.
+If only one of them exists, the second one is created and initialized
+to reflect the state of the existing file. 
+.I utmp
+is written to 
+.I wfile
+and the corresponding 
+.B utmpx
+structure is written to the parallel file.
+.PP
+.B updwtmpx(\|)
+checks the existence of
+.I wfilex
+and its parallel file, whose name is obtained by truncating the final ``\f4x\f1''
+from
+.IR wfilex .
+If only one of them exists, the second one is created and initialized
+to reflect the state of the existing file. 
+\f2utmpx\f1
+is written to 
+\f2wfilex\f1,
+and the corresponding 
+.B tmp
+structure is written to the parallel file.
+.SH "RETURN VALUES"
+.LP
+A null pointer is returned upon failure to read, whether for permissions
+or having reached the end of file, or upon failure to write.
+.SH FILES
+.PD 0
+.TP 20
+.B /var/adm/utmp
+.TP
+.B \f4/var/adm/utmpx
+.TP
+.B /var/adm/wtmp
+.TP
+.B /var/adm/wtmpx
+.PD
+.SH SEE ALSO
+.BR getutent (3C),
+.BR ttyslot (3C),
+.BR utmp (4),
+.BR utmpx (4)
+.SH NOTES
+.LP
+The most current entry is saved in a static structure.  Multiple
+accesses require that it be copied before further accesses are made.
+On each call to either
+.B getutxid(\|)
+or
+.BR getutxline(\|) ,
+the routine examines the static structure before performing more \s-1I/O\s+1.
+If the contents of the static structure match what it is searching for,
+it looks no further.
+For this reason, to use
+.B getutxline(\|)
+to search for multiple occurrences it would be necessary to zero
+out the static after each success, or
+.B getutxline(\|)
+would just return the same structure over and over again.
+There is one exception to the rule about emptying the structure
+before further reads are done.  The implicit read done by
+.B pututxline(\|)
+(if it finds that it is not already at the correct place in
+the file) will not hurt the contents of the static structure
+returned by the
+.BR getutxent(\|) ,
+.BR getutxid(\|) ,
+or
+.B getutxline(\|)
+routines, if the user has just modified those contents and
+passed the pointer back to
+.BR pututxline(\|) .
+.PP
+These routines use buffered standard \s-1I/O\s+1 for input, but
+.B pututxline(\|)
+uses an unbuffered write to avoid race conditions
+between processes trying to modify the
+.B utmpx
+and
+.B wtmpx
+files.
+.\"	@(#)getut.3c	6.2 of 10/20/83
+.\".Ee

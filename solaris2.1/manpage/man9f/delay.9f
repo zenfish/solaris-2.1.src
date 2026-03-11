@@ -1,0 +1,125 @@
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.nr X
+.TH delay 9F "18 Sep 1992"
+.SH NAME 
+delay \- delay process execution for a specified number of clock ticks
+.SH "SYNOPSIS" 
+.nf
+.na
+.ft 3
+#include <sys/ddi.h>
+.ft 1
+.sp 0.5
+.BI "void delay(long " ticks ");"
+.ad
+.fi
+.SH ARGUMENTS
+.TP
+.I "ticks"
+The number of clock cycles for a delay.
+.I "ticks"
+are
+frequently set as an expression containing the system variable 
+.BR "HZ" ,
+the number of clock ticks in one second; 
+.B "HZ"
+is defined in 
+.BR "<sys/param.h>" .
+.SH "INTERFACE LEVEL"
+.LP
+Architecture independent level 1 (DDI/DKI).
+.SH "DESCRIPTION" 
+.IX "delay" "" "\fLdelay\fP \(em delay process execution for a specified number of clock ticks"
+.BR "delay" (\|)
+provides a mechanism for a driver to delay its execution for a given period
+of time.
+The value of 
+.B "HZ"
+can vary from system to system, and so the function
+.BR drv_usectohz (9F)
+should be used when accurate timing is required.
+.LP
+.BR "delay" (\|)
+uses
+.BR timeout (9F)
+to schedule a wakeup event after the specified amount of
+time has elapsed.  
+.BR "delay" (\|)
+then goes to sleep until 
+.BR "timeout" (\|)
+wakes
+up the caller.  
+.SH "CONTEXT"
+.LP
+.B "delay(\|)"
+can be called from user context only.
+.SH "EXAMPLE" 
+.LP
+Before a driver I/O routine allocates buffers and stores any user data in them,
+it checks the status of the device (line 12).  If the device needs 
+manual intervention (such as, needing to be refilled with paper), a message is
+displayed on the system console (line 14).  The driver waits an allotted time
+(line 16) before repeating the procedure.
+.LP
+.if t .ig IG
+.nf
+.ft 3
+ 1  struct  device  {           /* layout of physical device registers */
+ 2          int      control;      /* physical device control word     */
+ 3          int      status;       /* physical device status word      */
+ 4          short    xmit_char;    /* transmit character to device     */
+ 5  }; /* end device */
+ 6
+ 7  extern struct device *xx_addr; /* physical device regs.  location */
+       . . .
+ 9                                            /* get device registers  */
+10      register struct device *rp = ...
+11
+12      while (rp->status & NOPAPER) {     /* while printer is out of paper */
+13                  /* display message and ring bell on system console */
+14          cmn_err(CE_WARN, "^xx_write: NO PAPER in printer %d\\007",
+15                            (getminor(dev) & 0xf));
+16          delay(60 * HZ);           /* wait one minute and try again */
+17      } /* endwhile */
+.fi
+.ft
+.IG
+.if n .ig IG
+.ta 35n
+.nf
+.ft 3
+ 1  struct  device  {	/* layout of physical device registers */
+ 2          int      control;	/* physical device control word */
+ 3          int      status;	/* physical device status word */
+ 4          short    xmit_char;	/* transmit character to device */
+ 5  };	/* end device */
+ 6
+ 7  extern struct device *xx_addr;	/* physical device registers location */
+       . . .
+ 9	/* get device registers  */
+10      register struct device *rp = ...
+11
+12      while (rp->status & NOPAPER) {	/* while printer is out of paper */
+13	/* display message and ring bell on system console */
+14          cmn_err(CE_WARN, "^xx_write: NO PAPER in printer %d\\007",
+15                            (getminor(dev) & 0xf));
+16          delay(60 * HZ);	/* wait one minute and try again */
+17      }	/* endwhile */
+.fi
+.ft
+.IG
+.\".LP
+.\".FG "delay \- wait for paper to be put on a printer"
+.SH "SEE ALSO" 
+.BR biodone (9F),
+.BR biowait (9F),
+.BR drv_hztousec (9F),
+.BR drv_usectohz (9F),
+.\".BR sleep (9F),
+.BR timeout (9F),
+.BR untimeout (9F),
+.\".BR wakeup (9F),
+.BR drv_usecwait (9F)
+.LP
+.TZ DRIVER

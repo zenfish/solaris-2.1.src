@@ -1,0 +1,74 @@
+#
+# @(#)Makefile.common 1.11 91/07/26 SMI
+#
+
+AR	= ar
+ARFLAGS = rv
+DESTDIR = 
+HDRS	= $(MACHINC)/rel_common.h $(MACHINC)/sgs.h $(MACHINC)/rel_date.h
+INSTALL = install
+LINT	= lint
+LINTFLAGS=
+LIBOBJECTS = libmai.o libzer.o
+MACHINC	= ../../inc/common/sys
+SRC	= ../src
+STRIP	= strip
+WHATDIRDIR = ../../whatdir/$(CPU)
+YACCPAR = $(DESTDIR)
+
+
+
+all:	yacc liby.a $(SRC)/yaccpar
+
+# this version of yacc looks for yaccpar where ever yacc is 
+# located, (like the SunC driver) so after building it, lets
+# create a link to it in case anyone uses the yacc in this directory
+yacc:	$(SRC)/yaccpar $(HDRS) $(OBJECTS)
+	$(CC) $(LDFLAGS) $(OBJECTS) -o yacc $(LIBS)
+	@if [ ! -h  yaccpar ] ; \
+	then \
+		ln -s $(SRC)/yaccpar yaccpar ; \
+	fi
+
+y1.o:	$(SRC)/dextern $(SRC)/y1.c $(MACHINC)/rel_common.h \
+		$(MACHINC)/sgs.h $(MACHINC)/rel_date.h
+	$(CC) -c $(CFLAGS) -I$(MACHINC) $(SRC)/y1.c
+
+y2.o:	$(SRC)/dextern $(SRC)/y2.c
+	$(CC) -c $(CFLAGS) -I$(MACHINC) $(SRC)/y2.c
+
+y3.o:	$(SRC)/dextern $(SRC)/y3.c
+	$(CC) -c $(CFLAGS) -I$(MACHINC) $(SRC)/y3.c
+
+y4.o:	$(SRC)/dextern $(SRC)/y4.c
+	$(CC) -c $(CFLAGS) -I$(MACHINC) $(SRC)/y4.c
+
+yw.o:	$(SRC)/dextern $(SRC)/yw.c
+	$(CC) -c $(CFLAGS) $(SRC)/yw.c
+
+whatdir.o:
+	cd $(WHATDIRDIR); $(MAKE) $(OBJDIR)/$@ CC="$(CC)" CFLAGS="$(CFLAGS)" \
+			OBJDIR=$(OBJDIR)
+
+
+liby.a: $(LIBOBJECTS)
+	$(AR) $(ARFLAGS) liby.a `lorder $(LIBOBJECTS) | tsort`
+
+lintlib:	$(SRC)/llib-ly
+	$(LINT) -nvxc -oy -I$(SRC) $(SRC)/llib-ly
+
+libmai.o: $(SRC)/libmai.c $(MACHINC)/rel_common.h \
+		$(MACHINC)/sgs.h $(MACHINC)/rel_date.h
+	$(CC) -c $(CFLAGS) -I$(MACHINC) $(SRC)/libmai.c
+
+libzer.o: $(SRC)/libzer.c
+	$(CC) -c $(CFLAGS) $(SRC)/libzer.c
+
+lintit:	$(SOURCES)	
+	$(LINT) $(LINTFLAGS) -I$(MACHINC) $(SOURCES)
+
+clean:
+	-rm -f $(OBJECTS) $(LIBOBJECTS) core a.out
+
+clobber:	clean
+	-rm -f yacc liby.a

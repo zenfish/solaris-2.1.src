@@ -1,0 +1,1408 @@
+% Copyright (c) 1990, Sun Microsystems, Inc.  RESTRICTED RIGHTS LEGEND:
+% Use, duplication, or disclosure by the Government is subject to
+% restrictions as set forth in subparagraph (c)(1)(ii) of the Rights in
+% Technical Data and Computer Software clause at DFARS 52.227-7013 and
+% in similar clauses in the FAR and NASA FAR Supplement.
+%
+%
+%      @(#) scrollbar.ps 1.72 92/09/10
+%
+
+/ClassVScrollbar [ ClassControl ClassCanvas ]
+dictbegin
+    /Width	    1 def
+    /Height	    1 def
+
+    %
+    % Scrollbar parameters
+    %
+    /PreviousLow    0 def
+    /Low	    0 def
+    /High	    1 def
+    /Max	    1 def
+    /ProportionSize 1 def
+
+    /PageDelta	    1 def	    % current page delta
+
+dictend
+
+classbegin
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% Utility methods:
+%
+
+    %	Note:	These default values may be overridden by values
+    %		extracted from the .Xdefaults file by the Defaults Service
+    %
+    UserProfile begin
+	/ScrollDelay	[0 25000] ?def
+	/ScrollThresh	[0 200000] ?def
+    end
+    /ScrollDelay  { UserProfile /ScrollDelay  get } def
+    /ScrollThresh { UserProfile /ScrollThresh get } def
+
+    % ClassVScrollbar
+    %
+    /ElementSize { % str => width height
+	gsave
+	    GraphicFont setfont
+	    stringbbox 4 2 roll pop pop
+	grestore
+    } def
+
+    % Make sure a value is within the range of the scrollbar.
+    % If it's not, return the correct value.
+    %
+    /RangeCheckValue { % value => new-value
+	dup 0 lt {
+	    pop 0
+	} {
+	    dup Max gt {
+		pop Max
+	    } if
+	} ifelse
+    } def
+
+    /EventToPos { % event => pos (y coordinate)
+	gsave /setdrawable self send
+	    /YLocation get
+	grestore
+    } def
+
+    /EventToXY { % event => x y
+	gsave /setdrawable self send
+	    dup /XLocation get exch /YLocation get
+	grestore
+    } def
+
+    % Set the value for one of the tracking handlers.
+    %
+    /SetHandler { % name handler => -
+	dup null ne {
+	    load promote
+	} {
+	    pop unpromote
+	} ifelse
+    } def
+
+    % Call a proc in a pseudo-object.  These objects are just dictionaries
+    % with their own data and methods inside.  They execute in the context
+    % of the scrollbar, with access to all the methods and variables
+    % defined by the scrollbar.
+    %
+    /call { % args method pseudo-object => ...
+	begin
+	    cvx exec
+	end
+    } def
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% Class variables
+%
+    /Menuable?		true def
+    /Trackable?		true def
+    /Helpable?		true def
+
+    % ClassVScrollbar
+    %
+    /AbbrevElevatorInfo dictbegin
+	/Light		133 cvis def	% use this for width/height
+	/Shadow		134 cvis def
+	/ArrowUp	56 cvis def
+	/ArrowDown	59 cvis def
+	/ULCorner	194 cvis def
+	/LRCorner	195 cvis def
+	/2DDefault	5 cvis def
+	/2DUp		6 cvis def
+	/2DDown		7 cvis def
+
+	/ElevatorHeight	2DDefault ElementSize exch pop def
+	/ElevatorWidth	2DDefault ElementSize pop def
+	/DimpleOff	ULCorner ElementSize exch pop def
+	/DownArrowOff	DimpleOff def
+    dictend def
+
+    % ClassVScrollbar
+    %
+    /FullElevatorInfo dictbegin
+	/Light		54 cvis def	% use this for width/height
+	/Shadow		55 cvis def
+	/ArrowUp	56 cvis def
+	/ArrowDown	59 cvis def
+	/DimpleL	196 cvis def
+	/DimpleR	197 cvis def
+	/ULCorner	194 cvis def
+	/LRCorner	195 cvis def
+	/2DDefault	1 cvis def
+	/2DUp		2 cvis def
+	/2DDown		4 cvis def
+	/2DDrag		3 cvis def
+
+	/ElevatorHeight	2DDefault ElementSize exch pop 1 add def
+	/ElevatorWidth	2DDefault ElementSize pop def
+	/DimpleOff	ULCorner ElementSize exch pop def
+	/DownArrowOff	DimpleOff 2 mul 2 sub def
+    dictend def
+
+    %
+    % These variables are modifed to match the CTM and promoted in
+    % ValidateScrollbar.
+    %
+    /AnchorCableGap		2 def
+    /ElevatorCableGap		1 def
+    /AnchorHeight		5 def
+    /FullHeight
+	FullElevatorInfo /ElevatorHeight get
+	AnchorCableGap AnchorHeight add 2 mul add
+    def
+    /AbbrevHeight
+	AbbrevElevatorInfo /ElevatorHeight get
+	AnchorCableGap AnchorHeight add 2 mul add
+    def
+
+    % The remaining are promoted as needed.
+    %
+    /MinAnchor		null def	% min anchor pseudo-object
+    /MaxAnchor		null def	% max anchor pseudo-object
+    /Elevator		null def	% elevator pseudo-object
+    /Cable		null def	% cable pseudo-object
+    /ElevatorType	null def	% /Minimum, /Abbreviated or /Default
+    /ElevatorValid?	false def	% elevator object exists?
+    /HitType		/Default def	% where mouse went down
+    /LastHitType	/Default def	% most recent completed action?
+    /MenuEvent		null def	% event for heretotop, etc.
+    /TimerStarted?	false def	% auto repeat in effect?
+
+    % Default motion and stop handlers.
+    /TrackMotion	{ pop } def
+    /TrackTimer		//TrackMotion def
+    /TrackStop		{ pop /StopTracking self send } def
+
+    % Cursor warping method.
+    /WarpCursor		nullproc def
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% Menu support
+%
+    /ScrollbarMenus growabledict def
+
+    /ScrollbarMenuData { % (actually data stored as an executable array)
+	% C-locale text:  notifier key:	help key:
+	{ (Here to Top)	  /HereToTop	(tnt.info:scrollbarHereToTop) }
+	{ (Top to Here)	  /TopToHere	(tnt.info:scrollbarTopToHere) }
+	{ (Previous)	  /Previous	(tnt.info:scrollbarPrevious)  }
+    } def
+
+    /MakeScrollbarMenu { % - => menu
+	/Grid /framebufferof self send /new ClassMenu send
+	/ScrollbarMenuData load {/MenuCallback /sendtarget 4 -1 roll send}
+	(tnt.info:scrollbarMenu) (Scrollbar) dup /GetLocalizedStrings self send
+				% menu {data} notifier helpstr title sdict
+	/buildTNTmenu 6 index send
+    } def
+
+    /MenuStart { % invoker pos event => invoker pos' event menu|null true
+	VisualState /Active eq {
+	    dup /MenuEvent exch store
+	    /MenuStart super send
+	    dup { MenuEvent /Canvas null put } if
+	} {
+	    null true
+	} ifelse
+    } def
+
+    /Menu { % - => menu
+	/MakeScrollbarMenu ScrollbarMenus /LFBFindMenu self send
+    } def
+
+    /MenuInit { % invoker pos event menu => invoker' pos' event' menu'
+	self /settarget 2 index send
+    } def
+
+    /MenuCallback { % motion => -
+	/HitType exch promote
+	MenuEvent /HandleNotify self send
+    } def
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% Defaults:
+%
+    /DefaultPlacement	/East	def
+
+
+    % Class Method
+    %	Check the defaults database to see whether scrollbar placement
+    %	was specified or not
+    %
+    %	-  =>  -
+    /HandleDefaults { % -  => -
+	/OpenWindows.ScrollbarPlacement /tnt.scrollbarplacement
+	/lcname /getvalue DefaultsService send {
+	    /left eq {
+		/DefaultPlacement /West def
+	    } {
+		/DefaultPlacement /East def
+	    } ifelse
+	} if
+
+	/OpenWindows.ScrollBar.RepeatDelay /tnt.scrollbar.repeatDelay
+	/integer /getvalue DefaultsService send {
+	    1000 mul timeval settimeval
+	    UserProfile  /ScrollThresh  3 -1 roll  put
+	} {
+	    /ScrollBar.RepeatDelay /scrollbar.repeatDelay
+	    /integer /getvalue DefaultsService send {
+		1000 mul timeval settimeval
+		UserProfile  /ScrollThresh  3 -1 roll  put
+	    } if
+	} ifelse
+
+	/OpenWindows.ScrollBar.LineInterval /tnt.scrollbar.lineInterval
+	/integer /getvalue DefaultsService send {
+	    1000 mul timeval settimeval
+	    UserProfile  /ScrollDelay  3 -1 roll  put
+	} {
+	    /ScrollBar.LineInterval /scrollbar.lineInterval
+	    /integer /getvalue DefaultsService send {
+		1000 mul timeval settimeval
+		UserProfile  /ScrollDelay  3 -1 roll  put
+	    } if
+	} ifelse
+    } def
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% Internal methods
+%
+
+    %
+    %
+    /invalidate {	% - => -
+	/invalidate super send
+	/InvalidateScrollbar self send
+    } def
+
+    %
+    % /validate shouldn't be necessary - done automatically in /Paint
+    %
+
+    /minsize { % - => minwidth minheight
+	AbbrevElevatorInfo begin
+	    ElevatorWidth ElevatorHeight
+	end
+	TransformSize
+    } def
+
+    % ClassVScrollbar
+    %
+    /preferredsize { % - => pwidth pheight
+	gsave
+	    /setdrawable self send
+	    FullElevatorInfo begin
+	        ElevatorWidth ElevatorHeight dxyforcepixel
+	    end
+	grestore
+	TransformSize
+    } def
+
+    /reshape { % x y w h => -
+	/InvalidateScrollbar self send
+	/reshape super send
+    } def
+
+    /set3D { % bool => -
+	/InvalidateScrollbar self send
+	/set3D super send
+    } def
+
+    /InvalidateScrollbar {
+	/ElevatorValid? unpromote
+    } def
+
+    /LocaleChanged {
+	% We don't want the scrollbar elevator to get the locale
+	% change,  but the scrollbar menu needs it...
+	/LocaleChanged /Menu self send send
+    } def
+
+    %  Validates the entire scrollbar.
+    %
+    /ValidateScrollbar { % - => -
+	gsave
+	    /setdrawable self send
+
+	    %
+	    % Class variables that need to be adjusted for current CTM
+	    % Take class variables, modify and promote them
+	    %
+	    /Width unpromote
+	    /Height unpromote
+	    /AnchorCableGap unpromote
+	    /ElevatorCableGap unpromote
+	    /AnchorHeight unpromote
+	    /FullHeight unpromote
+	    /AbbrevHeight unpromote
+
+	        /SelfSize self send dxyforcepixel
+	    /Height exch promote	% our size
+	    /Width exch promote
+	    /AnchorCableGap 0 AnchorCableGap dxyforcepixel exch pop promote
+	    /ElevatorCableGap 0 ElevatorCableGap dxyforcepixel exch pop promote
+	    /AnchorHeight 0 AnchorHeight dxyforcepixel exch pop promote
+	    /FullHeight 0 FullHeight dxyforcepixel exch pop promote
+	    /AbbrevHeight 0 AbbrevHeight dxyforcepixel exch pop promote
+
+	    % Create and position the anchors.  If we are an abbreviated
+	    % scrollbar, still create the anchors but position them off
+	    % the edge of the canvas so the rest of the layout continues
+	    % to work.  Also disable them, so they don't paint themselves.
+	    %
+	    /MinAnchor /NewAnchor self send promote
+	    /MaxAnchor /NewAnchor self send promote
+	    /TypeFromSize self send
+	    ElevatorType /Minimum eq {
+	        Height AnchorCableGap add 0 exch xyforcepixel exch pop
+		    /move MinAnchor call
+	        /Disable MinAnchor call
+	        AnchorCableGap AnchorHeight add neg 0 exch xyforcepixel exch pop
+		    /move MaxAnchor call
+	        /Disable MaxAnchor call
+	    } {
+	        Height AnchorHeight sub 0 exch xyforcepixel exch pop
+		    /move MinAnchor call
+	        1   0 exch dxyforcepixel exch pop 
+	            /move MaxAnchor call
+	    } ifelse
+
+	    % Create the cable.
+	    %
+	    /Cable /NewCable self send promote
+    
+	        /location MinAnchor call AnchorCableGap 1 add sub % ymin
+	            0 exch xyforcepixel exch pop		  % ymin
+	        /location MaxAnchor call AnchorCableGap add AnchorHeight add
+	            0 exch xyforcepixel exch pop		  % ymin ymax
+	    /setYextent Cable call			      	  % -
+    
+	    % Create the elevator and make its extent be related to
+	    % the extent of the Cable.
+	    %
+	    /Elevator /NewElevator self send promote
+	    /Yextent Cable call /ElevatorHeight Elevator call 1 sub add
+		0 exch xyforcepixel exch pop
+	        /setYextent Elevator call
+	    /ElevatorValid? true promote
+	grestore
+    } def
+
+    /setvisualstate { % state => -
+	dup VisualState ne {
+	    /setvisualstate super send
+	    /paint self send
+	} {
+	    pop
+	} ifelse
+    } def
+
+    /UpdateInternal {
+	/update Elevator call
+	/update Cable call
+	VisualState /Inactive eq {
+	    /PaintInactive self send
+	} if
+    } def
+
+    /update {
+	Valid? {
+	    gsave /setdrawable self send
+		/UpdateInternal self send
+	    grestore
+	} if
+    } def
+
+    /PaintInactive {
+	BackgroundColor setcolor
+	/bbox self send StippleRect
+    } def
+
+    % ClassVScrollbar
+    %
+    /Paint {
+	BackgroundColor /FillCanvas self send
+	ElevatorValid? not {
+	    /ValidateScrollbar self send
+	} if
+	/calculateposition Elevator call
+	/Paint MinAnchor call
+	/Paint MaxAnchor call
+	/Paint Elevator call
+	/Paint Cable call
+	VisualState /Inactive eq {
+	    /PaintInactive self send
+	} if
+    } def
+
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% Anchors.
+%
+    % ClassVScrollbar
+    %
+    /NewAnchor { % - => anchor
+	growabledict dup begin
+	    /Enabled?	true def
+	    /Pressed?	false def
+	    /Y		0 def
+
+	    /move { % y => -
+		/Y exch store
+	    } def
+
+	    /location { % - => Y
+		Y
+	    } def
+
+	    /containsxy? { % x y => bool
+		0 Y Width AnchorHeight pointinrect?
+	    } def
+
+	    /locatehit { % - => bool
+		MinAnchor? Yhit Y ge and {
+		    /HitType /TopAnchor promote true
+		} {
+		    MaxAnchor? Yhit Y AnchorHeight add lt and {
+			/HitType /BottomAnchor promote true
+		    } {
+			false
+		    } ifelse
+		} ifelse
+	    } def
+
+	    /MinAnchor? { currentdict MinAnchor eq } def
+	    /MaxAnchor? { currentdict MaxAnchor eq } def
+
+	    /Disable { % - => -
+		/Enabled? false store
+	    } def
+
+	    /newstate { % - => -
+		MinAnchor? /TopAnchor HitType eq and
+		MaxAnchor? /BottomAnchor HitType eq and
+		or				    % new-pressed
+		dup Pressed? ne {
+		    /Pressed? exch store
+		    gsave /setdrawable self send
+			Paint
+		    grestore
+		} {
+		    pop
+		} ifelse
+	    } def
+
+	    % ClassVAnchor
+	    %
+	    /Paint {
+		Enabled? {
+		    %.25 Y .5 sub Width 2 sub AnchorHeight
+		    0.25 Y Width 2 sub AnchorHeight
+		    Pressed? PaintBox
+		} if
+	    } def
+
+	end
+    } def
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% Elevators.
+%
+% Elevators are pseudo-objects.  TypeFromSize figures out what size
+% of elevator to use based on the size of the canvas, and stores that
+% in ElevatorType.  Then NewElevator uses that information to build
+% an elevator of the right type.
+%
+    /TypeFromSize { % - => - ; set scrollbar type
+	Height AbbrevHeight le {
+	    /Minimum
+	} {
+	    Height FullHeight lt {
+		/Abbreviated
+	    } {
+		/Default
+	    } ifelse
+	} ifelse
+	/ElevatorType exch promote
+    } def
+
+    % ClassVScrollbar
+    %
+    /NewElevator { % - => -
+	gsave
+	/setdrawable self send
+	growabledict dup begin
+	    ElevatorType /Minimum eq ElevatorType /Abbreviated eq or {
+		AbbrevElevatorInfo { def } forall
+	    } {
+		FullElevatorInfo { def } forall
+	    } ifelse
+
+	    %
+	    % The locations and distances copied from into our new
+	    % elevator dict need to be modified to represent exact
+	    % device pixels to reduce roundoff errors when scaled.
+	    %
+	        ElevatorWidth ElevatorHeight dxyforcepixel
+	    /ElevatorHeight exch def
+	    /ElevatorWidth exch def
+	    /DimpleOff		0 DimpleOff dxyforcepixel exch pop def
+	    /DownArrowOff	0 DownArrowOff dxyforcepixel exch pop def
+
+	    %
+	    % Define more (runtime) values for this elevator
+	    %
+	    /Ytop	0 def		% elevator top
+	    /Ybottom	0 def		% elevator bottom
+	    /Ymax	0 def		% Y for when elevator is at max
+	    /Ymin	0 def		% Y for when elevator is at min
+	    /X		Width ElevatorWidth sub 2 div 0 xyforcepixel pop def
+	    /State	null def
+	    /PaintState	nullproc def
+
+	    /Yextent { % - => min max
+		Ymin Ymax
+	    } def
+
+	    /setYextent { % min max => -
+		/Ymax exch def
+		/Ymin exch def
+	    } def
+
+	    /ElevatorUpPos { % - => y
+		Ytop DimpleOff 2 div sub
+	    } def
+
+	    /ElevatorDownPos { % - => y
+		Ybottom DimpleOff 2 div add
+	    } def
+
+	    /move { % y => -
+		/Ytop 1 index def
+		/Ybottom exch ElevatorHeight sub def
+	    } def
+
+	    /newstate { % - => -
+		HitType State ne {
+		    /State HitType store
+		    State currentdict exch known {
+			/PaintState State load store
+		    } {
+			/PaintState nullproc store
+		    } ifelse
+
+		    gsave /setdrawable self send
+			update
+		    grestore
+		} if
+	    } def
+
+	    % Calculate the elevator position based on the value of
+	    % Low, and the current size of the proportion
+	    % indicator, and move (not paint though) the elevator
+	    % to the new position.  This works for any elevator size.
+	    %
+	    /calculateposition { % - => -
+		Ymin Ymax 2 copy sub exch pop	    % yt ylength
+		Low 0 ne {
+		    Max ProportionSize sub dup 0 eq {
+			pop Max
+		    } if
+		    Low exch div dup 1 gt { pop 1 } if
+		} {
+		    0
+		} ifelse
+		mul sub 
+		0 exch xyforcepixel exch pop
+		move
+	    } def
+
+	    % Given a Y coordinate, calculate the corresponding
+	    % value for the scrollbar.  Basically the calculation is:
+	    % ((Ymin - Y) / (Ymin-Ymax)) * (Max - ProportionSize)
+	    %
+	    /calculatevalue { % Y => value
+		ElevatorHeight 2 div add	    % Y ; compensate for size
+		Ymin min			    % Y
+		Ymin exch sub			    % (Ymin-Y)
+		Ymin Ymax sub dup 0 eq {pop 1} if   % (Ymin-Y) (Ymin-Ymax)
+		div				    % <percentage-from-top>
+		Max ProportionSize sub dup 0 ne {   % <PCNT> size
+		    mul				    % value
+		} {
+		    0
+		} ifelse
+	    } def
+
+	    /locatehit { % - => bool
+		Yhit Ytop gt Yhit Ybottom lt or {
+		    false
+		} {
+		    Yhit Ytop DimpleOff sub ge {
+			/ElevatorUp
+		    } {
+			Yhit Ytop DownArrowOff sub lt {
+			    /ElevatorDown
+			} {
+			    /ElevatorDrag
+			} ifelse
+		    } ifelse
+		    /HitType exch promote
+		    true
+		} ifelse
+	    } def
+
+	    % Update the elevator.  This means erase the area between
+	    % where the elevator is NOW and where it's gonna be when
+	    % we're done updating.
+	    %
+	    /update { % - => -
+		Ybottom
+		Ytop calculateposition Ytop		    % oldbot otop ntop
+		2 copy gt {
+		    pop Ybottom				    % oldbot top bottom
+		} {					    % oldbot bottom top
+		    exch ElevatorHeight sub		    % oldbot top bottom
+		} ifelse
+		BackgroundColor setcolor		    % oldbot top bottom
+		-1 1 index ElevatorCableGap sub
+
+		0 -1 xyadd	% OLScaling: Need slightly larger erase area
+		moveto sub				    % oldbot height
+
+		ElevatorCableGap 2 mul add
+		    Width 2 add exch rect fill		    % oldbot
+		Paint
+
+		% At some scales, the elevator gets too close to the
+		% anchor.  This should probably be fixed.
+                ElevatorWidth lt {			    % -
+                    % repair damaged anchor
+                    /Paint MaxAnchor call
+                } if
+	    } def
+
+	    % ClassVScrollbar
+	    %
+	    /CharShowAt { % X Y char => -
+		3 1 roll round moveto show
+	    } def
+
+	    % ClassVElevator
+	    %
+	    3D? {
+		/Paint {
+		    GraphicFont setfont
+		    X Ytop 2 copy
+		    BG0 setcolor Light CharShowAt
+		    BG3 setcolor Shadow CharShowAt
+		    PaintState
+		} def
+
+		/ElevatorUp {
+		    X Ytop 2 copy 2 copy
+		    BG2 setcolor ArrowUp CharShowAt
+		    BG3 setcolor ULCorner CharShowAt
+		    BG0 setcolor LRCorner CharShowAt
+		} def
+
+		/ElevatorDown {
+		    X Ytop DownArrowOff sub 2 copy 2 copy
+		    BG2 setcolor ArrowDown CharShowAt
+		    BG3 setcolor ULCorner CharShowAt
+		    BG0 setcolor LRCorner CharShowAt
+		} def
+
+		/ElevatorDrag {
+		    X Ytop DimpleOff sub 2 copy
+		    BG3 setcolor DimpleL CharShowAt
+		    BG0 setcolor DimpleR CharShowAt
+		} def
+	    } {
+		/Paint {
+		    GraphicFont setfont
+		    2DFG setcolor
+		    X Ytop
+		    /PaintState load
+		    dup nullproc eq { pop Default } { exec } ifelse
+		} def
+
+		/Default {
+		    2DDefault CharShowAt
+		} def
+
+		/ElevatorUp {
+		    2DUp CharShowAt
+		} def
+
+		/ElevatorDown {
+		    2DDown CharShowAt
+		} def
+
+	    } ifelse
+	    % Give elevator initial state.
+	    %
+	    newstate
+	end
+	grestore
+    } def
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% Cables.
+%
+% A Cable knows how to paint itself optimally.  It will only paint
+% what's necessary.  In the old days it used to paint all the cable
+% and the proportion indicator every time, but that was too slow.
+% There is one cable object, and it keeps track of the part of the
+% cable that is the proportion indicator.
+%
+    /NewCable { % - => cable
+	growabledict dup begin
+	    /CableX	    Width 2 div store
+	    /PropLow	    0 def	% top of upper proportion indicator
+	    /PropHigh	    0 def	% bottom of lower
+%	    /Dark	    0 0 0 rgbcolor def
+%	    /Light	    .5 .5 .5 rgbcolor def
+	    /Ymin	    0 def
+	    /Ymax	    0 def
+
+
+	    %	The OLGUIFS says that the dark part of the cable should
+	    %	be BG3 for color/3D.
+	    /Dark  {
+		3D? { BG3 } { 2DFG } ifelse
+	    }  def
+
+
+	    %	The OLGUIFS doesn't give a color for the light part of the
+	    %	cable for color/3D (the illustration shows a BG/BG3 stipple.)
+	    %	BG2 seems to work pretty well, but something slightly darker
+	    %	would probably be better.  We can't just pick the color
+	    %	between BG and FG because it probably isn't in the cube,
+	    %	and we may end up with something that is too close to the
+	    %	dark section (BG3).
+	    /Light {
+		3D? {
+		    BG2
+		} {
+		    %	Pick a color half way between the foreground and
+		    %	the background colors and let the server deal with
+		    %	the appropriate stippling on a monochrome display.
+		    %
+		    %	Ok, we may lose slightly when using 2D on a color
+		    %	display (due to colorcube lookup), but it's a pretty
+		    %	rare case and the loss is usually pretty small...
+		    2DFG colorrgb 2DBG colorrgb
+		    3 {
+			4 -1 roll add 2 div
+			3 1 roll
+		    } repeat
+		    rgbcolor
+		} ifelse
+	    }  def
+
+	    /Yextent {
+		Ymin Ymax
+	    } def
+
+	    /setYextent { % min max => -
+		/Ymax exch def
+		/Ymin exch def
+	    } def
+
+	    % We know that we're not called until we've checked the
+	    % elevator and both anchors.  Therefore, our check is
+	    % simplified.
+	    %
+	    /locatehit { % - => -
+		Yhit /Ytop Elevator call gt {
+		    /HitType /PageUp promote true
+		} {
+		    Yhit /Ybottom Elevator call lt {
+			/HitType /PageDown promote true
+		    } {
+			false
+		    } ifelse
+		} ifelse
+	    } def
+
+	    % []---------xxxxxxxxx[ELEVATOR]xxxxxxxxxxxx---------[]
+	    % ^		 ^	  ^	    ^	       ^	 ^
+	    % |		 |	  |	    |	       |	 |
+	    % MinAnchor  PropMin  |	    ElevatorYbottom	 MaxAnchor
+	    %			  ElevatorYtop	       PropMax
+
+	    /update { % - => -
+		Paint
+	    } def
+
+	    /Paint { %
+		CalculateProportion
+		3 setlinewidth
+		Light setcolor
+		Ymin PropLow PaintRange
+		PropHigh Ymax PaintRange
+		Dark setcolor
+		PropLow /Ytop Elevator call ElevatorCableGap add PaintRange
+		/Ybottom Elevator call ElevatorCableGap sub PropHigh PaintRange
+	    } def
+
+	    % Paint a subsection of the cable ytop to ybottom.
+	    %
+	    /PaintRange {   % Ytop Ybottom => -
+		2 copy gt {
+		    round exch round exch
+		    CableX 2 index moveto
+		    sub 0 exch neg rlineto
+		    stroke
+		} {
+		    pop pop
+		} ifelse
+	    } def
+
+	    /ValueToY { % value => Y
+		Max 0 eq {
+		    pop Ymin
+		} {
+		    Ymin Ymax
+		    2 copy sub exch pop 3 -1 roll	    % yt range value
+		    Max div mul sub			    % Y
+		} ifelse
+	    } def
+
+	    % Calculate the proportion low/high Y value, taking into
+	    % consideration the fact that at least 3 pixels should show
+	    % off the top and bottom of the elevator.
+	    %
+	    /CalculateProportion { % - => -
+		/PropLow Low ValueToY
+		    /Ytop Elevator call 3 add max Ymin min store
+		/PropHigh High ValueToY
+		    /Ybottom Elevator call 3 sub min Ymax max store
+	    } def
+	end
+    } def
+
+    /SetProportion { % low high => -
+	HitType /ElevatorDrag ne {
+	    /PreviousLow Low store
+	} if
+	/High exch /RangeCheckValue self send store
+	/Low exch /RangeCheckValue self send store
+	/ProportionSize High Low sub store
+	/update self send
+    } def
+
+    /SetMax { % max => -
+	1 sub
+	dup 0 lt {
+	    pop 0
+	} if
+	/Max exch def
+    } def
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% Tracking.
+%
+% We are tracking two different things kinds of things.  We are
+% either tracking the elevator by dragging it or clicking line or
+% page motion, OR, we are tracking the anchors and supporting split
+% animation.
+
+    /TrackStartDict growabledict dup begin
+	/MotionEvents [ /TrackMotion /TrackStop ] def
+	/TimerEvents [ /TrackTimer /TrackStop ] def
+
+	/ElevatorDrag {
+	    pop
+	    //MotionEvents true
+	    /TrackMotion /HandlePreview SetHandler
+	    /TrackStop /StopElevatorDrag SetHandler
+	    /newstate Elevator call
+	} def
+
+	/ElevatorUp {
+	    HandleNotify
+	    //TimerEvents true
+	    /TrackTimer /HandleNotify SetHandler
+	    /TimerStarted? true promote
+	    BeginAutoRepeat
+	    /newstate Elevator call
+	} def
+	/ElevatorDown	//ElevatorUp def
+	/PageUp		//ElevatorUp def
+	/PageDown	//ElevatorUp def
+
+	/TopAnchor {
+	    pop //MotionEvents true
+	    /newstate MinAnchor call
+	    /TrackStop /MinAnchorStop SetHandler
+	} def
+	/BottomAnchor {
+	    pop //MotionEvents true
+	    /newstate MaxAnchor call
+	    /TrackStop /MaxAnchorStop SetHandler
+	} def
+
+	/Default {
+	    pop nullarray true
+	} def
+    end def
+
+    % Called when most kinds of tracking have stopped.  Anchors have
+    % their own stop methods.  All this does it turn off the timer
+    % and initializes the elevator and two anchors.
+    %
+    /StopTracking { % - => -
+	TimerStarted? {
+	    EndAutoRepeat
+	    /TimerStarted? unpromote
+	} if
+	/LastHitType HitType promote
+	/HitType unpromote
+	/TrackMotion null SetHandler
+	/TrackStop null SetHandler
+	/newstate Elevator call
+	/newstate MinAnchor call
+	/newstate MaxAnchor call
+    } def
+
+    /StopElevatorDrag { % event => -
+	/HandleNotify self send
+	/StopTracking self send
+    } def
+
+    % Called when we should begin auto repeating.  This is a
+    % subclasser method so that repeated scrolling can be controlled
+    % by the client-side, for better performance.
+    %
+    /BeginAutoRepeat { % - => -
+	ScrollThresh ScrollDelay /starttracktimer self send
+    } def
+
+    /EndAutoRepeat { % - => -
+	/stoptracktimer self send
+    } def
+
+    % We're stopping the tracking of one of the anchors.  If we end
+    % up in the anchor we started with, then we consider the anchor
+    % was pressed, and notify that way.  Otherwise, we consider if
+    % what we've done is a request to split, OR, a request to delete
+    % an existing split.
+    %
+    /MinAnchorStop { % event => -
+	dup					    % event event
+	/EventToXY self send			    % event x y
+	/containsxy? MinAnchor call {		    % event
+	    /HandleNotify self send		    % -
+	} if
+	/StopTracking self send
+    } def
+
+    /MaxAnchorStop { % event => -
+	dup					    % event event
+	/EventToXY self send			    % event x y
+	/containsxy? MaxAnchor call {		    % event
+	    /HandleNotify self send		    % -
+	} if
+	/StopTracking self send
+    } def
+
+    /PickOne { % choices => value
+	{
+	    exec {
+		exit
+	    } if
+	} forall
+    } def
+
+    % Locate a mouse hit, see which part of the scrollbar has been
+    % hit.  The last case should never really be executed, but, in
+    % case there is a problem, it's OK just to return true (no
+    % tracking will start, and the event will basically be ignored).
+    %
+    % The order in which we query the objects is important.  By the
+    % time we ask the Cable, we've already checked both anchors, and
+    % so that simplifies the cable's check greatly.
+    %
+    /LocateHit { % event => -
+	/EventToPos self send
+	/Yhit exch def
+	{ { /locatehit Elevator call }
+	  { /locatehit MinAnchor call }
+	  { /locatehit MaxAnchor call }
+	  { /locatehit Cable call }
+	  { true } } PickOne
+    } def
+
+    /TrackStart { % event => dependents bool
+	dup /Name get AdjustButton eq
+	VisualState /Active ne or {
+	    pop nullarray true
+	} {
+	    dup /LocateHit self send
+	    /SetWarpMethod self send
+	    TrackStartDict HitType get exec
+	} ifelse
+    } def
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% Cursor warping.
+%
+% When TrackStart is called, it initializes the warping mechanism with
+% the current method to use to warp the mouse.  Since warping happens
+% quite often, it's necessary to optimize this as well as possible.
+% Each of the methods takes in a Y value and updates it with the new
+% value to warp to.  Each returns true or false depending on whether
+% it was necessary to warp the mouse at all.
+%
+    /WarpMethodsDict growabledict dup begin
+	/ElevatorUp { % y => ny true
+	    pop /ElevatorUpPos Elevator call true
+	} def
+	/ElevatorDown { % y => ny true
+	    pop /ElevatorDownPos Elevator call true
+	} def
+	/PageDown { % y => ny true | false
+	    /Ybottom Elevator call dup 3 1 roll		% EB Y EB
+	    ge {					% EB
+		1 sub true				% ny true
+	    } {
+		pop false				% false
+	    } ifelse
+	} def
+	/PageUp { % y => ny true | false
+	    /Ytop Elevator call dup 3 1 roll		% ET Y ET
+	    le {					% ET
+		1 add true				% ny true
+	    } {
+		pop false				% false
+	    } ifelse
+	} def
+    end def
+
+    /SetWarpMethod { % - => -
+	WarpMethodsDict HitType 2 copy known {
+	    get /WarpCursor exch promote
+	} {
+	    pop pop /WarpCursor unpromote
+	} ifelse
+    } def
+
+    % Warp the cursor if it's still inside the scrollbar.  This
+    % assumes the current canvas is set up.
+    %
+    /MaybeWarpCursor { % - => -
+	/WarpCursor load nullproc ne {
+	    /setdrawable self send
+	    currentcursorlocation			    % cx cy
+	    2 copy 0 0 Width Height pointinrect? {	    % cx cy
+		WarpCursor {				    % cx ny
+		    setcursorlocation			    % -
+		} {
+		    pop
+		} ifelse
+	    } {
+		pop pop
+	    } ifelse
+	} if
+    } def
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% Notification.
+%
+% Call HandleNotify when the scrollbar "client" should be notified of
+% a definite new value.  Call HandlePreview when the elevator is being
+% dragged around.  In either case, HandleMotion is called to decide
+% what value to pass to the notifier.  HandleMotion is intended to be
+% subclassed when the default implementation is not good enough.  In
+% particular, clients that do not know ahead of time how big the next
+% page is (e.g., a text editor) can override HandleMotion not to update
+% the scrollbar automatically (allowing it the chance to update it with
+% correct parameters) and to pass its own parameters to the notifier.
+%
+    /EventToValue { % event => value
+	/EventToPos self send /calculatevalue Elevator call
+    } def
+
+    % Return what percent of the way down the cable this event has
+    % occurred at.  This is for here to top and top to here.
+    %
+    /EventToPercent { % event => percent
+	/Yextent Cable call 2 copy sub exch pop exch	% ev ydist YT
+	3 -1 roll /EventToPos self send			% ydist YT Y
+	sub exch div
+    } def
+
+    /HandleNotify { % event => -
+	/HandleMotion self send /notifier self send
+	/ExecuteNotifier self send
+    } def
+
+    /HandlePreview { % ev => -
+	/HandleMotion self send /previewer self send
+	/ExecuteNotifier self send
+    } def
+
+    /HandleMotion { % event => notify-args
+	HitType {
+	    /TopAnchor { pop 0 }
+	    /BottomAnchor { pop Max }
+	    /ElevatorUp { pop Low 1 sub  }
+	    /ElevatorDown { pop Low 1 add }
+	    /PageUp { pop PageDelta neg Low add }
+	    /PageDown { pop PageDelta Low add }
+	    /Previous { pop PreviousLow }
+	    /HereToTop /TopToHere /HereToLeft /LeftToHere {
+		/EventToPercent self send			% P
+		PageDelta mul					% lines
+		{/TopToHere /LeftToHere} HitType arraycontains? {
+		    neg
+		} if
+		Low add
+	    }
+	    /ElevatorDrag {
+		/EventToValue self send
+	    }
+	} case
+	/setvalue self send
+	/warpcursor self send
+	Low					% notify-args
+    } def
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% Help support.
+%
+    /helpkeyword { % event => string
+	/LocateHit self send
+	HitType {
+	    /TopAnchor		{(tnt.info:scrollbarTop)}
+	    /BottomAnchor	{(tnt.info:scrollbarBottom)}
+	    /ElevatorUp		{(tnt.info:scrollbarLineBackward)}
+	    /ElevatorDown	{(tnt.info:scrollbarLineForward)}
+	    /ElevatorDrag	{(tnt.info:scrollbarDrag)}
+	    /PageUp		{(tnt.info:scrollbarPageBackward)}
+	    /PageDown		{(tnt.info:scrollbarPageForward)}
+	    /Default		{HelpKeyword}
+	} case
+    } def
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% API methods.
+%
+    /setvalue { % value => -
+	/RangeCheckValue self send dup
+	    PageDelta add 1 sub /SetProportion self send
+    } def
+
+    /value { % - => value
+	Low
+    } def
+
+    /setparameters { % low viewsize max => -
+	/SetMax self send		% low viewsize
+	/PageDelta 1 index def		% low viewsize
+	1 index add 1 sub		% low high
+	/SetProportion self send
+    } def
+
+    /parameters { % - => low high max
+	Low PageDelta Max 1 add
+    } def
+
+    /motion { % - => motion
+	/HitType promoted? { HitType } { LastHitType } ifelse
+    } def
+
+    /warpcursor { % - => -
+	gsave
+	    /MaybeWarpCursor self send
+	grestore
+    } def
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% Demo method.
+%
+    IncludeDemos? {
+	/SBDemoCanvas ClassCanvas []
+	classbegin
+	    /String	nullstring def
+	    /TextFont	/LucidaSans-Italic findfont
+			100 scalefont def
+	    /FG		0 0 1 rgbcolor def
+
+	    /Retained true def
+	    /Mapped false def
+	    /Transparent false def
+
+	    /dest null def
+
+	    /Paint { % - => -
+		BackgroundColor setcolor /bbox self send rectpath fill
+		TextFont setfont
+		FG setcolor ShowString
+	    } def
+
+	    /updatedemo { % value sbar => -
+		gsave /setdrawable self send
+		    pop
+		    BackgroundColor /FillCanvas self send
+		    TextFont setfont
+		    cvi 3 string cvs /String exch promote
+		    FG setcolor ShowString
+		grestore
+		/dest self send null ne { /paint dest send } if
+	    } def
+
+	    /ShowString { % - => -
+		/size self send 2 div exch 2 div exch 30 sub moveto
+		String cshow
+	    } def
+
+	    % class SBDemoCanvas
+	    %
+	    /preferredsize {
+		gsave
+		TextFont setfont
+		% when stringwidth is fixed someone can remove the 20 add...
+		(100) stringwidth pop 20 add  125
+		grestore
+		TransformSize
+	    } def
+
+	    /setdest {
+		/dest exch promote
+	    } def
+
+	classend def
+
+	/DisplayCanvas ClassCanvas []
+	classbegin
+
+	    /src null def
+
+	    % class DisplayCanvas
+	    %
+	    /preferredsize {
+		/preferredsize src send
+	    } def
+
+	    /setsrc { % source-buffer => -
+		/src exch promote
+	    } def
+
+	    /reshape {
+		src null ne { 4 copy { reshape paint } src send} if
+		/reshape super send
+	    } def
+
+	    /Paint {
+		src imagecanvas
+	    } def
+
+	classend def
+
+	/demo { % - => window scrollbar
+	    100 dict begin % localdict
+		/sb framebuffer /new self send def
+
+		/disp framebuffer /new DisplayCanvas send def
+		/can framebuffer /new SBDemoCanvas send def
+
+		can /setsrc disp send
+		disp /setdest can send
+
+		0 10 101 /setparameters sb send
+
+		can /settarget sb send
+		/updatedemo /setnotifier sb send
+		/updatedemo /setpreviewer sb send
+
+		37 dup /setvalue sb send
+		null /updatedemo can send
+
+		/win disp framebuffer /new ClassBaseWindow send def
+		/East sb /addclient win send
+		/Footer? false /setattribute win send
+
+		/BeginLocale win send
+		ClassName (% Demo) /tnt dgettext sprintf
+		/EndLocale win send
+		dup /setlabel win send
+		dup /seticonlabel win send
+		/new ClassEventMgr send
+		dup /ProcessName 4 -1 roll put
+		/place win send
+		/activate win send
+		/map win send
+
+		win sb
+	    end % localdict
+	} def
+    } if
+
+classend def
+
+/ClassHScrollbar [ClassVScrollbar] []
+classbegin
+    /ObjectRotation 90 def
+    /ObjScaleX -1.0 def
+
+    /ScrollbarMenus growabledict def
+
+    /ScrollbarMenuData { % (actually data stored as an executable array)
+	% C-locale text:  notifier key:	help key:
+	{ (Here to Left)  /HereToLeft	(tnt.info:scrollbarHereToLeft) }
+	{ (Left to Here)  /LeftToHere	(tnt.info:scrollbarLeftToHere) }
+	{ (Previous)	  /Previous	(tnt.info:scrollbarPrevious)  }
+    } def
+
+    IncludeDemos? {
+	/demo { % - => window scrollbar
+	    100 dict begin % localdict
+		/sb framebuffer /new self send def
+		/can framebuffer /new SBDemoCanvas send def
+		/disp framebuffer /new DisplayCanvas send def
+
+		disp /setdest can send
+		can /setsrc disp send
+
+		0 10 101 /setparameters sb send
+
+		can /settarget sb send
+		/updatedemo /setnotifier sb send
+		/updatedemo /setpreviewer sb send
+
+		37 dup /setvalue sb send
+		null /updatedemo can send
+
+		/win disp framebuffer /new ClassBaseWindow send def
+		/South sb /addclient win send
+		/Footer? false /setattribute win send
+
+		/BeginLocale win send
+		ClassName (% Demo) /tnt dgettext sprintf
+		/EndLocale win send
+		dup /setlabel win send
+		dup /seticonlabel win send
+		/new ClassEventMgr send
+		dup /ProcessName 4 -1 roll put
+		/place win send
+		/activate win send
+		/map win send
+
+		win sb
+	    end % localdict
+	} def
+    } if
+
+classend def
+
+ClassVScrollbar /addclient DefaultsService send

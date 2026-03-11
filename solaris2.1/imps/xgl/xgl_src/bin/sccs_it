@@ -1,0 +1,72 @@
+#! /bin/csh -f
+set YEAR=19`date '+%y'`
+
+foreach file ($argv)
+	set ok = 0
+	if($file:e =~ cc) then
+		cat <<-END- >/tmp/sccs$$
+/*
+ * Copyright (c) $YEAR by Sun Microsystems, Inc.
+ */
+
+#pragma ident	"%Z%%M%	%I%	%E% SMI"	/* SOURCE	*/
+
+-END-
+		set ok = 1
+	else if($file:e =~ c) then
+		cat <<-END- >/tmp/sccs$$
+/*
+ * Copyright (c) $YEAR by Sun Microsystems, Inc.
+ */
+
+#pragma ident	"%Z%%M%	%I%	%E% SMI"	/* SOURCE	*/
+
+-END-
+		set ok = 1
+	else if($file:e =~ h) then
+		set hname = $file:t
+		set hname = $hname:r
+		set chname = `echo $hname | tr "[a-z]" "[A-Z]"`
+		set chname = `echo "$chname"_H`
+		cat <<-END- >/tmp/sccs$$
+/*
+ * Copyright (c) 1992 by Sun Microsystems, Inc.
+ */
+
+#ifndef _XGLI_$chname
+#define _XGLI_$chname
+
+#pragma ident	"%Z%%M%	%I%	%E% SMI"	/* SOURCE	*/
+
+-END-
+		set ok = 1
+	else if($file:e =~ mk) then
+		cat <<-END- >/tmp/sccs$$
+#
+# %Z%%M% %I% %E% SMI
+#
+-END-
+		set ok = 1
+	else if($file =~ [m,M]akefile) then
+		cat <<-END- >/tmp/sccs$$
+#
+# %Z%%M% %I% %E% SMI
+#
+-END-
+		set ok = 1
+	else
+		echo "I don't know how to sccsatize $file"
+		echo "A typical SCCS ID is: %Z%%M% %I% %E% SMI"
+	endif
+
+	if ($ok == 1) then
+		cat $file >> /tmp/sccs$$
+		if ($file:e =~ h) then
+			cat <<-END- >> /tmp/sccs$$
+
+#endif  /* _XGLI_$chname */
+-END-
+		endif
+		mv /tmp/sccs$$ $file
+	endif
+end

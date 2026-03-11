@@ -1,0 +1,635 @@
+.\" @(#)xgl_triangle_list.3 1.16 92/10/22 SMI;
+.so man3/xgl.macs
+.TH xgl_triangle_list 3 "7 December 1992" "XGL Release 3.0" "XGL Graphics Library"
+.SH NAME
+xgl_triangle_list \- draws a triangle list
+.SH SYNOPSIS
+.nr F1 \w'Xgl_tlist_flags     'u
+.nr F2 \w'*facets,     'u
+.ta .25i +\n(F1u +\n(F2u
+.B "#include\ <xgl/xgl.h>"
+.LP
+.nf
+.IP \fBvoid\fP 5
+.B xgl_triangle_list (
+.B	Xgl_ctx	ctx,
+.B	Xgl_facet_list	*facets,
+.B	Xgl_pt_list	*pl,
+.B	Xgl_tlist_flags	flags );
+.fi
+.SH DESCRIPTION
+.\" indexing
+.IX xgl_triangle_list
+.IX Operator xgl_triangle_list
+.IX Primitive xgl_triangle_list
+.\" also index on other Primary index terms
+.IX "Triangle Strip" xgl_triangle_list
+.IX "Triangle Star" xgl_triangle_list
+.IX "Triangles, independent list" xgl_triangle_list
+.LP
+.SS Purpose
+This operator draws a triangle list according
+to the parameter list and the graphics state described in
+the \s-13D\s0 Context \fIctx\fP.
+Only \s-13D\s0 Contexts can be used with this operator.
+All of the Context attributes that directly affect the
+display of triangle lists are listed in the
+\s-2\fBSEE ALSO\fP\s0 section below.
+.LP
+A triangle list is defined by a single point list
+containing at least three vertices.
+It may be composed of a series of connected triangles
+arranged as a triangle strip, or a series of
+connected triangles arranged as a triangle star, or
+a series of unconnected \fIindependent\fP triangles.
+.LP
+The first three vertices from the point list define a triangle.
+To produce a \fItriangle strip\fP, each additional vertex replaces
+the \fIoldest vertex\fP from the previous triangle thus
+defining a new adjoining triangle.  To produce a \fItriangle star\fP,
+the new vertex replaces the \fIsecond oldest vertex\fP, again
+defining an adjoining triangle.  Finally, to produce
+\fIindependent triangles\fP, each set of three vertices define a
+new triangle which (probably) will not be adjoining with
+the previous one.
+Flags, either passed to this primitive via the \fIflags\fP
+parameter or supplied in the flag word within the vertex data,
+determine whether the geometry produces a strip, star,
+independent triangles, or a combination of the three.
+.LP
+More precisely, a triangle list consists of
+an ordered list of (\fIn\fP\(pl2) vertices,
+{\fBv\fP\d\s-40\s0\u\ ,
+\fBv\fP\d\s-41\s0\u\ , ...\ , \fBv\fP\d\s-4\fIn\fP\(pl1\s0\u\ },\ 
+\fIn\fP\ >\ 1.  
+The edges for the first triangle lie between the vertices
+[\fBv\fP\d\s-40\s0\u, \fBv\fP\d\s-41\s0\u\ ],
+[\fBv\fP\d\s-41\s0\u, \fBv\fP\d\s-42\s0\u\ ], and
+[\fBv\fP\d\s-40\s0\u, \fBv\fP\d\s-42\s0\u\ ],
+respectively.
+For triangle stars and strips and for \fIi\fP \(eq 3, 4, ...\ , \fIn\fP\(pl1,
+each vertex \fBv\fP\d\s-4\fIi\fP\s0\u replaces one vertex from
+the previous triangle. 
+This new vertex forms two new edges with the two vertices
+remaining from the previous triangle.
+They are used to form a new triangle that adjoins the previous one.
+In these two cases,
+\s-1XGL\s0 allows each new vertex \fBv\fP\d\s-4\fIi\fP\s0\u\ 
+to replace one of two different vertices from the previous
+triangle \(em the oldest vertex from that triangle,
+\fBv\fP\d\s-4\fIi\fP\(mi2\s0\u\ , or the second oldest vertex, 
+\fBv\fP\d\s-4\fIi\fP\(mi1\s0\u\ .
+The first case produces a \fItriangle strip\fP that is identical to
+that produced by the primitive
+.BR xgl_\%triangle_\%strip (3) .
+The second case produces a \fItriangle star\fP.
+For independent triangles and for \fIi\fP \(eq 3, 6, 9, 12, ...\ , \fIn\fP\(mi1,
+each set of three vertices
+{\fBv\fP\d\s-4\fIi\fP\s0\u,
+\fBv\fP\d\s-4\fIi\fP\(pl1\s0\u,
+\fBv\fP\d\s-4\fIi\fP\(pl2\s0\u}
+produces a new triangle.
+.LP
+Assuming that there is no intermixing of strips, stars, and
+independent triangles within the same triangle_list, and assuming
+there are \fIn\fP\(pl2 vertices, 
+{\fBv\fP\d\s-40\s0\u\ ,
+\fBv\fP\d\s-41\s0\u\ , ...\ , \fBv\fP\d\s-4\fIn\fP\(pl1\s0\u\ },\ 
+the following triangles will be produced in the three different cases:
+.LP
+.RS
+Triangle Strip (\fIreplace oldest\fP) \-
+.IP
+\fIn\fP
+triangles, \fBt\fP\d\s-40\s0\u\ , \fBt\fP\d\s-41\s0\u\ , ...\ ,
+\fBt\fP\d\s-4\fIn\fP\(mi1\s0\u\ composed of the following vertices: 
+.br
+{\fBv\fP\d\s-40\s0\u\ , \fBv\fP\d\s-41\s0\u\ , \fBv\fP\d\s-42\s0\u\ },\ 
+{\fBv\fP\d\s-41\s0\u\ , \fBv\fP\d\s-42\s0\u\ , \fBv\fP\d\s-43\s0\u\ },\ 
+{\fBv\fP\d\s-42\s0\u\ , \fBv\fP\d\s-43\s0\u\ , \fBv\fP\d\s-44\s0\u\ },\ ...\ ,\ 
+{\fBv\fP\d\s-4\fIn\fP\(mi1\s0\u\ , \fBv\fP\d\s-4\fIn\fP\s0\u\ ,
+\fBv\fP\d\s-4\fIn\fP\(pl1\s0\u\ }\ .
+.LP
+Triangle Star (\fIreplace second oldest\fP) \-
+.IP
+\fIn\fP
+triangles, \fBt\fP\d\s-40\s0\u\ , \fBt\fP\d\s-41\s0\u\ , ...\ ,
+\fBt\fP\d\s-4\fIn\fP\(mi1\s0\u\ composed of the following vertices: 
+.br
+{\fBv\fP\d\s-40\s0\u\ , \fBv\fP\d\s-41\s0\u\ , \fBv\fP\d\s-42\s0\u\ },\ 
+{\fBv\fP\d\s-40\s0\u\ , \fBv\fP\d\s-42\s0\u\ , \fBv\fP\d\s-43\s0\u\ },\ 
+{\fBv\fP\d\s-40\s0\u\ , \fBv\fP\d\s-43\s0\u\ , \fBv\fP\d\s-44\s0\u\ },\ ...\ ,\ 
+{\fBv\fP\d\s-40\s0\u\ , \fBv\fP\d\s-4\fIn\fP\s0\u\ ,
+\fBv\fP\d\s-4\fIn\fP\(pl1\s0\u\ }\ .
+.LP
+Independent Triangles (\fIrestart every third vertex\fP) \-
+.IP
+(\fIn\fP\(pl2)/3
+triangles, \fBt\fP\d\s-40\s0\u\ , \fBt\fP\d\s-41\s0\u\ , ...\ ,
+\fBt\fP\d\s-4(\fIn\fP\(pl2)/3\s0\u\ composed of the following vertices: 
+.br
+{\fBv\fP\d\s-40\s0\u\ , \fBv\fP\d\s-41\s0\u\ , \fBv\fP\d\s-42\s0\u\ },\ 
+{\fBv\fP\d\s-43\s0\u\ , \fBv\fP\d\s-44\s0\u\ , \fBv\fP\d\s-45\s0\u\ },\ 
+{\fBv\fP\d\s-46\s0\u\ , \fBv\fP\d\s-47\s0\u\ , \fBv\fP\d\s-48\s0\u\ },\ ...\ ,\ 
+{\fBv\fP\d\s-4\fIn\fP\(mi1\s0\u\ , \fBv\fP\d\s-4\fIn\fP\s0\u\ ,
+\fBv\fP\d\s-4\fIn\fP\(pl1\s0\u\ }\ .
+.RE
+.LP
+Bits within the flag associated with each vertex 
+or within the \fIglobal\fP
+flag word, \fIflags\fP, passed as a parameter determine 
+how the vertices are used to create triangles (see discussion
+of vertex flags in \fBExecution\fP section or discussion
+about \fIflags\fP parameter below).
+Triangle strips, stars and independent triangles may be
+intermixed within the same strip. 
+To do this, the application must set the per-vertex
+flags appropriately (again, see \fBExecution\fP section below).
+.LP
+.SS Parameters
+.IP \fIfacets\fP
+A pointer to an \fIXgl_facet_list\fP structure, which is defined as:
+.so man3/xgl_facet_list.so
+.IP
+\fIfacets\(->facet_type\fP is any one of \s-2XGL_\%FACET_\%NONE\s0,
+\s-2XGL_\%FACET_\%COLOR\s0, \s-2XGL_\%FACET_\%NORMAL\s0, or
+\s-2XGL_\%FACET_\%COLOR_\%NORMAL\s0.
+The value of this field determines the interpretation of the union
+\fIfacets\(->facets\fP, which points to the first element of an
+array of facet information.
+For example, if \fIfacets\(->facet_type\fP is
+\s-2XGL_\%FACET_\%COLOR\s0, \fIfacets\(->facets.color[i]\fP
+should be the data for the \fIi'th\fP Xgl_color_facet.
+.IP
+The array of facet data is assumed to be \fIfacets\(->num_facets\fP
+elements long with the data in the \fIi'th\fP
+facet corresponding to triangle \fBt\fP\d\s-4\fIi\fP\s0\u\. 
+However, if the parameter \fIflags\fP
+has the \s-2XGL_\%TLIST_\%FLAG_\%IS_\%PLANAR\s0
+flag set, then only the first facet in the facet list
+will be used to specify the facet characteristics for
+all of the triangles \(mi the remainder of the facet
+list (if it exists) will be ignored.
+.IP
+The \fIfacets\fP information is \fBnot\fP used to draw the triangles
+if either \fIfacets\fP is \s-2NULL\s0 or
+.br
+\fIfacets\(->facet_type\fP
+is \s-2XGL_\%FACET_\%NONE\s0.
+Also, if
+\s-2XGL_\%TLIST_\%FLAG_\%IS_\%PLANAR\s0
+is not set,
+the facet information is ignored if \fIfacets\(->num_facets\fP
+is less than \fIpl\(->num_pts\fP \(mi 2, and if it is
+set, the facet information is ignored if
+\fIfacets\(->num_facets\fP is less than 1.
+.IP \fIpl\fP
+A pointer to an \fIXgl_pt_list\fP structure, which is defined as:
+.so man3/xgl_pt_list.so
+.IP
+\fIpl\(->pt_type\fP specifies the type of the points in \fIpl\(->pts\fP.
+.IP
+\fIpl\(->bbox\fP specifies a bounding box for the triangle list.
+This parameter is either \s-2NULL\s0, or it is the bounding box
+around all of the points in \fIpl\(->pts\fP.
+The bounding box information is used to optimize clipping and
+also to simplify rendering when its projection on the view
+surface is small.
+(See
+.BR \s-2XGL_\%CTX_\%THRESHOLD (3)\s0 .)
+.IP
+If the application does not want to provide bounding box information,
+\fIbbox\fP can be \s-2NULL\s0.
+If the bounding box is given, it is the application's responsibility
+to ensure that it is correct.
+.IP
+In releases of \s-1XGL\s0 before 3.0, if an application provided a bounding
+box, then \fIbbox\fP was a pointer to a structure of type Xgl_bbox.
+\s-1XGL\s0 3.0 still supports this approach for backward compatibility, but
+applications now can store bounding box information in any of six new
+structures, which are similar to Xgl_bbox:
+.sp .5
+.RS 15
+.nf
+Xgl_bbox_i2d
+Xgl_bbox_f2d
+Xgl_bbox_f3d
+Xgl_bbox_status
+Xgl_bbox_d2d
+Xgl_bbox_d3d
+.fi
+.RE
+.IP
+In place of a structure of type Xgl_bbox, an application can use one of
+the above structures.  For example, if an application uses a variable
+called bbox_f2d of type Xgl_bbox_f2d, it needs to cast the pointer
+to this structure using (Xgl_bbox *) (&bbox_f2d) before passing the
+information to \s-1XGL\s0.
+.IP
+\fIpl\(->num_pts\fP is the number of points in the array \fIpts\fP.
+Specifically, it is the number of vertices in the triangle list.
+Note that it is \fBnot\fP the number of triangles.
+.IP
+\fIpl\(->pts\fP is a union of pointers, one of which points to the
+array of vertex data that make up the triangle(s).
+The value of \fIpl\(->pt_type\fP determines the interpretation of this union.
+.IP
+For further details on this union of pointers and the effect of
+\fIpl\(->pt_type\fP and \fIfacets\(->facet_type\fP on how facets
+are colored, see
+.BR xgl_\%polygon (3) .
+These details are the same for all primitives that draw polygonal
+surfaces.
+.IP \fIflags\fP 
+A flag word of type Xgl_tlist_flags containing bits specifying the \fIglobal\fP
+characteristics of the triangle list.  \fIGlobal\fP
+characteristics are those that are common to the
+entire point list passed to the primitive.
+.IP
+Information in this flag word overrides any conflicting information
+provided by per-vertex flags (if available \(mi see discussion about
+vertex flags in \fBExecution\fP section below).
+.IP
+\fIXgl_tlist_flags\fP is specified as an enumerated type, but it actually
+contains some mutually exclusive values and some non-mutually exclusive
+values that may be OR'd together.
+.IP
+The mutually exclusive flags are:
+.sp .2
+.RS 7.35
+.IP \s-2XGL_\%TLIST_\%FLAG_\%USE_\%VTX_\%FLAGS\s0 5
+No global information
+is given about how the triangles are formed from the point list. Instead,
+per-vertex flags are used to define how each triangle is composed.
+.RS
+.IP a. 3
+If this flag is set, then the vertex data \fBmust\fP contain
+flag information (i.e. the ordering of the vertices in
+each triangle will be determined on a per-triangle
+basis).  In order to use per-vertex flags with the
+xgl_triangle_list, this flag \fBmust be set\fP.
+.IP b. 3
+If this flag is not set, then per-vertex flags are not
+required and either
+\s-2XGL_\%TLIST_\%FLAG_\%TRI_\%STRIP\s0, 
+\s-2XGL_\%TLIST_\%FLAG_\%TRI_\%STAR\s0, or 
+\s-2XGL_\%TLIST_\%FLAG_\%TRI_\%RESTART\s0
+will be set. 
+In fact, if this flag is not set \fBand\fP per-vertex flags
+are present, the per-vertex bits controlling the triangle
+type will be ignored (the edge flag bits can still be used, however).
+.RE
+.IP \s-2XGL_\%TLIST_\%FLAG_\%TRI_\%STRIP\s0 5
+All points in the point list are used to create a triangle strip (replace
+oldest vertex).
+.IP \s-2XGL_\%TLIST_\%FLAG_\%TRI_\%STAR\s0 5
+All points in the point list are used to create a triangle star (replace
+second-oldest vertex).
+.IP \s-2XGL_\%TLIST_\%FLAG_\%TRI_\%RESTART\s0 5
+Every third vertex in the point list is a restart vertex for a new
+triangle (this produces a batch of independent triangles).
+.RE
+.IP
+The non-mutually exclusive flags are:
+.sp .2
+.RS 7.35
+.IP \s-2XGL_TLIST_FLAG_EDGES_ON\s0 5
+When set, and when per-vertex edge flags exist, causes all edges within
+the triangle star to be drawn if the Context edge flag,
+.BR \s-2XGL_\%CTX_\%SURF_\%EDGE_\%FLAG (3)\s0
+is also set.
+Both internal and non-internal edges will be drawn where "internal"
+edges are those marked with either the \s-2XGL_\%EDGE_\%IS_\%INTERNAL\s0
+or the \s-2XGL_\%PREV_\%EDGE_\%IS_\%INTERNAL\s0 flag bit.
+.IP
+If this bit is not set, then edges will be drawn if the per-vertex edge
+flag bits are set, the per-vertex internal edge flag bits are cleared,
+and the Context edge flag,
+.BR \s-2XGL_\%CTX_\%SURF_\%EDGE_\%FLAG (3)\s0
+is set.
+.IP \s-2XGL_TLIST_FLAG_IS_PLANAR\s0 5
+All triangles defined by the point list are assumed to be co-planar.
+This is a hint to, perhaps, allow for optimizations within \s-1XGL\s0's
+lighting calculations.
+.IP
+If this flag is set, then only the first facet in the
+facet list will be used for facet information \(mi the
+remainder of the facet list (if it exists) will be
+ignored.
+.RE
+.sp .3
+.RS 7.35
+.nf
+\s-2XGL_TLIST_FLAG_FN_CONSISTENT\s0
+\s-2XGL_TLIST_FLAG_FN_NOT_CONSISTENT\s0
+\s-2XGL_TLIST_FLAG_FN_CONSISTENT_CW\s0
+\s-2XGL_TLIST_FLAG_FN_CONSISTENT_CCW\s0
+.fi
+.IP "" 5
+Setting the \s-2XGL_TLIST_FLAT_FN_CONSISTENT\s0 flag indicates
+whether the direction of facet normal and the order in which
+the points are given are consistent for all triangles within the list.
+.IP
+In a right-handed coordinate system, the order of the points
+implies a facet normal that is calculated as follows:
+.sp .3v  
+.in +0.5i
+implied facet normal = v1v2 \(mu v1v3
+.in -0.5i
+.IP
+A user-provided facet normal indicates the front face
+of a triangle.
+Call a group of triangles \s-2XGL_TLIST_FLAG_FN_CONSISTENT\s0 if
+either of the following is true:
+.sp .5v  
+.in +0.5i
+.ta +0.2i
+.ti -0.2i
+\(bu    The front of the triangle chosen by the user-provided facet
+normal always \fIagrees\fP with the front chosen by the implied
+facet normal.
+.sp .5v
+.ti -0.2i
+\(bu    The front chosen by the user-provided facet normal
+always \fIdisagrees\fP with that chosen by the implied facet normal.
+.IP
+Call a group of triangles \s-2XGL_TLIST_FLAG_FN_NOT_CONSISTENT\s0 if
+neither of the above conditions holds.
+That is, for some triangles, there is agreement; for others, there is
+disagreement.
+.IP
+\s-2XGL_\%TLIST_\%FLAG_\%FN_\%CONSISTENT_\%CW\s0 and
+\s-2XGL_\%TLIST_\%FLAG_\%FN_\%CONSISTENT_\%CCW\s0
+specify whether the vertices of all triangles are
+ordered in clockwise or counter-clockwise order.  A clockwise ordering
+indicates that the facet normal of the triangle was obtained by taking
+the cross product of v1v2 and v1v3 (assuming a
+right-handed coordinate system).  A counter-clockwise ordering
+means the facet normal was calculated by taking the negative of
+the cross product of v1v2 and v1v3.  Note that if per-vertex
+flags are being used for the triangle list
+(\s-2XGL_\%TLIST_\%FLAG_\%USE_\%VTX_\%FLAGS\s0
+is set) then setting \s-2XGL_\%TLIST_\%FLAG_\%FN_\%CONSISTENT_\%CW\s0 or
+\s-2XGL_\%TLIST_\%FLAG_\%FN_\%CONSISTENT_\%CCW\s0 has no effect.
+The per-vertex \s-2XGL_\%FACE_\%IS_\%CCW\s0 flag is used instead.
+.IP
+The default is \s-2XGL_TLIST_FLAG_FN_NOT_CONSISTENT\s0.
+.IP
+Setting this flag with \s-2XGL_TLIST_FLAG_FN_CONSISTENT\s0
+gives better performance on some devices.
+Consult your accelerator guide for details.
+.RE
+.IP
+If the parameter \fIflags\fP is \s-2NULL\s0, then the following defaults apply:
+.LP
+.RS 7.35
+.IP 1. 3
+The triangle list is composed of a chain of independent
+triangles (restart every third vertex) whose per-vertex flag bits
+controlling triangle type are \fBignored\fP.
+.IP 2. 3
+The per-vertex edge flag bits, if available, can still
+be used.  An edge will be drawn if its corresponding
+edge flag bit is set, the corresponding internal edge
+flag bit is cleared, and the Context edge flag,
+.BR \s-2XGL_\%CTX_\%SURF_\%EDGE_\%FLAG (3)\s0 ,
+is set.
+.IP 3. 3
+The triangles are not assumed to be co-planar.
+.RE
+.LP
+.SS Execution
+.LP
+If points with per-vertex flag information are used \fBand\fP the flag
+\s-2XGL_\%TLIST_\%FLAG_\%USE_\%VTX_\%FLAGS\s0
+within the \fIflags\fP parameter is set,
+several bits within the per-vertex flag determine
+rendering characteristics on a per-triangle basis.
+.LP
+\s-2XGL_DRAW_EDGE (0x1)\s0
+.br
+\s-2XGL_DRAW_PREV_EDGE (0x2)\s0
+.IP
+These bits control edge drawing as shown below.  They will
+be used to turn on specifically marked edges when the Context
+edge flag,
+.BR \s-2XGL_\%CTX_\%SURF_\%EDGE_\%FLAG (3)\s0 ,
+is also set.
+.IP
+For vertex
+\fBv\fP\d\s-40\s0\u ,
+the edge flag bits are ignored.
+.in -.25i
+.IP
+For vertex
+\fBv\fP\d\s-41\s0\u\ ,
+the edge flag bit
+\s-2XGL_DRAW_EDGE\s0
+(0x1) controls the edge
+[\fBv\fP\d\s-40\s0\u\ , \fBv\fP\d\s-41\s0\u\ ],
+while the bit
+\s-2XGL_DRAW_PREV_EDGE\s0
+(0x2) is ignored.
+.IP
+For vertices \fBv\fP\d\s-4\fIi\fP\s0\u\ ,
+\fIi\fP\ \(eq\ 2 to \fIn\fP\(pl1, both
+edge flag bits are used for the case of triangle strip and
+triangle star rendering.
+For a triangle strip, the flag bit
+\s-2XGL_\%DRAW_\%EDGE\s0 controls the edge
+[\fBv\fP\d\s-4\fIi\fP\(mi1\s0\u\ , \fBv\fP\d\s-4\fIi\fP\s0\u\ ]
+while the bit \s-2XGL_\%DRAW_\%PREV_\%EDGE\s0
+controls the edge
+[\fBv\fP\d\s-4\fIi\fP\(mi2\s0\u\ , \fBv\fP\d\s-4\fIi\fP\s0\u\ ].
+For a triangle star, the flag bit \s-2XGL_\%DRAW_\%EDGE\s0
+(0x1) controls the edge
+[\fBv\fP\d\s-4\fIi\fP\(mi1\s0\u\ , \fBv\fP\d\s-4\fIi\fP\s0\u\ ]
+as before.
+However, the bit \s-2XGL_\%DRAW_\%PREV_\%EDGE\s0
+(0x2) controls the edge
+[\fBv\fP\d\s-4\fIoldest\fP\s0\u\ , \fBv\fP\d\s-4\fIi\fP\s0\u\ ].
+\fBv\fP\d\s-4\fIoldest\fP\s0\u\  is the oldest vertex retained
+from the previous triangle in creating the  \fIi\u\s-4th\s0\d\fP\  triangle.
+.IP
+For vertices \fBv\fP\d\s-4\fIi\fP\s0\u\ ,
+\fIi\fP\ \(eq\ 2 to \fIn\fP\(pl1, with
+a set of independent triangles
+the edge bits are used as they are with triangle strips
+with the following exception:
+.RS 10
+.IP \(bu 2
+Every time a triangle is
+restarted, the first vertex is treated as
+\fBv\fP\d\s-40\s0\u (i.e. its per-vertex flags are ignored, see above),
+the second vertex is treated as
+\fBv\fP\d\s-41\s0\u\ (i.e. only the
+\s-2XGL_\%DRAW_\%EDGE\s0
+bit is used),
+and the third vertex is treated as
+\fBv\fP\d\s-42\s0\u\ (see above).
+.RE
+.LP
+\s-2XGL_TRIANGLE_STRIP (0x4)\s0
+.br
+\s-2XGL_TRIANGLE_STAR (0x8)\s0
+.br
+\s-2XGL_TRIANGLE_RESTART (0x0)\s0
+.IP
+These bits control the type of triangles created by the list. 
+They allow for the intermixing of triangle strips, stars, and
+independent triangles within the same point list.
+They specify, on a per-vertex basis, which vertex from the
+previous triangle will be replaced by the current vertex:
+.IP
+\s-2XGL_TRIANGLE_STRIP\s0 \(mi
+current vertex replaces oldest vertex from previous triangle.
+.IP
+\s-2XGL_TRIANGLE_STAR\s0 \(mi
+current vertex replaces second-oldest vertex from previous triangle.
+.IP 
+\s-2XGL_TRIANGLE_RESTART\s0 \(mi
+current vertex is the first vertex of a new triangle.
+No information from the previous triangle is retained.
+.LP
+.IP
+\fB\s-1NOTE\fP\s0:
+The triangle type flags for the first three vertices in
+a point list are ignored (i.e. the first triangle
+is always a "\s-2RESTART\s0" triangle).
+Thereafter, the triangle type flags will be checked at
+each vertex with the exception that
+when an \s-2XGL_\%TRIANGLE_\%RESTART\s0 flag is encountered,
+the triangle type flags in the following two vertices will
+be ignored.
+.TP
+\s-2XGL_FACE_IS_CCW (0x10)\s0
+This bit specifies the ordering of the vertices for determining
+face orientation.  \s-2CCW\s0 \(eq counter-clockwise.
+This flag supersedes the \s-2XGL_\%TLIST_\%FLAG_\%FN_\%CONSISTENT_\%CW\s0
+and \s-2XGL_\%TLIST_\%FLAG_\%FN_\%CONSISTENT_\%CCW\s0 flags.
+This flag is only used at restart vertices
+(see \s-2XGL_\%TRIANGLE_\%RESTART\s0); elsewhere, it is ignored.
+.LP
+\s-2XGL_EDGE_IS_INTERNAL (0x20)\s0
+.br
+\s-2XGL_PREV_EDGE_IS_INTERNAL (0x40)\s0
+.IP
+These bits are similar to the bits
+\s-2XGL_\%DRAW_\%EDGE\s0 and \s-2XGL_\%DRAW_\%PREV_\%EDGE\s0
+because they control edge drawing.  They are
+used to mark specific edges as \fIinternal\fP edges.  An
+application developer who is performing some kind of triangular
+tessellation may want to mark some edges as being internal
+because they were not part of the non-tessellated surface.
+Internal edges will never be rendered no matter what the state of the
+other flags.  The semantics defining which edges that these bits
+correspond to is identical to that shown for 
+\s-2XGL_\%DRAW_\%EDGE\s0 and  \s-2XGL_\%DRAW_\%PREV_\%EDGE\s0
+(see above).
+.LP
+The per-vertex bits can be manipulated using macros defined
+in the header file xgl.h.  For instance, the macros
+\s-2XGL_\%SET_\%EDGE_\%FLAG(PT)\s0 and
+\s-2XGL_\%SET_\%PREV_\%EDGE_\%FLAG(PT)\s0 can be used
+to set the per-vertex edge flag bits when given a pointer to
+a point containing flag information.  Also, five macros in xgl.h
+are to be used specifically for manipulating the per-vertex
+flag bits, \s-2XGL_\%TRIANGLE_\%STRIP\s0, \s-2XGL_\%TRIANGLE_\%STAR\s0,
+and \s-2XGL_\%TRIANGLE_\%RESTART\s0, which xgl_\%triangle_\%list uses
+to define the type of triangles specified in the point list.
+These macros are:
+\s-2XGL_\%SET_\%TRI_\%STAR_\%FLAG(PT)\s0,
+\s-2XGL_\%SET_\%TRI_\%STRIP_\%FLAG(PT)\s0,
+\s-2XGL_\%CLR_\%TRI_\%STAR_\%FLAG(PT)\s0,
+\s-2XGL_\%CLR_\%TRI_\%STRIP_\%FLAG(PT)\s0, and
+\s-2XGL_\%RESTART_\%TRIANGLE(PT)\s0.
+There is no separate set and clear
+macro for the \s-2RESTART\s0 flag because \s-2RESTART\s0 is implied when both
+the \s-2XGL_\%TRIANGLE_\%STAR\s0 and \s-2XGL_\%TRIANGLE_\%STRIP\s0
+flags are cleared.
+The \s-2XGL_\%RESTART_\%TRIANGLE(PT)\s0 clears these two bits.
+For more information, see xgl.h.
+.LP
+.SH "FACET COLORING"
+Generally, a \fIfacet\fP refers to a single triangle
+within the triangle list.
+The Context attributes specify how this facet is to be colored.
+The vertex point type \fIpl[i].pt_type\fP and the facet type
+\fIfacet_type\fP also interact to affect the color of the triangle.
+The model is simple: The point and facet types determine how
+the normal and base colors of each vertex are obtained.
+Then the Context attributes are applied to color the facet.
+For more information about facet coloring,
+see
+.BR xgl_\%polygon (3) .
+.LP
+.SH "RETURN VALUE"
+.LP 
+Nothing is returned.
+.SH "SEE ALSO"
+.nf
+.BR xgl_\%multi_\%simple_\%polygon (3)
+.BR xgl_\%polygon (3)
+.BR xgl_\%quadrilateral_\%mesh (3)
+.BR xgl_\%triangle_\%strip (3)
+.fi
+.LP
+.so man3/xgl_att_poly.so
+.SH "NOTES"
+All points in \fIpl[]\fP must have the same Xgl_pt_type.
+.LP
+\s-12D\s0 point types do not work with a \s-13D\s0 Context.
+.LP
+The \s-1XGL\s0 drawing primitives
+.BR xgl_\%quadrilateral_\%mesh (3) ,
+.BR xgl_\%triangle_\%strip (3) ,
+and
+.BR xgl_\%triangle_\%list (3)
+may not draw edges of adjoining facets 
+when \fIz\fP-buffering is not enabled.
+This problem occurs on certain devices or when using
+\s-1XGL\s0 to render across a network.
+To avoid this problem applications using these operators
+should either enable
+\fIz\fP-buffering 
+or convert the
+quadrilateral mesh, triangle strip, or triangle list data into individual
+polygon data and call a polygon primitive (
+.BR xgl_\%multi_\%simple_\%polygon (3)
+or
+.BR xgl_\%polygon (3)
+) with \fIz\fP-buffering disabled.
+Both approaches will render each facet of the mesh,
+strip, or list individually and with correct edges.
+.LP
+The \s-1XGL\s0 drawing primitives
+.BR xgl_\%quadrilateral_\%mesh (3) ,
+.BR xgl_\%triangle_\%strip (3) ,
+and
+.BR xgl_\%triangle_\%list (3)
+may produce inconsistent results when
+used with an \s-1RGB\s0 Raster (
+.BR \s-2XGL_\%DEV_\%COLOR_\%TYPE (3)\s0
+is \s-2XGL_\%COLOR_\%RGB\s0)
+on the \s-1GX\s0 graphics accelerator. 
+This will occur when there is no clipping of the object,
+depth cueing is off, and \fIz\fP-buffering is disabled.
+In this case, \s-1XGL\s0 fully accelerates its rendering   
+and does not dither the \s-1RGB\s0 colors before rendering
+them on the device.
+To avoid this problem, either use an Indexed Raster or enable 
+\fIz\fP-buffering.
+.\" When filling the interior of triangle strips, \s-1XGL\s0
+.\" uses a technique that ensures that adjoining triangles within
+.\" each strip and adjoining strips will not overlap.
+.\" \s-1XGL\s0 assumes that pixels along the top and left edges of
+.\" a triangle are \fIinside\fP the triangle, and those along the right
+.\" and bottom edges are \fIoutside\fP.
+.\" Using this scheme, pixels along the common edge of two
+.\" adjoining triangles will not be drawn twice. 
+.\" However, it also prevents pixels from being drawn along the right
+.\" and bottom edges of the clipping window. 
+.\" 
+.\" and quadrilateral meshes.
+.\" It is not true for lines, edges, stroke text, curves,
+.\" and markers.)

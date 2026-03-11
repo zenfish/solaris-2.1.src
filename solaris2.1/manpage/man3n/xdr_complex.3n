@@ -1,0 +1,362 @@
+.\" @(#)xdr_complex.3n 1.5 90/08/29 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+'\"macro stdmacro
+.nr X
+.TH xdr_complex 3N "3 Jul 1990"
+.SH NAME
+xdr_complex, xdr_array, xdr_bytes, xdr_opaque, xdr_pointer, xdr_reference, xdr_string, xdr_union, xdr_vector, xdr_wrapstring \- library routines for external data representation
+.SH DESCRIPTION
+.IX "XDR library routines for complex data structures" "xdr_complex" "" "\(em \fLxdr_complex\fP"
+.IX "XDR library routines for complex data structures" "xdr_array" "" "\(em \fLxdr_array\fP"
+.IX "XDR library routines for complex data structures" "xdr_bytes" "" "\(em \fLxdr_bytes\fP"
+.IX "XDR library routines for complex data structures" "xdr_opaque" "" "\(em \fLxdr_opaque\fP"
+.IX "XDR library routines for complex data structures" "xdr_pointer" "" "\(em \fLxdr_pointer\fP"
+.IX "XDR library routines for complex data structures" "xdr_reference" "" "\(em \fLxdr_reference\fP"
+.IX "XDR library routines for complex data structures" "xdr_string" "" "\(em \fLxdr_string\fP"
+.IX "XDR library routines for complex data structures" "xdr_union" "" "\(em \fLxdr_union\fP"
+.IX "XDR library routines for complex data structures" "xdr_vector" "" "\(em \fLxdr_vector\fP"
+.IX "XDR library routines for complex data structures" "xdr_wrapstring" "" "\(em \fLxdr_wrapstring\fP"
+.SM XDR
+library routines allow C programmers to describe
+complex data structures in a machine-independent fashion.
+Protocols such as remote procedure calls (\s-1RPC\s+1)
+use these routines to describe the format of the data.
+These routines are the
+.SM XDR
+library routines for complex data structures.
+They require the creation of
+.SM XDR
+stream (see
+.BR xdr_create (3N)).
+.SS Routines
+See
+.BR rpc (3N)
+for the definition of the
+.SB XDR
+data structure.
+Note that any buffers passed to the
+.SM XDR
+routines must be properly aligned. It is suggested that
+.B malloc(\|) 
+be used to allocate these buffers or that the programmer insure 
+that the buffer address is divisible evenly by four.
+.sp
+.PP
+.B
+#include <rpc/xdr.h>
+.PP
+.BI "bool_t xdr_array(\s-1XDR\s+1 *" "xdrs" ,
+.BI "caddr_t *" "arrp" ,
+.BI "u_int *" "sizep" , 
+.if n .ti +5n
+.BI "const u_int " "maxsize" ,
+.if t .ti +5n
+.BI "const u_int " "elsize" ,
+.if n .ti +5n
+.BI "const xdrproc_t " "elproc" );
+.IP
+.B xdr_array(\|)
+translates between variable-length arrays
+and their corresponding external representations.
+The parameter
+\f2arrp\f1
+is the address of the pointer to the array,
+while
+\f2sizep\f1
+is the address of the element count of the array;
+this element count cannot exceed
+\f2maxsize\f1.
+The parameter
+\f2elsize\f1
+is the size of each of the array's elements, and
+\f2elproc\f1
+is an
+.SM XDR
+routine that translates between
+the array elements' C form
+and their external representation.
+If
+.BI * aarp
+is null when decoding,
+.B xdr_array(\|)
+allocates memory and
+.BI * aarp
+points to it.
+This routine returns
+.SB TRUE
+if it succeeds,
+.SB FALSE
+otherwise.
+.sp
+.PP
+.BI "bool_t xdr_bytes(\s-1XDR\s+1 *" "xdrs" ,
+.BI "char **" "sp" ,
+.BI "u_int *" "sizep" ,
+.if n .ti +5n
+.BI "const u_int " "maxsize" );
+.IP
+.B xdr_bytes(\|)
+translates between counted byte
+strings and their external representations.
+The parameter
+\f2sp\f1
+is the address of the string pointer.
+The length of the string is located at address
+\f2sizep\f1;
+strings cannot be longer than
+\f2maxsize\f1.
+If
+.BI * sp
+is null when decoding,
+.B xdr_bytes(\|)
+allocates memory and
+.BI * sp
+points to it.
+This routine returns
+.SB TRUE
+if it succeeds,
+.SB FALSE
+otherwise.
+.sp
+.PP
+.BI "bool_t xdr_opaque(\s-1XDR\s+1 *" "xdrs" ,
+.BI "caddr_t " "cp" ,
+.BI "const u_int " "cnt" );
+.IP
+.B xdr_opaque(\|)
+translates between fixed size opaque data
+and its external representation.
+The parameter
+\f2cp\f1
+is the address of the opaque object,
+and
+\f2cnt\f1
+is its size in bytes.
+This routine returns
+.SB TRUE
+if it succeeds,
+.SB FALSE
+otherwise.
+.sp
+.PP
+.BI "bool_t xdr_pointer(\s-1XDR\s+1 *" "xdrs" ,
+.BI "char **" "objpp" ,
+.BI "u_int " "objsize" ,
+.if n .ti +5n
+.BI "const xdrproc_t " "xdrobj" );
+.IP
+Like
+.B xdr_reference(\|)
+except that it serializes
+.SB NULL
+pointers, whereas
+.B xdr_reference(\|)
+does not.
+Thus,
+.B xdr_pointer(\|)
+can represent recursive data structures,
+such as binary trees or linked lists.
+If
+.BI * objpp
+is null when decoding,
+.B xdr_pointer(\|)
+allocates memory and
+.BI * objpp
+points to it.
+.sp
+.PP
+.BI "bool_t xdr_reference(\s-1XDR\s+1 *" "xdrs" ,
+.BI "caddr_t *" "pp" ,
+.BI "u_int " "size" ,
+.if n .ti +5n
+.BI "const xdrproc_t " "proc" );
+.IP
+.B xdr_reference(\|)
+provides pointer chasing within structures.
+The parameter
+\f2pp\f1
+is the address of the pointer;
+\f2size\f1
+is the
+\f4sizeof\f1
+the structure that
+\f2*pp\f1
+points to;
+and
+\f2proc\f1
+is an
+.SM XDR
+procedure that translates the structure
+between its C form and its external representation.
+If
+.BI * pp
+is null when decoding,
+.B xdr_reference(\|)
+allocates memory and
+.BI * pp
+points to it.
+This routine returns \f41\f1 if it succeeds,
+\f40\f1 otherwise.
+.IP
+Warning:
+this routine does not understand
+.SB NULL
+pointers.
+Use
+.B xdr_pointer(\|)
+instead.
+.sp
+.PP
+.BI "bool_t xdr_string(\s-1XDR\s+1 *" "xdrs" ,
+.BI "char **" "sp" ,
+.BI "const u_int " "maxsize" );
+.IP
+.B xdr_string(\|)
+translates between C strings and their
+corresponding external representations.
+Strings cannot be longer than
+\f2maxsize\f1.
+Note:
+\f2sp\f1
+is the address of the string's pointer.
+If
+.BI * sp
+is null when decoding,
+.B xdr_string(\|)
+allocates memory and
+.BI * sp
+points to it.
+This routine returns
+Note:
+.B xdr_string(\|)
+can be used to send an empty string ("\|"),
+but not a NULL string.
+.SB TRUE
+if it succeeds,
+.SB FALSE
+otherwise.
+.sp
+.PP
+.BI "bool_t xdr_union(\s-1XDR\s+1 *" "xdrs" ,
+.BI "enum_t *" "dscmp" ,
+.BI "char *" "unp" ,
+.ti +5n
+.BI "const struct xdr_discrim *" "choices" ,
+.if n .ti +5n
+.BI "const xdrproc_t (*" "defaultarm" );
+.IP
+.B xdr_union(\|)
+translates between a discriminated C
+\f4union\f1
+and its corresponding external representation.
+It first
+translates the discriminant of the union located at
+\f2dscmp\f1.
+This discriminant is always an
+\f4enum_t\f1.
+Next the union located at
+\f2unp\f1
+is translated.
+The parameter
+\f2choices\f1
+is a pointer to an array of
+\f4xdr_discrim\f1
+structures.
+Each structure contains an ordered pair of
+[\f2value, proc\f1].
+If the union's discriminant is equal to the associated
+\f2value\f1,
+then the
+\f2proc\f1
+is called to translate the union.
+The end of the
+\f4xdr_discrim\f1
+structure array is denoted by a routine of value
+.BR \s-1NULL\s+1 .
+If the discriminant is not found in the
+\f2choices\f1
+array, then the
+\f2defaultarm\f1
+procedure is called (if it is not
+.BR \s-1NULL\s+1 ).
+Returns
+.SB TRUE
+if it succeeds,
+.SB FALSE
+otherwise.
+.sp
+.PP
+.BI "bool_t xdr_vector(\s-1XDR\s+1 *" "xdrs" ,
+.BI "char *" "arrp" ,
+.BI "const u_int " "size" ,
+.if n .ti +5n
+.BI "const u_int " "elsize" ,
+.if t .ti +5n
+.BI "const xdrproc_t " "elproc" );
+.IP
+.B xdr_vector(\|)
+translates between fixed-length
+arrays and their corresponding external representations.
+The parameter
+\f2arrp\f1
+is the address of the pointer to the array,
+while
+\f2size\f1
+is the element count of the array.
+The parameter
+\f2elsize\f1
+is the
+\f4sizeof\f1
+each of the array's elements,
+and
+\f2elproc\f1
+is an
+.SM XDR
+routine that translates between
+the array elements' C form
+and their external representation.
+This routine returns
+.SB TRUE
+if it succeeds,
+.SB FALSE
+otherwise.
+.sp
+.PP
+.BI "bool_t xdr_wrapstring(\s-1XDR\s+1 *" "xdrs" ,
+.BI "char **" "sp" );
+.IP
+A routine that calls
+.BI xdr_string( xdrs ,
+.IB sp ", " maxuint );
+where
+\f2maxuint\f1
+is the maximum value of an unsigned integer.
+.IP
+Many routines,
+such as
+.BR xdr_array(\|) ,
+.BR xdr_pointer(\|) ,
+and
+.B xdr_vector(\|)
+take a function pointer of type
+.BR xdrproc_t(\|) ,
+which takes two arguments.
+.BR xdr_string(\|) ,
+one of the most frequently used routines,
+requires three arguments, while
+.B xdr_wrapstring(\|)
+only requires two.
+For these routines,
+.B xdr_wrapstring(\|)
+is desirable.
+This routine returns
+.SB TRUE
+if it succeeds,
+.SB FALSE
+otherwise.
+.SH SEE ALSO
+.BR rpc (3N),
+.BR xdr_admin (3N),
+.BR xdr_create (3N),
+.BR xdr_simple (3N)

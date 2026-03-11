@@ -1,0 +1,172 @@
+.\" @(#)send.3n 1.20 92/05/21 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.nr X
+.TH send 3N "15 Oct 1991"
+.SH NAME
+send, sendto, sendmsg \- send a message from a socket
+.SH SYNOPSIS
+.LP
+.B cc
+.RI "[ " "flag" " \|.\|.\|. ] " "file" " \|.\|.\|."
+.B "\-lsocket \-lnsl"
+.RI "[ " "library" " \|.\|.\|. ]"
+.LP
+.nf
+.ft 3
+#include <sys/types.h>
+#include <sys/socket.h>
+.ft
+.fi
+.LP
+.BI "int send(int " "s" ,
+.BI "const char *" "msg" ,
+.BI "int " "len" ,
+.BI "int " "flags" );
+.LP
+.BI "int sendto(int " "s" ,
+.BI "const char *" "msg" ,
+.BI "int " "len" ,
+.BI "int " "flags" ,
+.if n .ti +5n
+.BI "const struct sockaddr *" "to" ,
+.BI "int " "tolen" );
+.LP
+.BI "int sendmsg(int " "s" ,
+.BI "const struct msghdr *" "msg" ,
+.BI "int " "flags" );
+.SH DESCRIPTION
+.IX "send" "" "\fLsend\fP \(em send message from a socket"
+.IX "sendto" "" "\fLsendto\fP \(em send message from a socket"
+.IX "sendmsg" "" "\fLsendmsg\fP \(em send message from a socket"
+.IX "socket" "send message from" "" "send message from \(em \fLsend, sendto, sendmsg\fP"
+.IX "socket" "send message from" "" "send message from \(em \fLsend, sendto, sendmsg\fP"
+.IX "STREAMS" "send a message from a socket" "" "send a message from a socket \(em \fLsend, sendto, sendmsg\fP"
+.IX "communications" "send a message from a socket" "" "send a message from a socket \(em \fLsend, sendto, sendmsg\fP"
+.LP
+.BR send(\|) ,
+.BR sendto(\|) ,
+and
+.B sendmsg(\|)
+are used to transmit a message to another transport end-point.
+.B send(\|)
+may be used only when the socket is in a
+.I connected
+state, while
+.B sendto(\|)
+and
+.B sendmsg(\|)
+may be used at any time.
+.I s
+is a socket created with
+.BR socket (3N).
+.LP
+The address of the target is given by
+.I to
+with
+.I tolen
+specifying its size.
+The length of the message is given by
+.IR len .
+If the message is too long to pass atomically through the
+underlying protocol, then the error
+.SB EMSGSIZE
+is returned, and
+the message is not transmitted.
+.LP
+A return value of \-1 indicates locally detected errors only.
+It does not implicitly mean the message was not delivered.
+.LP
+If the socket does not have enough buffer space available
+to hold the message being sent,
+.B send(\|)
+blocks, unless the socket has been placed in
+non-blocking I/O mode (see
+.BR fcntl (2)).
+The
+.B select(\|)
+or
+.B poll(\|)
+call may be used to determine when it is
+possible to send more data.
+.LP
+The
+.I flags
+parameter is formed
+from the bitwise OR of zero
+or more of the following:
+.TP 20
+.SB MSG_OOB
+Send \(lqout-of-band\(rq
+data on sockets that support this notion. 
+The underlying protocol must also
+support \(lqout-of-band\(rq data.
+Only
+.SB SOCK_STREAM
+sockets created in the
+.SB AF_INET
+address family support out-of-band data.
+.TP
+.SB MSG_DONTROUTE
+The
+.SB SO_DONTROUTE
+option is turned on for the duration of the operation.
+It is used only by diagnostic or routing programs.
+.LP
+See
+.BR recv (3N)
+for a description of the
+.B msghdr
+structure.
+.SH "RETURN VALUES"
+.LP
+These calls return the number of bytes sent,
+or \-1 if an error occurred.
+.SH ERRORS
+.LP
+The calls fail if:
+.TP 20
+.SB EBADF
+.I s
+is an invalid file descriptor.
+.\".TP
+.\".SB EFAULT
+.\"The data was specified to be sent to a non-existent
+.\"or protected part of the process address space.
+.TP
+.SB EINTR
+The operation was interrupted by delivery of a signal before
+any data could be buffered to be sent.
+.TP
+.SB EINVAL
+.I tolen
+is not the size of a valid address for the specified address family.
+.TP
+.SB EMSGSIZE
+The socket requires that message be sent atomically,
+and the message was too long.
+.TP
+.SB ENOMEM
+There was insufficient memory available to complete the operation.
+.TP
+.SB ENOSR
+There were insufficient
+.SM STREAMS
+resources available for the operation to
+complete.
+.TP
+.SB ENOTSOCK
+.I s
+is not a socket.
+.TP
+.SB EWOULDBLOCK
+The socket is marked non-blocking and the requested operation
+would block.
+.SH SEE ALSO
+.BR fcntl (2),
+.BR write (2),
+.BR connect (3N),
+.BR getsockopt (3N),
+.BR recv (3N),
+.BR socket (3N)
+.\" .BR select (3)

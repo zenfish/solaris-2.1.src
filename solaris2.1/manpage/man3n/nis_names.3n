@@ -1,0 +1,427 @@
+.\" @(#)nis_names.3n 1.20 92/10/08 SMI; new for SunOS 5.0
+.TH nis_names 3N "6 Oct 1992"
+.SH NAME
+nis_names, nis_lookup, nis_add, nis_remove, nis_modify, nis_freeresult \- NIS+ namespace functions
+.SH SYNOPSIS
+.LP
+.B #include <rpcsvc/nis.h>
+.br
+.BI "nis_result *nis_lookup(const nis_name " "name" ,
+.if n .ti +5n
+.BI "const u_long flags" );
+.br
+.BI "nis_result *nis_add(const nis_name " "name" ,
+.if n .ti +5n
+.BI "const nis_object *obj" );
+.br
+.BI "nis_result *nis_remove(const nis_name " "name" ,
+.if n .ti +5n
+.BI "const nis_object *obj" );
+.br
+.BI "nis_result *nis_modify(const nis_name " "name" ,
+.if n .ti +5n
+.BI "const nis_object *obj" );
+.br
+.BI "void nis_freeresult(nis_result *" result );
+.ft 1
+.fi
+.SH DESCRIPTION
+.IX "NIS+ namespace functions" "nis_names" "" "\(em \fLnis_names\fP"
+.IX "NIS+ namespace functions" "nis_add" "" "\(em \fLnis_add\fP"
+.IX "NIS+ namespace functions" "nis_freeresult" "" "\(em \fLnis_freeresult\fP"
+.IX "NIS+ namespace functions" "nis_lookup" "" "\(em \fLnis_lookup\fP"
+.IX "NIS+ namespace functions" "nis_modify" "" "\(em \fLnis_modify\fP"
+.IX "NIS+ namespace functions" "nis_remove" "" "\(em \fLnis_remove\fP"
+.LP
+These functions are used to locate and manipulate all
+.SM NIS+
+objects (see
+.BR nis_objects (3N))
+except the
+.SM NIS+
+entry objects.
+To look up the entry objects within a
+.SM NIS+
+table, refer to
+.BR nis_tables (3N).
+.br
+.B nis_lookup(\|)
+resolves a
+.SM NIS+
+name and returns a copy of that object from a
+.SM NIS+
+server.
+.B nis_add(\|)
+and
+.B nis_remove(\|)
+add and remove objects to the
+.SM NIS+
+namespace, respectively.
+.B nis_modify(\|)
+can change specific attributes of an
+object that already exists in the namespace.
+.br
+.B nis_freeresult(\|)
+frees all memory associated with a
+.B nis_result
+structure.
+This function must be called to free the memory
+associated with a
+.SM NIS+
+result.
+.BR nis_lookup(\|) ,
+.BR nis_add(\|),
+.BR nis_remove(\|),
+and
+.BR nis_modify(\|)
+all return a pointer to a \f2nis_result\f1 structure
+which \f2must\f1 be freed by calling
+.B nis_freeresult(\|)
+when you have finished using it.
+If one or more of the objects returned in the structure need to be
+retained, they can be copied with
+.B nis_cloneobject(\|)
+(see
+.BR nis_subr (3N)).
+.br
+.B nis_lookup(\|)
+takes two parameters, the name of the object to be resolved in
+.IR name ,
+and a flags parameter, 
+.IR flags ,
+which is defined below.
+The object name is expected to correspond to the syntax of a non-indexed
+.SM NIS+
+name (see
+.BR nis_tables (3N)).
+The
+.B nis_lookup(\|)
+function is the
+\f2only\f1 function from this group that can
+use a non-fully qualified name.
+If the parameter \f2name\f1 is not a fully qualified name, then
+the flag
+.SM EXPAND_NAME
+\f2must\f1 be specified in the call.
+If this flag is not specified, the function will fail with the error
+.SM NIS_BADNAME\s0.
+.LP
+The \f2flags\f1 parameter is constructed by logically ORing zero or
+more flags from the following list.
+.TP 20
+.SM FOLLOW_LINKS
+When specified, the client library will ``follow'' links by issuing another
+.SM NIS+
+lookup call for the object named by the link.
+If the linked object is itself a link, then this process will iterate
+until the either a object is found that is not a
+.SM \f2LINK\f1
+type object, or the library has followed 16 links.
+.TP
+.SM HARD_LOOKUP
+When specified, the client library will retry the lookup
+until it is answered by a server.
+Using this flag will cause the library to block until at least one
+.SM NIS+ 
+server is available.
+If the network connectivity is impaired, 
+this can be a relatively long time.
+.TP
+.SM NO_CACHE
+When specified, the client library will bypass any object 
+caches and will get the object from either the master 
+.SM NIS+
+server or one of its replicas. 
+.TP
+.SM MASTER_ONLY
+When specified, the client library will bypass any object 
+caches and any domain replicas and fetch the object from the 
+.SM NIS+
+master server for the object's domain. This insures that the object
+returned is up to date at the cost of a possible performance degradation
+and failure if the master server is unavailable or physically distant.
+.TP
+.SM EXPAND_NAME
+When specified, the client library will attempt to expand a partially
+qualified name by calling the function
+.B nis_getnames(\|) 
+(see
+.BR nis_local_names (3N))
+which uses the environment variable
+.SM NIS_PATH.
+.LP
+The status value may be translated to ascii text using the function
+.B nis_sperrno(\|)
+(see
+.BR nis_error (3N)).
+.LP
+On return, the \f2objects\f1 array in the result will contain one
+and possibly several objects that were resolved by the request.
+If the 
+.SM FOLLOW_LINKS
+flag was present, on success the function could return several entry
+objects if the link in question pointed within a table.
+If an error occurred when following a link, the objects array will
+contain a copy of the link object itself.
+.br
+The function
+.B nis_add(\|)
+will take the object 
+.I obj
+and add it to the
+.SM NIS+
+namespace with the name \f2name\f1.
+This operation will fail if the client making the request does not
+have the \f2create\f1 access right for the domain in which this object
+will be added. The parameter \f2name\f1 must contain a fully qualified
+.SM NIS+
+name. The object members \f2zo_name\f1 and
+\f2zo_domain\f1 will be constructed from this name.
+This operation will fail if the object already exists.
+This feature prevents the accidental addition of objects over
+another object that has been added by another process.
+.LP
+The function
+.B nis_remove(\|)
+will remove the object with name \f2name\f1 from the
+.SM NIS+
+namespace.
+The client making this request must have the \f2destroy\f1 access right
+for the domain in which this object resides. 
+If the named object is a link, the link is removed and \f2not\f1 the
+object that it points to. 
+If the parameter \f2obj\f1 is not
+.SM NULL\s0,
+it is assumed to point to a
+copy of the object being removed. In this case, if the object on the
+server does not have the same object identifier as the object being
+passed, the operation will fail with the
+.SM NIS_NOTSAMEOBJ
+error.
+This feature allows the client to insure that it is removing
+the desired object. 
+The parameter \f2name\f1 must contain a fully qualified
+.SM NIS+
+name.
+.LP
+The function
+.B nis_modify(\|)
+will modify the object named by \f2name\f1 to the field values 
+in the object pointed to by \f2obj\f1.
+This object should contain a copy of the object from the
+name space that is being modified. 
+This operation will fail with the error
+.SM NIS_NOTSAMEOBJ
+if the object identifier of the passed
+object does not match that of the object being modified in the
+namespace.
+.LP
+Note: Normally the contents of the member \f2zo_name\f1
+in the \f2nis_object\f1 structure would be constructed from the name
+passed in the \f2name\f1 parameter. However, if it is non-NULL the
+client library will use the name in the \f2zo_name\f1 member to perform
+a rename operation on the object. This name \f2must not\f1 contain any
+unquoted `.'(dot) characters. If these conditions are not met the operation
+will fail and return the
+.SM NIS_BADNAME
+error code.
+.SS "Results"
+.LP
+These functions return a pointer to a structure of type
+.BR nis_result :
+.nf
+.ft 4
+.ta .5i +.5i
+struct nis_result {
+	nis_error\0 status;
+	struct {
+		u_int objects_len;
+		nis_object *objects_val;
+	} objects;
+	netobj	cookie;
+	u_long	zticks;
+	u_long	dticks;
+	u_long	aticks;
+	u_long	cticks;
+};
+.ft
+.fi
+.LP
+The \f2status\f1 member contains the error status of the the operation.
+A text message that describes the error can be obtained by calling
+the function
+.B nis_sperrno(\|)
+(see
+.BR nis_error (3N)).
+.LP
+The \f2objects\f1 structure contains two members. \f2objects_val\f1 is
+an array of \f2nis_object\f1 structures; \f2objects_len\f1 is the number
+of cells in the array.
+These objects will be freed by the call to
+.BR nis_freeresult(\|) .
+If you
+need to keep a copy of one or more objects, they can be copied with the
+function
+.B nis_clone_object(\|)
+and freed with the function
+.BR nis_destroy_object(\|)
+(see
+.BR nis_server (3N)).
+.LP
+The various ticks contain details of where the time
+was taken during a request.
+They can be used to tune one's data organization for faster 
+access and to compare different database implementations
+(see
+.BR nis_db (3N)).
+.TP
+.I zticks
+The time spent in the
+.SM NIS+
+service itself, this count starts when 
+the server receives the request and stops when it sends the reply.
+.TP
+.I dticks
+The time spent in the database backend, this time is measured from the
+time a database call starts, until a result is returned. If the request
+results in multiple calls to the database, this is the sum of all the time
+spent in those calls.
+.TP
+.I aticks
+The time spent in any ``accelerators'' or caches. This includes the
+time required to locate the server needed to resolve the request.
+.TP
+.I cticks
+The total time spent in the request, this clock starts when you 
+enter the client library and stops when a result is returned. By subtracting
+the sum of the other ticks values from this value you can obtain the 
+local overhead of generating a
+.SM NIS+
+request.
+.LP
+Subtracting the value in \f2dticks\f1 from the value
+in \f2zticks\f1 will yield the time spent in the service code itself.
+Subtracting the sum of the values in \f2zticks\f1 and 
+\f2aticks\f1 from the value in 
+\f2cticks\f1 will yield the time spent in the client library itself.
+Note: all of the tick times are measured in microseconds.
+.SH "RETURN VALUES"
+.LP
+The client library can return a variety of error returns and diagnostics.
+The more salient ones are documented below.
+.TP 25
+.SM NIS_SUCCESS
+The request was successful.
+.TP
+.SM NIS_S_SUCCESS
+The request was successful, however the object returned
+came from an object cache and not directly from the server.
+If you do not wish to see objects from object caches you must specify the flag 
+.SM NO_CACHE
+when you call the lookup function.
+.TP
+.SM NIS_NOTFOUND
+The named object does not exist in the namespace.
+.TP
+.SM NIS_CACHEEXPIRED
+The object returned came from an object
+cache but has
+.IR expired .
+The time to live value has gone to zero and the object
+may have changed.
+If the flag
+.SM NO_CACHE
+was passed to the lookup function then the lookup function will retry
+the operation to get an unexpired copy of the object.
+.TP
+.SM NIS_NAMEUNREACHABLE
+A server for the directory of the named object
+could not be reached.
+This can occur when there is a network partition or the server has crashed.
+.TP
+.SM NIS_UNKNOWNOBJ
+The object returned is of an unknown type.
+.TP
+.SM NIS_TRYAGAIN
+The server connected to was too busy to 
+handle your request.
+If the flag
+.SM HARD_LOOKUP
+was set in the request the client library will automatically retry
+until it succeeds.
+For the
+.IR add ", " remove ,
+and
+.I modify
+operations this is returned when either the master server for a 
+directory is unavailable or it is in the process of checkpointing
+its database.
+.TP
+.SM NIS_SYSTEMERROR
+Some form of generic system error occurred while
+attempting the request.
+Most commonly the server has crashed or the database has become corrupted.
+Check the syslog record for error messages from the server.
+.TP
+.SM NIS_NOT_ME
+A request was made to a server that does not
+serve the name in question.
+Normally this will not occur, however if you are not using the built in
+location mechanism for servers you may see this if your mechanism is broken.
+.TP
+.SM NIS_NOMEMORY
+Generally a fatal result.
+It means that the service ran out of heap space.
+.TP
+.SM NIS_NAMEEXISTS
+An attempt was made to add a name that already exists.
+To add the name, first remove the existing name and then add
+yours or modify the existing named object.
+.TP
+.SM NIS_NOTMASTER
+An attempt was made to update the
+database on a replicate server. 
+.TP
+.SM NIS_INVALIDOBJ
+The object pointed to by
+.I obj
+is not a valid
+.SM NIS+
+object.
+.TP
+.SM NIS_BADNAME
+The name passed to the function is not a legal
+.SM NIS+
+name.
+.TP
+.SM NIS_LINKNAMEERROR
+The name passed resolved to a 
+.I LINK
+type object and the contents of the link pointed to an invalid name.
+.TP
+.SM NIS_FOREIGNNS
+An attempt to remove an object from the
+namespace was aborted because the object that would have been removed
+was not the same object that was passed in the request.
+.TP
+.SM NIS_RPCERROR
+The
+.SM RPC
+subsystem failed in some way.
+.SH ENVIRONMENT
+.TP 15
+.SB NIS_PATH
+If the flag
+.SM EXPAND_NAME
+is set, this variable is the search path used by
+.BR nis_lookup(\|) .
+.SH "SEE ALSO"
+.BR nis_error (3N),
+.BR nis_local_names (3N),
+.BR nis_objects (3N),
+.BR nis_server (3N),
+.BR nis_tables (3N)
+.SH NOTES
+.LP
+You cannot modify the name of an object if that modification would
+cause the object to reside in a different domain.  You cannot modify the schema of a table object.

@@ -1,0 +1,1469 @@
+.\"	@(#) Selection.doc 1.2 89/08/01
+
+A selection is an indication of some data of interest to the user
+\- almost always, some information visible on the screen which is
+about to be used in an operation.  The most common example is text
+that is to be moved or copied from one place to another.  Many
+other objects can be selected, and many operations besides
+move/copy are possible; for instance, a window may be selected so
+that its properties may be inquired or manipulated.  TNt provides a
+ClassSelection, whose instances (\fISelections\fP) describe such a
+selected chunk of data.
+
+The window system has a global registry which keeps track of a few
+selections; registering a selection causes any previously
+registered value to be \fIdeselected\fP, and makes the current
+selection available to all clients of the window system.  This
+registry is implemented inside ClassSelection, although its
+facilities are also accessible outside the class system, through
+utility procedures defined in systemdict.  The registered
+selections are identified by a \fIRank\fP, which may be any
+non-null PostScript object; the standard ranks are
+/PrimarySelection, /SecondarySelection, and /ShelfSelection.  The
+ShelfSelection is also commonly referred to as the ClipBoard.
+
+The instance variables for ClassSelection contain attributes of the
+selection.  Some of these are required by ClassSelection's
+processing: \fIHolder\fP is the canvas responsible for the
+selection, and \fIRank\fP is a global identifier, as described
+above.  Others are attributes which support the user interface for
+making selections: \fILevel\fP is an integer indicating the "size"
+of the objects selected (for text, 0 - 4 might indicate empty,
+character, word, line, and paragraph).  The full set of UI
+selection attributes is detailed below.  Finally, a Selection
+usually also contains information stored by the client to identify
+the selection \- e.g., for a text editor, either what the selection
+contents are, or how to contact the client with a query.
+
+There are two kinds of processing done with respect to selections:
+Making them and communicating their values.  Inquiring the value of
+an existing selection is relatively easy (and common), so it will
+be addressed first.  This section is primarily concerned with
+instances of some subclass of ClassSelection.
+
+Making selections is somewhat more complicated, connected as it is
+to issues of user interface and UI independence.  It gets a longer
+discussion, starting with the section "Making Selections."  This
+section deals both with Selections and with \fISelectables\fP
+(instances of some subclass of ClassSelectable).
+
+Finally, once a selection has been made, it must expect to have
+requests posed to it; the last section covers how to respond to
+such queries.
+
+Caveats
+
+It is important to recognize that a selection can exist without
+being registered in the global database \- instances of (subclasses
+of) ClassSelection are used privately in several parts of the
+system before being made available to the world at large.
+
+Another important point is that much of the processing described in
+this document is initiated outside the application.  For instance,
+global UI code will recognize that a function key has been
+released, or a Drag action performed, signaling that a selection
+transfer should take place.  Similarly, the UI layer, not the
+application, is responsible for determining which user actions
+indicate a selection is to be made or adjusted.  This separation is
+maintained by defining SubClassResponsibility methods in the
+low-level semantic and UI superclasses, and requiring subclasses
+which actually get instantiated to implement those methods.
+
+One implication of this second point is that the Selection's
+methods will often be invoked in some foreign process (the global
+UI manager, or even in another client's process).  They must,
+consequently, be self-contained \- if they need some data such as the
+connection to the C-side client, that must be reachable from the
+Selection instance.
+
+One more cautionary note:  In order to provide some separation
+between applications and particular user interfaces (such as
+OpenLook), a layer of indirection is inserted into the class
+structure for Selectables; clients create their own subclass of
+ClassSelectable by subclassing its defaultclass, not
+CLassSelectable itself, nor any particular UI's subclass of
+ClassSelectable.  This is explained in more detail below.
+
+Retrieving Selection Values
+
+Applications can retrieve the value of a selection by sending a
+message to it.  This may require that the application first
+find that selection in the global registry.  The relevant methods
+are
+
+	     rank  /getselection    =>  Selection | null
+    
+	      key  /query	    =>  false | value true
+     request-dict  /request	    =>  response-dict
+
+There is a /getselection utility procedure in systemdict, which
+simply sends the /getselection message to ClassSelection.  The
+single argument will normally be one of the Rank names given above,
+although, as mentioned, it may be any non-null PostScript object.
+If there is a selection currently registered under that rank, it is
+returned, else null.
+
+The other two methods above are sent to a Selection; /request is the more
+general (and complex).
+
+A single attribute of a selection can be retrieved most conveniently with
+the /query method.  It takes the name of the attribute desired (e.g.,
+/ContentsAscii), and returns the associated value and true, assuming
+there is such a value; if not, it simple returns false.
+
+/Request is defined to allow multiple requests, and requests with parameters.
+This may be preferable in several circumstances: when the request is an
+operation which takes arguments, /request must be used.  There is also a
+capability for requester and holder to negotiate the form of the requested
+data (described below); this also requires use of /request.  Finally, when
+the cost of communicating with the holder of the selection is high (e.g. the
+holder must communicate with its C-side client through a slow communication
+link in order to respond to any request), it may be advantageous to batch
+queries in a single call to /request.
+
+The argument to /request is a dictionary which contains the
+complete request.  Each key in the dictionary names a selection
+attribute or an operation the selection should perform.  For an
+operation, the corresponding value in the dictionary may be a
+parameter or array of parameters; for requested attributes, the
+original value in the dictionary doesn't matter. The selection will
+return a similar dictionary (or modified copy of the same
+dictionary, as convenient), with results and requested attributes
+in the value for each key wherever possible; if it cannot store a
+result, it will store the value /UnknownRequest.
+
+The following fragments illustrate use of /query and /request:
+
+	% to retrieve just the characters of the selection
+	/PrimarySelection getselection dup null ne {	% sel
+	    /ContentsAscii /query 3 -1 roll send {	% val
+	    	...process the value...			% -
+	    } if
+	} {
+	    pop
+	} ifelse					% -
+
+
+	% a debugger might inquire of an editor where the selection
+	% is in what source file, so that it could set a breakpoint there
+	/PrimarySelection getselection dup null ne {	% sel
+	    dictbegin	%  construct request dict
+		/FileName	null def
+		/StartIndex	null def
+	    dictend					% sel request
+	    /request 3 -1 roll send			% response
+	    begin
+	      ... process response ...
+	    end
+	} {			% no such selection;	% null
+	    pop
+	} ifelse
+
+The set of request keys passed to the selection holder is open-
+ended; any set of clients that can agree on the interpretation of a
+new key, may use that key to communicate among themselves.  A
+convention for the most common requests has not yet been
+established; but a number of the most useful are suggested here.
+In general, request names should develop parallel to the
+conventions of the X11 Window System, as documented in David
+Rosenthal's Inter-Client Communication Conventions Manual (to be
+distributed by the X Consortium).
+
+Most keys represent requests for the Selection to render its value
+in a named format.  The most common of these is /ContentsAscii;
+others appear in the table [??APPENDIX??] below [??REF??].
+/ContentsAscii prescribes the selection rendered as a PostScript
+string, without text attributes (font, typeface, etc.).
+
+Certain keys request that the client modify the selection in some
+way.  Two "operation-type" keys are specified here: /DeleteContents
+and /ReplaceContents.  (Of course, other operations may be defined
+as clients agree on them.)
+
+/DeleteContents tells the client to delete the contents of the
+selection.  Note that this is not the same as merely deselecting or
+destroying the Selection instance; e.g., in a text item
+/DeleteContents means remove the selected span of characters from
+the text.  Since there are no parameters required for this operation,
+either of /query or /request will work for it.  Assuming the holder
+is willing and able to comply, a null value will be returned.
+
+/ReplaceContents involves a deletion, just like /DeleteContents;
+but then new data passed as an argument to the request should be
+stored in place of the deleted material, and the replacement should
+be selected.  In this case (where the requester must be able to
+pass an argument to the request), the /query method will not work.
+Instead, the /request method is used, with a request dict for its
+argument.  In the request dict, the key /ReplaceContents is
+defined, with the replacement contents as its value.  This style of
+passing parameters enables a consistent interface to be maintained
+between requester and selection holder, regardless of the
+particular requests.
+
+NOTE: No tNt selections currently support (or attempt to use) the
+/ReplaceContents request.  It is specified here so that clients who
+may choose to implement it will have a consistent protocol.  The
+protocol described above matches that in the ICCCM.
+
+Since /query retrieves only one selection attribute at a time, the
+requester can easily control the order in which requests are
+processed.  This is not so easy with /request:  The order of
+objects in a dictionary is undefined, so if there is a required
+order to the requests, the requester must take special pains.  It
+should define only one key in the request dictionary,
+/RequestSequence, and its value should be an array.  The 0th, 2nd,
+etc. elements of the array will be taken as requests, and the
+following (odd-numbered) element for each will be the corresponding
+parameter/value.  In the dict returned by /request, the value
+associated with /RequestSequence will be an array in which the
+odd-numbered elements are the values returned by selection holder.
+
+A similar mechanism allows the requester and holder to negotiate over the
+form of response.  The requester uses the key /RequestChoice, which is
+defined to an array similar to the one used with /RequestSequence.  In
+this case, the keys in the even-numbered positions of the array are
+included in the order of the requester's preference.  The holder may
+then choose any of the requests in the RequestChoice to respond to;
+the key /RequestChoice is redefined to a new array containing the
+single key responded to and its corresponding value.  If none of the choices
+is acceptable, the array should be replaced by /UnknownRequest.  (If one of
+the choices in the /RequestChoice array is in turn a /RequestSequence, it is
+deemed responded to only if all the requests in the sequence are acceptable.)
+
+NOTE: Like /ReplaceContents, the /RequestChoice key is not currently
+supported by tNt.  Individual clients may choose to implement it if
+they are willing to run the risk of having their code become obsolete.
+
+The full details of request processing are described below under
+"Responding to Requests."
+
+
+The following table summarizes the conventional request names currently
+proposed.  Those keys marked with * are not currently implemented by tNt,
+but are defined so that clients who wish to use such requests will have
+a common interface.  Certain other keys, marked with **, ARE implemented
+by some or all tNt selections, but are retained only for compatibility
+with the old "Lite" toolkit; their use is not encouraged.
+
+Name			Argument	Result
+
+/Canvas			none		the selected object, if it is a
+					NeWS canvas.
+
+/ContentsAscii		none		a PostScript string containing the
+					selected text, as described above.
+
+/ContentsPostScript	none		a PostScript object, which, when
+					executed, will recreate the selected
+					value.  (This is likely to be most
+					useful for graphical objects, which
+					can be redrawn in a new environment.)
+
+/DeleteContents		none		the contents of the selection are
+					deleted, as described above.
+
+/FirstIndex *		none		the count of how many objects of size
+					\fILevel\fP precede the first object
+					in the selection.
+
+/Level *		none		the multi-click level of the selec-
+					tion; see discussion under "Making
+					Selections", below.
+
+/LastIndex *		none		the count of how many objects of size
+					\fILevel\fP precede the last such
+					object in the selection.
+
+/RequestChoice *	[request	a list of alternative requests (with
+			 arg		parameters for each) of which the
+			 ... ]		holder should respond to one, as
+			 		described above.
+
+/RequestSequence	[request	a list of requests (with parameters
+			 arg		for each) which the holder should
+			 ... ]		respond to in order, as described
+			 		above.
+
+/SelectionObjsize **	none		the size of the selection as measured
+					in units of Level 1; e.g., for text,
+					the number of characters.  Note the
+					lower-case 's' in Objsize.
+
+/SelectionStartIndex **	none		the count of how many units of Level
+					1 precede the first such unit in the
+					selection.
+
+/SelectionLastIndex **	none		the count of how many units of Level
+					1 precede the last such unit in the
+					selection.
+
+/TransferSelection *	dict[ ...	one selection is requested to perform
+			/Source:	a transfer between itself and another;
+			    Selection	see the note at the end of the next
+			 ... ]		section.
+
+
+When and How to Transfer a Selection Value
+
+Clients will occasionally decide on their own initiative that they
+should retrieve a selection value; for instance, the second example
+above would probably be triggered by invocation of a "Breakpoint"
+panel button or menu command.  But most of the time, global user
+interface code will determine that a selection transfer is called
+for.  If a client can accept input from the user (keystrokes or
+mouse drawings, for instance), then it should generally also be
+ready to accept the contents of a selection.  Whenever the UI code
+determines this is appropriate, it will send an event to the
+destination of the transfer.
+
+This event's Name is /TransferSelection, and its Action is a dict
+describing the transfer that is to be made.  The most interesting
+item in this dict will be the key /Source, which will be defined to
+the Selection whose value should be transferred.  The event's
+Canvas is also significant: if it is null, the event has been
+"dropped off the cursor," and the value should be inserted as close
+as possible to the event's location.  If the Canvas is non-null,
+the event was directed to the canvas, not a location; the value
+should be inserted at the canvas' most recent insertion point.  Of
+course, some canvases may constrain all insertions to a particular
+location; for instance, a terminal emulator will probably be
+append-only.
+
+The NeWS Toolkit defines two subclasses of ClassInterest which a
+client can instantiate in its /MakeInterests method, in order to
+receive and process /TransferSelection events.  TransferInterest is
+an interest in a given canvas being the destination of a
+/TransferSelection event.  The client supplies a method to be
+called when a transfer event is matched.
+
+	canvas /methodname   /new TransferInterest send   =>  interest
+	/methodname % event sel => event bool
+
+The client's method takes an event and a selection source.  It
+leaves the event unchanged (it is there for examination if needed
+but should not be consumed).  It consumes the selection in sending
+queries/requests to it to effect the transfer, and returns
+a bool which is true if the client succeeded in the transfer.  If the
+selection is not of a type acceptable to the client (if, for
+instance, all queries return /UnknownRequest), the client should
+return false.  This will cause the event to be redistributed
+further up the canvas tree.
+
+AsciiTransferInterest is a special case of TransferInterest for
+canvases that require simple text selections.  If the selection
+does not respond to a request for /ContentsAscii, the
+AsciiTransferInterest refuses to accept the transfer.  If
+/ContentsAscii works, the resulting text is given to the
+client-supplied method.  The client can also specify that the
+method must be called once per character instead of being called
+once with the entire string (by passing false as the third
+argument of /new).
+
+	canvas /methodname stringok?  /new AsciiTransferInterest send  => int
+	/methodname % event string => event
+
+Thus, most clients should never have to worry about constructing an
+interest in /TransferSelection, nor about terminating the
+transaction in which the selection is transferred.  Typically it
+suffices to put a single line in your canvas's /MakeInterests
+method, such as:
+	Canvas /inserttext true /new AsciiTransferInterest send
+and then write a suitable /inserttext method (in this example, one that
+consumes a string).
+
+Clients which construct their own interest in /TransferSelection
+events must satisfy a few requirements:
+1)  When they receive such an event, they should make appropriate
+    requests to the Source selection, just like clients using a
+    TransferInterest.
+2)  If they cannot accept the selection, they must redistribute the
+    /TransferSelection event themselves, to give ancestor canvases
+    a chance to deal with it.
+3)  If the transfer succeeds, the recipient should complete the transaction
+    by sending a message to the UI code:
+	description-dict /transferfinished /defaultclass ClassUI send send
+  -or-	description-dict /transferfinished MySelectable send
+where MySelectable is any subclass of [/defaultclass ClassSelectable send].
+The /transferfinished method requires the description-dict from the
+the  /TransferSelection event's Action on the stack (and consumes
+it).  This method is needed because only the recipient knows when
+it is finished with the transfer, and various cleanup actions (such
+as deleting the Source if the transfer is a Move vs a Copy, or
+unhighlighting the source, etc.) must wait until the transfer is
+over.
+
+\s-2Implementation note:  It is possible for a Selection to be sent a
+/TransferSelection \fIrequest\fP directly, rather than through an
+event.  That is, a selection may receive a request whose key is
+/TransferSelection; the associated value will be a description-dict
+just like the one contained in the Action of a /TransferSelection
+event.  In this case the Selection receiving the request is
+expected to insert the value at its current insertion point \-
+there is no convention for passing specific coordinates.  Since
+there is no UI code driving the transfer, the destination Selection
+must attend to other details: it should delete its own current
+value if its /PendingDelete? attribute is true; it should send a
+/DeleteContents request to the Source Selection if the key /DeleteSource? in
+the transfer description-dict is true; if either it or the Source has Rank of
+/SecondarySelection, it should send /deselect to that.  This latter form of
+transfer is intended to handle operations such as exchanging two selections.
+However, no such requests are currently being generated by the Open Look UI
+manager, and no client Selections currently support such transfers.\s+2
+
+
+
+Making Selections
+
+A selection client is a canvas which can contain a selection, or be
+one itself (e.g. a text window or a frame).  TNt provides utility
+classes to cover common text selection clients (DragTextSelectable)
+and also for the frame and icon windows for applications, which are
+selectable objects.  Application programmers will want to avail
+themselves of these if possible; they are described at the end of
+this document.
+
+Other selection clients will subclass 2 classes: ClassSelection,
+introduced above, and (a subclass of) ClassSelectable, whose
+instances are interests in user actions.  In both, there are
+SubClassResponsibility methods which the client must implement in
+its own subclass.
+
+This discussion of making selections will probably be more
+intelligible after a high-level sketch of the protocol.  Here is a
+typical sequence of operations for a selection-client application:
+   -	The application creates a new Selectable.  This is usually done
+	inside a canvas's /MakeInterests method, so that the general canvas
+	mechanism handles forking an event manager and expressing the
+	interest (the Selectable).
+   -	UI-specific code inherited in the Selectable matches certain
+	events (which events get matched depends on the particular UI),
+	and decides a selection action has occurred.
+   -	The UI-specific code calls a SubClassResponsibility method
+	(/newselection); the client's Selectable subclass returns a
+	new Selection of the appropriate class (i.e., the client's
+	Selection subclass).
+   -	The UI code then sets instance variables within that Selection
+	to indicate what's going on (multiclick level, etc.).
+   -	Next it calls more SubClassResponsibility methods to get the
+	client to finish resolving the operation.  E.g., the client
+	might need to resolve mouse coordinates into a character index
+	and then highlight the selected text.
+   -	When the UI code decides that the user action is complete (e.g.,
+	a mouse button is released), it registers the Selection in the
+	global dictionary so that other applications can access it.
+
+Note that most of the goings-on are driven by the UI code.  Clients
+need write relatively little code for their particular selections.
+In particular, clients should \fInot\fP try to interpret raw device
+events - some are not readily accessible to the client (/Copy key
+when the client holds the selection, but not the focus); most are
+subject to user-modification (some left-handers swap the meaning of
+the mouse buttons and function keys for left-handed use); and user
+interfaces are subject to many changes an application will do well
+to ignore if it can.
+
+Selections have been introduced already.  There is more to be said
+about them, but first we consider Selectables.
+
+A Selectable is a NotifyInterest on a single canvas; it watches for some
+event in a small set which initiate making a selection (e.g., button-down on
+the Point or Adjust buttons).  When an initiating event is seen, it expresses
+interests in other events like mouse motion and the corresponding button-up,
+and starts up some state machinery which implements the current
+user-interface for making selections.  It also causes creation of a new
+Selection, to be used in communicating to the client about the selection that
+is being made; see the /newselection method.
+
+The definition of a subclass of ClassSelectable should be parameterized as
+follows, to avoid wiring a particular User Interface into the application.
+    /MySelectable
+    	[/defaultclass ClassSelectable send]
+    	[<instance vars>]
+    	classbegin
+
+The SubClassResponsibility methods in a Selectable are:
+      event rank holder	/newselection	=>	selection
+	event selection /selectat	=>	\-
+	event selection	/adjustto	=>	\-
+	event selection	/dragat		=>	\-
+	event selection	/dragto		=>	\-
+	event selection	/inselection?	=>	bool
+    event selection pos	/attachinsertionpoint => \-
+
+Again, most clients will also elaborate
+    holder canvas type	/newinit	=>	interest
+		    \-	/destroy	=>	\-
+
+The client makes a Selectable instance for each selectable canvas, typically
+by sending /new to a subclass of Selectable as part of the canvas's
+/MakeInterests method.  The 'type' parameter tells the global UI code what
+sort of UI to use for selections on this canvas.  There are currently three
+types defined; others may be added as needed.  (The UI manager will invoke
+some reasonable default behavior for any unrecognized type.)  The known types
+are:
+
+	/Text		Text within the canvas can be selected
+	/Graphics	Graphics objects within the canvas can be selected
+	/Canvas		The canvas itself can be selected (e.g., a frame)
+
+The holder should be a canvas which uniquely identifies this
+client; it will be the same as the Holder attribute of selections
+made in this canvas.  It is used by ClassSelectable in an identity
+test, to determine whether an existing selection is held by this
+client.  Normally, the holder and canvas arguments to /new will be
+the same.  But if a single selection may exist in two or more
+canvases (e.g. a split view in a text editor, or several icons on
+the desktop), then the Selectables for those two canvases should
+have the same holder.  This supports such behavior as starting a
+selection in one canvas of a split view and then extending it by
+clicking in the other canvas.
+
+When a Selectable interest is satisfied, its activation procedures will often
+start a new selection.  This involves a send to the client's /newselection
+method, with appropriate rank and holder arguments.  This method in the
+Selectable should create a new Selection instance (by sending /new to the
+client's subclass of ClassSelection).  The returned instance gets its
+attributes filled in by the UI layer of Selectable, and is then passed back
+to the client in sends to its other SubClassResponsibility methods.
+
+The other six SubClassResponsibility methods of a Selectable all take an
+event and a Selection instance.  (One method also takes a third parameter.)
+The event is useful only for its coordinates \- extracting the Coordinates
+array from an event automatically transforms them according to the current
+canvas and graphics context.  The Selection contains all the other parameters
+of the method, as described later.  The methods should operate as follows:
+
+    event selection  /selectat =>	\-
+	Resolve the coordinates of the event to an object, and start a
+	selection on it with the given attributes.  Note again that the
+	Selection instance will already have been created via a separate
+	call to /newselection.
+	
+    event selection  /adjustto =>	\-
+	Adjust the boundary of the given selection to lie on the object at
+	the event's coordinates, again attending to the attributes in the
+	selection.
+
+    event selection  /dragat =>		\-
+	Initiate user feedback for a Drag (direct-manipulation move
+	or copy) of the given selection; e.g., start an overlaid image
+	of the value being dragged).  If a grasp-point is needed (i.e.,
+	if the cursor coordinates are needed in order to position the
+	feedback), use the coordinates of the given event.
+
+    event selection  /dragto =>		\-
+	Move a Drag-image so its grasp-point is at the coordinates of
+	the given event, or give other feedback of a Drag in progress.
+
+    event selection  /inselection? =>	bool
+	Return true or false as the location of the given event is,
+	or is not, within the given selection.  (The global UI code uses
+	this to resolve multiclicks or other special behavior resulting
+	from clicking within an existing selection.) 
+
+    event selection positionname  /attachinsertionpoint =>   \-
+	Note the specified point for later use as an insertion point if a
+	value is copied to the selection.  In particular, if this is a
+	primary selection, the canvas should usually change its input focus
+	location.  The positionname, together with the position of the event
+	and the endpoints of the given Selection, are interpreted as for the
+	/ComputeNamedPosition utility, described later.  Unlike the five
+	other methods listed above, this one actually has a default
+	implementation that simply ignores (pops) its arguments.
+
+
+Now we return to ClassSelection, for the attributes used in the
+selection-making process.  These are:
+
+    Key (Name)		    Value
+			Type	Interpretation
+
+    /Level		int	The "size" of objects to be selected.  For
+				instance, in text, 1 may indicate a character,
+				2 a word, 3 a line or sentence, etc.  Essen-
+				tially, for OpenLook, Level is a multi-click
+				count.
+
+    /PendingDelete?	bool	true if the selection should be replaced by
+				the next user input action (always, for
+				primary selections in Open Look).
+
+    /DeleteSource?	bool	Meaningful only if the selection is being
+    				passed to a /dragat or /dragto method, in
+    				which case the key is true if the operation
+    				is a Move rather than a Copy.
+
+    /Pin		any	Tells the client where to "anchor" the
+    				selection during an /adjustto operation.
+    				The pin can be a name, in which case it can
+    				be evaluated using /ComputeNamedPosition
+    				(described below under "Utilities"), or it
+    				may be an arbitrary value (typically an int)
+    				representing a previously computed anchor
+    				point.
+
+    /Preview?		bool	true if the selection is still being adjusted
+				by the user; when the user finishes (e.g.,
+				releases the mouse button), the client will
+				get a last /selectat or /adjustto message
+				with /Preview? set to false.  Many clients
+				will ignore /Preview?; it is provided as an
+				accelerator for clients that wish to postpone
+				moving some selection info to a more permanent
+				location until the selection settles down.
+
+    /Rank		any	Most selections have Rank eq /PrimarySelection.
+				Selections made while some function-keys are
+				down have Rank eq /SecondarySelection.  (These
+				get reflected differently, and have special
+				uses.)  The Clipboard has Rank eq /Shelf-
+				Selection.  Other Ranks are possible, though
+				not currently used.
+
+    /Registered?	bool	true if the selection has been registered
+				in the global database via /setselection.
+
+    /Hilited?		bool	This key is defined only if the Type of the
+				Selectable which made the selection is /Canvas.
+				For these, it shows the previewed-state (as
+				distinguished from the true state) of the
+				selection.  E.g Adjust-down on an icon [de]-
+				hilites it immediately, and then toggles its
+				hiliting as you slide off & on the icon.
+    
+    /Style		any	The style of highlighting recommended by the
+				UI manager.  Currently defined values are
+				/Default, /Invert, /Outline, /StrikeThru, and
+				/Underscore.  Clients may ignore this value
+				if they think it does not apply to their
+				selection type, basing their highlighting
+				instead on /Rank and /PendingDelete?.
+
+Finally, to assist clients in correctly reflecting changes to the selection,
+every time the /adjustto message is sent, the accompanying selection will
+have the name /Changed defined to an array of some of the above names; each
+key in the array has changed value since the previous adjustment.
+
+Notes:
+
+It is possible for an /adjustto to indicate a point outside the
+area in which contents can be displayed (e.g. off the bottom of a
+text window).  This supports an auto-scroll feature, such as
+defined by OpenLook.  When an application gets such an /adjustto,
+it should (if possible) scroll some new data into the visible
+region from the hidden region indicated by the location of the
+/adjustto, and select everything up to that border.  It should
+repeat this process as long as /adjustto messages continue to be
+received.
+
+[Caution: autoscroll doesn't work yet \- new messages are not
+generated.  Clients willing to be obsoleted in the next release can
+repeat the scroll operation on their own until an /adjustto is
+received with coordinates inside the canvas, or with /Preview? set
+to false.]
+
+Registering a New Selection; Unregistering an Old One
+
+When the UI layer decides that a selection specification has been
+completed, it sends /setselection to the Selection; the default
+implementation registers the instance in the global database.
+Clients may override /setselection if they need to adjust state or
+maintain any additional information when one of their selections
+becomes publicly available.  Of course, it is also possible for a
+client to create a new selection on its own initiative and send it
+/setselection; it will get registered just the same.
+
+When a new selection is registered, any old selection already
+registered under that rank is sent a /deselect message.
+/Deselect is a strict SubClassResponsibility method: there is no
+implementation in ClassSelection.  The subclasser's method should
+at least de-hilite the selection; most selections will also
+destroy themselves.  However, a deselected Selection might be
+retained, for instance to support restoring the selection in an
+Undo operation.
+
+Just as a client may register a selection on its own initiative,
+it can unregister one by sending /unsetselection to it.
+\s-2A warning given above bears repeating here:  It often happens that
+a /deselect message is generated in the client which is making a
+new selection (the cause of this one being deselected); the
+message-send in this context is in danger of communicating with the
+wrong client.  For instance, printing data over currentprocess'
+stdout is likely to send it over the wrong connection.  Clients
+must take care to store some access back to their generating client
+in selections they create, so they can communicate with it reliably
+when that selection receives a message while running in another
+process.  Other messages that may be sent to a selection face
+analogous dangers: /singlerequest and /destroy in particular are
+liable to be sent to a selection while running in some process
+other than the selections' Holder's client.  Equivalent care is
+required in these cases to respond in the proper context.\s+2
+
+
+Responding to Selection Requests
+
+Selections respond to requests through either of two methods:
+	request-dict  /request		=>  response-dict
+  oldval request-key  /singlerequest	=>  newval
+
+Subclassers must override AT LEAST ONE of these two methods.
+
+The first has been described from the requester's point of
+view above.  The default implementation in ClassSelection is in
+terms of /singlerequest: the request-dict is enumerated with
+forall, and each request/value pair is passed to /singlerequest.
+(If /RequestSequence is found, it is passed to its own enumerator,
+which in turn calls /singlerequest.  When /RequestChoice is
+implemented it will work similarly.)  If a selection holder wishes to
+batch processing of requests, it should override the /request method.
+Any such override is then responsible for supporting /RequestSequence
+and /RequestChoice.
+
+Instead of overriding /request, a subclasser may choose to override
+/singlerequest.  The key passed to a Selection's /singlerequest method
+identifies the nature of the request.  Most keys represent requests for the
+Selection to render its value in a named format.  For these requests, the
+value currently on the stack is to be discarded, and the client should put
+the requested value on the stack.
+
+Certain keys request that the client modify the selection in some
+way.  For these requests, the oldval on the stack contains
+arguments, if any, to be used in the operation.  Even if no
+arguments are needed, the /singlerequest method must be sure to
+remove the value from the stack; likewise, even if there is no
+return value, /singlerequest must store something (typically
+'null') on the stack.  This ensures a uniform interface to
+/singlerequest.  (If neither the oldval nor the newval is
+meaningful, the oldval can simply be left on the stack as the
+returned value.  See the /DeleteContents case in the example below.)
+
+For any request (value or action), the client may choose not to
+support the requested key.  If so, /singlerequest should pop the
+oldval and return /UnknownRequest.
+
+Most clients will choose to override /singlerequest rather than /request,
+since the code is considerably simpler.  A typical /singlerequest method
+might look like:
+
+	/singlerequest { % oldval key => newval
+	    {	/ContentsAscii {pop Rank /GetValue Holder send}
+	    	/SelectionObjsize {pop Rank /GetValue Holder send length}
+	    	/Level {pop Level}
+	    	/Canvas {pop Holder}
+	    	/DeleteContents {Rank /DeleteSel Holder send} % leave junk val
+	    	/Default {pop /UnknownRequest}
+	    } case
+	} def
+
+Note that /singlerequest is not required to support /RequestSequence
+or /RequestChoice.  Since clients making such requests must always go
+through the /request method (rather than /query), it is left to the
+/request method to handle breaking up the /RequestSequence or
+/RequestChoice into a series of calls to /singlerequest.
+
+
+Utilities
+
+The NeWS Toolkit defines five subclasses of particular interest to
+clients and/or implementors of selections. Two of these,
+TransferInterest and AsciiTransferInterest, have been described
+above.  The remaining three comprise two convenience subclasses of
+ClassSelection, and a subclass of ClassSelectable which provides
+some of the basic functionality of selectable text.
+
+StaticSelection is a selection whose value never changes; it responds to
+queries by looking up the queried keys in a constant dict.  When a selection
+is copied to the Clipboard, the UI manager sends /checkpoint to the Selection
+to obtain a static copy.  The default /checkpoint method calls /Checkpoint,
+which in turn sends a /request to obtain the value of the selection in
+several formats, and stashes the results in a StaticSelection.  Clients may
+override /checkpoint if they are willing to take responsibility for
+maintaining a static copy of their value.
+
+E.g., a text window might prefer not to copy a potentially large string to
+the Clipboard, but could instead cache the necessary pointers back to its
+data.  However, if the text window's data subsequently changes, the text
+window must be sure that the static copy is not affected.  If the static copy
+is about to become invalid, the text window can call /Checkpoint (mixed case)
+to fall back on creating a StaticSelection.
+
+StringSelection is a special case of StaticSelection that only knows how to
+render itself as ContentsAscii.  This is to make it easy for clients to wrap
+a string inside a selection preparatory to handing it to a canvas via a
+/TransferSelection request.  (See /sendtocanvas, below.)  A StringSelection
+is intended to be created directly via /new instead of via a ClassSelectable,
+and thus does not expect rank/holder arguments; its /new method takes just a
+string.
+
+DragTextSelectable provides assistance for clients whose selections are
+character strings, and who want to use an overlay canvas to display the
+selection during a drag-move or drag-copy operation.  It fills in the /dragat
+and /dragto methods for you.  Subclassers will generally wish to override the
+/CurrentText method for greater efficiency (the default uses the normal
+/query mechanism, whereas individual subclasses can usually obtain the text
+by more direct methods).  Subclassers may also need to override /CurrentFont,
+if the TextFont of their Selection's Holder-canvas is not suitable.
+
+Assorted utility methods:
+
+    /ComputeNamedPosition { % first last current positionname => pos
+	In ClassSelectable.  First, last, current, and pos are numeric
+	values referring to the location of a selection (in the client's
+	interpretation); first/last are the endpoints of an existing
+	selection, while current is typically the position corresponding
+	to the coordinates of a recent event.  Positionname is one of
+	the values defined for the /Pin in a Selection, and is interpreted
+	as follows:
+	    /LowEnd	the low end of the existing selection (first)
+	    /HighEnd	the high end of the existing selection (last)
+	    /NearEnd	whichever of first/last is closer to current
+	    /FarEnd	whichever of first/last is further from current
+	    /AtPoint	the cursor position (current)
+	This is used for interpreting /attachinsertionpoint, and also for
+	interpreting the /Pin to establish one endpoint in preparation for
+	subsequent /adjustto messages.
+
+    /computepin { % first last current => pin-point
+    	In ClassSelection.  If the Selection's /Pin is a name, /computepin
+	calls /ComputeNamedPosition and stores the result as the new value of
+	/Pin.  Otherwise the previously computed /Pin value is returned
+	unchanged.  This should be done on every /selectat or /adjustto;
+	the UI manager will override /Pin again if the anchor is to change.
+    	
+    /computerange { % first last current => newfirst newlast
+	In ClassSelection.  Same as /computepin, but it returns the pinned
+	position and the current position, in sorted order.
+
+    /checkpoint { % rank => selection
+    /Checkpoint { % rank => selection
+	In ClassSelection.  See earlier discussion re StaticSelection.
+	
+    /CanRenderAs { % - => namearray
+    	In ClassSelection.  A list of names describing the formats in which
+    	the selection might be able to render itself.  The list is used by
+    	/Checkpoint to decide the formats to install in the StaticSelection.
+    	It's okay for the list to include formats that the Selection in fact
+    	cannot handle; they'll just get mapped to /UnknownRequest in the
+    	static copy.  The default list is:
+    		/ContentsAscii		/SelectionObjsize
+    		/ContentsPostScript	/SelectionStartIndex
+    					/SelectionLastIndex
+    	Subclassers can override this to extend (or truncate) the list, so
+	that stuffing their selections to the Clipboard will include all
+	appropriate formats.  NOTE: The list should NOT include /Canvas,
+	even though the selection's /singlerequest method might handle
+	such a request.  This is because copying a /Canvas value to the
+	ClipBoard can result in the canvas staying on the screen after its
+	application has been destroyed.
+
+    /transferfinished { % tdict => -
+	In [/defaultclass ClassUI send] (or any descendant thereof).  Handles
+	all cleanup following a transfer, such as deleting the source if the
+	transfer was a Move, unhighlighting the source if appropriate, etc.
+	Called automatically by TransferInterest and AsciiTransferInterest,
+	so most clients need not worry about it.
+
+    /sendtocanvas { % canvas [delete?] => -
+	In ClassSelection.  Sends the selection to the given canvas via a
+	/TransferSelection event.  The selection need not be registered with
+	the global manager.  The optional bool says whether the selection
+	should be deleted after the transfer.  (Default is false.)  The
+	canvas can be null to send the event to the canvas(es) currently
+	under the pointer.  For example, the following would send a string
+	to the current input focus:
+		(random string) /new StringSelection send
+		currentinputfocus /sendtocanvas 3 -1 roll send
+	
+    /query { %  key => value true
+    	     %	    => false
+	In ClassSelection.  See discussion under Transferring & Querying.
+
+    /getselection { %  rank  =>  sel | null
+	In systemdict.  Looks up the given rank in the global registry and
+	returns the Selection (if any) currently registered for that rank.
+	E.g.,
+		/PrimarySelection getselection
+
+    /clearselection { %  rank  =>  --
+	In systemdict.  Removes from the global registry the Selection (if
+	any) currently registered for the given rank.
+
+
+Class Structure
+
+This section should be of interest only to UI implementors, i.e., people who
+want to supplant the Open Look UI manager with a different look and feel.
+All other readers may skip this part.
+
+Implementing a specific look and feel involves subclassing three classes:
+ClassUI, ClassSelectable, and ClassFunctionKey.  This is the only time that
+those classes should be subclassed directly; normal clients should always
+subclass from [/defaultclass ClassXXXX send].  A look and feel implementor
+will subclass ClassUI, then use that subclass as a mix-in when creating the
+other two subclasses.  For example, ClassOLSelectable inherits from
+ClassSelectable and ClassOLUI.
+
+Having defined the three subclasses, you can install the new look and feel by
+sending /InstallUI to the subclass of ClassUI, e.g., /InstallUI ClassOLUI
+send.  This builds three new subclasses:  ClassSpecificUI is a subclass of
+the given subclass of ClassUI.  ClassSelectableUI inherits from the subclass
+of ClassSelectable, and similarly for ClassFunctionKeyUI.  These three new
+subclasses are actually the /defaultclasses for ClassUI, ClassSelectable, and
+ClassFunctionKey; thus they are the classes that all clients subclass from.
+
+The resulting structure is:
+
+	 ClassSelectable	 ClassUI	     ClassFunctionKey
+		|		    |			    |
+		|		ClassOLUI		    |
+		|		 /  |  \		    |
+		|   -------------   |   -----------------   |
+		|  /		    |			 \  |
+	ClassOLSelectable	    |		    ClassOLFunctionKey
+		|		    |			    |
+	ClassSelectableUI     ClassSpecificUI	    ClassFunctionKeyUI
+		|					    |
+	ClientSelectable			    ClientFunctionKey
+
+(The function key portion of this hierarchy is beyond the scope of this
+document.)
+
+The purpose of the additional layer of subclassing is to enable a new look
+and feel to be installed in a running system.  Redefining an existing class
+reuses the class dictionary, so every ClientSelectable's superclass pointer
+to ClassSelectableUI will always remain valid.
+
+
+Example
+
+% This is a complete application that demonstrates much of what's involved in
+% supporting making/manipulating selections within a canvas.  The application
+% brings up two instances of a window containing a few circular subcanvases
+% (which scale automatically with the parent window).
+% 
+% You can select circles by dragging out a bounding box that encloses the
+% CENTER of the desired circle.  (It wouldn't be hard to add selection of
+% single circles by clicking on them, but it wouldn't be any more
+% instructive.)  If you drag out a box using the "adjust" mouse button, it
+% adds/removes the enclosed circles from an existing selection.
+% 
+% Per OPEN LOOK, if you mouse down inside an existing selection and move the
+% mouse, it drags the selection to a new location.  (Holding down the CONTROL
+% key while you do this causes the selection to be copied instead of moved.)
+% You can drag between two different Circles windows; you can also use cut and
+% paste.  Secondary selections (quick-copy/move) are NOT supported for this
+% example.
+%
+% Comments throughout the code explain how each piece fits into the
+% selection paradigm.
+
+
+% First, the parent canvas.  It is a Bag that will contain the circular
+% canvases as children.  The "baggage" for each child is the x/y of its
+% center, and the radius.  The parent uses a 1x1 coordinate space, so
+% the children automatically rescale with the parent.  The first several
+% methods -- down through /Layout -- are stuff for the bag and have
+% nothing to do with selections.
+
+/CirclesCanvas ClassBag nullarray
+classbegin
+
+    /FillColor .5 dup dup rgbcolor def		% 50% gray
+    /BorderStroke 0 def		% default (2) is bogus in our coordinate space
+    /Transparent false def	% don't flash background when removing circles
+    /Mapped true def		% override default (false for opaque canvases)
+    
+    % Override: create some initial circles.  The "gray" parameter is
+    % consumed by /new to CircleChild; the x/y/radius is our "baggage".
+    %
+    /newinit {
+    	%      X  Y radius gray
+    	null [.3 .3   .1    .35 CircleChild] /addclient self send
+    	null [.8 .5  .15    .7  CircleChild] /addclient self send
+    	null [.5 .9  .05    .85  CircleChild] /addclient self send
+    } def
+    
+    % Override: Cause canvas to be some reasonable size by default.  Note
+    % that /minsize is not overridden, so the canvas CAN be made smaller.
+    %
+    /preferredsize { % - => w h
+    	300 300
+    } def
+    
+    % Override: Give this canvas a 0-1 0-1 coordinate system.
+    %
+    /Transform { % x y w h => x' y' w' h
+	4 2 roll	% w h x y
+	translate	% w h
+	scale		% -
+	0 0 1 1
+    } def
+
+    % Override: Lay out our children according to the baggage.  Since the
+    % children's /reshape method wants x y w h, we have to convert the
+    % center coords and radius into a rect, even though the child will
+    % immediately convert them back.  Such is object-oriented life.
+    %
+    /Layout {
+    	/clientlist self send {
+    	    dup /baggage self send			% can [cx cy r]
+    	    aload pop 3 1 roll				% can r cx cy
+    	    2 index sub exch 2 index sub exch		% can r x y
+    	    3 -1 roll 2 mul dup				% can x y w h
+    	    /reshape 6 -1 roll send
+    	} forall
+    } def
+    
+    % Override: Add selection-related interests.  CircleSelectable is the
+    % interest in selection-causing events.  TransferInterest is the
+    % interest in being on the receiving end of a drag or paste.  The
+    % ClassFocusSelfInterest is necessary so that we can become the input
+    % focus, because the "paste" key sends a /TransferSelection event to
+    % the focus, not to the window the mouse is over.  That is, the
+    % TransferInterest will see a /TransferSelection event if it gets
+    % sent to us, but we have to be the focus in order for the event to
+    % get sent in the first place.
+    %
+    % If the ClassFocusSelfInterest were removed, the ONLY effects would be
+    % (a) the circles window would never take over the input focus, and
+    % (b) you couldn't paste circles into a circles window after deleting them.
+    %
+    /MakeInterests {
+    	/MakeInterests super send
+    	self dup /Graphics /new CircleSelectable send
+    	self /ReceiveTransfer /new TransferInterest send
+    	self /new ClassFocusSelfInterest send
+    } def
+    
+    % Toggle the selectedness of each child contained by the given rect.
+    % This method is invoked from CircleSelectable.  (It could have been
+    % implemented directly in CircleSelectable, but since it needs to
+    % invoke several methods of CirclesCanvas it is more efficient to
+    % package them up as a single "send"; i.e., it's much faster to do
+    % a single send that then does several "self send"s.
+    %
+    % Note that ToggleSelection in turn sends to the individual children to
+    % change their selectedness; many selection clients, of course, do not
+    % have subcanvases and maintain all their selection state within a
+    % single instance.  See ClassTextControl for an example.
+    %
+    /ToggleSelection { % x y w h => -
+    	/children+ self send {
+    	    5 copy ChildInRect? {		% x y w h child
+    	    	/ToggleState exch send
+    	    } {
+    	    	pop
+    	    } ifelse				% x y w h
+    	} forall
+    	pop pop pop pop
+    } def
+
+    % Return true if child is contained by given rect.  To keep the example
+    % simple, we return true if the child's center is within the rect,
+    % rather than testing for complete enclosure.  Of course, this makes
+    % it impossible to select just one of several concentric circles.
+    % But hey, it's just a demo!
+    %
+    /ChildInRect? { % x y w h child => bool
+    	/baggage self send				% x y w h [cx cy cr]
+    	aload pop pop					% x y w h cx cy
+    	0.0001 dup rectsoverlap 
+    } def
+    
+    % Receive a selection via a /TransferSelection event.  TransferInterest
+    % (see /MakeInterests) will call this method when such an event is seen.
+    % We query the selection to see if it's a "Circles" selection; if not,
+    % we return false and TransferInterest redistributes the event for us.
+    % (E.g., if an icon is dragged over a Circles window and released, it
+    % will fall through to the desktop.)  Assuming the selection IS Circles,
+    % we add the circles to our canvas, translating them according to the
+    % location of the event.  (We apply min/max to keep them from falling
+    % outside the canvas, lest they be lost forever.)
+    %
+    % NOTA BENE: The newly inserted circles do NOT end up being selected.
+    % If the operation was a Move, nothing ends up selected; if it was a
+    % Copy, the source stays selected.  Clients might well wish to select
+    % the newly inserted stuff, but if the /ReceiveTransfer method were to
+    % do this it could cause trouble if the operation is a Move, because the
+    % global mechanism will subsequently try to delete the source Selection,
+    % which might no longer exist!  This is a recognised design deficiency
+    % that will be addressed after the initial release.
+    % 
+    /ReceiveTransfer { % event sel => event bool
+    	/Circles /query 3 -1 roll send {		% event [circles]
+    	    gsave
+    	    	Canvas setcanvas
+		1 index /Coordinates get aload pop	% ev [circs] dx dy
+    	    	3 -1 roll {				% dx dy [x y r gray]
+    	    	    aload pop 4 -1 roll			% dx dy y r gray x
+    	    	    5 index add 0.005 max 0.995 min	% dx dy y r gray x'
+    	    	    4 -1 roll				% dx dy r gray x' y
+    	    	    4 index add 0.005 max 0.995 min	% dx dy r gray x' y'
+    	    	    4 2 roll				% dx dy x' y' r gray
+    	    	    4 copy pop 0 360 arc extenddamage
+    	    	    CircleChild 5 array astore
+    	    	    null exch /addclient self send	% dx dy
+    	    	} forall
+    	    	pop pop true
+    	} {						% event
+    	    false
+    	} ifelse
+    } def
+    
+classend def
+
+% Next we have the circular children themselves.  They use /BorderStroke
+% to note whether they're selected, by promoting a non-zero value.  (Note
+% that the value used is very small, because it's interpreted on the parent's
+% 1x1 coordinate system.)  A few simple methods are provided for toggling
+% or clearing the selected state.  The rest of the class has to do just
+% with implementing the circular border.
+
+/CircleChild ClassCanvas nullarray
+classbegin
+
+    /BorderStroke 0 def		% promoted to 0.01 if selected
+    
+    /newinit {	% gray => -
+    	/FillColor exch dup dup rgbcolor promote
+    } def
+    
+    /Selected? { % - => bool
+    	BorderStroke 0 ne
+    } def
+    
+    /ToggleState { % - => -
+    	/BorderStroke Selected? {unpromote} {.01 promote} ifelse
+    	/paint self send
+    } def
+    
+    /KillSelection { % - => -
+    	Selected? {ToggleState} if
+    } def
+
+    % Override: Circular border.  Note that incoming x/y are lower left, not
+    % center.
+    %
+    /path { % x y w h => -
+    	min 2 div 3 1 roll			% r x y
+    	2 index add exch 2 index add exch	% r cx cy
+    	3 -1 roll 0 360 arc
+    } def
+    
+    % Override.  Default method sometimes suffers from roundoff errors.
+    %
+    /StrokeCanvas { % color inset => -
+    	2 {neg dup /bbox self send insetrect /path self send} repeat
+    	pop setcolor eofill
+    } def
+    
+classend def
+
+% This is the guts of the selection stuff for this demo.  For the most part
+% it just implements the required "SubClassResponsibility" methods.  There
+% are a couple utility methods at the end.
+
+/CircleSelectable [/defaultclass ClassSelectable send] nullarray
+classbegin
+
+% Class Variables:
+
+    % These three values are overridden when an operation is in progress
+    % that involves an overlay canvas for feedback.  The two operations
+    % that do so are (1) bounding box for making/adjusting a selection,
+    % and (2) dragging an existing selection to a new location.
+    
+    /OverlayCanvas null def	% promoted when in use (bounding box and drags)
+    /X null def			% initial X of bounding box (promoted)
+    /Y null def			% initial Y of bounding box (promoted)
+
+% Methods:
+
+    % Subclass responsibility: Create an instance of our subclass of
+    % ClassSelection.  No special initialisation is required.
+    %
+    % Note that, as with the other subclass responsibility methods, this
+    % demo code does not itself contain any sends to the /newselection
+    % method.  CircleSelectable INHERITS code that, having decided that
+    % a particular user action should be interpreted as starting a new
+    % selection, then does "/newselection self send", thereby calling the
+    % method below.
+    %
+    /newselection { % event rank holder => selection
+    	/new CircleSelection send
+    	exch pop
+    } def
+    
+    % Subclass responsibility: Update a CircleSelection instance to reflect
+    % the start of a new selection.  For our purposes this is treated the
+    % same as when we start adjusting an old selection, so we share the
+    % code with that method.
+    %
+    /selectat { % event selection => -
+    	/adjustto self send
+    } def
+    
+    % Subclass responsibility: Update a CircleSelection instance to reflect
+    % a new selection action.  Many of the variables in the Selection carry
+    % information passed to us from the global UI code.  In particular, if
+    % /Preview? is true, then the user is still marking the selection, and
+    % we don't need to change anything except the bounding-box feedback.
+    % (If we wanted to get fancy, we could adjust the highlighting of the
+    % circles on the screen but not actually change whether they're selected
+    % yet, but let's not be fancy.)  If /Preview? is false, the operation is
+    % over and it's time to change the state of the affected canvases.
+    %
+    % Note that we support only PrimarySelection; if we're asked to make a
+    % SecondarySelection we ignore the request and leave the selection empty.
+    %
+    % As mentioned earlier, when the operation is finished (Preview=false),
+    % we use a method in CirclesCanvas to do the actual toggling, to avoid
+    % doing too many cross-instance sends.
+    %
+    /adjustto { % event selection => -
+    	/Rank 1 index send /PrimarySelection ne {
+    	    pop pop
+    	} {
+    	    OverlayCanvas null eq {
+    	    	1 index Canvas StartOverlay
+    	    } if
+    	    exch EventCoords X Y points2rect		% sel x y w h
+    	    /Preview? 6 -1 roll send {			% x y w h
+    	    	gsave
+    	    	    OverlayCanvas setcanvas erasepage
+    	    	    0 setgray 0 setlinewidth rectpath stroke
+    	    	grestore
+    	    } {						% x y w h
+    	    	EndOverlay
+	    	/ToggleSelection Canvas send
+    	    } ifelse
+    	} ifelse
+    } def
+
+    % Subclass responsibility: When a drag operation begins we just remember
+    % the initial coords and create the overlay.  Note the overlay covers the
+    % whole framebuffer (unlike in /adjustto), but the coords are in our own
+    % CTM.  We use a temp event's Coords in /dragto to convert between them.
+    %
+    /dragat { % event selection => -
+    	pop framebuffer StartOverlay
+    } def
+    
+    % Subclass responsibility: Give feedback for the drag in progress.
+    % We won't try to do anything fancy like showing the actual circles
+    % (hard to decide how to scale them anyway when moving between windows);
+    % we just draw a line from where the drag started to the current point.
+    % When /Preview? is false, the operation is over, so we tell the
+    % selection to remember the offset where the drag began (we could've
+    % done that in /dragat instead).
+    %
+    % Note that we don't actually perform the transfer operation here;
+    % /dragat and /dragto are mainly involved in feedback to the user.
+    % The /TransferSelection event is generated by the global UI machinery.
+    %
+    /dragto { % event selection => -
+    	/Preview? 1 index send {
+    	    pop
+    	    gsave
+    	    	% Use a temporary event to convert X/Y from the original
+    	    	% canvas's CTM to that of the overlay.
+    	    	Canvas setcanvas
+    	    	createevent dup /Coordinates [X Y] put		% ev evtemp
+    	    	OverlayCanvas setcanvas				% ev evtemp
+    	    	/Coordinates get aload pop			% ev x' y'
+    	    	erasepage 0 setgray 0 setlinewidth moveto	% ev
+    	    	/Coordinates get aload pop lineto stroke
+    	    grestore
+    	} {
+    	    X Y /SetDeltas 4 -1 roll send			% ev
+    	    pop
+    	    EndOverlay
+    	} ifelse
+    } def
+    
+    % Subclass responsibility: Normally we'd extract the coordinates from
+    % the given event and see if they're inside the given selection.  But
+    % in this demo we have the advantage of knowing that the selected
+    % objects are canvases, so we can let NeWS do a lot of the work for
+    % us by using canvasesunderpoint.  As before, note that we uniformly
+    % return "false" if the selection is not Primary.
+    %
+    /inselection? { % event selection => -
+    	/Rank exch send exch pop false exch		% false rank
+    	/PrimarySelection eq {
+    	    null canvasesunderpoint {			% false can
+    	    	% Look for canvas whose parent is the CirclesCanvas.
+    	    	dup /Parent get Canvas eq {
+    	    	    % Found it: Is it selected?  In any case, exit the loop.
+    	    	    /Selected? exch send or
+    	    	    exit
+    	    	} {
+    	    	    pop
+    	    	} ifelse				% in?
+    	    } forall
+    	} if
+    } def
+    
+    % Given an event, obtain its X/Y in our canvas's coordinate space.
+    %
+    /EventCoords { % event => x y
+    	gsave
+    	    Canvas setcanvas
+    	    /Coordinates get aload pop
+    	grestore
+    } def
+
+    % Start an operation that uses an overlay canvas.  The overlay sits on
+    % either our own canvas or the whole framebuffer.  This method also
+    % obtains the coordinates from the initiating event (using our canvas
+    % for the CTM) and stashes them for later use.
+    %
+    /StartOverlay { % event canvas =-> -
+    	createoverlay /OverlayCanvas exch promote	% event
+    	EventCoords /Y exch promote /X exch promote
+    } def
+
+    % Clean up after an overlay operation.
+    %
+    /EndOverlay { % - => -
+    	gsave OverlayCanvas setcanvas erasepage grestore
+	/OverlayCanvas unpromote /X unpromote /Y unpromote
+    } def
+
+classend def
+
+% The ClassSelection subclass again implements the required methods.
+% Commonly these are implemented by short bits of code that simply
+% call similar methods in the Canvas (which is available as the /Holder
+% instance variable in most Selections).  Here, though, the operations
+% are simple enough that most of the work is done directly.
+
+/CircleSelection ClassSelection nullarray
+classbegin
+
+    % Override: This class variable tells the global machinery what forms
+    % of query to stash away when copying one of our selections to the
+    % clipboard (i.e., for cut & paste).
+    %
+    /CanRenderAs [/Circles] def
+    
+    % The following methods are promoted to constants when a drag operation
+    % is performed.  The defaults normalise all the selected circles to be
+    % at 0,0 (which is then offset by the location of the "get" action).
+    % When a drag is performed, the promoted constants cause the destination
+    % coords to be interpreted relative to the starting point of the drag.
+    %
+    /DeltaX {dup} def	% offset due to drag (promoted)
+    /DeltaY {dup} def	% ditto
+    
+    % Subclass responsibility: Remove all circles from this selection,
+    % thereby dehighlighting them.  We do this by asking our Holder (the
+    % CirclesCanvas) for a list of its children, and then telling each
+    % child to deselect itself.
+    %
+    /deselect { % - => -
+    	Rank /PrimarySelection eq {
+    	    /children+ Holder send {
+    	    	/KillSelection exch send
+    	    } forall
+    	} if
+    	/DeltaX unpromote /DeltaY unpromote
+    } def
+    
+    % Get a list of the CircleChild canvases that are selected in our
+    % canvas.  This is a utility used by /singlerequest.  Note that the
+    % list is always empty if this is not a PrimarySelection.
+    % 
+    /SelectedChildren { % - => [canvases]
+    	[ Rank /PrimarySelection eq {
+    	    /children+ Holder send {
+    	    	/Selected? 1 index send not {pop} if
+    	    } forall
+    	} if ]
+    } def
+    
+    % Subclass responsibility: The only requests we understand are (1)
+    % render the selection as an array of circles, (2) render it as a
+    % single canvas (the parent), and (3) delete the selected canvases
+    % from the CirclesCanvas parent.
+    %
+    % For the first, we offset the x/y of each circle according to DeltaX/Y.
+    % If those methods have not been promoted, this causes each circle to be
+    % given a 0/0 origin, which is then offset by the destination coords.
+    % If /SetDeltas has been called, DeltaX/Y offset the circles by the
+    % starting coordinates of the drag operation.
+    %
+    % The second form of query, /Canvas, isn't by any means required;
+    % indeed, there are few if any clients who query for such a value.  But
+    % it's so trivial to provide that most Selections might as well offer it.
+    % Note however that it is NOT included in the /CanRenderAs array, lest
+    % the /Canvas value get copied to the ClipBoard and thus prevent the
+    % window from going away in a timely fashion.
+    %
+    % For /DeleteContents, we use the trick of turning the to-be-deleted
+    % canvas(es) opaque just before deleting them, to force that portion
+    % of the parent to be repainted.  Other selection clients might be able
+    % to make more precise calculations of what needs to be repainted.
+    %
+    /singlerequest { % oldval key => newval
+    	{
+    	    /Circles {
+    	    	pop [ SelectedChildren {
+    	    	    dup /baggage Holder send aload pop
+    	    	    /FillColor 5 -1 roll send
+    	    	    colorrgb pop pop		% x y r gray
+    	    	    4 -1 roll DeltaX sub
+    	    	    4 -1 roll DeltaY sub
+    	    	    4 2 roll 4 array astore
+    	    	} forall ]
+    	    }
+    	    /Canvas {
+    	    	pop Holder
+    	    }
+    	    /DeleteContents {
+    	    	SelectedChildren {
+    	    	    false /settransparent 2 index send	% force damage
+    	    	    /removeclient Holder send { /destroy exch send } if
+    	    	} forall
+    	    }
+    	    /Default { pop /UnknownRequest }
+    	} case
+    } def
+
+    % Stash the starting coordinates of a drag operation.
+    %
+    /SetDeltas { % x y => -
+    	/DeltaY exch promote
+    	/DeltaX exch promote
+    } def
+
+classend def
+
+% Finally, here's the code to fire up the windows.
+
+/c1 CirclesCanvas nullarray framebuffer /newdefault ClassBaseFrame send def
+(Selection Example) /setlabel c1 send
+(SelDemo) /seticonlabel c1 send
+
+/c2 CirclesCanvas nullarray framebuffer /newdefault ClassBaseFrame send def
+(More Selections!) /setlabel c2 send
+(SelDemo) /seticonlabel c2 send
+
+/activate c1 send		/activate c2 send
+/place c1 send			/place c2 send
+/map c1 send			/map c2 send
+
+% Because both windows were fired up from the same process, they share
+% the userdict that contains /c1 and /c2.  Therefore neither window will go
+% away until both have been told to Quit.  (When both processes have been
+% killed, the userdict will go away.)  To avoid this problem, we tell
+% each frame's EventMgr to put a copy of the frame on the stack, then get
+% rid of the copies in userdict.
+
+{c1 /c1 null def} /callmanager /EventMgr c1 send send
+{c2 /c2 null def} /callmanager /EventMgr c2 send send
+
+% This last part lets you run the code through psh and have it exit cleanly.
+
+newprocessgroup
+currentfile closefile

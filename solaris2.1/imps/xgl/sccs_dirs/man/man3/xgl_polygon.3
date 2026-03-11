@@ -1,0 +1,245 @@
+.\" @(#)xgl_polygon.3 2.15 92/10/22 SMI;
+.so man3/xgl.macs
+.TH xgl_polygon 3 "7 December 1992" "XGL Release 3.0" "XGL Graphics Library"
+.SH NAME
+xgl_polygon \- draws a general-case polygon
+.SH SYNOPSIS
+.nr F1 \w'Xgl_facet_type     'u
+.nr F2 \w'num_pt_lists     'u
+.ta .25i +\n(F1u +\n(F2u
+.B "#include\ <xgl/xgl.h>"
+.LP
+.nf
+.IP \fBvoid\fP 5
+.B xgl_polygon (
+.B	Xgl_ctx	ctx,
+.B	Xgl_facet_type	facet_type,
+.B	Xgl_facet	*facet,
+.B	Xgl_bbox	*bbox,
+.B	Xgl_usgn32	num_pt_lists,
+.B	Xgl_pt_list	pl[] );
+.fi
+.SH DESCRIPTION
+.\" indexing
+.IX xgl_polygon
+.IX Operator xgl_polygon
+.IX Primitive xgl_polygon
+.\" also index on other Primary index terms
+.IX Polygon xgl_polygon
+.LP
+.SS Purpose
+This operator draws a single polygon
+according to the parameter list and the graphics state
+described in the Context \fIctx\fP,
+which can be either a \s-12D\s0 or \s-13D\s0 Context.
+.LP
+A \fIgeneral\fP polygon is defined by one or more point lists.
+Each point list defines a sequence of connected edges 
+that together form an individual boundary.
+These boundaries, along with the filling rule specified by the
+.BR \s-2XGL_\%CTX_\%SURF_\%INTERIOR_\%RULE (3)\s0
+attribute,
+define the interior of the polygon.
+.LP
+For the boundary consisting of the \fIn\fP vertices
+\fIv(0)\fP, \fIv(1)\fP, \fI...\fP, \fIv(n-1)\fP,
+the edges defined are those between vertices
+\fIv(0)\fP to \fIv(1)\fP, \fIv(1)\fP to \fIv(2)\fP, \fI...\fP,
+\fIv(n-2)\fP to \fIv(n-1)\fP, and \fIv(n-1)\fP to \fIv(0)\fP.
+The resulting boundary can be self-intersecting or non-planar.
+The exact appearance of non-planar polygons when projected on the 
+viewing surface is hardware-dependent.
+.LP
+.SS Parameters
+.IP \fIctx\fP
+The \s-1XGL 2D\s0 or \s-13D\s0 Context containing the graphics
+state used when processing
+.BR xgl_\%polygon (3) .
+.IP \fIfacet_type\fP
+Is the data type used to define each facet in the list.  \fIXgl_facet_type\fP
+defines four enumerated values as possible facet data types:
+.nf
+.RS 10
+\s-2XGL_FACET_NONE\s0
+\s-2XGL_FACET_COLOR\s0
+\s-2XGL_FACET_NORMAL\s0
+\s-2XGL_FACET_COLOR_NORMAL\s0
+.\" \s-2XGL_FACET_DATA\s0
+.\" \s-2XGL_FACET_COLOR_DATA\s0
+.\" \s-2XGL_FACET_NORMAL_DATA\s0
+.\" \s-2XGL_FACET_COLOR_NORMAL_DATA\s0
+.fi
+.RE
+.IP \fIfacet\fP
+A pointer to an \fIXgl_facet\fP structure, which is defined as:
+.so man3/xgl_facet.so
+.IP
+The value of \fIfacet_type\fP determines the interpretation
+of the union pointed to by \fIfacet\fP.
+For example, if \fIfacet_type\fP is
+\s-2XGL_\%FACET_\%COLOR_\%NORMAL\s0,
+\fIfacet\(->color_normal_facet\fP will contain the facet
+data for the polygon.  If \fIfacet_type\fP is
+\s-2XGL_\%FACET_\%NONE\s0,
+\fIfacet\fP can be \s-2NULL\s0.
+.IP \fIbbox\fP
+Either \s-2NULL\s0 or is the bounding box around all
+of the points in \fIpl[]\fP.
+The bounding box information can be used to optimize
+clipping and also to simplify rendering when
+its projection on the view surface is small. 
+(See
+.BR \s-2XGL_\%CTX_\%THRESHOLD (3)\s0 .
+)
+.IP
+If the application does not want to provide bounding box information,
+\fIbbox\fP must be \s-2NULL\s0.
+If the bounding box is given, it is the application's
+responsibility to ensure that it is correct.
+.IP
+In releases of \s-1XGL\s0 before 3.0, if an application provided a bounding
+box, then \fIbbox\fP was a pointer to a structure of type Xgl_bbox.
+\s-1XGL\s0 3.0 still supports this approach for backward compatibility, but
+applications now can store bounding box information in any of six new
+structures, which are similar to Xgl_bbox:
+.sp .5
+.RS 15
+.nf
+Xgl_bbox_i2d
+Xgl_bbox_f2d
+Xgl_bbox_f3d
+Xgl_bbox_status
+Xgl_bbox_d2d
+Xgl_bbox_d3d
+.fi
+.RE
+.IP
+In place of a structure of type Xgl_bbox, an application can use one of
+the above structures.  For example, if an application uses a variable
+called bbox_f2d of type Xgl_bbox_f2d, it needs to cast the pointer
+to this structure using (Xgl_bbox *) (&bbox_f2d) before passing the
+information to \s-1XGL\s0.
+.IP \fInum_pt_lists\fP
+The number of elements in \fIpl[]\fP.
+.IP \fIpl\fP
+A pointer to the first element of an array of
+\fIXgl_pt_list\fP structures, which is defined as:
+.so man3/xgl_pt_list.so
+.IP
+Each \fIpl[i]\fP specifies the vertices of a single
+boundary of the polygon.
+.IP
+\fIpl[i].pt_type\fP specifies the type of the points in \fIpl[i].pts\fP.
+.IP
+\fIpl[i].bbox\fP specifies a bounding box for the \fIi'th\fP boundary.
+This bounding box is handled in the same way as \fIbbox\fP
+(above) is handled.
+.IP
+\fIpl[i].num_pts\fP is the number of points in the array \fIpts\fP. 
+Specifically, it is the number of vertices in the \fIi'th\fP
+polygon boundary.
+.IP
+\fIpl[i].pts\fP is a union of pointers, one of which
+points to the array of points that make up the vertices
+of the \fIi'th\fP boundary.
+The value of \fIpl[i].pt_type\fP determines the
+interpretation of this union.
+.IP
+For a \s-12D\s0 Context, the valid members of this union are:
+.so man3/xgl_pts_2d.so
+.IP
+For a \s-13D\s0 Context, the valid members of this union are:
+.so man3/xgl_pts_3d.so
+.IP
+If vertices with \fIflag\fP information are used,
+a bit within the flag word at each point determines if specific polygon
+boundary edges are drawn (1 means draw it).
+The bit can be manipulated using macros defined
+in the header file \fIxgl.h\fP.
+\s-2XGL_\%DRAW_\%EDGE\s0
+corresponds with the flag bit (0x1 in the flag word).
+The macro \s-2XGL_\%SET_\%EDGE_\%FLAG(PT)\s0
+can be used to set the flag when given a pointer
+to a point containing flag information.
+Likewise, a macro is available to clear the flag bit.
+For more information, see the include file \fIxgl.h\fP.
+.LP
+The edge flag bit is used only if the attribute
+.BR \s-2XGL_\%CTX_\%SURF_\%EDGE_\%FLAG (3)\s0
+is \s-2TRUE\s0.
+It is interpreted as follows:
+.IP
+The \s-2XGL_\%DRAW_\%EDGE\s0 bit
+(0x1) is used to determine whether
+particular boundary edges are drawn.
+For the boundary vertices \fIv(0)\fP, \fIv(1)\fP, \fI...\fP,
+\fIv(n)\fP, the flag on vertex \fIv(i)\fP determines
+whether the edge between vertices \fIv(i-1)\fP and
+\fIv(i)\fP is drawn.
+The flag on vertex \fIv(0)\fP applies to the edge between vertices
+\fIv(n)\fP and \fIv(0)\fP.
+.SH "FACET RENDERING"
+Generally, a \fIfacet\fP refers to a single polygon,
+which might be either a general or simple polygon.
+Several Context attributes specify how this facet is to be rendered.
+The vertex point type \fIpl[i].pt_type\fP and the facet type
+\fIfacet_type\fP can provide sources of color in addition to
+the surface color Context attributes
+.BR \s-2XGL_\%CTX_\%SURF_\%FRONT_\%COLOR (3)\s0
+and
+.BR \s-2XGL_\%3D_\%CTX_\%SURF_\%BACK_\%COLOR (3)\s0 .
+.LP
+When an application supplies more than one source of colors for
+a polygon, it can select the source \(em Context, facet, or vertex \(em
+to be chosen for rendering by setting the Context attributes
+.BR \s-2XGL_\%CTX_\%SURF_\%FRONT_\%COLOR_\%SELECTOR (3)\s0
+and
+.BR \s-2XGL_\%3D_\%CTX_\%SURF_\%BACK_\%COLOR_\%SELECTOR (3)\s0 .
+In 3D, the final appearance of the surface depends on the illumination
+model specified with the attributes
+.BR \s-2XGL_\%3D_\%CTX_\%SURF_\%FRONT_\%ILLUMINATION (3)\s0
+and
+.BR \s-2XGL_\%3D_\%CTX_\%SURF_\%BACK_\%ILLUMINATION (3)\s0 ,
+as well as the depth-cue mode given by the attribute
+.BR \s-2XGL_\%3D_\%CTX_\%DEPTH_\%CUE_\%MODE (3)\s0 .
+.LP
+As part of the processing of a facet, \s-1XGL\s0 may need to determine
+the orientation of a facet: either front- or back-facing.  These
+situations include enabling illumination, face culling, or face
+distinguishing.  For these cases, an application benefits by supplying
+a unit normal vector with the facet data, which points in the direction
+of the front face of the polygon.  This saves \s-1XGL\s0 from
+calculating it from the vertices with the method given by
+.BR \s-2XGL_\%3D_\%CTX_\%SURF_\%GEOM_\%NORMAL (3)\s0 .
+.LP
+.SH "RETURN VALUE"
+.LP 
+Nothing is returned.
+.SH "SEE ALSO"
+.so man3/xgl_att_poly.so
+.SH "NOTES"
+All points in \fIpl[]\fP must have the same Xgl_pt_type.
+.LP
+\s-12D\s0 point types do not work with a \s-13D\s0 Context,
+and vice versa.
+.LP
+When filling the interior of polygons, \s-1XGL\s0
+uses a technique that ensures adjoining polygons
+do not overlap.
+\s-1XGL\s0 assumes that pixels along the top and left
+edges of a polygon are \fIinside\fP the polygon,
+and those along the right and bottom edges are \fIoutside\fP.
+Using this scheme, pixels along the common edge of two
+adjoining polygons are not drawn twice.  However, it also
+prevents pixels from being drawn along the right and bottom
+edges of the clipping window.  (Note that this is true only for
+polygons, triangle strips, triangle lists, \s-2NURB\s0 surfaces,
+and quadrilateral meshes.  It is not true for lines, edges,
+stroke text, curves, and markers.)
+.LP
+Use
+.BR xgl_\%polygon (3)
+to draw self-intersecting or
+multibounded polygons. 
+For polygons with a simpler definition, use
+.BR xgl_\%multi_\%simple_\%polygon (3) .

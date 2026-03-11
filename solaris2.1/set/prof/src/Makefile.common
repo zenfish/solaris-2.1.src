@@ -1,0 +1,84 @@
+#
+# @(#)Makefile.common 1.12 92/03/02 SMI
+#
+
+AR	= ar
+CC	= cc
+COPTS   = -O
+CFLAGS	= $(COPTS) $(DEFLIST)
+DESTDIR =
+INSTALL = install
+LDFLAGS	= 
+LINT	= lint
+LINTFLAGS=
+OBJECTS	= prof.o
+LIBELF  = -lelf
+LIBS	= $(LIBSYMINT) $(LIBELF) $(LIBMANGLE)
+LIBSYMINT= -L$(PROFLIBD) -lsymint
+LPBASE	= ../../lprof
+MACHINC	= ../../inc/common/sys
+PLBBASE	= $(LPBASE)/libprof
+PLBINC	= $(PLBBASE)/src
+PRODUCTS= prof
+PROFLIBD= $(PLBBASE)/$(CPU)
+SOURCES	= $(SRC)/prof.c
+SRC	= ../src
+STRIP	= strip
+
+HFILES	= \
+	../../inc/common/sys/sgs.h \
+	$(PLBINC)/symint.h \
+	$(PLBINC)/symintHdr.h \
+	$(PLBINC)/debug.h \
+	$(MACHINC)/rel_common.h \
+	$(MACHINC)/rel_date.h
+
+INCDIRS	= \
+	-I../../inc/common \
+	-I../../inc/common/sys \
+	-I$(LPBASE)/hdr \
+	-I$(PLBINC)
+
+ENVPARMS	= \
+	CC="$(CC)" CFLAGS="$(CFLAGS)" \
+	$AR="$(AR)" LINT="$(LINT)" LINTFLAGS="$(LINTFLAGS)" \
+	STRIP="$(STRIP)" LIBELF="$(LIBELF)" LIBS="$(LIBS)"
+
+all: libsymint $(PRODUCTS)
+
+$(PRODUCTS): $(OBJECTS) $(LIBMANGLE)
+	$(CC) $(CFLAGS) $(OBJECTS) $(LDFLAGS) $(LIBS) -o prof
+
+prof.o:	$(HFILES) $(SRC)/prof.c
+	$(CC) $(CFLAGS) $(INCDIRS) -c $(SRC)/prof.c
+
+libsymint:
+	cd $(PROFLIBD); $(MAKE) $(ENVPARMS)
+
+$(LIBMANGLE): always
+	cd ../../c++/demangler/$(CPU); \
+	make CC=$(CC) COPTS="$(COPTS)" dem.o
+
+install_unbundled install: all
+	install -d $(DESTDIR)/tools
+	$(STRIP) prof
+	$(INSTALL) -f $(DESTDIR)/tools $(PRODUCTS)
+
+install_bundled : all
+	install -d $(DESTDIR)/usr/ccs/bin
+	$(STRIP) prof
+	$(INSTALL) -f $(DESTDIR)/usr/ccs/bin prof
+
+
+lintit:	$(SOURCES)
+	$(LINT) $(LINTFLAGS) $(SOURCES)
+
+clean:
+	rm -f $(OBJECTS)  core a.out
+
+clobber: clean
+	rm -f $(PRODUCTS)
+	cd $(PROFLIBD); $(MAKE) clobber
+
+always:
+

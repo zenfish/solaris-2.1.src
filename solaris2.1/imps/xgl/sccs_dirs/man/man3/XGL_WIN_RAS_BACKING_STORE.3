@@ -1,0 +1,99 @@
+.\" @(#)XGL_WIN_RAS_BACKING_STORE.3 1.11 92/10/22 SMI;
+.so man3/xgl.macs
+.TH XGL_WIN_RAS_BACKING_STORE 3 "7 December 1992" "XGL Release 3.0" "XGL Graphics Library"
+.SH NAME
+XGL_WIN_RAS_BACKING_STORE \-
+backing store support for a Window Raster
+.SH SYNOPSIS
+.nf
+.B "#include\ <xgl/xgl.h>"
+.LP
+.B "Xgl_win_ras			ras;"
+.LP
+.Bs "void xgl_object_set(ras, " "XGL_WIN_RAS_BACKING_STORE\s+1,\s0" " Xgl_boolean, 0);"
+.Bs "void xgl_object_get(ras, " "XGL_WIN_RAS_BACKING_STORE\s+1,\s0" " Xgl_boolean *);"
+.\" .LP
+.\" \fIMaps to C++ calls:\fP
+.\" .Bs "void XglRasterWin::setBackingStore(Xgl_boolean);"
+.\" .Bs "Xgl_boolean XglRasterWin::getBackingStore();"
+.fi
+.SH DESCRIPTION
+.\" indexing
+.IX XGL_WIN_RAS_BACKING_STORE
+.IX Attribute XGL_WIN_RAS_BACKING_STORE
+.\" also index on other Primary index terms
+.LP
+This attribute is set by the application to request backing store
+support from \s-1XGL\s0 for a Window Raster after backing store support is
+requested through Xlib call \fIXChangeWindowAttributes()\fP.
+.LP
+This request is only a hint and it is up to the server to
+decide whether to actually support backing store.  No
+expose event will be issued when backing store is on.  Even
+when backing store is supported, the server may decide to
+withdraw the support due to resource constraints and other
+reasons, so the application should always deal with an
+expose event (say by redrawing) by itself.
+.LP
+When \s-2XGL_WIN_RAS_BACKING_STORE\s0 is set to \s-2FALSE\s0,
+\s-1XGL\s0 will drop backing store support from the \s-1XGL\s0 side.
+It is then the application's responsibility to
+request the server to drop the backing store support through 
+Xlib call \fIXChangeWindowAttributes()\fP.
+.LP
+Since backing store and double-buffering cannot be supported at
+the same time, \s-1XGL\s0 will grant the request for backing store or
+double-buffering depending on which is requested first.
+If a request for backing store is made through setting
+\s-2XGL_WIN_RAS_BACKING_STORE\s0 to \s-2TRUE\s0, \s-1XGL\s0 will
+check the value of
+\s-2XGL_WIN_RAS_BUFFERS_ALLOCATED\s0.
+If the value of
+\s-2XGL_WIN_RAS_BUFFERS_ALLOCATED\s0 is greater than 1, \s-1XGL\s0
+will not initiate the backing store request and in turn set the value of
+\s-2XGL_WIN_RAS_BACKING_STORE\s0 to \s-2FALSE\s0, which can be retrieved
+through xgl_object_get.
+.LP
+If the backing store memory as allocated by the server is from the
+system, then only the inverse clipped-list will be used for all
+backing store operations.
+.LP
+Since the \s-1X\s0 server is not handling back copy of \s-1Z\s0 Buffer and
+Accumulation Buffer for backing store, support for \s-1Z\s0 Buffer and
+Accumulation Buffer in backing store is specified as follows:
+.LP
+\fIWhen neither \s-1Z\s0 Buffer nor Accumulation Buffer is used:\fP
+.LP
+No differences in backing store support when hardware or
+software, \s-1Z\s0 Buffer and/or Accumulation Buffer is used.
+.LP
+\fIWhen \s-1Z\s0 Buffer and/or Accumulation Buffer is used, and:\fP
+.LP
+The display device uses software \s-1Z\s0 Buffer and/or Accumulation Buffer.
+.IP
+The backing store will share the same software buffers
+with the display window, so the contents will always be
+in-sync without copying.
+.LP
+The display device uses hardware \s-1Z\s0 Buffer and/or Accumulation Buffer.
+.IP
+The buffers cannot be shared with the backing store.
+The device-pipeline for the backing store will use a
+separate \s-1Z\s0 Buffer for rendering and/or a separate
+Accumulation Buffer to accumulate.
+The resulting image after damage repair will likely be inaccurate
+especially if the clipped-list has changed.  Thus, backing store should
+not be used when accumulation is needed or \s-2HLHSR\s0 mode is on
+for \s-13D\s0 context.
+.LP
+The default value is \s-2FALSE\s0.
+.RE
+.SH "SEE ALSO"
+.nf
+.BR xgl_\%object_\%set (3)
+.BR xgl_\%object_\%get (3)
+.fi
+.LP
+.nf
+.BR \s-2XGL_\%WIN_\%RAS_\%BUFFERS_\%ALLOCATED (3)\s0
+.fi

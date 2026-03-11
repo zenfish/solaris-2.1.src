@@ -1,0 +1,291 @@
+.\" @(#)ctime.3c 1.23 92/09/17 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.nr X
+.TH ctime 3C "29 May 1991"
+.SH NAME
+ctime, localtime, gmtime, asctime, timegm, tzset, tzsetwall \- convert date and time to string
+.SH SYNOPSIS
+.LP
+.B
+#include <time.h>
+.LP
+.BI "char *ctime(const time_t *" "clock" );
+.LP
+.BI "struct tm *localtime(const time_t *" "clock" );
+.LP
+.BI "struct tm *gmtime(const time_t *" "clock" );
+.LP
+.BI "char *asctime(const struct tm *" "tm" );
+.LP
+.BI "time_t timegm(struct tim *" "tm" );
+.LP
+.nf
+.ft 3
+extern time_t timezone, altzone;
+extern int daylight;
+extern char *tzname[2];
+.ft
+.fi
+.LP
+.B
+void tzset(void);
+.LP
+.B
+void tzsetwall(void);
+.SH DESCRIPTION
+.IX "date and time" "convert to string" "" "convert to string \(em \fLctime\fP"
+.IX "date and time" "convert to string" "" "convert to string \(em \fLlocaltime\fP"
+.IX "date and time" "convert to string" "" "convert to string \(em \fLgmtime\fP"
+.IX "date and time" "convert to string" "" "convert to string \(em \fLasctime\fP"
+.IX "date and time" "convert to string" "" "convert to string \(em \fLtimegm\fP"
+.IX "date and time" "convert to string" "" "convert to string \(em \fLtimelocal\fP"
+.IX "date and time" "convert to string" "" "convert to string \(em \fLtzset\fP"
+.IX "date and time" "convert to string" "" "convert to string \(em \fLtzsetwall\fP"
+.IX "time and date" "convert to string" "" "convert to string \(em \fLctime\fP"
+.IX "time and date" "convert to string" "" "convert to string \(em \fLlocaltime\fP"
+.IX "time and date" "convert to string" "" "convert to string \(em \fLgmtime\fP"
+.IX "time and date" "convert to string" "" "convert to string \(em \fLasctime\fP"
+.IX "time and date" "convert to string" "" "convert to string \(em \fLtimegm\fP"
+.IX "time and date" "convert to string" "" "convert to string \(em \fLtzset\fP"
+.IX "time and date" "convert to string" "" "convert to string \(em \fLtzsetwall\fP"
+.BR ctime(\|) ,
+.BR localtime(\|) ,
+and
+.B gmtime(\|)
+accept arguments of type
+.BR time_t ,
+pointed to by
+.BR clock(\|) ,
+representing the time in seconds since
+00:00:00 \s-1UTC\s0, January 1, 1970.
+.B ctime(\|)
+returns a pointer to a 26-character string as shown below.
+Time zone and daylight savings corrections
+are made before the string is generated.
+The fields are constant in width:
+.LP
+.RS
+Fri Sep 13 00:00:00 1986\\n\\0  
+.RE
+.LP
+.B localtime(\|)
+and
+.B gmtime(\|)
+return pointers to \f4tm\fP structures, described below.
+.B localtime(\|)
+corrects for the main time zone and possible alternate (``daylight savings'')
+time zone;
+.B gmtime(\|)
+converts directly to Coordinated Universal Time (\s-1UTC\s0), which is the
+time the \s-1UNIX\s0 system uses internally.
+.LP
+.B asctime(\|)
+converts a \f4tm\fP structure to a 26-character string,
+as shown in the above example, and returns a pointer to the string.
+.LP
+.B timelocal(\|)
+and
+.B timegm(\|)
+convert the time specified by the value pointed to by the
+.I tm
+argument to a time value that represents that
+time expressed as the number of seconds since Jan. 1, 1970, 00:00,
+Greenwich Mean Time.
+.B timelocal(\|)
+converts a
+.B tm
+structure that represents local time,
+correcting for the time zone and any time zone adjustments (such
+as Daylight Savings Time).
+Before doing so,
+.B timelocal(\|)
+calls
+.B tzset(\|)
+(if
+.B tzset(\|)
+has not been called in the current process).
+.B timegm(\|)
+converts a
+.B tm
+structure that represents
+.SM GMT\s0.
+.LP
+Declarations of all the functions and externals, and the \f4tm\fP structure,
+are in the
+\f4time.h\fP
+header.
+The members of the \f4tm\f1 structure are:
+.RS
+.LP
+.ta .5i +.5i +1i +.5i
+.nf
+.ft 3
+.\"struct	tm {	
+	int	tm_sec;	/\(** seconds after the minute \(em [0, 61] \(**/
+			/\(** for leap seconds \(**/
+	int	tm_min;	/\(** minutes after the hour \(em [0, 59] \(**/
+	int	tm_hour;	/\(** hour since midnight \(em [0, 23] \(**/
+	int	tm_mday;	/\(** day of the month \(em [1, 31] \(**/
+	int	tm_mon;	/\(** months since January \(em [0, 11] \(**/
+	int	tm_year;	/\(** years since 1900 \(**/
+	int	tm_wday;	/\(** days since Sunday \(em [0, 6] \(**/
+	int	tm_yday;	/\(** days since January 1 \(em [0, 365] \(**/
+	int	tm_isdst;	/\(** flag for alternate daylight \(**/
+			/\(** savings time \(**/
+.\"};
+.ft
+.fi
+.RE
+.LP
+The value of \f4tm_isdst\fP is positive if daylight savings time is in effect,
+zero if daylight savings time is not in effect, and negative if the information
+is not available. (Previously, the value of \f4tm_isdst\fP was defined as
+non-zero if daylight savings time was in effect.)
+.LP
+The external \f4time_t\fP variable \f4altzone\fP
+contains the difference, in seconds, between Coordinated Universal Time  
+and the alternate time zone.
+The external variable \f4timezone\fP contains the difference, in seconds,
+between \s-1UTC\s+1 and local standard time. The external variable \f4daylight\fP
+indicates whether time should reflect daylight savings time.
+Both \f4timezone\fP and \f4altzone\fP default to 0 (\s-1UTC\s0).
+The external variable \f4daylight\fP
+is non-zero if an alternate time zone exists.
+The time zone names are contained in the external variable 
+\f4tzname\fP, which by default is set to:
+.LP
+	\f4char \(**tzname[2] = { "\s-1GMT\s0", "\|" };\f1
+.LP
+These functions know about the peculiarities
+of this conversion for various time periods for the
+.SM U.S.
+(specifically, the years 1974, 1975, and 1987).
+They will handle the new daylight savings time
+starting with the first Sunday in April, 1987.
+.LP
+.B tzset(\|)
+uses the contents of the environment variable
+.SB TZ
+to override the value of the different external variables.
+The function
+.B tzset(\|)
+is called by
+.B asctime(\|)
+or
+.BR timelocal(\|) ,
+and may also be called by the user.
+See
+.BR environ (5)
+for a description of the
+.SB TZ
+environment variable.
+.LP
+Starting and ending times are relative to the current local time zone.
+If the alternate time zone start and end dates and the time are not provided,
+the days for the United States that year will be used and the time
+will be 2 \s-1AM\s+1.
+If the start and end dates are provided but the time is not provided,
+the time will be 2 \s-1AM\s+1.
+The effects of
+.B tzset(\|)
+change the values of the external variables
+\f4timezone\fP, \f4altzone\fP, \f4daylight\fP, and \f4tzname\fP.
+.LP
+Note that in most installations,
+.SB TZ
+is set to the correct value by default when the user logs on,
+using the local \f4/etc/profile\fP file
+(see
+.BR profile (4)
+and 
+.BR timezone (4)).
+.LP
+.B tzsetwall(\|) 
+sets things up so that   
+.B localtime(\|)
+returns the best available approximation of local wall clock time.
+.SH EXAMPLES
+.B tzset(\|)
+scans the contents of the environment variable and assigns the different
+fields to the respective variable.
+For example, the most complete setting for New Jersey in 1986 could be
+.LP
+.BR
+	\f4EST5EDT4,116/2:00:00,298/2:00:00\fP
+.LP
+or simply
+.LP
+.BR
+	\f4EST5EDT\fP
+.LP
+An example of a southern hemisphere setting such as the Cook Islands
+could be
+.LP
+.BR
+	\f4KDT9:30KST10:00,63/5:00,302/20:00\f1
+.LP
+In the longer version of the New Jersey example of 
+.SM
+\f4TZ\^,\f1
+\f4tzname\f1[\f20\f1] is \s-1EST\s0,
+\f4timezone\fP
+will be set to 5\(**60\(**60,
+\f4tzname\f1[\f21\f1] is \s-1EDT\s0,
+\f4altzone\fP
+will be set to 4\(**60\(**60,
+the starting date of the alternate time zone is the 117th
+day at 2 \s-1AM\s+1, the ending date of the alternate time zone is the 299th day
+at 2 \s-1AM\s+1 (using zero-based Julian days), and
+\f4daylight\fP
+will be set positive.
+Starting and ending times are relative to the current local time zone.
+If the alternate time zone start and end dates and the time are not provided,
+the days for the United States that year will be used and the time
+will be 2 \s-1AM\s+1.
+If the start and end dates are provided but the time is not provided,
+the time will be 2 \s-1AM\s+1.
+The effects of 
+.B tzset(\|)
+are thus to change the values of the external variables
+\f4timezone\fP, \f4altzone\fP, \f4daylight\fP, and \f4tzname\fP.
+.BR ctime(\|) ,
+.BR localtime(\|) ,
+.BR mktime(\|) ,
+and
+.B strftime(\|) 
+will also
+update these external variables as if they had called
+.B tzset(\|) 
+at the time
+specified by the \f4time_t\fP or \f4struct tm\fP value that they are converting.
+.LP
+.SH FILES
+\f4/usr/lib/locale/\f2language\f4/LC_TIME\f1 \- file containing
+locale specific date and time information
+.SH "SEE ALSO"
+.BR time (2),
+.BR getenv (3C),
+.BR mktime (3C),
+.BR putenv (3C),
+.BR printf (3S),
+.BR setlocale (3C),
+.BR strftime (3C),
+.\".BR cftime (4),
+.BR profile (4),
+.BR timezone (4),
+.BR environ (5)
+.SH NOTES
+The return values for
+.BR ctime(\|) ,
+.BR localtime(\|) ,
+and
+.B gmtime(\|) 
+point to static data
+whose content is overwritten by each call.
+.LP
+Setting the time during the interval of change from \f4timezone\fP
+to \f4altzone\f1 or vice versa can produce unpredictable results.
+The system administrator must change the Julian start and end days annually.
+.\"	@(#)ctime.3c	6.3 of 10/20/83
+.\".Ee

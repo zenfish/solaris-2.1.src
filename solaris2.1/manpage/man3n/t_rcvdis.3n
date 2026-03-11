@@ -1,0 +1,125 @@
+.\" @(#)t_rcvdis.3n 1.22 92/05/21 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.nr X
+.TH t_rcvdis 3N "3 Jul 1990"
+.SH NAME
+t_rcvdis \- retrieve information from disconnect
+.SH SYNOPSIS
+.LP
+.B cc
+.RI "[ " "flag" " \|.\|.\|. ] " "file" " \|.\|.\|."
+.B \-lnsl
+.RI "[ " "library" " \|.\|.\|. ]"
+.LP
+.B
+#include <tiuser.h>
+.LP
+.BI "int t_rcvdis(int " "fildes" ,
+.BI "struct t_discon *" "discon" );
+.SH DESCRIPTION
+.IX "t_rcvdis" "" "\fLt_rcvdis\fP \(em retrieve information from disconnect"
+.IX "transport functions" "retrieve information from disconnect" "" "retrieve information from disconnect \(em \fLt_rcvdis\fP"
+.IX "communications" "retrieve information from disconnect" "" "retrieve information from disconnect \(em \fLt_rcvdis\fP"
+This function is used to identify the cause of a disconnect, and
+to retrieve any user data sent with the disconnect.
+\f2fildes\fP
+identifies the local transport endpoint where the connection existed,
+and
+\f2discon\fP
+points to a
+.B t_discon(\|)
+structure containing the following members:
+.PP
+.nf
+.ta .5i +1.25i
+.ft 4
+	struct netbuf	udata;
+	int	reason;
+	int	sequence;
+.ft 1
+.fi
+.PP
+.BR netbuf
+is described in
+.BR intro (3).
+\f4reason\fP specifies the reason for the disconnect
+through a protocol-dependent reason code,
+\f4udata\fP
+identifies any user data that was sent with the disconnect, and
+\f4sequence\fP
+may identify an outstanding connect indication with which the disconnect is
+associated.
+\f4sequence\fP
+is only meaningful when
+.B t_rcvdis(\|)
+is issued by a passive transport user who has executed one or more
+.B t_listen(\|)
+functions and is processing the resulting connect indications.
+If a disconnect indication occurs,
+\f4sequence\fP
+can be used to identify which of the outstanding connect indications is
+associated with the disconnect.
+.PP
+If a user does not care if there is incoming data and does not need to
+know the value of
+\f4reason\fP
+or
+\f4sequence\fP,
+\f2discon\fP
+may be \s-1NULL\s+1
+and any user data associated with the disconnect will be discarded.
+However, if a user has retrieved
+more than one outstanding connect indication (using
+.BR t_listen(\|) )
+and
+\f2discon\fP
+is \s-1NULL\s+1,
+the user will be unable to identify which connect indication the
+disconnect is associated with.
+.SH "RETURN VALUES"
+\f4t_rcvdis\fP
+returns 0 on success.
+On failure
+\f4t_rcvdis\fP
+returns \-1, 
+\f4t_errno\f1 is set to indicate the error,
+and possibly \f4errno\f1 is set.
+.SH ERRORS
+.PP
+On failure, \f4t_errno\f1 will be set to one of the following:
+.TP 20
+.SB TBADF
+The specified file descriptor does not refer to a transport endpoint.
+.TP
+.SB TBUFOVFLW
+The number of bytes allocated for incoming data is not
+sufficient to store the data.
+The provider's state, as seen by the user, will change to
+.BR \s-1T_IDLE\s+1 ,
+and the disconnect indication information to be returned in
+\f2discon\fP
+will be discarded.
+.TP
+.SB TNODIS
+No disconnect indication currently exists on the specified
+transport endpoint.
+.br
+.ne 7
+.TP
+.SB TNOTSUPPORT
+This function is not supported by the underlying transport
+provider.
+.TP
+.SB TSYSERR
+A system error has occurred during execution of this function,
+\f4errno\fP will be set to the specific error.
+.SH SEE ALSO
+.BR intro (3),
+.BR t_connect (3N),
+.BR t_listen (3N),
+.BR t_open (3N),
+.BR t_snddis (3N)
+.LP
+.TZ NETP
+.\".Ee

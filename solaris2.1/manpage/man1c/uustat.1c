@@ -1,0 +1,305 @@
+.\" @(#)uustat.1c 1.24 92/09/14 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.nr X
+.TH uustat 1C "14 Sep 1992"
+.SH NAME
+uustat \- uucp status inquiry and job control
+.SH SYNOPSIS
+.B uustat
+[
+.B \-m
+] | [
+.B \-p
+] | [
+.B \-q
+] | [
+.BI \-k jobid
+[
+.B \-n
+] ] |
+.if n .ti +5n
+[
+.BI \-r jobid
+[
+.B \-n
+] ] 
+.br
+.B uustat
+[
+.B \-a
+] [
+.BI \-s system
+[
+.B \-j
+] ] [
+.BI \-u user
+] [
+.BI \-S qric
+]
+.br
+.B uustat
+.BI \-t system
+[
+.B \-c
+] [
+.BI \-d number
+] 
+.SH AVAILABILITY
+.LP
+SUNWbnuu
+.SH DESCRIPTION
+.IX "uustat command" "" "\fLuustat\fP \(em uucp status inquiry"
+.IX "uucp status inquiry" "uustat" "" "\(em \fLuustat\fP"
+\f3uustat\fP
+functions in the following three areas:
+displays the general status of, or cancels, previously specified
+\f3uucp\fP
+commands; provides remote system performance information, in terms
+of average transfer rates or average queue times; and
+provides general remote system-specific and user-specific status of
+\f3uucp\fP
+connections to other systems.
+.SH OPTIONS
+.LP
+Here are the options that obtain general status of, or
+cancel, previously specified \f3uucp\fP commands:
+.TP 10
+\f3\-a\^\f1
+List all jobs in queue.
+.TP 10
+\f3\-j\^\f1
+List the total number of jobs displayed.  The \f3\-j\f1 option can be used
+in conjunction with the \f3\-a\f1 or the \f3\-s\f1 option.
+.TP 10
+\f3\-k\f2jobid\^\f1
+Kill the
+\f3uucp\fP
+request whose job identification is
+.IR jobid .
+The killed
+\f3uucp\fP
+request must belong to the user 
+issuing the
+\f3uustat\fP
+command
+unless the user is the super-user or uucp administrator.
+If the job is killed by the super-user or uucp administrator, electronic
+mail is sent to the user.
+.TP 10
+\f3\-m\^\f1
+Report the status of accessibility of all machines.
+.TP 10
+\f3\-n\f1
+Suppress all standard output, but not standard error.  The \f3\-n\f1
+option is used in conjunction with the \f3\-k\f1 and \f3\-r\f1 options.
+.TP 10
+\f3\-p\^\f1
+Execute the command \f3ps \-flp\f1 for all the process-ids that are in
+the lock files.
+.TP 10
+\f3\-q\^\f1
+List the jobs queued for each machine.
+If a status file exists for the machine, its date, time and
+status information are reported.
+In addition, if a number appears in parentheses next to the number of \f3C\f1 or \f3X\f1
+files, it is the age in days of the oldest \f3C.\f1/\f3X.\f1 file for that system.
+The \f3Retry\f1 field represents the number of hours until the next possible call.
+The \f3Count\f1 is the number of failure attempts.
+Note:  For systems with a moderate number of outstanding jobs, this
+could take 30 seconds or more of real-time to execute.
+An example of the output produced by the
+\f3\-q\f1
+option is:
+.LP
+.RS 15
+.nf
+.ta 8n +4n +13n
+.ft 4
+eagle	3C	04/07-11:07	NO DEVICES AVAILABLE
+mh3bs3	2C	07/07-10:42	SUCCESSFUL
+.ft 1
+.fi
+.RE
+.TP 10
+\0
+This indicates the number of command files that are waiting for each system.
+Each command file may have zero or more files to be sent (zero means to call
+the system and see if work is to be done).
+The date and time refer to the previous interaction
+with the system followed by the status of the interaction.
+.br
+.ne 5
+.TP 10
+\f3\-r\f2jobid\^\f1
+Rejuvenate
+.IR jobid\^ .
+The files associated with
+.I jobid\^
+are touched so that 
+their modification time is set to the current time.
+This prevents the cleanup daemon
+from deleting the job until the jobs' modification
+time reaches the limit imposed by the daemon.
+.LP
+Here are the options that provide remote system performance
+information, in terms of average transfer rates or average queue times;
+the \f3\-c\f1 and \f3\-d\f1 options can only be used in conjunction with
+the \f3\-t\f1 option:
+.LP
+.TP 10
+\f3\-t\f2system\^\f1
+Report the average transfer rate or average queue time for the past
+60 minutes for the remote
+.IR system .
+The following parameters can only be used with this option:
+.TP 10
+\f3\-c\f1
+Average queue time is calculated when the \f3\-c\f1 parameter is specified
+and average transfer rate when \f3\-c\f1 is not specified.
+For example, the command:
+.LP
+.RS 15
+.B "example% uustat \-teagle \-d50 \-c"
+.RE
+.TP 10
+\0
+produces output in the following format:
+.LP
+.RS 15
+.B "average queue time to eagle for last 50 minutes: 5 seconds"
+.RE
+.TP 10
+\0
+The same command without the \f3\-c\f1 parameter
+produces output in the following format:
+.LP
+.RS 15
+.B "average transfer rate with eagle for last 50 minutes: 2000.88 bytes/sec"
+.RE
+.TP 10 
+\f3\-d\f2number\f1
+.I number
+is specified in minutes.
+Used to override the 60 minute default used for calculations.
+These calculations are based on information contained in the
+optional performance log and therefore may not be available.
+Calculations can only be made from the time that the performance
+log was last cleaned up.
+.LP
+Here are the options that provide general remote system-specific and
+user-specific status of
+\f3uucp\fP
+connections to other systems.  Either or both of the following options
+can be specified with
+.BR uustat.
+The \f3\-j\f1 option can be used in conjunction with the \f3\-s\f1
+option to list the total number of jobs displayed:
+.LP
+.TP 10
+\f3\-s\f2system\^\f1
+Report the status of all
+\f3uucp\fP
+requests for remote system \f2system.\f1
+.TP 10
+\f3\-u\f2user\^\f1
+Report the status of all
+\f3uucp\fP
+requests issued by
+.IR user .
+.LP
+Output for both the
+\f3\-s\f1
+and
+\f3\-u\f1
+options has the following format:
+.LP
+.RS
+.ft 3
+.ta 12n +12n +3n +7n +5n +7n
+.nf
+eagleN1bd7	4/07-11:07	S	eagle	dan	522	/home/dan/A 
+eagleC1bd8	4/07-11:07	S	eagle	dan	59	D.3b2al2ce4924
+	4/07-11:07	S	eagle	dan	rmail	mike
+.fi
+.ft 1
+.RE
+.LP
+With the above two options,
+the first field
+is the
+.I jobid
+of the job.
+This is followed by the date/time.
+The next field is an \f3S\f1 if the job is sending a file
+or an \f3R\f1 if the job is requesting a file.
+The next field is the machine where the file is to be transferred.
+This is followed by the user-id of the user who queued the job.
+The next field contains the size of the file,
+or in the case of a remote execution
+(\f3rmail\fP is the command used for remote mail),
+the name of the command.
+When the size appears in this field,
+the file name is also given.
+This can either be the name
+given by the user or an
+internal name (for example, \f3D.3b2alce4924\f1)
+that is created for data files associated with remote executions
+(\f3rmail\f1
+in this example).
+.br
+.ne 5
+.TP 10
+\f3\-S\f2qric\^\f1
+Report the job state: \f3q\f1 for queued jobs, \f3r\f1 for running jobs, \f3i\f1 for
+interrupted jobs, and \f3c\f1 for completed jobs.
+.IP ""
+A job is queued if the transfer has not started.
+A job is running when the transfer has begun.  A job is interrupted
+if the transfer began but was terminated before the file was completely 
+transferred.
+A completed job is a job that successfully transferred.
+The completed state information is maintained in the accounting log, 
+which is optional and therefore may be unavailable.
+The parameters can be used in any combination, but at least one parameter
+must be specified.
+The \f3\-S\f1 option can also be used with \f3\-s\f1 and \f3\-u\f1 options.
+The output for this option is exactly like the output for \f3\-s\f1 and
+\f3\-u\f1 except that the job states are appended as the last output word.
+Output for a completed job has the following format:
+.LP
+.RS 15
+.B "eagleC1bd3 completed"
+.RE
+.LP
+When no options are given,
+\f3uustat\fP
+outputs the status of all
+\f3uucp\fP
+requests issued by the current user.
+.SH FILES
+.PD 0
+.TP 25
+.B /var/spool/uucp/*
+spool directories
+.TP
+.B /var/uucp/.Admin/account
+accounting log
+.TP
+.B /var/uucp/.Admin/perflog
+performance log
+.PD
+.SH SEE ALSO
+.BR uucp (1C)
+.SH DIAGNOSTICS
+The \f3\-t\f1 option produces no message when the data needed for the
+calculations is not being recorded.
+.SH NOTES
+After the user has issued the \f3uucp\f1 request, if the file to be transferred
+is moved, deleted or was not copied to the spool directory 
+(\f3\-C\f1 option) when the \f3uucp\f1 request was made, \f3uustat\f1 reports a file
+size of \-99999.
+This job will eventually fail because the file(s) to be transferred can
+not be found.
+.\"	@(#)uustat.1c	?.?
+.\"	.Ee

@@ -1,0 +1,73 @@
+.\" %\&Z%%\&M% %\&I% %\&E% SMI; new for 5.0
+.TH put 9F "28 Apr 1992"
+.SH NAME
+put \-  call a STREAMS put procedure
+.SH SYNOPSIS
+.LP
+.nf
+.B #include <sys/stream.h>
+.B #include <sys/ddi.h>
+.fi
+.LP
+.BI "void put(queue_t *" q ,
+.BI "mblk_t *" mp ");"
+.SH "ARGUMENTS"
+.TP
+.I q
+Pointer to a STREAMS queue.
+.TP
+.I mp
+Pointer to message block being passed into queue.
+.SH "INTERFACE LEVEL"
+.LP
+Architecture independent level 1 (DDI/DKI).
+.SH DESCRIPTION
+.LP
+.I put
+calls the put procedure (
+.BR put (9E) 
+entry point) for the STREAMS
+queue specified by
+.I q,
+passing it the message block referred to by
+.I mp.
+It is typically used by a driver or module to call its own
+put procedure.
+.SH "CONTEXT"
+.LP
+.I
+put
+can be called from a STREAMS module or driver put or service routine,
+or from an associated interrupt handler, timeout, bufcall, or
+esballoc call-back.  In the latter cases the calling code must
+guarantee the validity of the
+.I q
+argument.
+.LP
+Since
+.I put
+may cause re-entry of the module (as it is intended to do),
+mutexes or other locks should not be held across calls
+to it, due to the risk of single-party deadlock.
+.SH "NOTES"
+.LP
+The caller cannot have the stream frozen (see 
+.BR freezestr (9F))
+when calling this function.
+.LP
+DDI/DKI conforming modules and drivers are no longer permitted
+to call put procedures directly, but must call through the
+appropriate STREAMS utility function (e.g.
+.BR put (9E),
+.BR putnext (9F),
+.BR putctl (9F),
+.BR qreply (9F), 
+etc).  
+This function is provided as a DDI/DKI conforming
+replacement for a direct call to a put procedure.
+.SH "SEE ALSO"
+.BR put (D2DK),
+.BR putctl (9F),
+.BR putctl1 (9F),
+.BR putnext (9F),
+.BR qreply (9F)

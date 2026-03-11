@@ -1,0 +1,115 @@
+.\" @(#)fattach.3c 1.23 92/05/21 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.nr X
+.TH fattach 3C "13 Jul 1990"
+.SH NAME
+fattach \- attach a STREAMS-based file descriptor to an object in the file system name space
+.SH SYNOPSIS
+.LP
+.BI "int fattach(int " "fildes" ,
+.BI "const char *" "path" );
+.SH DESCRIPTION
+.IX "fattach" "" "\fLfattach\fP \(em attach a STREAMS-based file descriptor to an object in the file system name space"
+.IX "STREAMS" "attach a STREAMS-based file descriptor to an object in the file system name space" "" "attach a STREAMS-based file descriptor to an object in the file system name space \(em \fLfattach\fP"
+.IX "file descriptor" "STREAMS-based, attach to an object in file system name space" "" "STREAMS-based, attach to an object in file system name space \(em \fLfattach\fP"
+The
+.B fattach(\|)
+routine attaches a \s-1STREAMS\s+1-based file descriptor to an
+object in the file system name space, effectively associating a name with
+.IR fildes .
+.I fildes
+must be a valid open file descriptor representing a \s-1STREAMS\s+1 file.
+.I path
+is a path name of an existing object and the user must have
+appropriate privileges or be the owner of the file and have write permissions.
+All subsequent operations on
+.I path
+will operate on the
+\s-1STREAMS\s+1 file until the \s-1STREAMS\s+1 file is detached from the node.
+.I fildes
+can be attached to more than one
+.IR path ,
+that is, a stream can have several names associated with it.
+.PP
+The attributes of the named stream (see
+.BR stat (2)),
+are initialized as follows:
+the permissions, user \s-1ID\s0, group \s-1ID\s0, and times are set to those of
+.IR path ,
+the number of links is set to 1, and the size and device
+identifier are set to those of the streams device associated with
+.IR fildes .
+If any attributes of the named stream are subsequently changed 
+(for example,
+.BR chmod (2)),
+the attributes of the underlying object are not affected.
+.SH "RETURN VALUES"
+If successful,
+.B fattach(\|)
+returns 0; otherwise it returns -1 and sets 
+\f4errno\f1 to indicate an error.
+.SH ERRORS
+Under the following conditions, the function
+.B fattach(\|)
+fails and sets \f4errno\f1 to:
+.TP 20
+.SB EACCES
+The user is the owner of
+.I path
+but does not have write
+permissions on
+.I path
+or
+.I fildes
+is locked.
+.TP 
+.SB EBADF
+.I fildes
+is not a valid open file descriptor.
+.TP 
+.SB EBUSY
+.I path
+is currently a mount point or has a \s-1STREAMS\s+1 file
+descriptor attached it.
+.TP 
+.SB EINVAL
+.I path
+is a file in a remotely mounted directory.
+.TP 
+.SB EINVAL
+.I fildes
+does not represent a \s-1STREAMS\s+1 file.
+.TP 
+.SB ELOOP
+Too many symbolic links were encountered in translating
+.IR path .
+.TP 
+.SB ENAMETOOLONG
+The size of
+.I path
+exceeds \f4{PATH_MAX}\fP, or the component of a path name is longer
+than \f4{NAME_MAX}\fP while \f4{_POSIX_NO_TRUNC}\fP is in effect.
+.TP 
+.SB ENOENT
+.I path
+does not exist.
+.br
+.ne 9
+.TP 
+.SB ENOTDIR
+A component of a path prefix is not a directory.
+.TP 
+.SB EPERM
+The effective user \s-1ID\s0 is not the owner of
+.I path
+or a user with the appropriate privileges.
+.SH "SEE ALSO"
+.BR fdetach (1M),
+.BR stat (2),
+.BR fdetach (3C),
+.BR isastream (3C),
+.BR streamio (7)
+.LP
+.TZ STREAMS
+.\".Ee

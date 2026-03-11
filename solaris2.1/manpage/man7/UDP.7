@@ -1,0 +1,230 @@
+.\" @(#)udp.7 1.20 92/09/18 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.nr X
+.TH udp 7 "3 Jul 1990"
+.SH NAME
+udp, UDP \- Internet User Datagram Protocol
+.SH SYNOPSIS
+.B #include <sys/socket.h>
+.LP
+.B #include <netinet/in.h>
+.LP
+.B s = socket(\s-1AF_INET\s0, \s-1SOCK_DGRAM\s0, 0);
+.LP
+.B t = t_open("/dev/udp", \s-1O_RDWR\s0);
+.SH DESCRIPTION
+.IX  "udp protocol"  ""  "\fLudp\fP \(em Internet User Datagram Protocol"  ""  PAGE START
+.IX  "Internet User Datagram Protocol"  ""  "Internet User Datagram Protocol \(em \fLudp\fP"  ""  PAGE START
+.PP
+.SM UDP
+is a simple datagram protocol which is
+layered directly above the
+Internet Protocol (\s-1IP\s0).
+Programs may access 
+.SM UDP
+using the socket interface, where it supports the
+.SM
+\f4SOCK_DGRAM\f1
+socket type,
+or using the Transport Level Interface (\s-1TLI\s0),
+where it supports the connectionless
+(\f4T_CLTS\f1)
+service type.
+.PP
+Within the socket interface,
+.SM UDP
+is normally used with the
+\f4sendto(\|)\f1,
+\f4sendmsg(\|)\f1,
+\f4recvfrom(\|)\f1,
+and
+\f4recvmsg(\|)\f1
+calls (see
+.BR send (3N)
+and
+.BR recv (3N)).
+If the
+.BR connect (3N)
+call is used to fix the destination for future packets,
+then the
+.BR recv (3N)
+or
+.BR read (2)
+and
+.BR send (3N)
+or
+.BR write (2)
+calls may be used.
+.PP
+.SM UDP
+address formats are identical to those used by the
+Transmission Control Protocol (\s-1TCP\s0).
+Like
+.SM TCP\s0,
+.SM UDP
+uses a port number along with an
+.SM IP
+address to identify the endpoint of communication.
+The
+.SM UDP
+port number space is separate from the
+.SM TCP
+port number space (that is, a
+.SM UDP
+port
+may not be \(lqconnected\(rq to a
+.SM TCP
+port).
+The
+.BR bind (3N)
+call can be used to set the local address and port number of
+a
+.SM UDP
+socket.
+The local
+.SM IP
+address may be left unspecified in the
+\f4bind(\|)\f1
+call by using the special value
+\f4INADDR_ANY\f1.
+If the
+\f4bind(\|)\f1
+call is not done, a local
+.SM IP
+address and port number will be assigned to 
+the endpoint when the first packet is sent.
+Broadcast packets may be sent
+(assuming the underlying network supports this)
+by using a reserved \(lqbroadcast address\(rq;
+This address is network interface dependent.
+Broadcasts may only be sent by the privileged user.
+.PP
+Options at the
+.SM IP
+level may be used with
+.SM UDP\s0; see
+.BR ip (7).
+.PP
+There are a variety of ways that a
+.SM UDP
+packet can be lost or corrupted,
+including a failure of the underlying communication mechanism.
+.SM UDP
+implements a checksum over the data portion of the packet.
+If the checksum of a received packet is in error,
+the packet will be dropped with no indication given to the user.
+A queue of received packets is provided for each
+.SM UDP
+socket.
+This queue has a limited capacity.
+Arriving datagrams which will not fit within its
+.I high-water
+capacity are silently discarded.
+.PP
+.SM UDP
+processes Internet Control Message Protocol (\s-1ICMP\s0)
+error messages received in response to
+.SM UDP
+packets it has sent.
+See
+.BR icmp (7).
+.SM ICMP
+\(lqsource quench\(rq messages are ignored.
+.SM ICMP
+\(lqdestination unreachable,\(rq \(lqtime exceeded\(rq and \(lqparameter
+problem\(rq messages disconnect the socket from
+its peer so that subsequent attempts to send packets using that socket
+will return an error.
+.SM UDP
+will not guarantee that packets are delivered in the
+order they were sent.
+As well, duplicate packets may be generated
+in the communication process.
+.SH SEE ALSO
+.BR read (2),
+.BR write (2),
+.BR bind (3N),
+.BR connect (3N),
+.BR recv (3N),
+.BR send (3N),
+.BR icmp (7),
+.BR inet (7),
+.BR ip (7),
+.BR tcp (7)
+.PP
+Postel, Jon,
+.IR "User Datagram Protocol" ,
+.SM RFC
+768,
+Network Information Center,
+.SM SRI
+International, Menlo Park, Calif.,
+August 1980
+.SH DIAGNOSTICS
+A socket operation may fail if:
+.TP 20
+.SM EISCONN
+A
+\f4connect(\|)\f1
+operation was attempted on a socket on which a
+\f4connect(\|)\f1
+operation had already been performed, and the socket
+could not be successfully
+disconnected before making the new connection.
+.TP 20
+.SM EISCONN
+A
+\f4sendto(\|)\f1
+or
+\f4sendmsg(\|)\f1
+operation specifying an address to which the message should be sent
+was attempted on a socket on which a
+\f4connect(\|)\f1
+operation had already been performed.
+.TP
+.SM ENOTCONN
+A
+\f4send(\|)\f1
+or
+\f4write(\|)\f1
+operation, or a
+\f4sendto(\|)\f1
+or
+\f4sendmsg(\|)\f1
+operation not specifying an address to which the message should be sent,
+was attempted on a socket on which a
+\f4connect(\|)\f1
+operation had not already been performed.
+.TP
+.SM EADDRINUSE
+A
+\f4bind(\|)\f1
+operation was attempted on a socket with a network
+address/port pair that has already been bound to another socket.
+.TP
+.SM EADDRNOTAVAIL
+A
+\f4bind(\|)\f1
+operation was attempted on a socket with a network address
+for which no network interface exists.
+.TP
+.SM EINVAL
+A \f4sendmsg(\|)\f1 operation with a non-\s-1NULL\s0
+\f4msg_accrights\f1
+was attempted.
+.TP
+.SM EACCES
+A
+\f4bind(\|)\f1
+operation was attempted with a \(lqreserved\(rq port number
+and the effective user
+.SM ID
+of the process was not the privileged user.
+.TP
+.SM ENOBUFS
+The system ran out of memory for internal data structures.
+.br
+.ne 6
+.IX  "udp protocol"  ""  "\fLudp\fP \(em Internet User Datagram Protocol"  ""  PAGE END
+.IX  "Internet User Datagram Protocol"  ""  "Internet User Datagram Protocol \(em \fLudp\fP"  ""  PAGE END

@@ -1,0 +1,132 @@
+.\" @(#)swap.1m 1.24 92/09/26 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright (c) 1988 Sun Microsystems, Inc. - All Rights Reserved.
+.\" Copyright 1989 AT&T
+.nr X
+.TH swap 1M "14 Sep 1992"
+.SH NAME
+swap \- swap administrative interface
+.SH SYNOPSIS
+\f3/usr/sbin/swap \-a\f1
+\f2swapname \f1[\f2 swaplow\f1 ] [ \f2swaplen \f1]
+.br
+\f3/usr/sbin/swap \-d\f1
+\f2swapname\f1 [ \f2swaplow \f1]
+.br
+\f3/usr/sbin/swap \-l\f1
+.br
+\f3/usr/sbin/swap \-s\f1
+.SH AVAILABILITY
+.LP
+SUNWcsr
+.SH DESCRIPTION
+.IX "swap" "" "\fLswap\fP \(em administer the system swap areas"
+\f3swap\fP provides a method of adding, deleting, and monitoring
+the system swap areas used by the memory manager.
+.SH OPTIONS
+.TP 5
+\f3\-a\f1
+Add the specified swap area.
+This option can only be used by the super-user.
+\f2swapname\f1 is the name of the swap file: for example,
+\f3/dev/dsk/c0t0dos1\f1 or a regular file.
+\f2swaplow\f1 is the offset in 512-byte blocks into the
+file where the swap area should begin.
+\f2swaplen\f1 is the desired length of the swap area in 512-byte blocks.
+\f2swaplow\f1 + \f2swaplen\f1 must be less than or equal to the size of
+the swap file.
+If \f2swaplen\f1 is not specified, an area will be added starting
+at \f2swaplow\f1 and extending to the end of the designated file. 
+If neither \f2swaplow\f1 nor \f2swaplen\f1 are
+specified, the whole file will be used except for the first 8 blocks.
+Swap areas are normally added automatically during system startup
+.\"in \f3/etc/bcheckrc\f1 or \f3/etc/rc2.d\f1
+by the \f3/sbin/swapadd\f1
+script. This script adds all swap areas which have been
+specified in the \f3/etc/vfstab\f1 file; for the syntax of 
+these specifications, see
+.BR vfstab (4).
+.TP
+\f3\-d\f1
+Delete the specified swap area.
+This option can only be used by the super-user.
+\f2swapname\f1 is the name of the swap file: for example,
+\f3/dev/dsk/c0t0d0s1\f1 or a regular file.
+\f2swaplow\f1 is the offset in 512-byte blocks into the
+swap area to be deleted.
+If \f2swaplow\f1 is not specified, the area will be deleted starting
+at block 8.
+When the command completes, 
+swap blocks can no longer 
+be allocated from this area and
+all swap blocks previously in use in this swap 
+area have been moved to other swap areas. 
+.TP
+\f3\-l\f1
+List the status of all the swap areas.
+The output has five columns:
+.RS 5
+.TP 8
+\f3path\f1
+The path name for the swap area.
+.TP
+\f3dev\f1
+The major/minor device number in decimal if it is a block special
+device; zeroes otherwise.
+.TP
+\f3swaplo\f1
+The \f2swaplow\f1 value for the area in 512-byte blocks.
+.TP
+\f3blocks\f1
+The \f2swaplen\f1 value for the area in 512-byte blocks.
+.TP
+\f3free\f1 
+The number of 512-byte blocks in this area that are not currently allocated.
+.RE
+.RS 5
+.PP
+The first entry in this list will always be
+\f2swapfs\f1, the virtual swap area which the system
+boots on.
+Because \f2swapfs\f1
+encompasses all the physical swap areas in the system (if any),
+plus most of the physical memory of the machine (which it treats as usable 
+swap space), the size of \f2swapfs\f1 will always be greater than the sum
+of all the physical swap areas in the system.
+.RE
+.br
+.ne 3
+.TP
+\f3\-s\f1
+Print summary information about total swap space usage and availability:
+.RS
+.TP 12
+\f3allocated\f1
+The total amount of swap space (in 1024-byte blocks) currently allocated 
+for use as backing store.
+.TP
+\f3reserved\f1
+The total amount of swap space (in 1024-bytes blocks) not currently
+allocated, but claimed by memory mappings for possible future use.
+.TP
+\f3used\f1
+The total amount of swap space (in 1024-byte blocks) that is
+either allocated or reserved.
+.br
+.ne 2
+.TP
+\f3available\f1
+The total swap space (in 1024-byte blocks) that is currently
+available for future reservation and allocation.
+.RE
+.RS 5
+.PP
+These numbers include swap space in the form of physical memory
+made available to the system by \f2swapfs\f1.
+.RE
+.SH SEE ALSO
+.BR vfstab (4)
+.SH WARNINGS
+No check is done to see if a swap area being added
+overlaps with an existing file system.
+.\"	.Ee

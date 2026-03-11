@@ -1,0 +1,386 @@
+.\" @(#)mmap.2 1.28 92/10/09 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+'\" ident	"@(#)svid_rt:rt_os/mmap	1.3"
+.\" @(#)mmap 1.4 88/09/26 SMI;
+'\" macro stdmacro
+.\" Sun's mmap.2
+.nr X
+.TH mmap 2 "12 Aug 1990"
+.SH NAME
+mmap \- map pages of memory
+.SH SYNOPSIS
+.LP
+.ft 3
+.nf
+#include <sys/types.h>
+#include <sys/mman.h>
+.ft
+.fi
+.LP
+.BI "caddr_t mmap(caddr_t " "addr" ,
+.BI "size_t " "len" ,
+.BI "int " "prot" ,
+.BI "int " "flags" ,
+.if n .ti +5n
+.BI "int " "fildes" ,
+.BI "off_t " "off" );
+.SH DESCRIPTION
+.IX "mmap" "" "\fLmmap\fP \(em map pages of memory"
+.IX "memory pages" "map" "" "map \(em \fLmmap\fP"
+The function
+.B mmap(\|)
+establishes a mapping between a process's
+address space and a virtual memory object.
+The format of the call is as follows:
+.LP
+.RS
+\f2pa\f1 = \f3mmap(\f2addr\f3, \f2len\f3, \f2prot\f3, \f2flags\f3, \f2fildes\f3, \f2off\f3);\f1
+.RE
+.LP
+\f3mmap\f1
+establishes a mapping between the process's address space
+at an address
+\f2pa\f1
+for
+\f2len\f1
+bytes to the memory object represented by
+the file descriptor
+\f2fildes\f1
+at offset
+\f2off\f1
+for
+\f2len\f1
+bytes.
+The value of
+\f2pa\f1
+is an implementation-dependent function of the parameter
+\f2addr\f1
+and values of
+.IR flags ,
+further described below.
+A successful
+\f3mmap\f1
+call returns
+\f2pa\f1
+as its result.
+The address ranges covered by
+[\f2pa, pa + len\f1\^)
+and
+[\f2off, off + len\f1\^)
+must be legitimate for the
+possible (not necessarily current)
+address space of a process and the object in question, respectively.
+.LP
+.B mmap(\|)
+allows
+[\f2pa, pa + len\fP\^)
+to extend beyond the end of the object, both at the time of the
+.B mmap(\|)
+and while the mapping persists, such as when the file was created
+just before the
+.B mmap(\|)
+and has no contents, or if the file is truncated.
+Any reference to addresses beyond the end of the object,
+however, will result in the delivery of a
+.SB SIGBUS
+signal.
+In other words,
+.B mmap(\|)
+cannot be used to implicitly extend the length of files.
+.LP
+The mapping established by
+.B mmap(\|)
+replaces any previous mappings for the
+process's pages in the range
+[\f2pa, pa + len\fP\^).
+.LP
+Mappings established from
+.I fildes
+are not removed upon a
+.BR close (2)
+of that descriptor.
+Use
+.BR munmap (2)
+to remove a mapping.
+.LP
+The parameter
+\f2prot\f1
+determines whether read, write, execute,
+or some combination of accesses are permitted to the
+pages being mapped. The protection options are defined in
+\f3<sys/mman.h>\f1
+as:
+.sp .5
+.RS
+.ta 25n 30n
+.nf
+\f3PROT_READ\fP	Page can be read.
+\f3PROT_WRITE\fP	Page can be written.
+\f3PROT_EXEC\fP	Page can be executed.
+\f3PROT_NONE\fP	Page can not be accessed.
+.fi
+.RE
+.LP
+Not all implementations literally provide all possible combinations.
+\f3PROT_WRITE\f1
+is often implemented as
+\f3PROT_READ\^|\^PROT_WRITE\f1
+and
+\f3PROT_EXEC\f1
+as
+\f3PROT_READ\^|\^PROT_EXEC\f1.
+However, no implementation will permit a write to succeed where
+\f3PROT_WRITE\f1
+has not been set.
+The behavior of
+\f3PROT_WRITE\f1
+can be influenced by setting
+\f3MAP_PRIVATE\f1
+in the
+\f2flags\f1
+parameter, described below.
+.LP
+.br
+.ne 7
+The parameter
+\f2flags\f1
+provides other information about the handling of
+the mapped pages.
+The options are defined in
+\f3<sys/mman.h>\f1
+as:
+.LP
+.RS
+.ta 25n 30n
+.nf
+\f3MAP_SHARED\fP	Share changes.
+\f3MAP_PRIVATE\fP	Changes are private.
+\f3MAP_FIXED\fP	Interpret addr exactly.
+.fi
+.RE
+.LP
+\f3MAP_SHARED\f1
+and
+\f3MAP_PRIVATE\f1
+describe the disposition of write references to
+the memory object.
+If
+\f3MAP_SHARED\f1
+is specified, write references will change
+the memory object.
+If
+\f3MAP_PRIVATE\f1
+is specified, the initial write reference
+will create a private copy of the memory object page and redirect the
+mapping to the copy. Either \f3MAP_SHARED\f1 or
+\f3MAP_PRIVATE\f1 must be specified, but not both.
+The mapping type is retained across a
+.BR fork (2).
+.LP
+Note that the private copy is not created until
+the first write;
+until then,
+other users who have the object mapped \f3MAP_SHARED\f1 can
+change the object.
+.LP
+\f3MAP_FIXED\f1
+informs the system that the value of
+\f2pa\f1
+must be
+.IR addr ,
+exactly.
+The use of
+\f3MAP_FIXED\f1
+is discouraged, as it may
+prevent an implementation from making the most effective use of system
+resources.
+.LP
+When
+\f3MAP_FIXED\f1
+is not set, the system uses
+\f2addr\f1
+in an
+implementation-defined manner to arrive at
+.IR pa .
+The
+\f2pa\f1
+so chosen will be an area of the address space which the system deems
+suitable for a mapping of
+\f2len\f1
+bytes
+to the specified object.
+All implementations interpret an
+\f2addr\f1
+value of zero as
+granting the system complete freedom in selecting
+.IR pa ,
+subject to constraints described below.
+A non-zero value of
+\f2addr\f1
+is taken to be a suggestion of a process address near which
+the mapping should be placed.
+When the system selects a value for
+.IR pa ,
+it will never place a mapping at address \f30\f1, nor will it
+replace any extant mapping, nor map into areas considered part of the potential
+data or stack \(lqsegments\(rq.
+.LP
+The parameter
+\f2off\f1
+is constrained to be
+aligned and sized according to the value returned by
+.BR sysconf(\|) .
+When
+\f3MAP_FIXED\f1
+is specified, the parameter
+\f2addr\f1
+must also meet these constraints.
+The system performs mapping operations over whole pages.
+Thus, while the parameter
+\f2len\f1
+need not meet a size or alignment constraint, the
+system will include, in any mapping operation, any partial page specified
+by the range
+[\f2pa, pa + len\f1\^).
+.LP
+The system will always zero-fill any partial page
+at the end of an object.
+Further, the system will never write out any
+modified portions of the last page of an object which are beyond its end.
+References to whole pages following the end of an object will result in the
+delivery of a
+\f3SIGBUS\f1
+signal.
+\f3SIGBUS\f1 signals may also be delivered on various file system
+conditions, including quota exceeded errors.
+.LP
+If the process calls
+.BR mlockall (3C)
+with the
+.SB MCL_FUTURE
+flag, the pages mapped by all future calls to
+.B mmap(\|)
+will be locked in memory.
+In this case, if not enough memory could be locked,
+.B mmap(\|)
+fails and sets
+.B errno
+to
+.SM EAGAIN\s0.
+.SH "RETURN VALUES"
+.LP
+On success,
+.B mmap(\|)
+returns the 
+address at which the mapping was placed (\f2pa\f1).
+On failure it returns \f3(caddr_t)\-1\f1 and sets \f3errno\f1 to 
+indicate an error.
+.SH ERRORS
+.LP
+Under the following conditions,
+.B mmap(\|)
+fails and sets \f3errno\f1 to:
+.TP .75i
+\f3EACCES\f1
+.I fildes
+is not open for read, regardless of the protection specified, or
+\f2fildes\f1 is not open for write and \f3PROT_WRITE\f1 was specified for
+a \f3MAP_SHARED\f1 type mapping.
+.TP
+\f3EAGAIN\f1
+The mapping could not be locked in memory.
+.TP
+\f3EAGAIN\f1
+There was insufficient room to reserve swap space for the mapping.
+.TP
+\f3EAGAIN\f1
+The file to be mapped is already locked using advisory or mandatory
+record locking.
+See
+.BR fcntl (2).
+.TP
+\f3EBADF\f1
+.I fildes
+is not open.
+.TP
+\f3EINVAL\f1
+The arguments
+\f2addr\f1
+(if
+\f3MAP_FIXED\f1
+was specified) or
+\f2off\f1
+are not multiples of the page size as returned by
+.BR sysconf(\|) .
+.TP
+\f3EINVAL\f1
+The field in
+\f2flags\f1
+is invalid (neither \f3MAP_PRIVATE\f1 or \f3MAP_SHARED\f1).
+.TP
+\f3EINVAL\f1
+The argument
+\f2len\f1
+has a value less than or equal to \f30\f1.
+.TP
+\f3ENODEV\f1
+.I fildes
+refers to an object for which
+.B mmap(\|)
+is meaningless, such as a terminal.
+.TP
+\f3ENOMEM\f1
+\f3MAP_FIXED\f1
+was specified and the range
+[\f2addr, addr + len\f1\^)
+exceeds that allowed for the address space of a process,
+or
+\f3MAP_FIXED\f1
+was not specified and there is insufficient room in the address space
+to effect the mapping.
+.SH SEE ALSO
+.BR close (2),
+.BR fcntl (2),
+.BR fork (2),
+.BR mprotect (2),
+.BR munmap (2),
+.BR plock (2),
+.BR lockf (3C),
+.BR mlockall (3C),
+.BR sysconf (3C)
+.SH NOTES
+.LP
+.B mmap(\|)
+allows access to resources using address space
+manipulations instead of the \f3read\fP/\f3write\fP interface.
+Once a file is mapped, all a process has to do to access it is use the data at
+the address to which the object was mapped.
+Consider the following pseudo-code:
+.LP
+.RS
+.nf
+.na
+.ft 3
+fildes = open(\|.\|.\|.)
+lseek(fildes, offset)
+read(fildes, buf, len)
+/* use data in buf */
+.ft 1
+.fi
+.RE
+.LP
+Here is a rewrite using 
+.BR mmap(\|) :
+.LP
+.RS
+.nf
+.na
+.ft 3
+fildes = open(\|.\|.\|.)
+address = mmap((caddr_t) 0, len, (PROT_READ | PROT_WRITE),
+               MAP_PRIVATE, fildes, offset)
+/* use data at address */
+.ft 1
+.fi
+.RE

@@ -1,0 +1,349 @@
+.\" @(#)mount_nfs.1m 1.6 90/08/20 SMI; from SVr4
+.\" Copyright 1989 AT&T
+.TH mount_nfs 1M "11 Aug 1992"
+.SH NAME
+mount_nfs \- mount remote NFS resources
+.SH SYNOPSIS
+.B mount
+[
+.B "\-F nfs"
+]
+[
+.B \-r
+]
+[
+.B \-m
+]
+[
+.BI \-o " specific_options"
+]
+.if n .ti +5n
+[
+.I resource
+.I mountpoint
+]
+.SH DESCRIPTION
+.IX  "mount_nfs command"  ""  "\fLmount_nfs\fP \(em mount remote NFS resources"
+.IX  "NFS"  "mount"  ""  "mount \(em \fLmount_nfs\fP"
+.IX  "remote resources" "mount NFS" "" "mount NFS \(em \fLmount_nfs\fP"
+.LP
+.B mount
+attaches a named
+.I resource
+to the file system hierarchy at the pathname location
+.IR mountpoint ,
+which must already exist.
+If
+.I mountpoint
+has any contents prior to the
+.B mount
+operation, the contents remain hidden until the
+.I resource
+is once again unmounted.
+.\"If
+.\".I resource
+.\"is of the form
+.\".IB host : pathname,
+.\"it is assumed to be an
+.\".SM NFS
+.\"file system (type
+.\".BR nfs ).
+.LP
+If the resource is listed in the
+.B vfstab
+file, the command line
+can specify either 
+.I resource
+or 
+.IR mountpoint ,
+and 
+.B mount
+will consult 
+.B vfstab
+for more information.
+If the 
+.B \-F
+option is omitted, 
+.B mount
+takes the file system type from 
+.BR vfstab . 
+.LP
+.B mount
+maintains a table of mounted file systems in
+.BR /etc/mnttab ,
+described in
+.BR mnttab (4).
+.SH OPTIONS
+.TP 17
+.B \-r
+Mount the specified file system read-only.
+.TP 17
+.B \-m
+Do not append an entry to the
+.B /etc/mnttab
+table of mounted file systems
+.TP
+.BI \-o " specific_options"
+Specify file system specific options in a
+comma-separated list of words from the list below.
+.RS
+.TP 15
+.BR rw \||\| ro
+.I resource
+is mounted read-write or read-only.
+The default is
+.BR rw .
+.PD 0
+.TP
+.BR suid \||\| nosuid
+Setuid execution allowed or disallowed.
+The default is
+.BR suid .
+.TP
+.B remount
+If a file system is mounted read-only,
+remounts the file system read-write.
+.TP
+.BR bg \||\| fg
+If the first attempt fails, retry in the background, or,
+in the foreground.
+The default is
+.BR fg .
+.TP
+.BI retry= n
+The number of times to retry the mount operation.
+The default is 10000.
+.TP
+.BI port= n
+The server
+.SM IP
+port number.
+The default is
+.BR \s-1NFS_PORT\s0 .
+.TP
+.B grpid
+Create a file with its
+.SM GID 
+set to the effective 
+.SM GID
+of the calling process.
+This behavior may be overridden on a per-directory basis
+by setting the set-\s-1GID\s0 bit of the parent directory;
+in this case, the 
+.SM GID
+is set to the 
+.SM GID
+of the parent directory (see
+.BR open (2)
+and
+.BR mkdir (2)).
+Files created on file systems that are 
+.I not
+mounted with the
+.B grpid
+option will obey 
+.SM BSD 
+semantics;
+that is, the 
+.SM GID
+is unconditionally inherited from that of
+the parent directory.
+.TP
+.BI rsize= n
+Set the read buffer size to
+.I n
+bytes.
+.TP
+.BI wsize= n
+Set the write buffer size to
+.I n
+bytes.
+.TP
+.BI timeo= 
+Set the
+.SM NFS
+timeout to
+.I n
+tenths of a second.
+.TP
+.BI retrans= n
+Set the number of
+.SM NFS
+retransmissions to
+.IR n .
+.br
+.ne 2
+.TP
+.BR soft \||\| hard
+Return an error if the server does not respond,
+or continue the retry request until the server responds.
+.TP
+.BR intr \||\| nointr
+Allow (do not allow) keyboard interrupts to kill a process that is
+hung while waiting for a response on a hard-mounted file system.
+The default is
+.BR intr .
+.TP
+.B secure
+Use DES authentication for
+.SM NFS
+transactions.
+.TP
+.B posix
+Request
+.SM POSIX.1
+semantics for the file system.
+Requires a mount version 2
+.BR mountd (1M)
+on the server.
+.TP
+.B kerberos
+Use Kerberos authentication for
+.SM NFS
+transactions.
+.TP
+.B noac
+Suppress attribute caching.
+.TP
+.BI acregmin= n
+Hold cached attributes for at least
+.I n
+seconds after file modification.
+.TP
+.BI acregmax= n
+Hold cached attributes for no more than
+.I n
+seconds after file modification.
+.TP
+.BI acdirmin= n
+Hold cached attributes for at least
+.I n
+seconds after directory update.
+.TP
+.BI acdirmax= n
+Hold cached attributes for no more than
+.I n
+seconds after directory update.
+.TP
+.BI actimeo= n
+Set
+.I min
+and
+.I max
+times for regular files and directories to
+.I n
+seconds.
+.PD
+.RE
+.SH NFS FILE SYSTEMS
+.TP 
+.B Background vs. Foreground
+File systems mounted with the
+.B bg
+option indicate that
+.B mount
+is to retry in the background if the server's mount daemon
+(\c
+.BR mountd (1M))
+does not respond.
+.B mount
+retries the request up to the count specified in the
+.BI retry= n
+option.
+Once the file system is mounted, each
+.SM NFS
+request made in the kernel waits
+.BI timeo= n
+tenths of a second for a response.
+If no response arrives, the
+time-out is multiplied by
+.B 2
+and the request is retransmitted.
+When the number of
+retransmissions has reached the number specified in the
+.BI retrans= n
+option, a file system mounted with the
+.B soft
+option returns an error on the request; one mounted with the
+.B hard
+option prints a warning message and continues to retry the request.
+.TP
+.B Hard vs. Soft
+File systems that are mounted read-write or that
+contain executable files should always be mounted with the
+.B hard
+option.
+Applications using
+.B soft
+mounted filesystems may incur unexpected I/O errors.
+.TP
+.B Authenticated Requests
+The server may require authenticated NFS requests
+from the client.
+Either 
+.B secure
+or 
+.B kerberos
+authentication may be required.
+.br
+.ne 10
+.SS "File Attributes"
+.LP
+The attribute cache retains file attributes on the client.
+Attributes for a file are assigned a time to be
+flushed.
+If the file is modified before the flush time, then the
+flush time is extended by the time since the last modification
+(under the assumption that files that changed recently are likely
+to change soon).
+There is a minimum and maximum flush time extension for
+regular files and for directories.
+Setting
+.BI actimeo= n
+extends flush time by
+.I n
+seconds for both regular files and directories.
+.SH EXAMPLES
+.LP
+To mount an
+.SM NFS
+file system:
+.LP
+.RS
+.B example# mount serv:/usr/src /usr/src
+.RE
+.LP
+To mount an
+.SM NFS
+file system readonly with no suid privileges:
+.LP
+.RS
+.B "example# mount \-r \-o nosuid serv:/usr/src /usr/src"
+.RE
+.br
+.ne 1i
+.PD
+.SH FILES
+.PD 0
+.TP 20
+.B /etc/mnttab
+table of mounted file systems
+.TP
+.B /etc/dfs/fstypes
+default distributed file system type
+.TP
+.B /etc/vfstab
+table of automatically mounted resources
+.PD
+.SH "SEE ALSO"
+.BR mountall (1M),
+.BR mountd (1M),
+.BR mount (2),
+.BR umount (2),
+.BR mnttab (4)
+.SH NOTES
+.LP
+If the directory on which a file system is to be mounted is a
+symbolic link, the file system is mounted on
+.I "the directory to which the symbolic link refers,"
+rather than being mounted on top of the symbolic link itself.

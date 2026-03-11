@@ -1,0 +1,460 @@
+.\" @(#)ufsrestore.1m 1.24 92/09/19 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.nr X
+.TH ufsrestore 1M "13 Feb 1992"
+.SH NAME
+ufsrestore \- incremental file system restore
+.SH SYNOPSIS
+\f4/usr/lib/fs/ufs/ufsrestore\f1
+.I options
+[
+.I arguments
+] 
+.if n .ti +5n
+[
+.IR filename " .\|.\|."
+]
+.SH DESCRIPTION
+.IX "restore" "incremental file system restore" "" "incremental file system restore \(em \fLufsrestore\fP"
+.IX "ufs" "incremental file system restore" "" "incremental file system restore \(em \fLufsrestore\fP"
+.LP
+\f4ufsrestore\f1
+restores files from backup media created with the
+\f4ufsdump\f1
+command.
+.I options
+is a single string of one-letter options.  One (and only one) of the
+following options must be included: \f4i\f1, \f4r\f1, \f4R\f1, 
+\f4t\f1, or \f4x\f1.
+\f2arguments\f1 is one or more strings following \f2options\f1.
+The association of arguments with options is determined
+by order. That is, the first argument goes with the first
+option that takes an argument; the second argument
+goes with the second option that takes an argument, and
+so on. However, the \f2filename\f1 arguments, which go with
+either the \f4x\f1 or \f4t\f1 options, must come last.
+They specify the names of files (or directories whose files)
+are to be restored to disk.
+Unless the
+\f4h\f1
+modifier is also used, a directory name refers
+to the files it contains, and (recursively) its
+subdirectories and the files they contain.
+.SH OPTIONS
+.SS "Choose One"
+.LP
+One of the following options is required:
+.TP
+\f4\i\f1
+Interactive.
+After reading in the directory information from
+the media,
+\f4ufsrestore\f1
+invokes an interactive interface that allows
+you to browse through the dump file's directory
+hierarchy and select individual files to be extracted.
+See \f4Interactive Commands\f1,
+below, for a description of available commands.
+.TP
+\f4r\f1
+Recursive. Restore the entire contents of the
+media into the current directory (which should
+be the top-level of the file system). To completely
+restore a file system, use this option to restore
+the level 
+.B 0 
+dump, and again for each incremental
+dump. Although, this option is intended for 
+a complete restore onto a clear file system,
+if the file system contains files not on
+the media, they are preserved. 
+.TP
+\f4R\f1
+Resume restoring.
+\f4ufsrestore\f1
+requests a particular volume of a multi-volume set
+from which to resume a full restore (see the
+\f4r\f1
+option above).
+This allows
+\f4ufsrestore\f1
+to start from a checkpoint when it is interrupted
+in the middle of a full restore.
+.TP
+\f4t\f1
+Table of contents. 
+List each
+.I filename
+that appears on the media.
+If no
+.I filename
+argument is given, the root directory is listed.
+This results in a list of all files on the media,
+unless the
+\f4h\f1
+modifier is in effect. The table of contents
+is taken from the media or from the specified
+archive file, when the \f4a\f1 option is used.
+This option is mutually exclusive with the 
+\f4x\f1 and \f4r\f1 options.
+.br
+.ne 6
+.TP
+\f4x\f1
+Extract the named files from the media.
+If a named file matches a
+directory whose contents were written onto the media, and the
+\f4h\f1
+modifier is not in effect, the directory is recursively extracted.
+The owner, modification time, and mode are restored (if possible).
+Existing files are overwritten and a warning is given.
+If no
+.I filename
+argument is given, the root directory is extracted.
+This results in the entire tape being extracted unless the
+\f4h\f1
+modifier is in effect.
+.br
+.ne 7
+.SS "Choose Any"
+.LP
+In addition to one of the above options, any of the following
+options may be used:
+.TP
+\f4a\f2 archive_file\f1
+Read the table of contents from \f2archive_file\f1 instead
+of the media. This option can be used in
+combination with the \f4t\f1, \f4i\f1, or \f4x\f1
+options, making it possible to check whether files 
+are on the media without having to mount the
+media. When used with the \f4x\f1 and interactive
+(\f4i\f1) options, it prompts for the volume 
+containing the file(s) before extracting them.
+.TP
+\f4b\f2 factor\f1
+Blocking factor.
+Specify the blocking factor for tape reads.
+By default,
+\f4ufsrestore\f1
+will attempt to figure out the block size of the tape.
+Note: a tape block is 512 bytes.
+.TP
+\f4c\f1
+Convert the contents of the media in 4.1BSD format to the new
+\f4ufs\f1 file system format.
+.TP
+\f4d\f1
+Debug. 
+Turn on debugging output.
+.br
+.ne 4
+.TP
+\f4f\f2 dump_file\f1
+Use
+.I dump_file
+instead of
+\f4/dev/rmt/0\f1
+as the file to restore from.
+Typically \f2dump_file\f1 specifies a tape or diskette drive.
+If
+.I dump_file
+is specified as
+\f1`\f4\-\f1',
+\f4ufsrestore\f1
+reads from the standard input.
+.ne 5
+This allows,
+.BR ufsdump (1M)
+and
+\f4ufsrestore\f1
+to be used in a pipeline to copy a file system:
+.RS
+.IP
+\f4example# ufsdump 0f \- /dev/rdsk/c0t0d0s7 | (cd /home;ufsrestore xf \-)\f1
+.RE
+.IP
+If the name of the file is of the form
+\f2machine\f4:\f2device\f1,
+the restore is done from the specified machine over the network using
+.BR rmt (1M).
+Since
+\f4ufsrestore\f1
+is normally run by root,
+the name of the local machine must appear in the
+\f4\&/.rhosts\f1
+file of the remote machine.
+If the file is specified as
+\f2user\f4@\f2machine\f4:\f2device\f1,\f1
+\f4ufsrestore\f1
+will attempt to execute as the specified user on the remote machine.
+The specified user must have a
+\f4\&.rhosts\f1
+file on the remote machine that allows the user
+invoking the command from the local machine
+to access the remote machine.
+.TP
+\f4h\f1
+Extract or list the actual directory,
+rather than the files that it references.
+This prevents hierarchical restoration
+of complete subtrees from the tape.
+.TP
+\f4m\f1
+Extract by inode numbers rather than by filename to
+avoid regenerating complete pathnames. Regardless of where
+the files are located in the dump hierarchy, they are
+restored into the current directory and renamed with
+their inode number.
+This is useful if
+only a few files are being extracted.
+.TP
+\f4s\f2 n\f1
+Skip to the
+.IR n 'th
+file when there are multiple dump files on the same tape.
+For example, the command:
+.RS
+.IP
+\f4example# ufsrestore xfs /dev/rmt/0hn 5\f1
+.RE
+.IP
+would position you at the fifth file on the tape.
+.TP
+\f4v\f1
+Verbose.
+\f4ufsrestore\f1
+displays the name and inode number of each file it restores, 
+preceded by its file type.
+.br
+.ne 3
+.TP
+\f4y\f1
+Do not ask whether to abort the restore in the event of tape errors.
+\f4ufsrestore\f1
+tries to skip over the bad tape block(s) and continue as best it can.
+.br
+.ne 7
+.SS "Interactive Commands"
+.LP
+\f4ufsrestore\f1
+enters interactive mode when invoked with the
+\f4i\f1
+option.
+Interactive commands are reminiscent of the shell.
+For those commands that accept an argument, the default is the current
+directory. The interactive options are:
+.TP 
+\f4add\f1 [\f2filename\f1]\f1
+Add the named file or directory
+to the list of files to extract.
+If a directory is specified, add that
+directory and its files (recursively) to
+the extraction list (unless the
+\f4h\f1
+modifier is in effect).
+.TP
+\f4cd\f2 directory\f1
+Change to 
+\f2directory\fP
+(within the dump file).
+.TP
+\f4delete\f1 [\f2filename\f1]\f1
+Delete the current directory, or the
+named file or directory from the list of
+files to extract.
+If a directory is specified, delete that
+directory and all its descendents from the
+extraction list (unless the
+\f4h\f1
+modifier is in effect).
+The most expedient way to extract
+a majority of files from a directory is to add
+that directory to the
+extraction list,
+and then delete specific files to omit.
+.TP
+\f4extract\f1
+Extract all files on the extraction list from the dump media.
+\f4ufsrestore\f1
+asks which volume the user wishes to mount.
+The fastest way to extract a
+small number of files is to start with the
+last volume and work toward the first.
+.TP
+\f4help\f1
+Display a summary of the available commands.
+.TP
+\f4ls\f1 [\f2directory\f1]\f1
+List files in
+\f2directory\fP
+or the current directory, represented by a 
+\f1`\f4.\f1'
+(period).
+Directories are appended with a
+\f1`\f4/\f1'
+(backslash).
+Entries marked for extraction are prefixed with a
+\f1`\f4*\f1'
+(asterisk).
+If the verbose option is in effect, inode numbers are also listed.
+.TP
+\f4pwd\f1
+Print the full pathname of the current working directory.
+.TP
+\f4quit\f1
+\f4ufsrestore\f1
+exits immediately, even if the extraction list is not empty.
+.TP
+\f4setmodes\f1
+Prompts: 
+\f4set owner/mode for 
+\f1`\f4.\f1'
+(period). 
+Type \f4y\f1 for yes to set the mode (permissions,
+owner, times) of the current directory 
+\f1`\f4.\f1'
+(period)
+into which files are being restored equal to the mode of the root
+directory of the file system from which they were dumped.
+Normally, this is what you want when restoring a whole file
+system, or restoring individual files into
+the same locations from which they were dumped.
+Type \f4n\f1 for no, to leave the mode of the
+current directory unchanged. Normally, this is what you 
+want when restoring part of a dump to a directory other
+than the one from which the files were dumped. 
+.TP
+\f4verbose\f1
+Toggle the status of the
+\f4v\f1
+modifier.
+While
+\f4v\f1
+is in effect, the
+\f4ls\f1
+command lists the inode numbers of all entries, and
+\f4ufsrestore\f1
+displays information about each file as it is extracted.
+.TP
+\f4what\f1
+Display the dump header on the media.
+.SH FILES
+.PD 0
+.TP 20
+\f4/dev/rmt/0\f1
+the default tape drive
+.TP
+\f4/tmp/rstdir*\f1
+file containing directories on the tape
+.TP
+\f4/tmp/rstmode*\f1
+owner, mode, and timestamps for directories
+.TP
+\f4\&./restoresymtable\f1
+information passed between incremental restores
+.PD
+.SH SEE ALSO
+.BR mkfs (1M),
+.BR mount (1M),
+.BR rmt (1M),
+.BR ufsdump (1M)
+.SH DIAGNOSTICS
+.LP
+\f4ufsrestore\f1
+complains about bad option characters.
+.LP
+Read errors result in complaints.
+If
+\f4y\f1
+has been specified, or the user responds
+\f4y\f1,
+\f4ufsrestore\f1
+will attempt to continue.
+.LP
+If the dump extends over more than one tape,
+\f4ufsrestore\f1
+asks the user to change tapes. 
+If the
+\f4x\f1
+or
+\f4i\f1
+option has been specified,
+\f4ufsrestore\f1
+also asks which volume the user wishes to mount.
+.LP
+There are numerous consistency checks that can be listed by
+\f4ufsrestore\f1.
+Most checks are self-explanatory or can \(lqnever happen\(rq.
+Common errors are given below.
+.TP
+\f4Converting to new file system format\f1
+A dump tape created from the old file system has been loaded.
+It is automatically converted to the new file system format.
+.TP
+\f2filename\f4: not found on tape\f1
+The specified file name was listed in the tape directory,
+but was not found on the tape.
+This is caused by tape read errors while looking for the file,
+and from using a dump tape created on an active file system.
+.TP
+\f4expected next file \f2inumber\f4, got \f2inumber\f1
+A file that was not listed in the directory showed up.
+This can occur when using a dump tape created on an active file system.
+.br
+.ne 5
+.TP
+\f4Incremental tape too low\f1
+When doing an incremental restore,
+a tape that was written before the previous incremental tape,
+or that has too low an incremental level has been loaded.
+.TP
+\f4Incremental tape too high\f1
+When doing incremental restore,
+a tape that does not begin its coverage
+where the previous incremental tape left off,
+or one that has too high an incremental level
+has been loaded.
+.TP
+\f4Tape read error while restoring \f2filename\f1
+.PD 0
+.TP
+\f4Tape read error while skipping over inode  inumber\f1
+.TP
+\f4Tape read error while trying to resynchronize\f1
+.TP
+\f4A tape read error has occurred\f1
+If a file name is specified,
+then its contents are probably partially wrong.
+If an inode is being skipped or the tape is trying to resynchronize,
+then no extracted files have been corrupted,
+though files may not be found on the tape.
+.br
+.ne 5
+.TP
+\f4resync ufsrestore, skipped \f2num\f1
+After a tape read error,
+\f4ufsrestore\f1
+may have to resynchronize itself.
+This message lists the number of blocks that were skipped over.
+.PD
+.SH NOTES
+.LP
+\f4ufsrestore\f1
+can get confused when doing incremental restores from
+dump tapes that were made on active file systems.
+.LP
+A \(lqlevel 
+\f40\f1\(rq
+dump must be done after a full restore.
+Because 
+\f4ufsrestore \f1
+runs in user mode,
+it has no control over inode allocation.
+This means that
+\f4ufsrestore\f1
+repositions the files, although it
+does not change their contents. 
+Thus, a full dump must be done to get a
+new set of directories reflecting the new file positions, so that later
+incremental dumps will be correct.

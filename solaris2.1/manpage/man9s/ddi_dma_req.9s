@@ -1,0 +1,246 @@
+'\" t
+.\" @(#)ddi_dma_req.9s1.26 92/09/18 SMI; from 5.0/Zeus
+.TH ddi_dma_req 9S "13 Sep 1992"
+.SH NAME
+ddi_dma_req \- DMA Request structure
+.SH SYNOPSIS
+.ft 3
+#include <sys/ddidmareq.h>
+.ft
+.SH "INTERFACE LEVEL"
+.LP
+SPARC architecture specific (SPARC DDI).
+.SH DESCRIPTION
+.IX "DMA Request structure" "ddi_dma_req" "" "\(em \fLddi_dma_req\fP"
+.IX "DDI direct memory access" "DMA Request structure" "" "DMA Request structure \(em \fLddi_dma_req\fP"
+.LP
+A
+.BR ddi_dma_req
+structure describes a request for 
+.SM DMA
+resources. A driver may
+use it to describe forms of and ways to allocate
+.SM DMA
+resources
+for a 
+.SM DMA
+request.
+.SH "STRUCTURE ELEMENTS"
+.ft 3
+.TS
+l 2 l 2 l.
+ddi_dma_lim_t	*dmar_limits;	/* The caller's dma engine's constraints */
+u_int	dmar_flags;	/* Contains the information for the mapping routines */
+int	(*dmar_fp)(caddr_t);	/* callback function */
+caddr_t	dmar_arg;	/* callback function's argument */
+ddi_dma_obj_t	dmar_object;	/* Description of the object to be mapped */
+.TE
+.ft 
+.LP
+For the definition of the
+.SM DMA
+limits structure, which
+.B dmar_limits
+points to, see
+.BR ddi_dma_lim (9S).
+.LP
+Valid values for
+.BR dmar_flags
+are:
+.RS 3
+.ft 3
+.TS
+lw lw.
+DDI_DMA_WRITE	/* Direction memory --> \s-1IO\s0 */
+DDI_DMA_READ	/* Direction \s-1IO\s0 --> memory */
+DDI_DMA_RDWR	/* both read and write */
+DDI_DMA_REDZONE	/* Establish an \s-1MMU\s0 redzone at end of mapping */
+DDI_DMA_PARTIAL	/* A partial mapping is allowed */
+DDI_DMA_CONSISTENT	/* byte consistent access wanted */
+.TE
+.RE
+.ft
+.LP
+.SB DDI_DMA_WRITE\c
+,
+.SB DDI_DMA_READ
+and
+.SB DDI_DMA_RDWR
+describe the intended direction of the
+.SM DMA
+transfer. Some implementations
+may explicitly disallow
+.SB DDI_DMA_RDWR.
+.LP
+.SB DDI_DMA_REDZONE
+asks the system to establish a protected
+.I red zone
+after the object. The
+.SM DMA
+resource allocation functions do not guarantee the success of this request
+as some implementations
+may not have the hardware ability to support it.
+.LP
+.SB DDI_DMA_PARTIAL
+tells the system that the caller
+can accept a partial mapping. That is, if the size of the object
+exceeds the resources available, only allocate a portion of the
+object and return status indicating so. At a later point, the caller
+can use
+.BR ddi_dma_curwin (9F)
+and
+.BR ddi_dma_movwin (9F)
+to change the valid portion of the object that has resources allocated.
+.LP
+.SB DDI_DMA_CONSISTENT
+gives a hint to the system that
+the object should be mapped for 
+.I byte consistent
+access.
+Normal data transfers usually use a
+.I streaming
+mode of operation. They start at a specific point, transfer a
+fairly large amount of data sequentially, and then stop usually
+on a aligned boundary.
+Control mode data transfers for memory resident device control blocks (for
+example ethernet message descriptors) do not access memory in such
+a sequential fashion. Instead, they tend to modify a few
+words or bytes, move around and maybe modify a few more.
+There are many machine implementations that make this difficult to
+control in a generic and seamless fashion. Therefore, explicit
+synchronization steps using
+.BR ddi_dma_sync (9F)
+or
+.BR ddi_dma_free (9F)
+are required in order to make the view of a memory object shared between
+a
+.SM CPU
+and a
+.SM DMA
+device consistent. However, proper use of the
+.SB DDI_DMA_CONSISTENT
+flag gives a
+.I hint
+to the
+system so that it will attempt to pick
+resources such that these synchronization steps are as efficient as possible.
+.LP
+The callback function specified by the member
+.B dmar_fp
+indicates
+how a caller to one of the
+.SM DMA
+resource allocation functions (see
+.BR ddi_dma_setup (9F))
+wants to deal with the possibility of resources not being
+available. If
+.B dmar_fp
+is set to
+.SB DDI_DMA_DONTWAIT\c
+, then the caller does not care if the allocation fails, and can deal
+with an allocation failure appropriately. If
+.B dmar_fp
+is set
+to
+.SB DDI_DMA_SLEEP\c
+, then the caller wishes to have the
+the allocation routines wait for
+resources to become available.
+If any other value is set, and a
+.SM DMA
+resource allocation fails,
+this value is assumed to be a function to call
+at a later time when resources may become available. When
+the specified function is called, it is passed the value set
+in the structure member
+.BR dmar_arg .
+The specified callback function
+.I must
+return either 0 (indicating that it attempted to allocate
+a
+.SM DMA
+resources but failed to do so, again), in which case the callback
+function will be put back on a list to be called again later, or
+the callback function must return 1 indicating either success
+at allocating
+.SM DMA
+resources or that it no longer
+wishes to retry.
+.LP
+The callback function will be called in interrupt context.
+Therefore, only system functions and contexts that are accessible
+from interrupt context will be available. The callback function must take
+whatever steps necessary to protect its
+critical resources, data structures, queues, so forth.
+.LP
+Note that it is possible that a call to
+.BR ddi_dma_free (9F),
+which frees
+.SM DMA
+resources, may cause a callback function to be called,
+and unless some care is taken an undesired recursion may occur. Unless
+care is taken, this may cause an undesired recursive
+.BR mutex_enter (9F),
+which will cause a system panic.
+.SH "DMAR_OBJECT STRUCTURE"
+The
+.BR dmar_object
+member of the
+.BR ddi_dma_req
+structure is
+itself a complex and extensible structure:
+.ft 3
+.TS
+lw lw lw.
+u_int	dmao_size;	/* size, in bytes, of the object */
+ddi_dma_atyp_t	dmao_type;	/* type of object */
+ddi_dma_aobj_t	dmao_obj;	/* the object described */
+.TE
+.LP
+The 
+.B dmao_size
+element is the size, in bytes, of the object
+resources are allocated for
+.SM DMA\s0.
+.LP
+The
+.B dmao_type
+element selects the
+.I kind
+of object described by
+.BR dmao_obj .
+It may be set to
+.SB DMA_OTYP_VADDR
+indicating
+virtual addresses.
+.LP
+The last element,
+.BR dmao_obj ,
+consists of the virtual address type:
+.LP
+.ft 3
+.B struct v_address virt_obj;
+.ft
+.LP
+It is specified as:
+.ft 3
+.TS
+l 2 l 2 l.
+struct v_address {	\0	\0
+	caddr_t v_addr;	/* base virtual address */
+	struct as *v_as;	/* pointer to address space */
+};	\0	\0
+.TE
+.ft
+.LP
+.SH "SEE ALSO"
+.BR ddi_dma_addr_setup (9F),
+.BR ddi_dma_buf_setup (9F),
+.BR ddi_dma_curwin (9F),
+.BR ddi_dma_free (9F),
+.BR ddi_dma_movwin (9F),
+.BR ddi_dma_setup (9F),
+.BR ddi_dma_sync (9F),
+.BR mutex (9F)
+.LP
+.TZ DRIVER

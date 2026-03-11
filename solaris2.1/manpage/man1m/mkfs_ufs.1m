@@ -1,0 +1,248 @@
+.\"@(#)mkfs_ufs.1m 1.29 92/09/18 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.nr X
+.TH mkfs_ufs 1M "18 Dec 1991"
+.SH NAME
+mkfs_ufs \- construct a ufs file system
+.SH SYNOPSIS
+.B mkfs \-F ufs
+[
+.I generic_options
+]
+[
+.B \-o
+.I FSType_specific_options
+]
+.I raw_device_file 
+[
+.I size
+]
+.SH DESCRIPTION
+.IX  "mkfs_ufs command"  ""  "\fLmkfs_ufs\fP \(em construct ufs"
+.IX  "file system"  "construct ufs"  ""  "construct ufs \(em \fLmkfs_ufs\fP"
+.IX  "ufs" "construct file system" "" "construct file system \fLmkfs_ufs\fP"
+.PP
+The ufs-specific module of 
+.B mkfs
+builds a ufs file system with a root
+directory and a
+.B lost+found
+directory (see
+.BR fsck (1M)) .
+.PP
+.BR Note :
+The ufs-specific 
+.B mkfs
+is rarely
+run directly; use the
+.BR newfs (1M)
+command instead.
+.PP
+.I  raw_device_file
+indicates the disk partition to write on
+unless the
+.B \-o N
+option has been specified, or either the 
+.B \-V
+or 
+.B \-m
+generic options are passed from the generic 
+.B mkfs
+module.
+.I size
+specifies the number of sectors in the file system. This argument
+must follow the 
+.I raw_device_file
+argument, and is required 
+(even with 
+.BR "\-o N" )
+unless the 
+.B \-V
+or 
+.B \-m
+generic options 
+are specified.
+.P
+.I generic_options are
+supported by the generic 
+.B mkfs
+command.  See
+.BR mkfs (1M)
+for a description of these options.
+.SH OPTIONS
+.TP 15
+.B \-o
+Use one or more of the following 
+values separated by commas (with no intervening spaces) to
+specify ufs-specific options:
+.RS
+.TP 15
+.B N
+Print out the file system parameters  without  actually
+creating the file system.
+.TP
+.BI nsect=  n
+The number of sectors per track on the disk.
+The default is
+.BR 32 .
+.TP
+.BI ntrack= n
+The number of tracks per cylinder on the disk.
+The default is
+.BR 16 .
+.TP
+.BI bsize= n
+Logical block size, either 
+.B 4096
+or
+.BR 8192 .
+The default is 
+.BR 8192 .
+.TP
+.BI fragsize= n
+The smallest amount of disk space in bytes
+to allocate to a file. The value must 
+be a power of 2 selected from the range 512 to the logical
+block size.
+If logical block size is 4096, legal values are 512, 1024, 2048 and 4096;
+if logical block size is 8192, 8192 is also a legal value.
+The default is 
+.BR 1024 .
+.TP
+.BI cgsize= n
+The number of cylinders per cylinder group (ranging from
+1 to 32). The default is 
+.BR 16 .
+.TP
+.BI free= n
+The minimum percentage of free space to maintain in the 
+file system. This space is off-limits to normal users.
+Once the file system is filled to this threshold, only
+the superuser can continue writing to the file system.
+This parameter can be subsequently changed
+using the 
+.BR tunefs (1M)
+command. The default is 
+.BR 10% .
+.TP
+.BI rps= n
+The rotational speed of the disk, in revolutions per second.
+The default is
+.BR 60 .
+.br
+.ne 9
+.TP
+.BI nbpi= n
+The number of bytes per inode, which specifies the density
+of inodes in the file system.
+The number is divided into the total size of the file
+system to determine the fixed number of inodes to create.
+It should reflect the expected average size of files
+in the file system.
+If fewer inodes are desired, a larger number should be used;
+to create more inodes a smaller number should be given. The default
+is 
+.BR 2048 .
+.TP
+.BI opt= a
+Space or time optimization preference;
+.B s
+specifies optimization for space,
+.B t
+specifies optimization for time.
+The default is
+.BR t .
+This parameter may be subsequently changed with the
+.BR tunefs (1M)
+command.
+.TP
+.BI apc= n
+The number of alternates per cylinder to reserve
+for bad block replacement (\s-1SCSI\s0 devices only). 
+The default is
+.BR 0 .
+.TP
+.BI gap= n
+Rotational delay. The expected time (in milliseconds)
+to service a transfer completion
+interrupt and initiate a new transfer on the same disk.
+The value is used to decide how much rotational spacing to place between
+successive blocks in a file. This parameter
+can be subsequently changed using the 
+.BR tunefs (1M)
+command. The default is disk-type dependent.
+.TP
+.BI nrpos= n
+The number of different rotational positions in which
+to divide a cylinder group. The default is 
+.BR 8 .
+.TP
+.BI maxcontig= n
+The maximum number of blocks, belonging to one file, that will be
+allocated contiguously before inserting a rotational delay.
+For a 4K file system, the default is 
+.BR 14 ;
+for an 8K file system it
+is 
+.BR 7 .
+This parameter
+can be subsequently changed using the 
+.BR tunefs (1M)
+command.
+.IP
+.BR Note :
+This parameter also controls
+clustering.  Regardless of  the  value of
+.IR gap ,
+clustering is enabled only when
+.B maxcontig
+is greater than 1.
+Clustering allows higher I/O rates for sequential
+I/O and is described in
+.BR tunefs (1M).
+.br
+.ne 5
+.PP
+Alternatively, parameters can be entered as a list of space-separated
+values (without keywords) whose meaning is positional. In this
+case, the 
+.B \-o
+option is omitted and the list follows the 
+size operand. This is the way 
+.B newfs
+passes the parameters to 
+.BR mkfs . 
+.RE
+.SH "SEE ALSO"
+.BR fsck (1M),
+.BR mkfs (1M),
+.BR newfs (1M),
+.BR tunefs (1M),
+.BR dir_ufs (4),
+.BR fs_ufs (4)
+.br
+.ne 5
+.SH DIAGNOSTICS
+.HP
+.B "Warning: insufficient space in super block for rotational 
+.BI "layout tables with nsect " sblock.fs_nsect " and ntrak"
+.I "sblock.fs_ntrak. "
+.B "(File system performance may be impaired.)"
+.IP
+Occurs typically on very high density disks.
+On such disks, the file system structure cannot encode the proper disk
+layout information, resulting in suboptimal performance.
+.TP
+.B "Warning: inode blocks/cyl group (\f2grp\f3) >= data blocks (\f2num\f3) in last cylinder"
+User request for inodes/byte (with the
+.B nbpi
+keyword)
+and the disk geometry results in a situation in which the last truncated
+cylinder group can not contain the correct number of data blocks; some
+disk space is wasted.
+.TP
+.B "Warning: \f2num\f3 sector(s) in last cylinder group unallocated
+User parameters and disk geometry conflict; some disk
+space is lost. A possible cause is the specified size being
+smaller than the partition size.

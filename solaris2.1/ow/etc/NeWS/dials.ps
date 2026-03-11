@@ -1,0 +1,175 @@
+%
+% dial.ps
+%	@(#)dials.ps 1.8 92/05/06
+%
+/NeWS 3 0 findpackage beginpackage
+/X11 3 0 findpackage dup beginpackage beginautoload
+
+/ClassDial where
+    {pop /Die ClassDial send} if
+	
+/ClassDial ClassObject dictbegin
+dictend classbegin
+
+    /DialTracker null def	% A class variable for exclusivity
+    /DialFile null def		% Also a class variable
+    /Dialid null def		% keep the extension device id as it
+				% is necessary for X to get it back
+				% to distinguish between devices that
+				% have similar events
+    /DialClientData 2 array def
+
+    /Die {
+	DialTracker /DialTracker null store 	% Store null to prevent race
+	dup null ne {killprocess}{pop} ifelse
+	DialFile null ne {DialFile closefile} if
+	/DialFile null store
+    } def
+
+    /TrackDial {    	    	% file ==> -- 
+	10 {
+	    {TrackProc} stopped
+	    {
+		currentprocess /Stdout get  (Error: %\n) [$error dup null ne {/errorname get} if]
+		fprintf
+		DialTracker null eq {exit} if
+		pstack
+		currentprocess /Stdout get  (Buttons/Dials: Restarting Dials and Buttons tracker\n)
+		fprintf
+	    } if
+	} repeat
+	currentprocess /Stdout get  (Buttons/Dials: Giving up on tracking.\n\
+	To restart :\n\
+	    psh dials.ps\n\
+	or\n\
+	    echo /new ClassDial send | psh\n) fprintf
+	DialTracker null ne {/Die self send} if
+    } def
+
+    /eread  	    	% file ==> file data 
+    {dup read not {exit} if } def
+
+    /TrackProc { %  --  =>  --
+	DialFile {				%  file
+	    %
+	    % read until we get the device id for the dialbox
+	    %
+	    eread 				%  file VUID
+	    dup 16#7B eq {			%  file VUID
+		pop				%  file
+		%
+		% get dial number
+		%
+		eread    	    	    	% file dial
+		exch				% dial file
+		% flush pair info
+		2 {eread pop} repeat
+		%
+		% read in delta; 4 byte signed integer
+		%
+		dup 4 string readstring {0 getcard32}{pop exit} ifelse
+		exch				% dial data file
+		% flush timestamp
+		8 {eread pop} repeat
+		-1 (sundials) devicefocuscanvas type /canvastype eq {
+			createevent begin
+			    /Name /DeviceMotionNotify def
+			    exch currentdict exch
+			    Dialid 2 array astore	
+			    
+						% dict [data id] dial file
+			    /ClientData exch put 		% dial file
+			    exch /Action exch def	 	% file
+			    /Canvas -1 (sundials) devicefocuscanvas def
+			    /TimeStamp currenttime def
+			    /XLocation lasteventx def
+			    /YLocation lasteventy def	
+			    currentdict
+			end sendevent
+
+		}  {3 -2 roll pop pop } ifelse
+	    } {			        	% file VUID
+		dup 16#7A eq {			% file VUID
+		    pop
+		    % flush 2nd byte in id and pair info
+		    eread exch			% button file
+		    2 {eread pop} repeat
+		    %
+		    % read in value; 4 byte signed integer
+		    %
+		    dup 4 string readstring {0 getcard32}{pop exit} ifelse
+		    0 eq
+		    {/DeviceButtonRelease}
+		    {/DeviceButtonPress} ifelse   	%button file token
+		    exch				% button token file
+		    % flush timestamp
+		    8 {eread pop} repeat
+		    3 -2 roll 
+		    exch
+		    dup (sundials) devicefocuscanvas type /canvastype eq {
+				3 -2 roll
+			    createevent begin
+				/Name exch def    	    	% button file
+				exch
+				dup		%button button file
+			    	exch Dialid 2 array astore	
+						% [data id] file
+				
+				/ClientData exch currentdict 3 -2 roll 
+				
+				put 		% button file
+				/Action null def
+				dup
+
+				/Canvas exch (sundials) devicefocuscanvas def
+				pop
+				/TimeStamp currenttime def 	% file
+				/XLocation lasteventx def
+				/YLocation lasteventy def	
+				currentdict
+			    end sendevent
+	   	   } {pop pop } ifelse
+		} {
+		    currentprocess /Stdout get  (Buttons/Dials: framing error. Byte %\n)
+		    [4 -1 roll] fprintf
+		    exit
+		} ifelse
+	    } ifelse
+	} loop					%  file
+    } def
+
+% Methods:
+
+    /new { %  --  =>  tracker
+	%DialTracker null eq /invalidaccess assert
+	DialTracker null eq {
+	    (/dev/dialbox) (r) file		%  file
+	    /DialFile exch store
+	    /Dialid (sundials) deviceid store
+	    gsave
+	       framebuffer setcanvas
+	       /TrackDial load fork		%  tracker
+	       /DialTracker 1 index store
+	    grestore
+	    dup /ProcessName (Dial Tracker) put
+	    dup /Priority SystemPriority put
+	    % /newmagic super send
+	    /NewInit super send
+	} {null} ifelse
+	newprocessgroup
+	currentfile closefile
+	pop
+    } def
+
+    /destroy { %  --  =>  --
+	Die
+    } def
+
+classend def
+
+/X11 3 0 findpackage endautoload
+
+/new ClassDial send
+
+endpackage % /X11
+endpackage % /NeWS

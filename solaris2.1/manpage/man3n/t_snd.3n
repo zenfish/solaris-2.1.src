@@ -1,0 +1,217 @@
+.\" @(#)t_snd.3n 1.20 92/05/21 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.nr X
+.TH t_snd 3N "3 Jul 1990"
+.SH NAME
+t_snd \- send data or expedited data over a connection
+.SH SYNOPSIS
+.LP
+.B cc
+.RI "[ " "flag" " \|.\|.\|. ] " "file" " \|.\|.\|."
+.B \-lnsl
+.RI "[ " "library" " \|.\|.\|. ]"
+.LP
+.B
+#include <tiuser.h>
+.LP
+.BI "int t_snd(int " "fildes" ,
+.BI "char *" "buf" ,
+.BI "unsigned " "nbytes" ,
+.BI "int " "flags" );
+.SH DESCRIPTION
+.IX "t_snd" "" "\fLt_snd\fP \(em send data or expedited data over a connection"
+.IX "transport functions" "send data or expedited data over a connection" "" "send data or expedited data over a connection \(em \fLt_snd\fP"
+.IX "communications" "send data or expedited data over a connection" "" "send data or expedited data over a connection \(em \fLt_snd\fP"
+This function is used to send either normal or expedited data.
+\f2fildes\fP identifies the local transport endpoint over which data
+should be sent, \f2buf\fP points to the user data,
+\f2nbytes\fP specifies the number of bytes of user data to be sent, and
+\f2flags\fP specifies any optional flags described below.
+.PP
+By default,
+.B t_snd(\|)
+operates in synchronous mode and may wait if flow control restrictions
+prevent the data from being accepted by the local transport provider at
+the time the call is made.
+However, if
+.SB O_NDELAY
+or
+.SB O_NONBLOCK
+is set (using
+.B t_open(\|)
+or
+.BR fcntl(\|) ),
+.B t_snd(\|)
+will execute in asynchronous mode, and will fail immediately if there
+are flow control restrictions.
+.PP \"bl86-19533
+Even when there are no flow control restrictions,
+.B t_snd(\|)
+will wait if
+.SB STREAMS
+internal resources are not available, regardless of the state of
+.SB O_NDELAY
+or
+.BR \s-1O_NONBLOCK\s+1 .
+.PP
+On successful completion,
+.B t_snd(\|)
+returns the number of bytes accepted by the transport provider.
+Normally this will equal the number of bytes specified in
+\f2nbytes\fP.
+However, if
+.SB O_NDELAY
+or
+.SB O_NONBLOCK
+is set, it is possible that only part of
+the data will be accepted by the transport provider.
+In this case,
+.B t_snd(\|)
+will set
+.SB T_MORE
+for the data that was sent (see below) and will return
+a value less than \f2nbytes\fP.
+If \f2nbytes\fP is zero and sending of zero bytes is not supported by
+the underlying transport provider,
+.B t_snd(\|)
+will return \-1 with \f4t_errno\fP set to
+.BR \s-1TBADDATA\s+1 .
+A return value of zero indicates that the request to send a zero-length
+data message was sent to the provider.
+.PP
+If
+.SB T_EXPEDITED
+is set in \f2flags\fP,
+the data will be sent as expedited data, and will be subject to the
+interpretations of the transport provider.
+.PP
+If
+.SB T_MORE
+is set in \f2flags\fP, or is set as described above,
+an indication is sent to the transport provider that the transport service
+data unit
+.RB ( \s-1TSDU\s+1 )
+or expedited transport service data unit
+.RB ( \s-1ETSDU\s+1 )
+is being sent through multiple
+.B t_snd(\|)
+calls.
+Each
+.B t_snd(\|)
+with the
+.SB T_MORE
+flag set indicates that another
+.B t_snd(\|)
+will follow with more data for the current
+.BR \s-1TSDU\s+1 .
+The end of the
+.SB TSDU
+(or
+.BR \s-1ETSDU\s+1 )
+is identified by a
+.B t_snd(\|)
+call with the
+.SB T_MORE
+flag not set.
+Use of
+.SB T_MORE
+enables a user to break up large logical data units without losing
+the boundaries of those units at the other end of the connection.
+The flag implies nothing about how the data is
+packaged for transfer below the transport interface.
+If the transport provider does not support the concept of a
+.SB TSDU
+as indicated in the
+\f2info\fP argument on return from
+.B t_open(\|)
+or
+.BR t_getinfo(\|) ,
+the
+.SB T_MORE
+flag is not meaningful and should be ignored.
+.PP
+The size of each
+.SB TSDU
+or
+.SB ETSDU
+must not exceed the limits of the
+transport provider as returned by
+.B t_open(\|)
+or
+.BR t_getinfo(\|) .
+If the size is exceeded, a
+.SB TSYSERR
+with system error
+.SB EPROTO
+will occur.
+However, the
+.B t_snd(\|)
+may not fail because
+.SB EPROTO
+errors may not be reported immediately.
+In this case, a subsequent call that accesses the transport endpoint will
+fail with the associated
+.BR \s-1TSYSERR\s+1 .
+.PP
+If
+.B t_snd(\|)
+is issued from the
+.SB T_IDLE
+state, the provider may silently discard the data.
+If
+.B t_snd(\|)
+is issued from any state other than
+.BR \s-1T_DATAXFER\s+1 ,
+.BR \s-1T_INREL\s+1 ,
+or
+.BR \s-1T_IDLE\s+1 ,
+the provider will generate a
+.SB TSYSERR
+with system error
+.SB EPROTO
+(which may be reported in the manner described above).
+.SH "RETURN VALUES"
+On successful completion,
+.B t_snd(\|)
+returns the number of bytes
+accepted by the transport provider. 
+On failure
+.B t_snd(\|)
+returns \-1,
+\f4t_errno\fP is set to indicate the error,
+and possibly \f4errno\f1 is set.
+.SH ERRORS
+.PP
+On failure, \f4t_errno\f1 will be set to one of the following:
+.TP 20
+.SB TBADDATA
+\f2nbytes\fP
+is zero and sending zero bytes is not supported by the transport provider.
+.TP
+.SB TBADF
+The specified file descriptor does not refer to a transport endpoint.
+.TP
+.SB TFLOW
+.SB O_NDELAY
+or
+.SB O_NONBLOCK
+was set, but
+the flow control mechanism prevented the transport provider from
+accepting data at this time.
+.TP
+.SB TNOTSUPPORT
+This function is not supported by the underlying transport
+provider.
+.TP
+.SB TSYSERR
+A system error (see
+.BR intro (2))
+has been detected during execution of
+this function.
+.SH SEE ALSO
+.BR t_open (3N),
+.BR t_rcv (3N)
+.LP
+.TZ NETP
+.\".Ee

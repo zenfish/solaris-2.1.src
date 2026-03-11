@@ -1,0 +1,581 @@
+.\" Copyright (c) 1980 Regents of the University of California.
+.\" All rights reserved.  The Berkeley software License Agreement
+.\" specifies the terms and conditions for redistribution.
+.\"
+.\" @(#)man.1 1.67 92/09/14 SMI; from UCB 6.2 8/7/85
+.TH man 1 "14 Sep 1992"
+.SH NAME
+man \- find and display reference manual pages
+.SH SYNOPSIS
+.B man
+.RB "[\| " \-  " \|]"
+.RB "[\| " \-adFlrt " \|]"
+.RB "[\| " \-M
+.IR path " \|]"
+.RB "[\| " \-T
+.IR macro-package " \|]"
+.if n .ti +5n
+.RB "[ \|[\| " \-s 
+.IR section " \|]"
+.IR title " .\|.\|.\| ] .\|.\|."
+.br
+.B man
+.RB "[\| " \-M
+.IR path " \|]"
+.BI \-k " keyword"
+\&.\|.\|.
+.br
+.B man
+.RB "[\| " \-M
+.IR path " \|]"
+.BI \-f " filename"
+\&.\|.\|.
+.SH AVAILABILITY
+.LP
+SUNWdoc
+.SH DESCRIPTION
+.IX "man command" "" "\fLman\fP \(em online display of reference pages"
+.IX "online reference pages" "" "online reference pages \(em \fLman\fP"
+.LP
+.B man
+displays information from the reference manuals.
+It displays complete manual pages that you select by
+.IR title ,
+or one-line summaries selected either by
+.I keyword
+.RB ( \-k ),
+or by the name of an associated file
+.RB ( \-f ).
+.LP
+A
+.IR section ,
+when given, applies to the
+.IR title s
+that follow it on the command line (up to the next
+.IR section ,
+if any).
+.B man
+looks in the indicated section of the manual
+(or in all sections,
+if none is specified)
+for those
+.IR title s;
+see
+.B "Search Paths"
+below for an explanation of how
+.B man
+conducts its search.
+If no manual page is located,
+.B man
+prints an error message.
+.LP
+The reference page sources are typically located in the
+.BR /usr/share/man/man*
+or
+.BR /usr/man/man*
+directories,
+with each directory corresponding to a section of the manual.
+Since these directories are optionally installed,
+they may not reside on your host; you may have to mount 
+.B /usr/share/man
+from a host on which they do reside.
+If there are preformatted, up-to-date versions in
+the corresponding
+.B cat*
+or
+.B fmt*
+directories,
+.B man
+simply displays or prints those versions.
+If the preformatted
+version of interest is out of date or missing,
+.B man
+reformats it prior to display.
+If directories for the
+preformatted versions are not provided, 
+.B man
+reformats a page whenever it is requested; it uses a temporary
+file to store the formatted text during display.
+.LP
+If the standard output is not a terminal, or if the
+.RB ` \- '
+flag is given,
+.B man
+pipes its output through
+.BR cat (1);
+otherwise,
+.B man
+pipes its output through
+.BR more (1)
+to handle paging and underlining on the screen.
+.SH OPTIONS
+.TP
+.B \-a
+Show all manual pages matching 
+.I title
+within the
+.SB MANPATH
+search path.
+Manual pages are displayed in the order found.
+.TP
+.B \-d
+Debug.
+Displays what a section-specifier evaluates to,
+method used for searching, and paths 
+searched by
+.BR man .
+.TP
+.B \-F
+Force
+.B man
+to search all directories specified by
+.SB MANPATH
+or the
+.B man.cf
+file, rather than using the
+.B windex
+lookup database.
+This is useful if the database is not up to date.
+If the
+.B windex
+database does not exist, this option is assumed.
+.TP
+.B \-l
+List all manual pages found matching
+.I title
+within the search path.
+.TP
+.B \-r
+Reformat the manual page, but do not display it.
+This replaces the
+.BI "man \- \-t " title
+combination.
+.TP
+.B \-t
+.B man
+arranges for the specified manual pages to be
+.BR troff ed
+to a suitable raster output device (see
+.BR troff (1).
+.\"or
+.\".BR vtroff (1)).
+If both the
+.B \-
+and
+.B \-t
+flags are given,
+.B man
+updates the
+.BR troff ed
+versions of each named
+.I title
+(if necessary), but does not display them.
+.br
+.ne 5
+.TP
+.BI \-M " path"
+Specify an alternate search path for manual pages.
+.I path
+is a colon-separated list of directories that contain manual page
+directory subtrees.
+For example, if
+.I path
+is
+.BR /usr/share/man:/usr/local/man ,
+.B man
+searches for
+.I title
+in the standard location, and then
+.BR /usr/local/man .
+When used with the
+.B \-k
+or
+.B \-f
+options,
+the
+.B \-M
+option must appear first.
+Each directory in the
+.I path
+is assumed to contain subdirectories of the form
+.BR man* ,
+one for each section.
+This option overrides the
+.SB MANPATH
+environment variable.
+.TP
+.BI \-s " section \|.\|.\|."
+Specify sections of the manual for
+.B man 
+to search.
+The directories searched for
+.I title
+is limited to those specified by
+.IR section .
+.I section
+can be a digit (perhaps followed by one or more letters),
+a word (for example: local, new, old, public), or a letter.
+To specify multiple sections, separate each section with a comma.
+This option overrides the
+.SB MANPATH
+environment variable and the
+.B man.cf
+file.
+See 
+.B "Search Path"
+under
+.SM USAGE
+for a complete explanation of the default search path order.
+.TP
+.BI \-T " macro-package"
+Format manual pages using
+.I macro-package
+rather than the standard
+.B \-man
+macros defined in
+.BR /usr/share/lib/tmac/an .
+.br
+.ne 5
+.TP
+.BI \-k " keyword .\|.\|."
+Print out one-line summaries from the
+.B windex
+database (table of contents) that contain any of the given
+.IR keyword s.
+The
+.B windex
+database is created using
+.BR catman (1M).
+.TP
+.BI \-f " filename .\|.\|."
+.B man
+attempts to locate manual pages related to any of the given
+.IR filename s.
+It strips the leading pathname components from each
+.IR filename ,
+and then prints one-line summaries containing the resulting
+basename or names.
+This option also uses the
+.B windex
+database.
+.SH USAGE
+.SS Sections
+.LP
+Entries in the reference manuals are organized into
+.IR sections .
+A section name consists of a major section name,
+typically a single digit,
+optionally followed by a subsection name,
+typically one or more letters.
+An unadorned major section name acts as an abbreviation
+for the section of the same name along with all of its subsections.
+Each section contains descriptions
+apropos to a particular reference category,
+with subsections refining these distinctions.
+See the
+.B intro
+manual pages for an explanation of the classification used
+in this release.
+.SS "Search Path"
+.LP
+Before searching for a given
+.IR title ,
+.B man
+constructs a list of candidate directories and sections.
+.B man
+searches for
+.I title
+in the directories specified by the
+.SB MANPATH
+environment variable.
+If this variable is not set,
+.B /usr/share/man
+is searched by default.
+.LP
+Within the manual page directories,
+.B man
+confines its search to the sections specified in the following order:
+.TP
+\(bu
+.IR section s
+specified on the command line with the
+.B \-s
+option
+.TP
+\(bu
+.IR section s
+embedded in the
+.SB MANPATH
+environment variable
+.TP
+\(bu
+.IR section s
+specified in the
+.B man.cf
+file for each directory specified in the
+.SB MANPATH 
+environment variable
+.LP
+If none of the above exist,
+.B man
+searches each directory in the manual page path, and displays
+the first matching manual page found.
+.LP
+The
+.B man.cf
+file has the following format:
+.IP
+.BI MANSECTS= section\f1[,\f2section\f1]\|.\|.\|.
+.LP
+Lines beginning with `#' and blank lines are considered comments,
+and are ignored.
+Each directory specified in
+.SB MANPATH
+can contain a manual page configuration file, specifying the default
+search order for that directory.
+.br
+.ne 10
+.SH "Formatting Manual Pages"
+.LP
+Manual pages are
+.BR troff (1)
+or
+.BR nroff (1)
+source files prepared with the
+.B \-man
+macro package.
+Refer to
+.BR man (5),
+or
+.TZ DOCS
+for more information.
+.SS "Preprocessing Manual Pages"
+.LP
+When formatting a manual page,
+.B man
+examines the first line to determine whether
+it requires special processing.
+If the first line is a string of the form:
+.IP
+\f3\'\|\e"\0 \f2X\fP
+.LP
+where
+.I X
+is separated from the
+`\f3"\fP'
+by a single
+.SM SPACE
+and consists of any combination of characters in the following list,
+.B man
+pipes its input to
+.BR troff (1)
+or
+.BR nroff (1)
+through the corresponding preprocessors.
+.sp .5
+.RS
+.PD 0
+.TP
+.B e
+.BR eqn (1),
+or
+.B neqn
+for
+.B nroff
+.TP
+.B r
+.BR refer (1)
+.TP
+.B t
+.BR tbl (1)
+.TP
+.B v
+.BR vgrind (1)
+.PD
+.RE
+.LP
+If
+.B eqn
+or
+.B neqn
+is invoked,
+it will automatically read the file
+.B /usr/pub/eqnchar
+(see
+.BR eqnchar (5)).
+If
+.BR nroff (1)
+is invoked,
+.BR col (1)
+is automatically used.
+.SS "Referring to Other Manual Pages"
+.LP
+If the first line of the manual page is a reference to another
+manual page entry fitting the pattern:
+.sp .5
+.RS
+.BI "\&.so man" "*/ sourcefile"
+.RE
+.LP
+.B man
+processes the indicated file in place of the current one.
+The reference must be expressed as
+a pathname relative to the root of
+the manual page directory subtree.
+.LP
+When the second or any subsequent line starts with
+.BR \&.so ,
+.B man
+ignores it;
+.BR troff (1)
+or
+.BR nroff (1)
+processes the request in the usual manner.
+.SH ENVIRONMENT
+.TP 15
+.SB MANPATH
+A colon-separated list of directories;
+each directory can be followed by a comma-separated list of
+sections.
+If set,
+its value overrides
+.B /usr/share/man
+as the default directory search path, and
+the
+.B man.cf
+file as the default section search path.
+The
+.B \-M
+and 
+.B \-s
+flags, in turn, override these values.)
+.TP
+.SB PAGER
+A program to use for interactively delivering
+.BR man 's
+output to the screen.
+If not set,
+.RB ` "more \-s" '
+(see
+.BR more (1))
+is used.
+.TP
+.SB TCAT
+The name of the program to use to display
+.BR troff ed
+manual pages.
+.\"If not set,
+.\".RB ` "lpr \-t" '
+.\"(see
+.\".BR lpr (1B))
+.\"is used.
+.TP
+.SB TROFF
+The name of the formatter to use when the
+.B \-t
+flag is given.
+If not set,
+.BR troff (1)
+is used.
+.br
+.ne 10
+.SH FILES
+.PD 0
+.TP 30
+.B /usr/share/man
+root of the standard manual page directory subtree
+.TP
+.B /usr/share/man/man?/*
+unformatted manual entries
+.TP
+.B /usr/share/man/cat?/*
+.BR nroff ed
+manual entries
+.TP
+.B /usr/share/man/fmt?/*
+.BR troff ed
+manual entries
+.TP
+.B /usr/share/man/windex
+table of contents and keyword database
+.TP
+.B /usr/share/lib/tmac/an
+standard
+.B \-man
+macro package
+.TP
+.B /usr/share/lib/pub/eqnchar
+standard definitions for
+.B eqn
+and
+.B neqn
+.TP
+.B man.cf
+default search order by section
+.PD
+.SH "SEE ALSO"
+.BR apropos (1),
+.BR cat (1),
+.BR col (1),
+.BR eqn (1),
+.BR more (1),
+.BR nroff (1),
+.BR refer (1),
+.BR tbl (1),
+.BR troff (1),
+.BR vgrind (1),
+.BR whatis (1),
+.BR catman (1M),
+.BR eqnchar (5),
+.BR man (5)
+.br
+.ne 5
+.SH NOTES
+.LP
+Because
+.B troff
+is not 8-bit clean,
+.B man
+has not been made 8-bit clean.
+.LP
+The
+.B \-f
+and 
+.B \-k
+options use the
+.B /usr/share/man/windex
+database, which is created by
+.BR catman (1M).
+.br
+.ne 4
+.SH BUGS
+.LP
+The manual is supposed to be reproducible
+either on a phototypesetter or on an
+.SM ASCII
+terminal.
+However,
+on a terminal some information
+(indicated by font changes, for instance)
+is lost.
+.LP
+Some dumb terminals cannot process the vertical motions produced
+by the
+.B e
+(see
+.BR eqn (1))
+preprocessing flag.
+To prevent garbled output on these terminals,
+when you use
+.B e
+also use
+.BR t ,
+to invoke
+.BR col (1)
+implicitly.
+This workaround has the disadvantage of eliminating superscripts and
+subscripts \(em even on those terminals that can display them.
+.SM CTRL-Q
+will clear a terminal that gets confused by
+.BR eqn (1)
+output.

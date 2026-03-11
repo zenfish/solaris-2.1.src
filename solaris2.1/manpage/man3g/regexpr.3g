@@ -1,0 +1,249 @@
+.\" @(#)regexpr.3g 1.23 92/05/21 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+'\"macro stdmacro
+.nr X
+.TH regexpr 3G "5 Jul 1990"
+.SH NAME
+regexpr, compile, step, advance \- regular expression compile and match routines
+.SH SYNOPSIS
+.LP
+.B cc
+.RI "[ " "flag" " \|.\|.\|. ] " "file" " \|.\|.\|."
+.B \-lgen
+.RI "[ " "library" " \|.\|.\|. ]"
+.LP
+.B
+#include <regexpr.h>
+.LP
+.BI "char *compile(const char *" "instring" ,
+.BI "char *" "expbuf" ,
+.BI "char *" "endbuf" );
+.LP
+.BI "int step(const char *" "string" ,
+.BI "char *" "expbuf" );
+.LP
+.BI "int advance(const char *" "string" ,
+.BI "char *" "expbuf" );
+.LP
+.nf
+.ft 4
+extern char *loc1, *loc2, *locs;
+extern int nbra, regerrno, reglength;
+extern char *braslist[], *braelist[];
+.ft
+.fi
+.SH DESCRIPTION
+.IX "regexpr" "" "\fLregexpr\fP \(em regular expression compile and match routines"
+.IX regular expressions, compile and match routines" "regexpr" "" "\(em \fLregexpr\fP"
+.IX regular expressions, compile and match routines" "compile" "" "\(em \fLcompile\fP"
+.IX regular expressions, compile and match routines" "step" "" "\(em \fLstep\fP"
+.IX regular expressions, compile and match routines" "advance" "" "\(em \fLadvance\fP"
+These routines are used to compile regular expressions
+and match the compiled expressions against lines.  The
+regular expressions compiled are in the form used by
+.BR ed (1).
+.PP
+.PP
+The parameter
+.I instring\^
+is a null-terminated string representing the regular expression.
+.PP
+The parameter
+.I expbuf\^
+points to the place where the compiled
+regular expression is to be placed.  If \f2expbuf\f1 is
+.BR \s-1NULL\s+1 ,
+.B compile(\|)
+uses
+.B malloc(\|)
+to allocate the space for
+the compiled regular expression.  If an error occurs, this space is
+freed.  It is the user's responsibility to free unneeded space after
+the compiled regular expression is no longer needed.
+.PP
+The parameter
+.I endbuf\^
+is one more than the highest address where the compiled regular
+expression may be placed.  This argument is ignored if \f2expbuf\f1
+is
+.BR \s-1NULL\s+1 .
+If the compiled expression cannot fit in
+.RI ( endbuf \- expbuf )
+bytes,
+.B compile(\|)
+returns
+.SB NULL
+and
+\f4regerrno\f1
+(see below) is set to 50.
+.LP
+.The first parameter to
+.B step(\|)
+is a pointer to a string of characters to be checked for a match.
+This string should be null-terminated.
+.PP
+The parameter
+.I expbuf
+is the compiled regular expression obtained
+by a call of the function
+.BR compile(\|) .
+.PP
+The function
+.B step(\|)
+returns non-zero if the given string matches the regular expression,
+and zero if the expressions do not match.  If there is a match,
+two external character pointers are set as a side effect to the call to
+.B step(\|) .
+The variable set in
+.B step(\|)
+is
+\f4loc1\fP.
+\f4loc1\fP
+is a pointer to the first character that matched the regular expression.
+The variable
+\f4loc2\fP
+points to the character after the last character that matches
+the regular expression.  Thus if the regular expression matches
+the entire line,
+\f4loc1\fP
+points to the first character of
+.I string\^
+and
+\f4loc2\fP
+points to the null at the end of
+.IR string .
+.PP
+The purpose of
+.B step(\|)
+is to step through the
+.I string\^
+argument until a match is found or until the end of
+.I string\^
+is reached.  If the regular expression begins with
+\f4^\f1,
+.B step(\|)
+tries to match the regular expression at the beginning
+of the string only.
+.PP
+.br
+.ne 5
+The function
+.B advance(\|)
+has the same arguments and side effects as
+.BR step(\|) , 
+but it always restricts 
+matches to the beginning of the string.
+.PP
+If one is looking for successive matches in the same string
+of characters, \f4locs\f1 should be set equal to \f4loc2\f1, and
+.B step(\|)
+should be called with
+\f2string\f1 equal to \f4loc2\f1.  \f4locs\f1 is
+used by commands like
+.B ed
+and
+.B sed
+so that global substitutions like
+\f4s/y\(**//g\f1
+do not loop forever, and
+is
+.SB NULL
+by default.
+.PP
+The external variable
+\f4nbra\fP
+is used to determine the number of subexpressions in the
+compiled regular expression.  \f4braslist\f1 and \f4braelist\f1
+are arrays of character pointers that point to the start
+and end of the \f4nbra\f1 subexpressions in the matched string.  
+For example, after calling
+.B step(\|)
+or
+.B advance(\|)
+with string \f4sabcdefg\f1 and
+regular expression \f4\\(abcdef\\\)\fP, \f4braslist[0]\f1 
+will point at \f4a\f1 and \f4braelist[0]\f1 will point at \f4g\f1.
+These arrays are used by commands like \f4ed\f1 
+and \f4sed\f1 for substitute replacement patterns
+that contain the \f4\\\f2n\f1 notation for subexpressions. 
+.PP
+Note that it is not necessary to use the external variables
+\f4regerrno\f1, \f4nbra\f1, \f4loc1\f1, \f4loc2\f1
+\f4locs\f1, \f4braelist\f1, and \f4braslist\f1
+if one is only checking whether or not a string matches
+a regular expression.
+.SH EXAMPLES
+The following is similar to the regular expression code
+from \f4grep\fP:
+.PP
+.RS
+.ft 4
+.nf
+#include <regexpr.h>
+.sp 0.5
+\&\. \. \.
+if(compile(\(**argv, (char \(**)0, (char \(**)0) =\^= (char \(**)0)
+	regerr(regerrno);
+\&\. \. \.
+if (step(linebuf, expbuf))
+	succeed(\|);
+.fi
+.ft 1
+.RE
+.SH "RETURN VALUES"
+If
+.B compile(\|)
+succeeds, it returns a
+.RB non- \s-1NULL\s+1
+pointer whose value depends on \f2expbuf\f1.  If \f2expbuf\f1 is
+.RB non- \s-1NULL\s+1 ,
+.B compile(\|)
+returns a pointer to 
+the byte after the last byte in the compiled regular expression.  
+The length of the compiled regular expression is stored in
+.BR reglength(\|) .
+Otherwise,
+.B compile(\|) 
+returns a pointer to the space allocated by \f4malloc\fP.
+.LP
+The functions
+.B step(\|)
+and
+.B advance(\|)
+return non-zero if the given string matches the regular expression,
+and zero if the expressions do not match.
+.SH ERRORS
+If an error is detected when compiling the regular expression, a
+.SB NULL
+pointer is returned from
+.B compile(\|)
+and \f4regerrno\f1 is set to one of the non-zero error numbers
+indicated below:
+.PP
+.RS
+.nf
+.ta 10n
+.sp
+ERROR	MEANING
+.sp .5
+11	Range endpoint too large.
+16	Bad number.
+25	``\f4\e\fPdigit'' out of range.
+36	Illegal or missing delimiter.
+41	No remembered search string.
+42	\f4\e(\|~\e)\fP imbalance.
+43	Too many \f4\e(\fP.
+44	More than 2 numbers given in \f4\e{\|~\e}\fP.
+45	\f4}\fP expected after \f4\e\fP.
+46	First number exceeds second in \f4\e{\|~\e}\fP.
+49	\f4[ ]\fP imbalance.
+50	Regular expression overflow.
+.DT
+.fi
+.RE
+.SH "SEE ALSO"
+.BR ed (1),
+.BR grep (1),
+.BR sed (1),
+.BR regexp (5)

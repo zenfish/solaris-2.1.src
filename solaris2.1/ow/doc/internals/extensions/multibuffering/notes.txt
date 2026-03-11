@@ -1,0 +1,197 @@
+
+
+	     Notes on the X11/NeWS Multibuffering Implementation
+
+		     Conal Elliott and Bruce McIntyre
+
+		     SCCS Id @(#)notes.txt	1.3 91/01/09
+
+
+OBJECTIVES
+
+  Port the MIT X11R4 sample implementation of the proposed multibuferring
+  extension to X11/NeWS and provide support for hardware acceleration when
+  running on a GX with offscreen memory.  We expect the Hawk team to
+  add support for Hawk as well.  (Egret plans?)
+
+
+OVERVIEW
+
+  The structure of the sample implementation was largely preserved.  Many
+  of the changes were fairly low-level, such as introducing REFs, changing
+  type declarations, and replacing field accesses with uses of the
+  appropriate server macros.
+
+  The MIT sample implementation is discussed on pp 3-22 of "Server
+  Internals", a set of tutorial notes from Xhibition 90, by Keith Packard
+  of the MIT X Consortium.  The extension protocol proposal and semantics
+  is described in "Extending X for Double-Buffering, Multi-Buffering, and
+  Stereo", January 11, 1990, by Jeffrey Friedberg, which may be found
+  online under /net/crossbar/windows/xnews/doc/xconsortium/buffer.ascii.
+
+  The remainder of these notes briefly describe the implementation of the
+  more interesting protocol requests.
+
+
+PROTOCOL REQUESTS
+
+  ProcCreateImageBuffers
+
+    Takes (1) a window, (2) a vector of buffer X ids, (3) an "update
+    action", saying what to do the a buffer when switching away from it,
+    and (4) an "update hint", suggesting how often the buffer will get
+    switched.
+
+    - Creates one server-side structure for each multibuffer
+      (MultibufferRec, MultibufferPtr), plus one for the whole collection
+      (MultibuffersRec, MultibuffersPtr).
+
+    - Makes an association between the multibuffered window and the
+      MultibuffersRec, using AddResource.
+
+    - For each multibuffer, fills in the MultibufferRec, creating a Pixmap
+      (orphaned canvas).  (Also, now, does Quadro specific
+      double-buffering or raster caching setup.)
+
+    - Fill in MultibuffersRec.
+
+    - Sets up ability to resize the multibuffered window properly (since
+      the buffer pixmaps need to be reallocated).
+
+  ProcDisplayImageBuffers
+
+    Takes a collection of buffer ids and a min and max delay time to be
+    switched to simultaneously.  Decides what time to do the switch.  If
+    now or earlier then do PerformDisplayRequest, otherwise
+    QueueDisplayRequest.
+
+  QueueDisplayRequest
+
+    Inserts request into a time-ordered queue of DisplayRequestRec's.
+    Registers block and wakeup handlers.  Does ResetCurrentRequest, to
+    make the current X protocol request get re-enqueued, and then
+    IgnoreClient, to stop listening to requests from the client window.
+    (Events do get through.)
+
+  MultibufferBlockHandler
+
+    When registered, gets called automatically before a blocking operation
+    (select).  Given a pointer to the length of allowed block.  For each
+    request whose time has come, calls AttendClient to undo IgnoreClient.
+    Checks whether the allowed block time would cause a display request's
+    scheduled time to be missed, and if so, shortens allowed block time.
+
+  MultibufferWakeupHandler
+
+    Gets called automatically after a blocking operation (select).  For
+    each display request whose time has come, do AttendClient.  If display
+    request queue is empty, unregister the handlers.
+
+  AliasMultibuffer
+
+    Makes the association between a buffer and its window, so that drawing
+    to the buffer shows up in the window.  This is done by changing the
+    resource mapping from the buffer pixmap's ID to now map to the window.
+    If there was an old association (always except for the call from
+    ProcCreateImageBuffers), then fix it first, pointing that buffer's ID
+    back to the buffer.
+
+  PerformDisplayRequest
+
+    Does a simultaneous switch to the given collection of buffers (which
+    must be attached to distinct windows).  For each buffer: (1) handles
+    the update action, (2) copies the switched-to buffer to the window,
+    (3) remembers the current time for later use with min&max delays, and
+    (4) calls AliasMultibuffer.  The hardest update action to handle is
+    "Untouched", which means to leave the current buffer the way the
+    client thinks it is.  The problem here is that a client may have asked
+    to draw to that buffer, in which case the AliasMultibuffer caused the
+    drawing to be done on the window instead.  Thus there is a copy from
+    window to the old buffer pixmap.  However, the window may be obscured,
+    in which case we generate a GraphicsExpose event for the buffer if the
+    buffer is interested in this event.
+
+  MultibufferResizeAfter
+
+    This gets called automatically when a multibuffered window is resized
+    (not just moved), which requires allocating new buffers, copying the
+    appropriate portions, fixing the ID associations, and destroying the
+    old buffers.
+
+
+OTHER SERVER CHANGES
+
+  To support resizing of multibuffered windows, the WindowOpt structure in
+  include/X11server/windowstr.h now contains a field 
+
+      #ifdef MULTIBUF
+	  /* Optional method invoked after resizing. */
+	  void (* ResizeAfter) (/* REF pWin */);
+      #endif MULTIBUF
+
+  and supporting macros "xcs_resizeafter" and "xcs_setresizeafter".  This
+  field is initialized to NULL in MakeWindowOptional, and examined and
+  vectored through in SlideAndSizeWindow (bin/xnews/libX11dix/window.c).
+
+
+ACCELERATED MULTIBUFFERING
+
+  The multibuffering code will attempt to make use of any offscreen
+  accelerated multibuffering support made available on a particular frame
+  buffer.
+
+  In the case of a GX with offscreen memory the multibuffering code will
+  attempt to place all buffers into offscreen memory regardless of the
+  number of buffers.  This is also done regardless of the update action or
+  update frequency attributes of the buffers since it assures that
+  offscreen pixels are never damaged and thus can satisfy all update
+  action modes.
+
+  On GX's which also support hardware double buffering, if the number of
+  requested buffers is 2 and the update frequency attribute is specified
+  as frequent, the multibuffering code automatically makes these buffers
+  candidates for hardware double buffering support.  Since multiple
+  overlapping double buffered windows may exist simultaneously on a double
+  buffered GX it is not possible to guarantee undamaged pixels in all
+  update modes.  Therefore, only buffers which are created with an update
+  action attribute of Undefined or Background are placed in the hardware
+  double buffered portion of the GX display, buffers which do not qualify
+  are placed in the remaining offscreen memory, when available.  Damage
+  and exposure events are reported to the client application through the
+  normal X11 mechanism which reports this information on the client's
+  window associated with the multiple buffers when hardware double
+  buffering is used.  On the GX, only mode n (fast in-place copy) is used
+  for double buffering support of X11 clients using the multibuffering
+  interface.  Although the GX supports a form of video switched double
+  buffering, restricting support to the fast in-place copy method assures
+  that X11 clients which do not restrict themselves to touching pixels
+  within a limited area of the screen can in no way unexpectedly damage
+  pixels in multiple buffers since only multibuffering clients ever touch
+  pixels in the invisible buffer.
+
+
+HARDWARE MULTIBUFFERING ON MPG DEVICES - Bill Sweeney
+
+  The multibuffering code supports hardware multibuffering on multiple
+  plane group devices that support buffer swapping on individual windows.
+  The first such device is the GT which supports two buffers for 24-bit
+  visuals and up to eight buffers for 8-bit visuals.
+
+  If the number of requested buffers is less than or equal to the number
+  of buffers supported for the visual and the update frequency attribute
+  is specified as frequent, the multibuffering code will use hardware
+  multibuffering if the update mode is Undefined or Background. Only these
+  update modes are supported because it is not possible to guarantee undamaged
+  pixels in the other update modes.
+
+  Damage and exposure events are reported to the client as on the GX.
+  The server's MPG code detects and distributes the damage caused to other
+  windows on the screen by the multiple buffers.
+
+  The multibuffering interface has a separate drawables for each buffer.
+  The double buffer grabber interface uses a single drawable per window.
+  These interfaces are inconsistent. Thus the multibuffer code does not
+  try to use MPG multibuffering for grabbed windows. 
+  Also, the device specific Shapes implementation should prevent X11
+  multitbuffered windows from being grabbed. That is, if RAS_DOUBLE_BUFFERED,
+  Set_Raster(ras, RAS_WIN_GRAB, 1) should fail.

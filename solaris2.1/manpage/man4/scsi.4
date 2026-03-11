@@ -1,0 +1,102 @@
+.\" @(#)scsi.4 1.2 92/09/28 SMI; 
+.TH scsi 4 "28 Sep 1992"
+.SH NAME
+scsi \- configuration files for SCSI target drivers
+.SH DESCRIPTION
+.IX "scsi driver" "" "\fLscsi\fP \(em drivers for SCSI devices" ""
+.IX "drivers" "driver for SCSI devices" "" "driver for SCSI devices \(em \fLscsi\fP"
+.IX "SCSI devices" "driver class" "" "class \(em \fLscsi\fP"
+.LP
+The architecture of the Solaris
+.SM SCSI
+subsystem distinguishes two types of device drivers:
+.SM SCSI
+target drivers, and
+.SM SCSI
+host adapter drivers.  Target drivers like
+.BR sd (7)
+and
+.BR st (7)
+manage the device on the other end of the
+.SM SCSI
+bus. Host adapter drivers manage the
+.SM SCSI
+bus on behalf of all the devices that share it.
+.LP
+Drivers for host adapters provide a common set of interfaces for
+target drivers.  These interfaces comprise the Sun Common
+.SM SCSI
+Architecture
+.SM (SCSA) 
+which are documented as part of the Solaris DDI/DKI.
+See
+.BR scsi_ifgetcap (9F),
+.BR scsi_pktalloc (9F),
+and
+.BR scsi_transport (9F)
+for further details of these, and associated routines.
+.LP
+Target drivers for SCSI devices should use a driver configuration
+file to enable them to be recognised by the system.
+.LP
+Configuration files for
+.SM SCSI
+target drivers should identify the host adapter driver implicitly
+using the \f2class\fP keyword to remove any dependency on the
+particular host adapter involved.
+.LP
+All host adapter drivers of class \f4scsi\f1 recognise the following
+properties:
+.TP 20
+.B target
+Integer-valued
+.SM SCSI
+target identifier that this driver will claim.
+.TP
+.B lun
+Integer-valued
+.SM SCSI
+logical unit number
+.SM (LUN)
+that this driver will claim.
+.LP
+All
+.SM SCSI
+target drivers must provide \f4target\f1 and \f4lun\f1 properties.
+These properties are used to construct the address part
+of the device name under \f4/devices\f1.
+.SH EXAMPLES
+.LP
+Here is a configuration file for a SCSI target driver called
+.BR toaster.conf .
+.LP
+.RS
+.ft 4
+.nf
+#
+# Copyright (c) 1992, by Sun Microsystems, Inc.
+#
+#ident  "@(#)toaster.conf	1.2     92/05/12 SMI"
+
+name="toaster" class="scsi" target=4 lun=0;
+.ft 1
+.fi
+.RE
+.SH SEE ALSO
+.BR driver.conf (4),
+.BR sd (7),
+.BR st (7),
+.BR scsi_ifgetcap (9F),
+.BR scsi_pktalloc (9F),
+.BR scsi_transport (9F)
+.LP
+.TZ DRIVER
+.LP
+.I "ANSI Small Computer System Interface-2 (SCSI-2)"
+.SH NOTES
+.LP
+You need to ensure that the \f4target\fP and \f4lun\fP values claimed by your
+target driver do not conflict with existing target drivers on the system.
+For example, if the target is a direct access device, the standard
+\f4sd.conf\f1 file will usually make \f4sd\f1 claim it before any other
+driver has a chance to probe it.

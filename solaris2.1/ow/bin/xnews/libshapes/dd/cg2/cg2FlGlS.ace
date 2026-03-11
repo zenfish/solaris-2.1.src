@@ -1,0 +1,215 @@
+#ident "@(#)cg2FlGlS.ace	23.6 91/07/07 LIBSHAPES_DD_CG2 SMI"
+
+/*
+ *   ----------------------------------------------------------------- 
+ *          Copyright (C) 1986,1991  Sun Microsystems, Inc
+ *                      All rights reserved. 
+ *            Notice of copyright on this source code 
+ *            product does not indicate publication. 
+ *   
+ *                    RESTRICTED RIGHTS LEGEND: 
+ *   Use, duplication, or disclosure by the Government is subject 
+ *   to restrictions as set forth in subparagraph (c)(1)(ii) of 
+ *   the Rights in Technical Data and Computer Software clause at 
+ *   DFARS 52.227-7013 and in similar clauses in the FAR and NASA 
+ *   FAR Supplement. 
+ *   ----------------------------------------------------------------- 
+ */
+
+
+/*
+ * CG2 rendering routines for PolyGlyph.
+ *
+ */
+
+#include <sys/types.h>
+#include "shapes.h"
+#include "di/shapes.h"
+#include "di/fb_ctx.h"
+#include "di/fb_render.h"
+#include "di/sh_SCR.h"
+#include "ras.h"
+#include "sh_access.h"
+#include "ace_rules.h"
+#ifdef SYSVR4
+#include <sys/memreg.h>
+#include <sys/cg2reg.h>
+#else
+#include <pixrect/memreg.h>
+#include <pixrect/cg2reg.h>
+#endif
+
+
+$defprefix($implies, $impliese);
+$replace $impliese($c0, $1, $2); $with $2;
+$replace $impliese($0, $1, $2);
+$with $0 ? $assume($1, $2) : $2;
+
+
+$replace $f0 * linebytes;
+$with linebytes==144 ? $0 * 144 : linebytes * $0;
+
+sh_cg2_FLGLs___(ras, attrs, ref, nref, org, dim, opt, interclip)
+    RASTER      ras;
+    FBATTR     *attrs;
+    GLYPH_REF  *ref;
+    POINT_B2D  *org,
+               *dim;
+    Sgn32       opt;
+    SHAPE       interclip;
+{
+    extern SHAPE sh_shape_temp,
+                sh_shape_temp2;
+    extern CURSER sh_cursor;
+    FAST Sgn16  x,
+                y;
+    POINT_B2D   o,
+                d;
+    Sgn32       spans[4];
+    ENTRY      *rectangle_above_band,
+               *sh_testband();
+    FAST GLYPH  glyph;
+    Unsgn16     linebytes = ras->RAS_LINEBYTES >> 3;
+    struct cg2fb *cg;
+    struct memropc *allrop;
+    FAST Unsgn16 *dst,
+               *src;
+    Sgn16       short_count;
+    FAST Sgn16  dst_count;
+    FAST Sgn16  n;
+    if (interclip == 0)
+	interclip = &(ras->ras_clip_shape);
+    if (nref <= 0)
+	return;
+
+    /*- Testband decomposes a shape into a band that contains
+     *  five rectangels: One completely inside, two completely outside,
+     *  and two that are unknown.  Characters are clipped to these
+     *  rectangles in the inner rendering loop.
+     *
+     *  top    ----------+------------+----------+------------+----------
+     *          Outside  |  Touching  |  Inside  |  Touching  |  Outside
+     *  bottom ----------+------------+----------+------------+----------
+     *                   ^spans[0]    ^spans[1]  ^spans[2]    ^spans[3]
+     */
+    x = floorfr(org->x) + ras->RAS_ORG.x;
+    y = floorfr(org->y) + ras->RAS_ORG.y;
+    rectangle_above_band = sh_testband(interclip, y, y + lfloorfr(dim->y),
+				       spans);
+    if (spans[0] >= spans[3]	/* empty span */
+	    || x >= spans[3]	/* Entirely off to the right */
+	    || x + lfloorfr(dim->x) <= spans[0])	/* Entirely off to the
+							 * left */
+	return;
+    cg = CG2_Ctrl_Reg(ras->RAS_DATA);
+    allrop = &cg->ropcontrol[CG2_ALLROP].ropregs;
+
+    cg2_setropmode(cg, sh_ROP_to_CG2_PIX_MODE[(Sgn32) (attrs)->rop]);
+    cg2_setfunction(cg, CG2_ALLROP, sh_ROP_to_CG2_FUNC[(Sgn32) (attrs)->rop]);
+    cg2_setropmode(cg, PWWWRD);
+    cg->ppmask.reg = ~attrs->col;
+    cg2_setfunction(cg, CG2_ALLROP, (attrs->rop << 2 | 2));
+    cg->ppmask.reg = attrs->col;
+    cg2_setfunction(cg, CG2_ALLROP, ((attrs->rop & ~3) | 2));
+    cg->ppmask.reg = attrs->plane_enable & 255;
+    allrop->mrc_pattern = 0;
+    allrop->mrc_mask2 = 0;
+    allrop->mrc_mask1 = 0;
+    allrop->mrc_width = 0;
+    allrop->mrc_opcount = 0;
+    $implies(x >= spans[1] && x + lfloorfr(dim->x) <= spans[2],
+	     x >= spans[1] && (Sgn32) (x + glyph->gl_WIDTH) <= spans[2])
+	while (--nref >= 0) {
+	glyph = ref->gr_glyph;
+	x = ref->gr_x + ras->RAS_ORG.x;
+	y = ref->gr_y + ras->RAS_ORG.y;
+	ref++;
+	if (x >= spans[1] && (Sgn32) (x + glyph->gl_WIDTH) <= spans[2]) {
+	    /* This character is totally in the span, no clip checks needed */
+	    dst = (Unsgn16 *) (((Unsgn32) cg + y * linebytes + (x >> 3)) & ~1);
+	    src = (Unsgn16 *) (glyph + 1);
+	    allrop->mrc_shift = x & 15 | 0x100;
+	    short_count = (glyph->gl_LINEBYTES >> 1) - 1;
+	    linebytes -= glyph->gl_LINEBYTES;
+	    n = glyph->gl_HEIGHT - 1;
+	    if ((x & 15) == 0) {
+		short_count--;
+		$repeat(n) {
+		    allrop->mrc_source1 = *src++;
+		    if ((dst_count = short_count) >= 0)
+			$repeat(dst_count) {
+			*dst++ = *src++;
+			}
+		    *dst = 0;
+		    dst = (Unsgn16 *) ((Unsgn32) dst + linebytes + 2);
+		}
+	    } else {
+		$repeat(n) {
+		    dst_count = short_count;
+		    allrop->mrc_source1 = 0;
+		    $repeat(dst_count) {
+			*dst++ = *src++;
+		    }
+		    *dst = 0;
+		    dst = (Unsgn16 *) ((Unsgn32) dst + linebytes);
+		}
+	    }
+	    linebytes += glyph->gl_LINEBYTES;
+	} else {
+	    /* Outside of the "Inside" span */
+	    if (x < spans[3] && (Sgn32) (x + glyph->gl_WIDTH) > spans[0])
+		/* a case that needs fancy clipping */
+		$scanshape(sptr = rectangle_above_band) {
+		if ((Sgn32) y0 >= (Sgn32) (y + glyph->gl_HEIGHT))
+		    goto exit_scanshape;	/* no multi-level breaks... */
+		else if ((Sgn32) y1 > y) {
+		    src = (Unsgn16 *) (glyph + 1);
+		    dst = (Unsgn16 *) ((Unsgn32) cg + y * linebytes);
+		    if ((Sgn32) y0 > y) {
+			src = (Unsgn16 *) ((Unsgn32) src + (y0 - y) * glyph->gl_LINEBYTES);
+			dst = (Unsgn16 *) ((Unsgn32) dst + (y0 - y) * linebytes);
+			if ((Sgn32) (y + glyph->gl_HEIGHT) > (Sgn32) y1)
+			    n = y1 - y0;
+			else
+			    n = y + glyph->gl_HEIGHT - y0;
+		    } else {
+			if ((Sgn32) (y + glyph->gl_HEIGHT) > (Sgn32) y1)
+			    n = y1 - y;
+			else
+			    n = glyph->gl_HEIGHT;
+		    }
+		    if (--n < 0)
+			continue;
+		    if (x > (Sgn32) x0)
+			x0 = x;
+		    else
+			src += /* ((x0 >> 4) - (x >> 4)) */ (x0 - x) >> 4;
+		    if ((Sgn32) (x + glyph->gl_WIDTH) < (Sgn32) x1)
+			x1 = x + glyph->gl_WIDTH;
+		    if (x0 >= x1)
+			continue;
+		    dst += x0 >> 4;
+		    allrop->mrc_shift = x & 0xF | 0x100;
+		    allrop->mrc_mask1 = SHIFTRIGHT(~0xFFFF, x0 & 0xF);
+		    allrop->mrc_mask2 = SHIFTRIGHT(0xFFFF, x1 & 0xF);
+		    short_count = (x1 >> 4) - (x0 >> 4);
+		    allrop->mrc_width = short_count;
+		    allrop->mrc_opcount = short_count;
+		    $alwayspullout((x & 15) == 0 || (x0 & 15) < (x & 15))
+			$repeat(n) {
+			register Unsgn16 *srcp = src;
+			allrop->mrc_source1 = (x & 15) == 0 || (x0 & 15) < (x & 15) ? *srcp++ : 0;
+			for (dst_count = 0; dst_count <= short_count; dst_count++)
+			    dst[dst_count] = *srcp++;
+			dst = (Unsgn16 *) ((Unsgn32) dst + linebytes);
+			src = (Unsgn16 *) ((Unsgn32) src + glyph->gl_LINEBYTES);
+		    }
+		}
+		}
+	exit_scanshape:
+	    allrop->mrc_mask2 = 0;
+	    allrop->mrc_mask1 = 0;
+	}
+    }
+    return;
+}

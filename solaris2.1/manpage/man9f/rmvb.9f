@@ -1,0 +1,131 @@
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.nr X
+.TH rmvb 9F "11 Apr 1991"
+.SH NAME
+rmvb \- remove a message block from a message
+.SH SYNOPSIS
+.nf
+.na
+.ft 3
+#include <sys/stream.h>
+.ft 1
+.\".sp 0.5
+.BI "mblk_t *rmvb(mblk_t *" mp ", mblk_t *" bp ");"
+.ad
+.fi
+.SH ARGUMENTS
+.TP
+.I "mp"
+Message from which a block is to be removed.
+.B "mblk_t"
+is an instance of the 
+.BR msgb (9S)
+structure.
+.TP 
+.I "bp"
+Message block to be removed.
+.SH "INTERFACE LEVEL"
+.LP
+Architecture independent level 1 (DDI/DKI).
+.SH DESCRIPTION
+.IX "STREAMS message blocks" "remove one form a message" "" "remove one form a message \(em \fLrmvb\fP"
+.BR "rmvb" (\|)
+removes a message block (\c
+.IR "bp" )
+from a message (\c
+.IR "mp" ),
+and
+returns a pointer to the altered message.
+The message block is not freed, merely removed from the message.
+It is the module or driver's responsibility to free the message block.
+.SH "RETURN VALUES"
+If successful, a pointer to the message (minus the removed block) is returned.
+The pointer is 
+.B "NULL"
+if 
+.I "bp"
+was the only
+block of the message before 
+.B "rmvb(\|)"
+was called.
+If the designated message block (\c
+.IR "bp" )
+does not exist,
+.B "-1"
+is
+returned.
+.SH "CONTEXT"
+.LP
+.B "rmvb(\|)"
+can be called from user or interrupt context.
+.SH EXAMPLE
+.LP
+This routine removes all zero-length 
+.B "M_DATA"
+message blocks
+from the given message.  For each message block in the message,
+save the next message block (line 10).
+If the current message block is
+of type 
+.B "M_DATA"
+and has no data in its buffer (line 11), then remove
+it from the message (line 12) and free it (line 13).
+In either case, continue with
+the next message block in the message (line 16).
+.\".LP
+.if t .ig IG
+.nf
+.ft 3
+ 1  void
+ 2  xxclean(mp)
+ 3      mblk_t *mp;
+ 4  {
+ 5	mblk_t *tmp;
+ 6	mblk_t *nmp;
+ 7
+ 8	tmp = mp;
+ 9	while (tmp) {
+10		nmp = tmp->b_cont;
+11		if ((tmp->b_datap->db_type == M_DATA) &&
+		    (tmp->b_rptr == tmp->b_wptr)) {
+12			(void) rmvb(mp, tmp);
+13			freeb(tmp);
+14		}
+15		tmp = nmp;
+16	}
+17  }
+.ft
+.fi
+.IG
+.if n .ig IG
+.nf
+.ft 3
+ 1  void
+ 2  xxclean(mp)
+ 3      mblk_t *mp;
+ 4  {
+ 5	mblk_t *tmp;
+ 6	mblk_t *nmp;
+ 7
+ 8	tmp = mp;
+ 9	while (tmp) {
+10		nmp = tmp->b_cont;
+11		if ((tmp->b_datap->db_type == M_DATA) &&
+		    (tmp->b_rptr == tmp->b_wptr)) {
+12			(void) rmvb(mp, tmp);
+13			freeb(tmp);
+14		}
+15		tmp = nmp;
+16	}
+17  }
+.ft
+.fi
+.IG
+.SH "SEE ALSO"
+.BR freeb (9F),
+.BR msgb (9S)
+.LP
+.TZ DRIVER
+.br
+.TZ STREAMS

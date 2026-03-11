@@ -1,0 +1,162 @@
+.\" @(#)getprotobyname.3n 1.27 92/05/21 SMI; from SVr4
+.\" @(#)getprotobyname.3n 1.27 92/05/21 SMI; from UCB 4.3
+.\" Copyright 1989 AT&T
+.\" Copyright (c) 1988 Sun Microsystems, Inc. - All Rights Reserved.
+.\" Copyright (c) 1983 Regents of the University of California.
+.\" All rights reserved.  The Berkeley software License Agreement
+.\" specifies the terms and conditions for redistribution.
+.nr X
+.TH getprotobyname 3N "24 Feb 1992"
+.SH NAME
+getprotobyname, getprotobynumber, getprotoent, setprotoent, endprotoent \- get protocol entry
+.SH SYNOPSIS
+.LP
+.B cc
+.RI "[ " "flag" " \|.\|.\|. ] " "file" " \|.\|.\|."
+.B \-lsocket -lnsl
+.RI "[ " "library" " \|.\|.\|. ]"
+.LP
+.\"please check the location of the following include file
+.B
+#include <netdb.h>
+.LP
+.BI "struct protoent *getprotobyname(char *" "name" );
+.LP
+.ft 4
+.BI "struct protoent *getprotobynumber(int " "proto" );
+.LP
+.B
+struct protoent *getprotoent(void);
+.LP
+.BI "int setprotoent(int " "stayopen" );
+.LP
+.B
+int endprotoent(void);
+.SH DESCRIPTION
+.IX "network protocol entry" "getprotobyname" "" "\(em \fLgetprotobyname\fP"
+.IX "network protocol entry" "getprotobynumber" "" "\(em \fLgetprotobynumber\fP"
+.IX "network protocol entry" "getprotoent" "" "\(em \fLgetprotoent\fP"
+.IX "network protocol entry" "setprotoent" "" "\(em \fLsetprotoent\fP"
+.IX "network protocol entry" "endprotoent" "" "\(em \fLendprotoent\fP"
+.P
+.BR getprotoent(\|) ,
+.BR getprotobyname(\|) ,
+and
+.B getprotobynumber(\|)
+each return a protocol entry.
+.LP
+The entry may come from one of the following sources: the protocols file
+(see
+.BR protocols (4)),
+the
+.SM NIS
+maps ``protocols.byname'' and ``protocols.bynumber'',
+and the
+.SM NIS\s0+
+table ``protocols''.
+The sources and their lookup order are specified in the
+.B /etc/nsswitch.conf
+file (see
+.BR nsswitch.conf (4)
+for details).
+Some name services such as NIS will return only one name for a host,
+whereas others such as NIS+ or DNS will return all aliases.
+.LP
+.B getprotobyname(\|)
+and
+.B getprotobynumber(\|)
+sequentially search from the beginning of the file until a matching
+protocol name or protocol number is found, or until an \s-1EOF\s0
+is encountered.
+.LP 
+.B getprotoent(\|)
+enumerates protocol entries:  successive calls to
+.B getprotoent(\|)
+will return either successive protocol entries or
+.SM NULL\s0.
+Enumeration may not be supported by some sources.
+.LP 
+.B setprotoent(\|)
+``rewinds'' to the beginning of the enumeration of protocol
+entries. If the
+.I stayopen
+flag is non-zero, resources such as open file descriptors are not
+deallocated after each call to
+.B getprotobynumber(\|)
+and
+.BR getprotobyname(\|) .
+Calls to
+.B getprotobyname(\|)
+and
+.B getprotobynumber(\|)
+may leave the enumeration in an indeterminate state, so
+.B setprotoent(\|)
+should be called before the first
+.BR getprotoent(\|) .
+.LP
+.B endprotoent(\|)
+may be called to indicate that protocol processing is
+complete; the system may then close any open protocols file, deallocate
+storage, and so forth.  It is legitimate, but possibly less efficient,
+to call more protocol routines after
+.BR endprotoent(\|) .
+.LP 
+The internal representation of a protocol entry is a
+.B protoent
+structure defined in \f4<netdb.h>\f1 with the following members:
+.PP
+.nf
+.ft 4
+.\"struct	protoent {
+	char	*p_name;
+	char	**p_aliases;
+	int	p_proto;
+.\"};
+.ft 1
+.SH RETURN VALUES
+.B getprotobyname(\|)
+and
+.B getprotobynumber(\|)
+return a pointer to a struct protoent
+if they successfully locate the requested entry; otherwise they return
+.SM NULL\s0.
+.LP
+.B getprotoent(\|)
+returns a pointer to a
+.B "struct protoent"
+if it successfully enumerates an entry; otherwise it returns
+.SM NULL\s0,
+indicating the end of the enumeration.
+.SH FILES
+.PD 0
+.TP 20
+.B /etc/protocols
+.TP
+.B /etc/nsswitch.conf
+.PD
+.SH "SEE ALSO"
+.BR protocols (4)
+.SH NOTES
+All information is contained in a static area
+so it must be copied if it is to be saved.
+.LP
+Use of
+.B getprotoent()
+is deprecated; enumeration is well-defined for the protocols file and
+is supported (albeit inefficiently) for
+.SM NIS
+and
+.SM NIS\s0+,
+but in general may not be well-defined.  The semantics
+of enumeration are discussed in
+.BR nsswitch.conf (4).
+.SH BUGS
+Only the Internet protocols are currently understood.
+.LP
+Programs that call 
+.B getprotobyname(\|)
+or
+.B getprotobynumber(\|)
+routines cannot be linked statically since the implementation
+of these routines requires dynamic linker functionality to
+access shared objects at run time.

@@ -1,0 +1,256 @@
+.\" @(#)rmalloc.9f 1.5 92/08/10 SMI; 
+.TH rmalloc 9F "28 Apr 1992"
+.SH NAME
+rmalloc \- allocate space from a resource map
+.SH SYNOPSIS
+.LP
+.nf
+.B #include <sys/map.h>
+.B #include <sys/ddi.h>
+.fi
+.LP
+.BI "unsigned long rmalloc(struct map *" mp ,
+.BI "long " size );
+.SH ARGUMENTS
+.TP 
+.I mp
+Resource map from where the resource is drawn.
+.TP 
+.I size
+Number of units of the resource.
+.SH "INTERFACE LEVEL"
+.LP
+Architecture independent level 1 (DDI/DKI).
+.SH DESCRIPTION
+.IX "rmalloc" "" "\fLrmalloc\fP \(em allocate space from a resource map"
+.IX "allocate space" "" "allocate space \(em \fLrmalloc\fP"
+.LP
+.B rmalloc(\|)
+is used by a driver to allocate space from a previously
+defined and initialized resource map. 
+The map itself is allocated by calling the function
+.BR rmallocmap (9F).
+.B rmalloc(\|)
+is one of five functions used for resource map
+management.  The other functions include:
+.LP
+.RS 4n
+.PD 0
+.TP 18
+.BR rmalloc_wait (9F)
+Allocate space from a resource map, wait if necessary.
+.TP
+.BR rmfree (9F)
+Return previously allocated space to a map.
+.TP
+.BR rmallocmap (9F)
+Allocate a resource map initialize it.
+.TP
+.BR rmfreemap (9F)
+Deallocate a resource map.
+.PD
+.RE
+.LP
+.B rmalloc(\|)
+allocates space from a resource map in terms
+of arbitrary units.  The system maintains the
+resource map by size and index, computed in units appropriate for the 
+resource.
+For example, units may be byte addresses, pages of memory, or blocks.
+The normal return value is an 
+.B unsigned long
+set to the value of 
+the index where sufficient free space in the resource was found.
+.SH "RETURN VALUES"
+.LP
+Under normal conditions,
+.B rmalloc(\|)
+returns the base index of the allocated space.
+Otherwise,
+.B rmalloc(\|)
+returns a 
+.B 0
+if all resource map entries are already allocated.
+.SH "CONTEXT"
+.LP
+.B rmalloc(\|)
+can be called from user or interrupt context.
+.SH EXAMPLES
+.LP
+The following example is a simple memory map, but it illustrates
+the principles of map management.
+A driver allocates and initializes the map
+by calling both the 
+.BR rmallocmap (9F)
+and 
+.BR rmfree (9F)
+functions.
+.BR rmallocmap (9F)
+is called to establish the number of slots or entries in the
+map, and 
+.BR rmfree (9F)
+to initialize the resource area the map is
+to manage.  The following example is a fragment from a hypothetical
+\f4start\f1 routine and illustrates the following procedures:
+.IP
+Panics the system if the required amount of memory can not be
+allocated (lines 11\-15).
+.IP
+Uses
+.BR rmallocmap (9F)
+to configure the total number of entries in the map, and
+.BR rmfree (9F)
+to initialize the total resource area.
+.ne 4
+.LP
+.nf
+.ft 3
+1   #define XX_MAPSIZE	12
+2   #define XX_BUFSIZE  2560
+3   static struct map *xx_mp;         /* Private buffer space map */
+    \&.\|.\|.
+4   xx_start()
+5        /*
+6         *  Allocate private buffer.  If insufficient memory, 
+7         *  display message and halt system.
+8         */
+9   {
+10      register caddr_t bp;
+    \&.\|.\|.
+11      if ((bp = kmem_alloc(XX_BUFSIZE, KM_NOSLEEP) == 0)  { 
+12  
+13          cmn_err(CE_PANIC, "xx_start: kmem_alloc failed before %d buffer
+14                  allocation", XX_BUFSIZE);
+15      } /* endif */
+16
+17      /*  
+18       * Initialize the resource map with number 
+19       * of slots in map.
+20       */
+21      xx_mp = rmallocmap(XX_MAPSIZE);
+22
+24      /*
+25       * Initialize space management map with total 
+26       * buffer area it is to manage.
+27       */
+28      rmfree(xx_mp, XX_BUFSIZE, bp);
+        \&.\|.\|.
+.ft 
+.fi
+.LP
+The 
+.B rmalloc(\|)
+function is then used by the driver's \f4read\f1 or
+\f4write\f1 routine to allocate buffers for specific data transfers.
+The 
+.BR uiomove (9F)
+function is used to move the
+data between user space and local
+driver memory.  The device then moves
+data between itself and local driver memory through \s-1DMA\s0.
+.LP
+The next example illustrates the following procedures:
+.IP
+The size of the I/O request is calculated and stored in the 
+.I size
+variable 
+(line 12).
+.IP
+Buffers are allocated through the
+.BR rmalloc (9F)
+function using the 
+.I size
+value (line 17).
+If the allocation fails the system will panic.
+.IP
+The
+.BR uiomove (9F)
+function is used to move data to the
+allocated buffer (line 25).
+.IP
+If the address passed to
+.BR uiomove (9F)
+is invalid,
+.BR rmfree (9F)
+is called to release the previously allocated
+buffer, and an \f4EFAULT\f1 error is returned.
+.LP
+.if t .ig IG
+.nf
+.ft 3
+1   #define XX_BUFSIZE  2560
+2   #define XX_MAXSIZE  (XX_BUFSIZE / 4)
+3
+4   static struct map *xx_mp;         /* Private buffer space map */
+    ...
+5   read(dev, uio_p, cred_p)
+6       dev_t   dev;
+7       uio_t   uio_p;         /* Pointer to uio structure for I/O */
+8       cred_t  cred_p;
+9 
+10  register caddr_t addr;
+11  register int     size;
+12      size = min(COUNT, XX_MAXSIZE);  /* Break large I/O request */
+13                                                   /* into small ones */
+14       /*
+15        * Get buffer.
+16        */
+17      if ((addr = (caddr_t)rmalloc(*xx_mp, size)) == 0)
+18          cmn_err(CE_PANIC, "read: rmalloc failed allocation of size %d",
+19                  size);
+20
+21       /*
+22        * Move data to buffer.  If invalid address is found,
+23        * return buffer to map and return error code.
+24        */
+25      if (uiomove(addr, size, UIO_READ, uio_p) == \-1)  {
+26          rmfree(*xx_mp, size, addr);
+27          return(EFAULT);
+28      } /* endif */
+.ft 
+.fi
+.IG
+.if n .ig IG
+.nf
+.ft 3
+1   #define XX_BUFSIZE  2560
+2   #define XX_MAXSIZE  (XX_BUFSIZE / 4)
+3
+4   static struct map *xx_mp;         /* Private buffer space map */
+    ...
+5   read(dev, uio_p, cred_p)
+6       dev_t   dev;
+7       uio_t   uio_p;         /* Pointer to uio structure for I/O */
+8       cred_t  cred_p;
+9 
+10  register caddr_t addr;
+11  register int     size;
+12      size = min(COUNT, XX_MAXSIZE);  /* Break large I/O request */
+13                                                   /* into small ones */
+14       /*
+15        * Get buffer.
+16        */
+17      if ((addr = (caddr_t)rmalloc(*xx_mp, size)) == 0)
+18          cmn_err(CE_PANIC, "read: rmalloc failed allocation of size %d",
+19                  size);
+20
+21       /*
+22        * Move data to buffer.  If invalid address is found,
+23        * return buffer to map and return error code.
+24        */
+25      if (uiomove(addr, size, UIO_READ, uio_p) == -1)  {
+26          rmfree(*xx_mp, size, addr);
+27          return(EFAULT);
+28      } /* endif */
+.ft 
+.fi
+.IG
+.SH SEE ALSO
+.BR kmem_alloc (9F),
+.BR rmalloc_wait (9F),
+.BR rmallocmap (9F),
+.BR rmfree (9F),
+.BR rmfreemap (9F),
+.BR uiomove (9F)
+.LP
+.TZ DRIVER

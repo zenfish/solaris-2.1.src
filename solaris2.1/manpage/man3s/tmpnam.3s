@@ -1,0 +1,142 @@
+.\" @(#)tmpnam.3s 1.18 92/05/21 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.nr X
+.TH tmpnam 3S "3 Jul 1990"
+.SH NAME
+tmpnam, tempnam \- create a name for a temporary file
+.SH SYNOPSIS
+.LP
+.B
+#include <stdio.h>
+.LP
+.BI "char *tmpnam(char *" "s" );
+.LP
+.BI "char *tempnam(const char *" "dir" ,
+.BI "const char *" "pfx" );
+.SH DESCRIPTION
+.IX "tmpnam" "" "\fLtmpnam\fP \(em create a name for a temporary file"
+.IX "tempnam" "" "\fLtempnam\fP \(em create a name for a temporary file"
+These functions generate file names that can safely be used for
+a temporary file.
+.PP
+.B tmpnam(\|)
+always generates a file name using the path-prefix defined as
+.B P_tmpdir
+in the \f4<stdio.h>\fP header.
+If
+.I s\^
+is
+.BR \s-1NULL\s+1 ,
+.B tmpnam(\|)
+leaves its result in an internal static area and returns a pointer
+to that area.
+The next call to
+.B tmpnam(\|)
+will destroy the contents of the area.
+If
+.I s\^
+is not
+.BR \s-1NULL\s+1 ,
+it is assumed to be the address of an array of at least
+.B L_tmpnam
+bytes, where
+.B L_tmpnam
+is a constant defined in
+\f4<stdio.h>\fP;
+.B tmpnam(\|)
+places its result in that array and returns
+.IR s .
+.P
+.B tempnam(\|)
+allows the user to control the choice of a directory.
+The argument
+.I dir\^
+points to the name of the directory in which
+the file is to be created.
+If
+.I dir\^
+is
+.SB NULL
+or points to a string that is not a name
+for an appropriate directory, the path-prefix defined as
+.B P_tmpdir
+in the
+\f4<stdio.h>\fP
+header is used.
+If that directory is not accessible,
+\f4\/tmp\f1
+will be used as a last resort.
+This entire sequence can be up-staged by
+providing an environment variable
+.SB TMPDIR
+in the user's environment, whose value is the name of the
+desired temporary-file directory.
+.P
+Many applications prefer their temporary files to have certain
+favorite initial letter sequences in their names.
+Use the
+.I pfx\^
+argument for this.  This argument may be
+.SB NULL
+or point to a string of up to five characters to be used
+as the first few characters of the temporary-file name.
+.P
+.B tempnam(\|)
+uses
+.B malloc(\|)
+to get space for the constructed file name, and returns a pointer to this area.
+Thus, any pointer value returned from
+.B tempnam(\|)
+may serve as an argument to
+.B free(\|)
+(see
+.BR malloc (3C)).
+If
+.B tempnam(\|)
+cannot return the expected result for any reason\(emfor example,
+.B malloc(\|)
+failed\(emor none of the above mentioned attempts to find
+an appropriate directory was successful, a
+.SB NULL
+pointer will be returned.
+.PP
+.B tempnam(\|)
+fails if there is not enough space.
+.SH FILES
+.TP .7i
+\f4p_tmpdir\f1
+\f4/var/tmp\f1
+.SH SEE ALSO
+.BR creat (2),
+.BR unlink (2),
+.BR fopen (3S),
+.BR malloc (3C),
+.BR mktemp (3C),
+.BR tmpfile (3S)
+.br
+.ne 9
+.SH NOTES
+These functions generate a different file name each time they are called.
+.P
+Files created using these functions and either
+.B fopen(\|)
+or
+.B creat(\|)
+are temporary only in the sense that they reside in a directory
+intended for temporary use, and their names are unique.
+It is the user's responsibility to
+remove the file when its use is ended.
+.PP
+If called more than
+.SB TMP_MAX
+(defined in \f4<stdio.h>\fP) times in a single process,
+these functions start recycling previously used names.
+.PP
+Between the time a file name is created and the file is opened, it
+is possible for some other process to create a file with the same name.
+This can never happen if that other process is using these functions or
+.B mktemp(\|)
+and the file names are chosen to render duplication by other means unlikely.
+.\"	@(#)tmpnam.3s	6.2 of 10/20/83
+.\".Ee

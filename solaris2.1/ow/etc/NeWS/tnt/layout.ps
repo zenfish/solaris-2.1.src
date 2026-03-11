@@ -1,0 +1,563 @@
+% Copyright (c) 1990, Sun Microsystems, Inc.  RESTRICTED RIGHTS LEGEND:
+% Use, duplication, or disclosure by the Government is subject to
+% restrictions as set forth in subparagraph (c)(1)(ii) of the Rights in
+% Technical Data and Computer Software clause at DFARS 52.227-7013 and
+% in similar clauses in the FAR and NASA FAR Supplement.
+%
+%      @(#) layout.ps 1.22 92/09/22
+%
+
+/ClassLayout ClassObject [/Placement]
+classbegin
+
+    % Class variables required by /Calculated placement :
+
+    /CURRENT		null def	% Current client being positioned
+    /PREVIOUS		null def	% Last client to be positioned
+    /InMinsize?		false def	% Are we executing in /minsize?
+    /BBox 		[0 0 0 0] def
+
+    % This dictionary defines compass-points on an object.
+    %
+    /CornerPositions dictbegin
+	/North		{ Size exch 2.0 div exch } def
+	/East		{ Size 2.0 div } def
+	/West		{ Size 2.0 div exch pop 0 exch } def
+	/South		{ Size pop 0 exch 2.0 div exch } def
+	/NorthWest	{ Size exch pop 0 exch } def
+	/SouthWest	{ pop 0 0 } def
+	/NorthEast	{ Size } def
+	/SouthEast	{ Size pop 0 } def
+	/Center		{ Size 2.0 div exch 2.0 div exch } def
+    dictend def
+
+    /LayoutParameters	null def
+    /Contents		nullarray def % for back compatability!
+
+    % Class variables required by /Grid and /Spaced placement :
+
+    /VerticalGap	0 def
+    /HorizontalGap	0 def
+
+    /NInset 0 def
+    /EInset 0 def
+    /SInset 0 def
+    /WInset 0 def
+
+    /setinsets { % ninset einset sinset winset => -
+        /WInset exch promote
+        /SInset exch promote
+        /EInset exch promote
+        /NInset exch promote
+        /invalidate self send
+    } def
+
+    /insets { % - => ninset einset sinset winset 
+        NInset EInset SInset WInset
+    } def
+
+    /Rows		1 def
+    /Columns		{Count} def
+    /LayoutByRow?	true def
+
+    /Move { % x y list-element => -
+        /Move SubClassResponsibility
+    } def
+
+    /Size { % list-element => width height
+        /Size SubClassResponsibility
+    } def
+
+    /Location { % list-element => x y
+        /Location SubClassResponsibility
+    } def
+
+    % For back compatability the subclass can implement these:
+
+    /List { % - => list
+        /List SubClassResponsibility
+    } def
+
+    % The subclass should override these to provide the elements
+    % to validate:
+
+    /Count { % - => number
+	/List self send length
+    } def
+
+    /ForAllElements { % proc => -
+	/List self send exch forall
+    } def
+
+    % /ResolveReference is required by Calculated placement to
+    % return the object associated with the name or index.
+
+    /ResolveReference { % reference => list-element
+        /ResolveReference SubClassResponsibility
+    } def
+
+    /ResolveOffset { % inst compass-point|method => x y
+	CornerPositions dup 2 index known {	% inst compass lbp
+	    exch get exec			% x y
+	} {					% inst compass lbp
+	    pop exch /offset exch send		% x y
+	} ifelse
+    } def
+
+    % Adjust a location to a possibly better position.  For all placements
+    % but /Absolute, this will move to the center of the current device pixel.
+    % This helps eliminate spurious problems caused by roundoff error.
+    %
+    % If objects are placed on pixel boundaries, then even small roundoff
+    % errors (0.0001 or less) can cause incorrect placement.
+    %
+    % /Absolute placement is ignored to allow the client complete freedom.
+    %
+    /AdjustLocation {	% x y => x' y'
+       Placement /Absolute ne {
+           xyforcepixel
+       } if
+    } def
+
+    % Adjust the size of an object.  This helps reduce cumulative roundoff
+    % error, by returning values which represent integral numbers of pixels.
+    %
+    /AdjustSize {	% w h => w' h'
+	dxyforcepixel
+	%dxybumppixel
+    } def
+
+    % Adjusts the location an object is moved to.  This may be different
+    % than the values calculated internally.
+    %
+    % Currently, no transformation is done.  It was attempted to return
+    % values on pixel boundaries, but an error was occurring somewhere that
+    % caused ugly results (overlap and gaps).
+    %
+    /AdjustMoveLocation {
+	xyforcepixel
+    } def
+
+    % Adjust size to be returned.
+    % Used for /minsize, /preferredsize, /normalizesize, ...
+    %
+    /AdjustReturnSize {	% w h => w' h'
+       %
+       % We translate layouts other than /Absolute by 1/2 pixel, so we need
+       % to add the 1/2 pixel into the size
+       %
+	Placement /Absolute ne {
+	    pixelsize exch 2 div exch 2 div xyadd
+	} if
+	dxybumppixel
+    } def
+    
+    
+    % Returns width and height as an integral number of device pixels.  
+    % If width and height represent a fractional distance on the device, they
+    % are bumped up to the next integral value.  Note that these values may or
+    % may not be integers in the current coordinate system.
+    %
+    /dxybumppixel {	% w h => w' h'
+        dtransform
+	    exch dup 0 ne { dup abs 2 copy div exch ceiling mul exch pop } if
+	    exch dup 0 ne { dup abs 2 copy div exch ceiling mul exch pop } if
+        idtransform
+    } def
+
+
+    /CellSize { % - => <cell width> <cell height>
+        /CellSize SubClassResponsibility
+    } def
+
+    /placement {
+        Placement
+    } def
+
+    /SetLayoutData { % list-element layout => -
+        /TNTLayout exch put
+    } def
+
+    /LayoutData { % list-element => layout
+        /TNTLayout get
+    } def
+
+    % /LayoutByPlacement is a dictionary containing /Layout methods for
+    % each placement protocol.
+    /LayoutByPlacement dictbegin
+
+        /Absolute {
+            {
+                dup /LayoutData self send aload pop	% e x y
+		WInset SInset xyadd AdjustLocation 3 -1 roll Move % -
+                pause
+            } ForAllElements
+        } def
+
+        /Calculated {
+            10 dict begin
+            {
+	        /PREVIOUS CURRENT def
+	        /CURRENT 1 index def
+	        /LayoutData self send
+		
+	        aload length 0 eq {
+                    /layoutparameters self send aload pop
+                } if
+
+		exec					% compass-point x y
+		CURRENT 4 -1 roll 			% x y cur compass-point
+		/ResolveOffset self send		% x y x' y'
+		xysub 					% x y
+		AdjustMoveLocation			% remove roundoff
+		CURRENT Move				%
+                pause
+	    } ForAllElements
+            end
+         } def
+
+        /Grid {
+	    15 dict begin
+
+	        /CellSize self send
+		HorizontalGap VerticalGap xyadd AdjustSize
+	    /CellHeight exch def
+	    /CellWidth exch def
+	        WInset
+		/size self send 
+		    exch pop NInset sub CellHeight sub VerticalGap add
+		AdjustLocation
+	    /StartY exch def
+	    /StartX exch def
+	    /X StartX def
+	    /Y StartY def
+	    0 {
+		X Y AdjustMoveLocation 3 -1 roll Move
+		1 add LayoutByRow? {
+		    dup Columns eq {
+			pop 0
+			/Y Y CellHeight sub def
+			/X StartX def
+		    }{
+			/X X CellWidth add def
+		    } ifelse
+		}{
+		    dup Rows eq {
+			pop 0
+			/X X CellWidth add def
+			/Y StartY def
+		    }{
+			/Y Y CellHeight sub def
+		    } ifelse
+		} ifelse
+		pause
+	    } ForAllElements pop
+	    end
+        } def
+
+	/Spaced {
+	    20 dict begin
+		    HorizontalGap VerticalGap AdjustSize
+		/CorrectedVGap exch def
+		/CorrectedHGap exch def
+	            /size self send			% l dw dh
+	            /CellSize self send		% l dw dh rw rh
+	            exch pop dup			% l dw dh rh rh
+	            CorrectedVGap add		% l dw dh rh rh'
+		    0 exch AdjustSize exch pop % l dw dh rh rh'
+		/RowHeight exch def		% l dw dh rh
+		    sub NInset sub 0 exch AdjustLocation exch pop
+		/Y exch def			% l dw
+		    EInset sub 0 AdjustSize pop
+		/Width exch def			% l
+		    WInset 0 AdjustLocation pop
+		dup /StartX exch def
+		/X exch def
+		{
+		    dup Size AdjustSize pop dup X add	% i iw x'
+		    dup Width gt X 0 ne and {
+			/X StartX def
+			/Y Y RowHeight sub def
+			pop dup X add		% i iw x'
+		    } if
+		    X Y AdjustMoveLocation 5 -1 roll Move % iw x'
+		    HorizontalGap add		% iw x'
+		    Y 				% iw x' y'
+		    AdjustLocation		% iw x' y'
+		    /Y exch def 		% iw x'
+		    /X exch def 		% iw
+		    pop				% -
+		    pause
+		} ForAllElements
+	    end %localdict
+	} def
+		
+    dictend def
+
+    % /MinSizeByPlacement is a dictionary containing /minsize methods for
+    % each placement protocol.
+
+    /MinsizeByPlacement dictbegin
+
+        /Absolute {
+            0 0 {
+                dup /LayoutData self send
+                aload pop 3 -1 roll Size AdjustSize	% x y w h
+                3 -1 roll add 3 1 roll add
+                4 -1 roll max 3 1 roll max
+                pause
+            } ForAllElements
+	    WInset EInset add NInset SInset add xyadd
+	    AdjustReturnSize
+        } def
+
+        /Calculated {
+            /InMinsize? true promote
+
+            10 dict begin
+		Count
+		/RootCorners 1 index dict def
+		/Locations exch dict def
+		{
+		    /PREVIOUS CURRENT def
+		    /CURRENT 1 index def
+		    /LayoutData self send
+
+		    aload length 0 eq {
+			/layoutparameters self send aload pop
+		    } if
+
+		    % Execute the client's positioning code, and remember
+		    % which corner of the bag this client gets attached to.
+		    % The default corner is /SouthWest because of NeWS's 
+		    % coordinates.
+		    /CurrentCorner null def
+		    exec
+
+		    CurrentCorner null eq {
+			/CurrentCorner /SouthWest def
+		    } if
+
+		    RootCorners CURRENT CurrentCorner put
+
+		    % Calculate where the client's origin should go and
+		    % store this in Locations.
+		    %
+		    CURRENT 4 -1 roll /ResolveOffset self send xysub
+		    2 copy Locations CURRENT [ 5 -2 roll]  put
+		    2 copy CURRENT Size xyadd
+
+		    % Before adding the client's bounding box into the
+		    % cumulative bbox we consider the centering problem.
+		    % Clients added to the /East or /West side have a copy of
+		    % their box, reflected about the x-axis added to the
+		    % bounding box. /North and /South clients have a copy
+		    % reflected about the y-axis, and /Center clients have a
+		    % copy reflected about both axes. Trust me, it works.
+		    %
+		    CurrentCorner {
+			/East /West {
+			    4 copy neg 3 1 roll exch neg
+			    BBoxUnion
+			} /North /South {
+			    4 copy exch neg 4 1 roll 3 -1 roll neg exch
+			    BBoxUnion
+			} /Center {
+			    4 copy neg exch neg exch 4 2 roll neg exch neg exch
+			    BBoxUnion
+			}
+		    } case
+		    BBoxUnion
+		} ForAllElements
+
+		BBox aload pop 3 -1 roll sub 3 1 roll exch sub exch
+	    end
+	    /InMinsize? unpromote
+	    AdjustReturnSize
+	} def
+
+	/Grid {
+	    CellSize
+	    Rows dup 1 sub   0 VerticalGap AdjustSize exch pop 
+		mul 3 1 roll mul add
+	    NInset SInset add add exch
+	    Columns dup 1 sub   HorizontalGap 0 AdjustSize pop
+		mul 3 1 roll mul add
+	    WInset EInset add add exch
+	    AdjustReturnSize
+        } def 
+
+	/Spaced {
+	    CellSize
+	    WInset EInset add NInset SInset add xyadd
+	    AdjustReturnSize
+	} def
+
+    dictend def
+
+    /minsize {
+	MinsizeByPlacement Placement get exec
+	TransformSize
+    } def
+
+    /preferredsize {
+	Placement /Spaced eq {
+	    Count 1 sub HorizontalGap mul {
+		Size pop add				% w
+		pause
+	    } ForAllElements
+	    ceiling
+	    CellSize exch pop			% w h
+	    WInset EInset add NInset SInset add xyadd
+	    AdjustReturnSize
+	}{
+	    /preferredsize super send
+	} ifelse
+	TransformSize
+    } def
+    
+    /normalizesize { % w h => w h
+	Placement /Spaced eq {
+	    4 dict begin
+		/w 2 index WInset sub EInset sub def % w h
+		/lines 0 def
+		/x 0 def
+		{
+		    Size pop dup x add		% w h sz x+sz
+		    dup w gt {			% w h sz x+sz x+sz>w
+			pop /lines lines 1 add def % w h sz
+		    }{
+			exch pop		% w h x+sz
+		    } ifelse
+		    HorizontalGap add		% w h x+sz+gap
+		    /x exch def
+		} ForAllElements
+		lines				% w h lines
+	    end
+	    dup 1 add CellSize exch pop mul	% w h lines (lines+1)*cell_h
+	    exch VerticalGap mul add		% ...+lines*gap
+	    NInset SInset add add
+	    max					% w h
+	    AdjustReturnSize
+	}{
+	    /normalizesize super send % if not spaced
+	} ifelse
+
+    } def
+
+    /Layout {
+        LayoutByPlacement Placement get exec
+    } def
+
+    % Utilities required by /Calculated placement
+
+    % /POSITION is a convenience function which returns the xy
+    % coordinates of the compass-point corner of the specified
+    % list-element.
+    /POSITION { % compass-point list-element => x y
+	ResolveReference
+	InMinsize? {
+	    CurrentCorner null eq {
+		%
+		% During /minsize the first call to /POSITION while
+		% executing a client's positioning code is used to
+		% decide which other client this client is attached to,
+		% and indirectly, which corner of the bag it is
+		% attached to.
+		%
+		dup self eq {
+                    1 index
+                }{
+                    RootCorners 1 index get
+                } ifelse
+		/CurrentCorner exch def
+	    } if
+
+	    dup self eq {
+		%
+		% During /minsize always return 0 0 for a position
+		% on the bag itself.
+		%
+		pop pop 0 0
+	    }{
+		RootCorners 1 index get /CurrentCorner exch def
+		dup 3 -1 roll /ResolveOffset self send
+		3 -1 roll Locations exch get aload pop xyadd
+	    } ifelse
+	}{
+	    dup 3 -1 roll /ResolveOffset self send
+            3 -1 roll Location xyadd
+	} ifelse
+    } def
+
+
+    % /WIDTH is a convenience function which returns the width of
+    % the list-element.
+
+    /WIDTH { % list-element => width
+	ResolveReference
+	dup self eq InMinsize? and {
+	    pop 0
+        }{			
+            Size pop
+	} ifelse
+    } def
+
+    % /HEIGHT is a convenience function which returns the height of
+    % the list-element.
+
+    /HEIGHT { %  list-element => height
+	ResolveReference
+	dup self eq InMinsize? and {
+	    pop 0
+        }{			
+            Size exch pop
+	} ifelse
+    } def
+
+    % /PARENT is a convenience function which returns the container
+    % instance
+
+    /PARENT { % - => self
+        self
+    } def
+
+    % Max this box with the current bouding box, and
+    % update the current bounding box.
+    %
+    /BBoxUnion { % x1 y1 x2 y2 => -
+	BBox aload pop
+	5 -1 roll max 7 1 roll
+	4 -1 roll max 6 1 roll
+	3 -1 roll min 5 1 roll
+	min 4 1 roll
+	/BBox [6 2 roll] def
+   } def
+
+    /setlayoutparameters { % [compass-point {}] => -
+                           % [LayoutByRow? rows columns] => -
+        /invalidate self send
+        /LayoutParameters exch promote
+        Placement /Grid eq {
+            LayoutParameters aload pop
+            /Columns exch promote
+            /Rows exch promote
+            /LayoutByRow? exch promote
+        } if
+    } def
+
+    /layoutparameters { % - => <layout parameters>
+        LayoutParameters
+    } def
+
+    /setgaps { % <horizontal gap> <vertical gap> => -
+        /VerticalGap exch promote
+        /HorizontalGap exch promote
+        /invalidate self send
+    } def
+
+    /gaps { % - => <horizontal gap> <vertical gap>
+        HorizontalGap VerticalGap
+    } def
+
+classend def

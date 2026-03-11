@@ -1,0 +1,111 @@
+.\" @(#)xgl_gcache_polygon.3 2.12 92/10/22 SMI;
+.TH xgl_gcache_polygon 3 "7 December 1992" "XGL Release 3.0" "XGL Graphics Library"
+.SH NAME
+xgl_gcache_polygon \- builds a Gcache of a general polygon
+.SH SYNOPSIS
+.nr F1 \w'Xgl_facet_type     'u
+.nr F2 \w'num_pt_lists     'u
+.ta .25i +\n(F1u +\n(F2u
+.B "#include\ <xgl/xgl.h>"
+.LP
+.nf
+.IP \fBvoid\fP 5
+.B xgl_gcache_polygon (
+.B	Xgl_gcache	gcache,
+.B	Xgl_ctx	ctx,
+.B	Xgl_facet_type	facet_type,
+.B	Xgl_facet	*facet,
+.B	Xgl_bbox	*bbox,
+.B	Xgl_usgn32	num_pt_lists,
+.B	Xgl_pt_list	pl[] );
+.fi
+.SH DESCRIPTION
+.IX xgl_gcache_polygon
+.IX Operator xgl_gcache_polygon
+.IX Gcache xgl_gcache_polygon
+.LP
+This operator caches a polygon in the Gcache \fIgcache\fP.
+If Model Clipping is enabled (that is,
+if \s-2XGL_3D_CTX_MODEL_CLIP_PLANE_NUM\s0 is greater than zero),
+the polygon is clipped against the model clipping planes,
+and the result is stored in the Gcache.
+.LP
+This Gcache can contain only \s-13D\s0 data,
+so the Context \fIctx\fP must be a \s-13D\s0 Context.
+If the attribute \s-2XGL_GCACHE_USE_APPL_GEOM\s0 is \s-2TRUE\s0
+and Model Clipping is not enabled, the Gcache does not copy the
+geometry. 
+Instead, the Gcache keeps a pointer to it.
+It is the application's responsibility to ensure that the
+geometry passed as parameters to this function not be released
+to the system (freed) before
+.BR xgl_\%context_\%display_\%gcache (3)
+is called.
+.LP
+A Gcache can also decompose a polygon into a set of triangles.
+The triangles are stored in model coordinates (\s-1MC\s0),
+so the decomposed polygon can be treated by the same
+transformations as the original polygon.
+The attribute
+.BR \s-2XGL_\%GCACHE_\%DO_\%POLYGON_\%DECOMP (3)\s0
+controls whether decomposition is done.
+Decomposition is useful when using hardware graphics
+accelerators that specialize in triangles.
+Such an accelerator can draw the set of triangles in the
+decomposition faster than it can draw the polygon.
+However, the decomposition process can be time-consuming;
+it varies with the complexity of the polygon and the
+number of vertices that it contains.
+.LP
+The Gcache has two decomposition algorithms,
+one for complex polygons and one for non\-self-intersecting
+(\s-1NSI\s0) polygons.
+An \s-1NSI\s0 polygon can have any number of bounds,
+but the bounds cannot cross each other.
+A complex polygon does not have this restriction.
+An \s-1NSI\s0 polygon can be decomposed more quickly
+than a complex polygon.
+The Gcache uses the attribute \s-2XGL_\%GCACHE_\%POLYGON_\%TYPE\s0
+to determine which decomposition algorithm to use.
+.LP
+Decomposition has a few limitations:
+.sp .5v
+.in +0.5i
+.ta +0.2i
+.ti -0.2i
+\(bu	The original polygon vertices are stored in the Gcache
+or referenced by it (if \s-2XGL_\%GCACHE_\%USE_\%APPL_\%GEOM\s0
+is \s-2TRUE\s0) even when the polygon is decomposed.
+.sp .5v
+.ti -0.2i
+\(bu	The original polygon is used to draw the edges for the
+polygon or when the fill style is \s-2HOLLOW\s0.
+.sp .5v
+.ti -0.2i
+\(bu	Only polygons with floating point vertices can be decomposed.
+.LP
+The following attribute values are saved in the Gcache
+for later validation:
+.nf
+	\s-2XGL_3D_CTX_MODEL_CLIP_PLANE_NUM\s0,
+	\s-2XGL_3D_CTX_MODEL_CLIP_PLANES\s0,      /* if \s-2MODEL_CLIP_PLANE_NUM\s0 > 0 */
+.\"	\s-2XGL_3D_CTX_MODEL_CLIP_UPDATE\s0,      /* if \s-2MODEL_CLIP_PLANE_NUM\s0 > 0 */
+.fi
+.LP
+The Gcache contains the polygon in model coordinates (\s-1MC\s0).
+Therefore, the display of the Gcache is affected by the full
+transformation and clipping pipeline.  
+.SH "RETURN VALUE"
+.LP
+Nothing is returned.
+.SH "SEE ALSO"
+.nf
+.BR xgl_\%object_\%create (3)
+.BR xgl_\%context_\%display_\%gcache (3)
+.BR xgl_\%polygon (3)
+.LP
+.nf
+.BR \s-2XGL_\%GCACHE_\%DO_\%POLYGON_\%DECOMP (3)\s0
+.BR \s-2XGL_\%GCACHE_\%POLYGON_\%TYPE (3)\s0
+.BR \s-2XGL_\%GCACHE_\%USE_\%APPL_\%GEOM (3)\s0
+.fi

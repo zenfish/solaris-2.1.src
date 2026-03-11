@@ -1,0 +1,185 @@
+.\" @(#)passwd.4 1.19 92/07/23 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.nr X
+.TH passwd 4 "10 Dec 1991"
+.SH NAME
+passwd \- password file
+.SH SYNOPSIS
+.B /etc/passwd
+.SH DESCRIPTION
+.IX  "passwd file"  ""  "\fLpasswd\fP \(em password file"
+.LP
+.B /etc/passwd
+is a local source of information
+about users' accounts.  The password file can be used in conjunction
+with other password sources, including the
+.SM NIS
+maps 
+.B passwd.byname 
+and 
+.B passwd.bygid
+and the
+.SM NIS\s0+
+table 
+.BR passwd .
+Programs use the
+.BR getpwnam (3C)
+routines to access this information.
+.LP
+Each 
+.B passwd 
+entry is a single line of the form:
+.IP
+.nh
+.IB username : password : uid :\c
+.IB gid : gcos-field : home-dir :\c
+.I login-shell
+.hy
+.LP
+where
+.TP 15
+.I username
+is the user's login name.  This field contains
+no uppercase characters, and must not be more
+than eight characters in length.
+.TP
+.I password
+is an empty field; The encrypted password
+for the user is in the corresponding entry in the
+.B /etc/shadow
+file.
+.TP
+.I "uid"
+is the user's unique numerical
+.SM ID
+for the system.
+.TP
+.I gid
+is the unique numerical
+.SM ID
+of the group that that the user belongs to.
+.TP
+.I "gcos-field"
+is the user's real name, along with
+information to pass along in
+a mail-message heading.  
+(It is called the gcos-field for historical reasons.)
+A
+.B &
+in this field stands for the login
+name (in cases where the
+login name appears in a user's real name).
+.TP
+.I "home-dir"
+is the pathname to the directory in
+which the user is initially
+positioned upon logging in.
+.TP
+.I login-shell
+is the user's initial shell program.
+If this field is empty, the
+default shell is
+.BR /usr/bin/sh .
+.LP
+The password file is an
+.SM ASCII
+file. Because the encrypted passwords are always kept in the shadow file,
+.B /etc/passwd
+has general read permission on all systems, and can be used by
+routines that map between numerical user
+.SM IDs\s0
+and user names.
+.LP
+Previous releases used a password entry beginning with a `+'
+(plus sign) or `\-' (minus sign) to selectively incorporate
+entries from
+.SM NIS
+maps for password. If still required, this is supported by specifying
+``passwd : compat'' in
+.BR nsswitch.conf (4).
+The ``compat'' source may not be supported in future releases.
+The preferred sources are, ``files'' followed by ``nisplus''.
+This has the effect of incorporating the entire contents of the
+.SM NIS\s0+
+.B passwd 
+table after the password file.
+.SH EXAMPLES
+Here is a sample
+.B passwd
+file: 
+.RS
+.ft 3
+.nf
+root:q.mJzTnu8icF.:0:10:God:/:/bin/csh
+fred:6k/7KCFRPNVXg:508:10:% Fredericks:/usr2/fred:/bin/csh
+.fi
+.ft 1
+.RE
+.LP
+and the sample password entry from
+.BR nsswitch.conf :
+.RS
+.B passwd: files nisplus
+.RE
+.LP
+In this example, there are specific entries for users
+.B root
+and
+.BR fred
+to assure that they can login even when
+the system is running single-user.
+In addition, anyone in the
+.SM NIS\s0+
+table 
+.B passwd 
+will be able to login with their usual password, shell
+and home directory.
+.LP 
+If the password file is:
+.RS
+.nf
+.ft 3 
+root:q.mJzTnu8icF.:0:10:God:/:/bin/csh
+fred:6k/7KCFRPNVXg:508:10:% Fredericks:/usr2/fred:/bin/csh
++
+.ft
+.fi
+.RE
+.LP 
+and the password entry from nsswitch.conf:
+.RS
+.B "passwd: compat"
+.RE
+.LP
+all the entries listed in the
+.SM NIS
+.B passwd.byuid
+and
+.B passwd.byname
+maps will be effectively incorporated after the entries for
+.B root
+and
+.BR fred .
+.SH FILES
+.PD 0
+.nf
+.B /etc/passwd
+.B /etc/shadow
+.B /etc/nsswitch.conf
+.fi
+.PD
+.SH "SEE ALSO"
+.BR login (1),
+.BR passwd (1),
+.BR pwconv (1M),
+.BR useradd (1M),
+.BR userdel (1M),
+.BR usermod (1M),
+.BR a64l (3C),
+.BR getpwnam  (3C),
+.BR putpwent (3C),
+.BR group (4),
+.BR nsswitch.conf (4),
+.BR shadow (4),
+.BR unistd (4)

@@ -1,0 +1,401 @@
+
+		Link Service/ToolTalk (1.0 beta 1)
+
+INTRODUCTION
+
+This file corresponds to release "1.0 beta 1" of Link Service/ToolTalk.
+This version was frozen at beta code freeze (1/11/91) and may not be
+completely identical to the beta ship version on Openwindows version 3.0.
+This is an unannounced product; do not distribute to any outside customers.
+
+WHAT'S NEW IN THIS RELEASE
+
+* 1.0 beta 1
+
+    * This release now uses rpc.ttdbserverd instead of the NetISAM
+	server.  This rpc server must be installed on all user's
+	machines and file servers - see the bin file install_tt.
+
+    * It is no longer necessary to link in the NetISAM library or
+	libC into your application to use ToolTalk.
+
+    * The classing engine is now the default for tt_type_comp and
+	ttsession.  Put the file etc/cetables in ~/.cetables/cetables
+	to install the types for the linkmaker and linkmgr (only needed
+	for the Link Service).
+
+    * File-scope queueing is now enabled.
+
+    * Several API functions were removed:
+	tt_pattern_set_procid
+	tt_filelist_objects_query
+	ls_filelist_links_query
+
+    * A new API has been included to support drag-n-drop (see tt_dnd.h).
+
+    * Both shared and static libraries are included.
+
+    * A link-aware application has been included in source form -
+	see the notemgr directory in the examples directory.
+
+* 1.0 alpha 5
+
+    * File-scope requests and notifications are now implemented
+      although file-scope queueing is turned off to allow for more
+      testing.
+
+    * New api functions tt_status_string and tt_status_string_set that
+      allow you to set a string corresponding to a message status field.
+	
+    * Several bugs fixed including an fd leak that caused ttsession
+      to hang after repeated use.
+
+    * The grammars for otypes and ptypes have been changed slightly.
+
+      The grammars are now:
+      /* 
+       * This is the grammar definition:
+       * 
+       * otype	::=  obj_header '{' objbody* '}' [';']
+       * 
+       * obj_header	::=  'otype' otid [':' otid+]
+       * 
+       * objbody	::=  'observe:' osignature* | 'handle:' osignature*
+       * 
+       * osignature	::=  op args '=>' rhs ';'
+       * 
+       * rhs		::=  ptid [scope] ['start'] ['queue'] ['opnum=' number]
+       * 		     [inherit] | inherit
+       * 
+       * inherit	::=  'from' otid
+       */
+      Changes from the Functional Spec of Oct 15, 1990:
+      1. osignature now always has a "=>"
+      2. osignature must have a right hand side (previous grammar allowed
+	 just "op args" for an osignature)
+
+      /* 
+       * The grammar definition:
+       * 
+       * ptype	::=  'ptype' ptid '{' property* ptype_body* '}' [';']
+       *
+       * property	::=  property_id value ';'
+       * 
+       * ptype_body	::=  'observe:' psignature* | 'handle:' psignature*
+       * 
+       * property_id	::=  'per_file' | 'per_session' | 'start'
+       * 
+       * value	::=  string | number
+       * 
+       * psignature	::=  [scope] op args ['=>' ['start'] ['queue']
+       * 				      ['opnum=' number]] ';'
+       * 
+       * scope	::=  'file' | 'session' | 'file_in_session'
+       * 
+       * args		::=  '(' argspec {, argspec}* ')' | '(void)' | '()'
+       * 
+       * argspec	::=  mode type name
+       * 
+       * mode		::=  'in' | 'out' | 'inout'
+       */
+      Changes from the Functional Spec of Oct 15, 1990:
+      1. observe and handle sections allowed in any order and can be repeated
+
+
+* 1.0 alpha 4
+
+    * Links can now be made across disk partitions.
+
+    * The LS/TT library is now provided as a dynamically-loadable library.
+
+    * Link Service central user interface: linkmgr
+
+      The Link Manager provides a message-based interface for
+      performing common Link Service user interface operations.
+      Pending an integration guide, see etc/tt/linkmgr.types for the
+      message interface, and examples/link_test.cc for how to
+      use the interface.
+
+    * LS/TT API changes (since the October 15, 1990 functional spec)
+
+	* ToolTalk API extension: integer message arguments
+
+	  These add new arguments to a message and set the values to a
+	  given integer.
+
+	  tt_message_iarg_add(Tt_message m, Tt_mode n, const char *vtype, int v)
+	  tt_pattern_iarg_add(Tt_pattern p, Tt_mode n, const char *vtype, int v)
+
+          For compatibility, the old way of including integer arguments
+	  (vtype required to be "int", and the value was passed in to
+	  tt_*_arg_add by casting the value to a pointer) will still work,
+	  but you should change to the new iarg functions as soon as
+	  convenient.
+
+	* ToolTalk API change: string message arguments
+
+	  tt_message_arg_add(Tt_message m, Tt_mode n,
+			     const char *vtype, const char *value)
+	  tt_pattern_arg_add(Tt_message m, Tt_mode n, const char *vtype,
+			     const char *value)
+
+	  The change here is that the value is now a "char *" instead of a
+	  "void *".  Since the argument should now always be a character
+	  string, this matches the typical usage better.
+
+	* Link Service API change: node glyphs
+
+	  These calls return the glyph to use for a particular node, and
+	  the glyph to use to symbolize any aggregates of nodes.
+
+	  Ls_status ls_node_glyph(const char *nodeid, Ls_filter filter,
+				  unsigned int maxpixelsize,
+				  unsigned int *width, unsigned int *height,
+				  char **data);
+
+	  Ls_status ls_nodes_glyph(unsigned int maxpixelsize,
+				   unsigned int *width, unsigned int *height,
+				   char **data);
+
+* 1.0 alpha 3
+
+    * Include links
+      A new link type has been created which supports the semantics of
+      inclusion from the origin object to the destination.  The otype
+      checking is not currently implemented, so you must be careful to
+      only make include links from an origin object which implements
+      "get_contents" in its otype to a destination object which
+      implements "put_contents" in its otype.  See the link_test otype
+      definitions for example otypes.  Only the "string" datatype is
+      supported for the get and put contents.
+
+    * Classing Engine support
+      The ToolTalk server ttsession can now be told at run-time to use
+      the Classing Engine to look up information about ToolTalk
+      objects.  The the installation instructions describe how to
+      build Classing Engine tables for ToolTalk.
+
+    * Grand Renaming
+      We have changed the names of some of the concepts in TT/LS, and
+      therefore also the names of some of the TT/LS functions calls.
+      To ease the pain of transition, we provide in this release a set
+      of shell scripts that will convert source files to the new
+      naming system if they have any of the old names in them.
+
+      The name changes are
+        * reliability		-> disposition
+        * paradigm		-> address
+        * notification		-> notice
+        * node			-> object	(any ToolTalk object)
+				-> spec		(properties part of an object)
+        * nodeid, oid		-> objid
+        * TT_PROCEDURAL		-> TT_PROCEDURE
+	* TT_OBJECT_ORIENTED	-> TT_OBJECT
+
+      To convert files, run
+	  $TT_DIR/bin/tt_convert_names file ...
+      The script will only convert files that contain the old names,
+      and will save the unconverted version of each file foo as
+      foo.BAK. The script will attempt to "sccs edit" any file which is
+      read-only, so you can run it against SCCS-controlled source
+      without checking out files first.  (It also works with 
+      NSE VCS controlled source.)
+
+    * Internationalization
+      You can now print internationalized diagnostics for Tt_status
+      codes.  You must install the ToolTalk message catalog (see
+      installation instructions), #include <locale.h>, and initialize
+      the catalog by calling setlocale(LC_MESSAGES,"").  The new call is
+          char *tt_status_message(Tt_status ttrc)
+      which returns a message appropriate to the Tt_status code passed in.
+
+
+INSTALLATION
+
+The tar file accompanying this release contains the following files:
+
+  bin/tt_type_comp
+  bin/ttsession
+  bin/linkmaker
+  bin/linkmgr
+  bin/ce_db_build
+  etc/tt/linkmaker.types
+  etc/tt/linkmgr.types
+  etc/tt_convert_names
+  etc/convname1.egrep
+  etc/convname1.sed
+  examples/*
+  include/tt_c.h
+  include/ls_c.h
+  lib/libtt.so.1.1
+  lib/libttstub.so.1.1
+  lib/libisam.a
+  locale/LC_MESSAGES/C/Sun_ToolTalk
+  locale/LC_MESSAGES/C/Sun_ToolTalk.s
+  types
+
+To use this release on your machine,
+
+  1. Create a directory for Link Service/ToolTalk.  Set the
+     environment variable TT_DIR to that directory.
+  2. Un-tar the tar file for this release into $TT_DIR.
+  3. You must create per-partition ToolTalk databases. The ToolTalk
+     database scheme assumes that there is a special directory in the
+     directory serving as a mountpoint for any disk partition that
+     contains a file you are referencing in ToolTalk.  You must create
+     that directory with the name "TT_DB". (For example, if your
+     mountpoint is /home/strawdog, then the directory you create will
+     be /home/strawdog/TT_DB.)  For now, this directory must be
+     writable by anyone who will be running ToolTalk or Link Service
+     programs.
+  4. You must copy or move the types file (named "types") from $TT_DIR
+     to either the directory /etc/tt or to the directory ~/.tt.  Then
+     cd to that directory, and compile the type information for Link
+     Service and the example programs, in one (or both, if you like)
+     of the following two ways:
+     4.1. Classing Engine independent
+          Run
+             $TT_DIR/bin/tt_type_comp types
+          to produce the compiled
+          types file types.xdr.
+     4.2. Classing Engine dependent
+          Set your environment variable CEPATH to
+	     "~:<classing_engine_directory>"
+          Then run
+             $TT_DIR/bin/tt_type_comp -c user <classing_engine_directory> types
+          to produce types.ce.  Then run the very verbose command
+             $TT_DIR/bin/ce_db_build -from_ascii types.ce
+          to procude the Classing Engine table.
+
+          Note that if you're already using Classing Engine for other
+          stuff, you'll have to manually merge the .ce file produces
+          from the ToolTalk file with the existing .ce file that you
+          may be using. This manual merging will go away once we get
+          the full ce api (which includes functions to do the merging
+          programmatically).
+
+          Also, the Classing Engine library libce.a that we supply has
+          some bug fixes newer than the latest CE release that make
+          the two binary incompatible.  So if you're using the
+          Classing Engine for other things and you want to use if for
+          typing ToolTalk objects, then you must recompile with the
+          supplied libce.a.
+
+          To make ToolTalk use the Classing Engine, run the ToolTalk
+          server ttsession with the -E option.
+          
+  5. Make sure NetISAM is installed, and the NetISAM daemon is
+     running. (The NetISAM daemon is only needed if you use
+     object-oriented message passing or the Link Service.)
+  6. You must install the ToolTalk message catalog in /etc/locale,
+     either by copying the $TT_DIR/locale directory tree into
+     /etc/locale,
+	cp -r $TT_DIR/locale/* /etc/locale
+     or simply linking the two:
+        ln -s $TT_DIR/locale /etc/locale
+  7. Have both our and the OpenWindows dynamic libraries in your
+     LD_LIBRARY_PATH.  For example,
+        setenv LD_LIBRARY_PATH "$TT_DIR/lib:/usr/local/openwin/lib"
+
+RUNNING THE SERVER
+
+The server is $TT_DIR/bin/ttsession. To run the server in the default
+X session just type "$TT_DIR/bin/ttsession&". To run the server in a
+"process tree" session type something like
+"$TT_DIR/bin/ttsession -c /bin/csh".
+
+ttsession -h lists all the available options, including "-t", which
+produces a message trace (useful for debugging).  The functional spec
+is out of date on this.
+
+For more information, see the Functional Spec (Chapter 4).
+
+
+EXAMPLE PROGRAMS
+
+The sources for some test drivers are included in the examples
+directory.  To build the drivers, you must have a C++ compiler in your
+path and libX11.a (the Makefile assumes that this library is in
+/usr/local/openwin/lib).  Typing "make" in the examples directory will
+build the test driver.
+
+Summary:
+
+  1.  CC in your path, libX11.a in /usr/local/openwin/lib
+  2.  cd examples; type "make"
+
+To run the test driver, see EXAMPLE APPLICATIONS below.
+
+USING THE API
+
+"Link Service 2.0 and ToolTalk 1.0 Functional Specification" by Rich
+McAllister (dated October 15, 1990 or later) documents the ToolTalk and
+Link Service API.  As of this release, these are the unsupported
+LS/TT API calls:
+
+	tt_file_copy
+	tt_file_destroy
+	tt_file_move
+	tt_filelist_objects_query
+	tt_objid_equal
+	tt_objid_objkey
+	ls_filelist_links_query
+
+
+BUILDING YOUR OWN APPLICATIONS
+
+ToolTalk and Link Service are written in C++. However, special care
+has been taken to insure that C applications will build correctly. The
+primary include file for ToolTalk is include/tt_c.h, and for Link
+Service is include/ls_c.h. The include file will work correctly
+whether you're using C++ or C. The ToolTalk and Link Service libraries
+themselves are in lib/libtt.a. In order to build an application you
+will also need the X11 library.
+
+In summary, to build an application foo.c that uses the ToolTalk/
+Link Service API you would do the following:
+
+cc -I$(TT_DIR)/include -o foo foo.c ${OPENWINHOME}/lib/libX11.a
+
+where OPENWINHOME is the directory where OpenWindows resides.
+
+
+EXAMPLE APPLICATIONS
+
+The Functional Spec contains some examples. You can also look at some
+working examples in the examples directory.  To run any of the example
+programs, you must start the ToolTalk server by typing "ttsession &".
+
+- api_driver
+	api_driver -h &			// start a handler. 
+	api_driver -s			// send a message that will be
+					//   handled by the handler process
+					//   and observer by 1 other.
+
+- api_driver_bb1
+	api_driver_bb1 -d &		// observer: will report all msgs.
+	api_driver_bb1 -s		// sender: sends a msg that will
+					//   be handled by 1 process and
+					//   observed by 2 others.
+
+- api_driver_bb1_cb
+	api_driver_bb1_cb -d &		// Same as above, but uses pattern
+	api_driver_bb1_cb -s		//   and message callbacks.
+
+- api_driver_bb2
+	api_driver_bb2 -m <file>	// Create a node, send it a msg.
+					//   ToolTalk will wake up node's
+					//   owner and deliver the msg.
+					// <file> must be on a partition
+					//   with a TT_DB directory.
+
+- link_test
+	link_test {lt1|lt2}		// Shell for creating/modifying
+					//   nodes and links.  Give command
+					//   "?" for help.
+
+
+BUGS, COMMENTS, SUGGESTIONS
+
+We welcome any comments. Send them to holtz@sun.com or call x63136.
+

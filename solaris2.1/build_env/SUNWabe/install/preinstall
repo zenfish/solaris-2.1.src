@@ -1,0 +1,46 @@
+# preinstall script for the End User AnswerBook.
+# Mars special edition install .
+
+trap 'exit 3' 15
+
+ABrelease=8
+AB_Home=SUNWabe
+ABissue=1
+AB_OS=5
+AB_Type=UBAB
+AB_Name="Solaris 2.1 End User "
+AB_Pkg_Name=SUNWabe
+
+ABTOP=${BASEDIR}
+export ABTOP
+	
+
+FStypeErr(){
+	echo "\tERROR: $ABTOP has invalid filesystem type for AnswerBook installation."
+	echo "must be ufs or ufs-like supporting sparse files."
+	exit 1
+}
+
+# Now make sure target is a filesystem type supporting sparse files.
+
+${INST_DATADIR}/${AB_Pkg_Name}/install/is_sparse $ABTOP ||  FStypeErr 
+
+# Now make sure target is writeable (We are mainly concerned about
+# an nfs mounted directory)
+
+string="SUNW${AB_Pkg_Name}_1234567890abcdef"
+echo $string > $ABTOP/abinst.tmpx
+string2=` cat $ABTOP/abinst.tmpx`
+if [ "$string" != "$string2" ]
+then
+	echo "Error: write-read test failed for $ABTOP."
+	echo "Hint: Are you trying to install AnswerBook on an nfs filesystem"
+	echo "      to which you do not have root access?"
+	exit 1
+else
+	rm $ABTOP/abinst.tmpx || { echo "BAD" ; exit 1 ; }
+fi
+
+
+exit 0
+

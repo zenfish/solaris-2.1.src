@@ -1,0 +1,149 @@
+.\" @(#)nis_cachemgr.1m 1.20 92/09/26 SMI; new for SunOS 5.0
+.TH nis_cachemgr 1M "26 Sep 1992"
+.SH NAME
+nis_cachemgr \- NIS+ utility to cache location information about NIS+ servers
+.SH SYNOPSIS
+.B /usr/sbin/nis_cachemgr 
+.RB "[ " \-i " ]"
+.RB "[ " \-n " ]"
+.RB "[ " \-v " ]"
+.SH AVAILABILITY
+.LP
+SUNWnisu
+.SH DESCRIPTION
+.IX "NIS+" "utility to cache location information about NIS+ servers" "" "utility to cache location information about NIS+ servers \(em \fLnis_cachemgr\fP"
+.IX "servers, NIS+" "location information" "" "location information \(em \fLnis_cachemgr\fP"
+.LP
+The
+.B nis_cachemgr
+daemon maintains a cache of the NIS+ directory objects. It 
+should be running on all the machines that are using NIS+.
+.LP
+The cache contains location information necessary to contact the NIS+ servers 
+that serve the various directories in the name space. This includes transport
+addresses, information neeeded to authenticate the server, and a time to live field
+which gives a hint on how long the directory object can be cached.
+The cache helps to improve the performance of the clients that are traversing 
+the NIS+ name space.  However, it is not required that the
+.BI nis_cachemgr
+program be running in order for NIS+
+requests to be serviced.
+.LP
+The
+.B nis_cachemgr
+program is normally started from a system startup script.
+.LP
+The cache maintained by this program is shared
+by all the processes which access NIS+ on that machine.
+The cache is maintained in a file
+that is memory mapped (see 
+.BR mmap (2))
+by all the processes.
+On start up,
+.B nis_cachemgr
+initializes the cache from the cold start file 
+(see 
+.BR nisinit (1M))
+and preserves unexpired entries that already exist 
+in the cache file. Thus, the cache survives machine reboots.
+.LP
+.B Note: 
+The
+.B nis_cachemgr 
+program makes NIS+ requests under the NIS+ principal name of the host
+on which it runs.  Before running
+.BR nis_cachemgr ,
+security credentials for the host should be added to the
+.B cred.org_dir
+table in the host's domain using
+.BR nisaddcred (1).
+Credentials of type
+.SM DES
+will be needed if the NIS+ service is operating at security level 2 (see
+.BR rpc.nisd (1M)).
+See the
+.SM WARNINGS
+section, below.
+.LP
+.BR nisshowcache (1M)
+can be used to look at the cached objects.
+.SH OPTIONS
+.TP
+.B \-i
+Force
+.B nis_cachemgr
+to ignore the previous cache file and reinitialize
+the cache from just the cold start file. 
+By default, the cache manager initializes itself from both the cold start file
+and the old cache file, thereby maintaining the entries in the cache across
+machine reboots.
+.TP
+.B \-n
+Run 
+.B nis_cachemgr
+in an 
+.I insecure 
+mode. By default, before adding a directory object to the shared cache, on the request
+of another process on the machine, it checks the encrypted signature on the request
+to make sure that the directory object is a valid one and is sent by an authorized 
+server. In this mode,
+.B nis_cachemgr 
+adds the directory object to the shared cache without making 
+this check.
+.TP
+.B \-v 
+This flag sets 
+.I verbose
+mode.  In this mode, the
+.B nis_cachemgr
+program logs not only errors and warnings,
+but also additional status messages.
+The additional messages are logged using syslog (see
+.BR syslog (3))
+with a priority of 
+.BR \s-1LOG_INFO\s0 .
+.br
+.ne 5
+.SH FILES
+.PD 0
+.TP 35
+.B /var/nis/NIS_SHARED_DIRCACHE
+the shared cache file
+.TP
+.B /var/nis/NIS_COLD_START
+the coldstart file
+.TP
+.B /etc/init.d/rpc
+initialization scripts for NIS+
+.PD
+.SH "SEE ALSO"
+.BR nisaddcred (1),
+.BR nisinit (1M),
+.BR nisshowcache (1M),
+.BR rpc.nisd (1M),
+.BR mmap (2),
+.BR syslog (3),
+.BR nisfiles (4)
+.SH DIAGNOSTICS
+The
+.B nis_cachemgr
+daemon logs error messages and warnings using syslog
+(see
+.BR syslog (3)).
+Error messages are logged to the 
+.SB DAEMON
+facility with a priority of 
+.SB LOG_ERR,
+and warning messages with a priority of 
+.SB LOG_WARNING.
+Additional status messages can be obtained using the
+.BI \-v
+option.
+.SH WARNINGS
+If the host principal does not have the proper security credentials
+in the
+.BI cred.org_dir
+table for its domain, then running this program without the '\-n' insecure mode
+option may significantly
+.I degrade
+the performance of processes issuing NIS+ requests.

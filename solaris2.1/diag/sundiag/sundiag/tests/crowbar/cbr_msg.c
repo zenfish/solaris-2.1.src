@@ -1,0 +1,25 @@
+static char sccsid[] = "@(#)cbr_msg.c 1.5 92/08/05 Copyright(c) 1992 Sun Micro";
+
+char *open_err = "Fail to open %s, %s";
+char *munmap_err = "Fail to munmap, %s";
+char *write_err = "Fail on writing to device %s";
+char *malloc_err = "Fail on malloc; error message = %s";
+char *read_err = "Fail on reading from device %s";
+char *mmap_err = "Fail on mmap device %s";
+char *ioctl_err = "Fail on set interrupt priority level";
+char *cbrxcnt_err = "Fail on set CBRXCNT";
+char *cbr_userhimem_err = "Fail on set CBR_USERHIMEM";
+char *cbrcmd_err = "Fail on set CBR_CBRCMD";
+char *begin_write = "Begin Write Data to Device %s";
+char *end_write = "End Write Data to Device %s";
+char *begin_read = "Begin Read Data to Device %s";
+char *end_read = "End Read Data to Device %s";
+char *begin_compare = "Begin Compare Data";
+char *end_compare = "End Compare Data";
+char *compare_err = "Data was read %d, should have been %d";
+char *start_pio = "START PIO Mode";
+char *end_pio = "END PIO Mode";
+char *start_dvma = "START DVMA Mode";
+char *end_dvma = "END DVMA Mode";
+char *start_interrupt = "START Interrupt Mode";
+char *end_interrupt = "END Interrupt Mode";

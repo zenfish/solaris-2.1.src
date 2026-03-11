@@ -1,0 +1,101 @@
+.\"@(#)xgl_context_flush.3 1.8 92/10/22 SMI" 
+.so man3/xgl.macs
+.TH xgl_context_flush 3 "7 December 1992" "XGL Release 3.0" "XGL Graphics Library"
+.SH NAME
+xgl_context_flush \- causes pending or asynchronous processing to complete
+.SH SYNOPSIS
+.nr F1 \w'Xgl_flush_action     'u
+.nr F2 \w'flush_action );     'u
+.ta .25i +\n(F1u +\n(F2u
+.B "#include\ <xgl/xgl.h>"
+.LP
+.nf
+.IP \fBvoid\fP 5
+.B xgl_context_flush (
+.B	Xgl_ctx	ctx,
+.B	Xgl_flush_action	flush_action );
+.fi
+.SH DESCRIPTION
+.\" indexing
+.IX xgl_context_flush
+.IX Operator xgl_context_flush
+.\" also index on other Primary index terms
+.IX Buffering xgl_context_flush
+.LP
+.SS Purpose
+This operator allows some rendering devices to render by directly
+processing the application's data.
+While the devices are processing that data, it is possible for the
+rendering routine to return to the application's code to gain
+a degree of parallelism, thus improving the overall performance (see
+.BR \s-2XGL_\%CTX_\%GEOM_\%DATA_\%IS_\%VOLATILE (3)\s0 ).
+.LP
+Further, some devices can buffer \s-1XGL\s0 commands and require explicit
+flushing to post their buffers.  A return from any \s-1XGL\s0
+operator call does not guarantee that all actions have been completed
+(see
+.BR \s-2XGL_\%CTX_\%DEFERRAL_\%MODE (3)\s0 ).
+.LP
+The
+.BR xgl_\%context_\%flush (3)
+operator is used to flush one or both of
+\s-1XGL's\s0 use of application's data and \s-1XGL\s0 internal
+buffers.  In the case of \s-1XGL's\s0 buffers, the application might
+want \s-1XGL\s0 to block until all posted buffers have been processed
+by the rendering device.
+.LP
+.SS Parameters
+.IP \fIctx\fP
+The \s-1XGL\s0 \s-12D\s0 or \s-13D\s0 Context containing the graphics
+state used when processing
+.BR xgl_\%context_\%flush (3) .
+.IP \fIflush_action\fP
+The types of flushing to be performed based on any OR'ed combination
+of the following values:
+.RS 7.35
+.TP
+\s-2XGL_FLUSH_GEOM_DATA\s0
+Ensures that this context is not using any application data.  If
+.BR \s-2XGL_\%CTX_\%GEOM_\%DATA_\%IS_\%VOLATILE (3)\s0
+is set to \s-2TRUE\s0, \s-2XGL_\%FLUSH_\%GEOM_\%DATA\s0 does nothing.
+.TP
+\s-2XGL_FLUSH_BUFFERS\s0
+Causes any pending graphics primitives for this context to be sent to
+the rendering device.  If
+.BR \s-2XGL_\%CTX_\%DEFERRAL_\%MODE (3)
+is set to \s-2XGL_\%DEFER_\%ASAP\s0, \s-2XGL_\%FLUSH_\%BUFFERS\s0 does
+nothing.
+.TP
+\s-2XGL_FLUSH_SYNCHRONIZE\s0
+Causes \s-1XGL\s0 to block until the rendering device has finished
+processing all of the graphics primitives for this context.  If this flag is
+not set, \s-1XGL\s0 may return control to the application before the
+rendering device has finished processing the geometry data, allowing
+\s-1XGL\s0 and the application to run asynchronously.  Specifying
+\s-2XGL_\%FLUSH_\%SYNCHRONIZE\s0 also implies the setting of
+\s-2XGL_\%FLUSH_\%GEOM_\%DATA\s0 and \s-2XGL_\%FLUSH_\%BUFFERS\s0.
+.RE
+.LP
+This operator is device-dependent in that a given action might be
+irrelevant on Devices that do not support the corresponding
+parallelism.
+In this case, the given action is a \s-2NO-OP\s0.
+Consult your accelerator guide for details.
+.LP
+.SH "RETURN VALUE"
+Nothing is returned.
+.LP
+.SH "SEE ALSO"
+.nf
+.BR \s-2XGL_\%CTX_\%DEFERRAL_\%MODE (3)\s0
+.BR \s-2XGL_\%CTX_\%GEOM_\%DATA_\%IS_\%VOLATILE (3)\s0
+.fi
+.SH NOTES
+.LP
+When mixing \s-1XGL\s0 with Xlib function calls on the same Window, and if the 
+rendering order is important,
+.BR xgl_\%context_\%flush (3)
+( ctx, \s-2XGL_FLUSH_SYNCHRONIZE\s0) should be called at the end of
+a block of \s-1XGL\s0 calls that is followed by Xlib commands.
+Inversely, the Xlib calls should be flushed with XSync before further
+\s-1XGL\s0 commands be issued.

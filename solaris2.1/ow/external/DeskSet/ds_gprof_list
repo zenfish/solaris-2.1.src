@@ -1,0 +1,68 @@
+#!/bin/sh
+#
+# ds_gprof_list: creates gprof listing suitable for input into pacman
+#                program for reordering.
+#
+# input:	 [static binary] [ gmon.out file]
+# output:	 gprof.list (to be checked into SCCS)
+
+if [ "A" = "A$1" ] || [ "A" = "A$2" ]; then 
+	echo "$0: [static binary program name] [gmon.out file]"; exit 10 ;
+fi
+
+PROG=$1
+GMON=$2
+
+if [ ! -f $PROG ]; then 
+	echo "$0: $PROG not found"; exit 20 ;
+fi
+
+if [ ! -f $GMON ]; then 
+	echo "$0: $GMON not found"; exit 20 ;
+fi
+
+STATIC=`ldd $PROG | grep static`
+
+if [ "A" = "A$STATIC" ]; then 
+	echo "$0: $PROG not statically linked"; exit 20 ;
+fi
+
+# check file out of SCCS if there
+if [ -f ./SCCS/s.gprof.list ]; then
+	echo "-- Checking gprof.list out of SCCS"
+	sccs edit gprof.list > /dev/null
+fi
+
+echo "-- Creating new gprof listing"
+gprof $PROG $GMON > gprof.tmp
+
+echo "-- Cleaning new gprof listing for pacman"
+cat gprof.tmp |
+awk ' BEGIN     { recording = 0 }
+/^ time/        { recording = 1 }
+/^[^ ]/         { if (recording > 1)
+                        recording = 0
+                }
+                {
+                        if ( recording > 1 )
+                        {
+                                if (NF < 6)
+                                        print 0, $4
+                                else
+                                        print $4, $7
+                        }
+                        if (recording == 1)
+                                recording++
+               } 
+' > gprof.list
+
+echo "-- Checking new gprof.list into SCCS"
+
+if [ ! -f ./SCCS/s.gprof.list ]; then
+	sccs create gprof.list > /dev/null 2>&1
+	rm -f ,gprof.list
+else
+	sccs delget gprof.list > /dev/null < /dev/null 2>&1
+fi
+
+rm -f gprof.tmp

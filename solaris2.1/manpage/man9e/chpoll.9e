@@ -1,0 +1,156 @@
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.nr X
+.TH chpoll 9E "11 Apr 1991"
+.SH NAME
+chpoll \- poll entry point for a non-STREAMS character driver
+.SH SYNOPSIS
+.nf
+.na
+.ft 3
+#include <sys/types.h>
+#include <sys/poll.h>
+#include <sys/ddi.h>
+#include <sys/sunddi.h>
+.ft 1
+.sp 0.5
+.BI "int\0" prefix "chpoll(dev_t " dev ", short " events\c
+.BI   ", int " anyyet ", short *" reventsp ","
+.BI "      struct pollhead **" phpp ");"
+.ad
+.fi
+.SH ARGUMENTS
+.TP 10
+.I "dev"
+The device number for the device to be polled.
+.TP
+.I "events"
+The events that may occur.  Valid events are:
+.RS 10
+.LP
+.PD 0
+.TP 15
+.B "POLLIN"
+Data are available to be read.
+.TP
+.B "POLLOUT"
+Data may be written without blocking.
+.TP
+.B "POLLPRI"
+High priority data may be read.
+.TP
+.B "POLLHUP"
+A device hangup.
+.TP
+.B "POLLERR"
+A device error.
+.PD
+.RE
+.TP
+.I "anyyet"
+A flag that is non-zero if any other file descriptors in the
+.B "pollfd"
+array have events pending.  The 
+.BR poll (2)
+system call takes a pointer to an array of 
+.B "pollfd"
+structures as one
+of its arguments.  See the 
+.BR poll (2)
+reference page for more details.
+.TP
+.I "reventsp"
+A pointer to a bitmask of the returned events satisfied.
+.TP
+.I "phpp"
+A pointer to a pointer to a 
+.B "pollhead"
+structure.
+The 
+.B "pollhead"
+structure is defined in 
+.BR "sys/poll.h" .
+.SH "INTERFACE LEVEL"
+This entry point is
+.BR Optional .
+.LP
+Architecture independent level 1 (DDI/DKI).
+.SH DESCRIPTION
+.IX "Driver entry point routines" "chpoll" "" "\(em \fLchpoll\fP"
+.IX "non-STREAMS character device driver" "poll entry point" "" "poll entry point \(em \fLchpoll\fP"
+The 
+.B "chpoll"
+entry point routine is used by non-STREAMS character device drivers
+that wish to support polling.  The
+driver must implement the polling discipline itself.  The following
+rules must be followed when implementing the polling discipline:
+.LP
+.TP
+1.
+Implement the following algorithm when the 
+.B "chpoll"
+entry point is
+called: 
+.LP
+.RS 
+.ft 3
+.nf
+if (events_are_satisfied_now) {
+      *reventsp = mask_of_satisfied_events;
+} else {
+      *reventsp = 0;
+      if (!anyyet)
+            *phpp = &my_local_pollhead_structure;
+}
+return (0);
+.fi
+.ft
+.RE
+.br
+.ne 7
+.TP
+2.
+Allocate an instance of the 
+.B "pollhead"
+structure.  This instance
+may be tied to the per-minor data structure defined by the driver.  The
+.B "pollhead"
+structure should be treated as a ``black box'' by the driver.
+None of its fields should be referenced.  However, the size of this structure
+is guaranteed to remain the same across releases.
+.TP
+3.
+Call the 
+.BR "pollwakeup" (\|)
+function whenever an event of type
+.B "events"
+listed above occur.  This function should only be
+called with one event at a time.
+.SH "RETURN VALUES"
+.BR "chpoll" (\|)
+should return 0 for success, or the
+appropriate error number.
+.SH SEE ALSO
+.BR poll (2),
+.BR pollwakeup (9F)
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

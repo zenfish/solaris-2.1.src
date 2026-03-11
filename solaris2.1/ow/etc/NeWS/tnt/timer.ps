@@ -1,0 +1,115 @@
+% Copyright (c) 1989, 1990, Sun Microsystems, Inc.  RESTRICTED RIGHTS LEGEND:
+% Use, duplication, or disclosure by the Government is subject to
+% restrictions as set forth in subparagraph (c)(1)(ii) of the Rights in
+% Technical Data and Computer Software clause at DFARS 52.227-7013 and
+% in similar clauses in the FAR and NASA FAR Supplement.
+%      @(#) timer.ps 1.5 92/08/12
+
+%   TimerService: timer events unrelated to mouse clicks
+
+/ClassTimerService ClassInterest []
+classbegin
+
+% Class variables:
+    
+% Methods:
+
+    /TimerName dictbegin
+    	/TimerServiceEvent {
+    	    /HandleTimer 1 index /Interest get send
+    	} def
+    dictend def
+    
+    % Clients are stored as events which are awaiting delivery.  Each event
+    % maps to an array containing the method, object, process, and repeat
+    % interval (softened as necessary).  Note that the events also have to
+    % include a self-reference since the event actually delivered is not
+    % the same object as the one that was sent.
+    %
+    /NewInit { % - => -
+    	null null TimerName /NewInit super send
+	/Clients growabledict def
+    } def
+    
+    % Add a client.  Process defaults to currentprocess.  Use repeat of [0 0]
+    % for one-shot.  Automatically removes any existing timer for the same
+    % method and object.
+    %
+    /addclient { % method object initial repeat [process] => -
+    	dup type /processtype ne {currentprocess} if
+    	4 index 4 index /removeclient self send		% meth obj init rep pr
+    	3 index self /addclient ObsoleteService send
+    	dup self /addclient ObsoleteService send	% meth obj init rep proc
+    	createevent begin
+    	    /Name /TimerServiceEvent def
+    	    3 -1 roll currenttime timeval addtimeval	% meth obj rep pr first
+    	    /TimeStamp exch def
+    	    soften 4 2 roll soften			% rep pr meth obj
+    	    4 array astore
+    	    Clients currentdict 3 -1 roll put
+    	    /ClientData currentdict def		% blatant circular reference!!
+    	currentdict end sendevent
+    } def
+
+    % Handle receipt of one of our events.  Starts by using ClientData to
+    % obtain the event that's actually in the Clients dict, but keeps the
+    % received event around to give to the client (for things like keystate).
+    %
+    /HandleTimer { % event => -
+    	dup /ClientData get
+    	Clients 1 index known not {pop pop} {
+    	    Clients exch get aload pop			% ev rep pr meth obj
+    	    4 index 3 1 roll 3 array astore		% ev rep pr [ev m obj]
+    	    /sendmanager 3 -1 roll send			% event repeat
+	    dup timeval cmptimeval 0 eq {		% event [0 0]
+		pop /ClientData get
+		Clients exch undef
+    	    }{
+    	    	currenttime timeval addtimeval		% event nexttime
+    	    	exch /ClientData get dup		% time ev' ev'
+    	    	/TimeStamp 4 -1 roll put
+    	    	sendevent
+    	    } ifelse
+    	} ifelse
+    } def
+
+    % Remove a method/object pair from the list of timers.  Recall the event
+    % that hasn't yet been delivered.
+    %
+    /removeclient { % method object => -
+    	Clients {				% meth ob ev [rep pr meth' obj']
+    	    aload pop 5 index eq		% meth ob ev rep pr meth' objeq?
+    	    exch 6 index eq and	{		% meth ob ev rep pr
+    	    	pop pop				% meth ob ev
+    	    	dup recallevent
+    	    	Clients exch undef		% meth ob
+    	    	exit
+    	    }{					% meth ob ev rep pr
+    	    	pop pop pop
+    	    } ifelse
+    	} forall				% meth obj
+    	pop pop
+    } def
+
+    % When an object or process goes obsolete, remove any timers for it.
+    % There may actually be no timers left, because we don't send
+    % /removeclient to the ObsoleteService when a timer is cancelled,
+    % since there may still be other timers for the same object or process.
+    %
+    /HandleObsoleteTarget { % obsoletee => -
+    	% First get a list of affected timers, then remove them all, because
+    	% undefing from a dict while foralling over it can overlook elements.
+    	[ exch Clients {			% [ ... obs event [data]
+	    dup 1 get 3 index eq exch		% [ ... obs ev eqProcess? [data]
+	    3 get 3 index eq			% [ ... obs ev eqProc? eqObject?
+	    or { exch } { pop } ifelse
+	} forall				% [ ev ev ev... obsoletee
+	counttomark 1 add 1 roll ]		% obsoletee [ev ev ev...]
+	{ dup recallevent Clients exch undef } forall
+    	/HandleObsoleteTarget super send
+    } def
+
+classend def
+
+/TimerService /new ClassTimerService send def
+TimerService /addclient GlobalEventMgr send

@@ -1,0 +1,33 @@
+#ident	"@(#)Menu.pr.ch	1.3	92/07/14 SMI"       /* SVr4.0 1.4 */
+
+menu="Choices" 
+lifeterm=shortterm
+multiselect=true
+framemsg="MARK choices then press ENTER"
+
+close=`/usr/bin/rm  $name_1;
+	unset -l list;
+	unset -l $name_1`
+
+done=`getitems " "|set -l Form_Choice`close
+
+
+`set -l name_1="/tmp/lp.n1$VPID";
+if [ -z $ARG1 ];
+	then set -l list="all";
+	else set -l list=$ARG1;
+	fi;
+shell "
+lpstat -o$list | grep 'held' | cut -d' ' -f1" > $name_1;
+lpstat -o$list | grep 'Held' | cut -d' ' -f1" | >> $name_1;
+if [ -s $name_1 ];
+then
+	echo "all" >> $name_1;
+	echo "init=true";
+else
+	echo "init=false";
+	message -b "There are no print requests on hold.";
+	rm -f $name_1;
+fi`
+
+`/usr/bin/sort $name_1 | regex '^(.*)$0$' 'name=$m0'`

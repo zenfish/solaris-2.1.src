@@ -1,0 +1,130 @@
+.\" @(#)bd.7 1.4 92/09/21 SMI; from SVr4
+.TH bd 7 "Feb 19 1992"
+.SH NAME
+bd \- SunButtons and SunDials STREAMS module
+.SH SYNOPSIS
+.nf
+.ft 3
+open("/dev/bd", O_RDWR)
+.ft 1
+.fi
+.SH DESCRIPTION
+.LP
+The
+.B bd
+STREAMS module processes the byte streams generated
+by the SunButtons buttonbox and SunDials dialbox.
+The buttonbox generates a stream of bytes that encode the
+identity and state transition of the buttons.
+The dialbox generates a stream of bytes that encode the
+identity of the dials and the amount by which they are turned.
+Both of these streams are merged together when a host has
+both a buttonbox and a dialbox in use at the same time.
+.LP
+SunButtons reports the button number and up/down status 
+encoded into a one byte message. Byte values from 0xc0 to
+0xdf indicate a transition to button down. To obtain the
+button number, subtract 0xc0 from the byte value.
+Byte values from 0xe0 to 0xff indicate a transition to button
+up. To obtain the button number, subtract 0xe0 from the byte
+value.
+.LP
+Each dial sample in the byte stream consists of three bytes.
+The first byte identifies which dial was turned and the next
+two bytes return the delta in signed binary  format. When
+bound to an application using the window system, Virtual
+User Input Device events are generated. An event from a
+dial is constrained to lie between 0x80 and 0x87.
+.LP
+A stream with the
+.B bd
+pushed streams module configured in it
+can emit firm_events as specified by the protocol of a VUID.
+.B bd
+understands the VUIDSFORMAT and VUIDGFORMAT ioctls
+(see reference below), as defined in
+.B /usr/include/sys/bdio.h
+and
+.B $OPENWINHOME/include/xview/win_event.h.
+All other ioctl() requests are passed downstream. 
+.LP
+The
+.B bd
+streams module sets the parameters of the serial port
+when it is first opened. No 
+.BR termio (7)
+.B ioctl (\|)
+requests should be performed on a
+.B bd
+STREAMS module, as
+.B bd
+expects the device parameters to remain as it set them.
+.SH IOCTLS
+.LP
+.TP 20
+.SB VUIDSFORMAT
+.PD 0
+.TP
+.SB VUIDGFORMAT
+These are standard
+.I "Virtual User Input Device"
+ioctls.
+.\" Commented out the following as we are not shipping
+.\" SunView anymore (kwebi).
+.\" See SunView 1 System Programmer's Guide for a description of
+.\" their operation.
+.PD
+.LP
+.TP 20
+.SB BDIOBUTLITE
+The
+.B bd
+streams module implements this ioctl to enable 
+processes to manipulate the lights on the buttonbox.
+The
+.B BDIOBUTLITE
+ioctl must be carried by an I_STR ioctl to the
+.B bd
+module.
+For an explanation of I_STR see 
+.BR streamio (7).
+The data for the BDIOBUTLITE ioctl is an unsigned integer
+in which each bit represents the lamp on one button.
+The macro LED_MAP in
+.B <sys/bdio.h>
+maps button numbers to
+appropriate bits.
+Source code for the demo program x_buttontest is provided with
+the buttons and dials package, and may be found in the 
+directory
+.BR /usr/demo/BUTTONBOX .
+Look at 
+.B x_buttontest.c
+for an example of how to manipulate the lights on the buttonbox.
+.PD
+.SH FILES
+.PD 0
+.TP 20
+.B /usr/include/sys/bdio.h
+.TP
+.B /usr/include/sys/stropts.h
+.TP
+.B $OPENWINHOME/share/include/xview/win_event.h
+.PD
+.SH "SEE ALSO"
+.BR bdconfig (1M),
+.BR ioctl (2),
+.BR x_dialtest (6),
+.BR x_buttontest (6),
+.BR streamio (7),
+.BR termio (7)
+.LP
+.\".I SunView 1 System Programmer's Guide
+.\".br
+.I SunDials Installation and Programmers Guide
+.br
+.I SunButtons Installation and Programmers Guide
+.br
+.SH WARNINGS
+.LP
+The SunDials dial box must be used with a serial port.

@@ -1,0 +1,285 @@
+.\" @(#)kerberos.1 1.6 92/07/13 SMI;
+.\" $Source: /mit/kerberos/src/man/RCS/kerberos.1,v $
+.\" $Author: jtkohl $
+.\" $Header: kerberos.1,v 4.7 89/01/23 11:39:33 jtkohl Exp $
+.\" Copyright 1989 by the Massachusetts Institute of Technology.
+.\"
+.\" For copying and distribution information,
+.\" please see the file <kerberos/mit-copyright.h>.
+.\"
+.TH kerberos 1 "6 Jan 1992"
+.SH NAME
+kerberos \- introduction to the Kerberos system
+.SH DESCRIPTION
+.IX "Kerberos system" "introduction" "" "introduction \(em \fLKerberos\fP"
+.IX "authentication and authorization for network environment" "kerberos" "" "\(em \fLkerberos\fP"
+.LP
+The
+Kerberos
+system authenticates
+individual users in a network environment.
+After authenticating yourself to
+Kerberos,
+you can use the
+.B kerberos
+authentication option of network services such as
+.SM NFS\s0.
+In addition, in some environments
+you can use network utilities such as
+.BR rlogin (1),
+.BR rcp (1),
+and
+.BR rsh (1)
+without having to present passwords to remote hosts and
+without having to bother with
+.B \&.rhosts
+files.
+See your system administrator for more information about
+Kerberos
+support at your site.
+.PP
+Before you can use
+Kerberos,
+you must be registered as a user in the
+Kerberos
+database.
+You can use the
+.BR kinit (1)
+command to find out your status.
+This command tries to log you into the
+Kerberos
+system.
+.B kinit
+will prompt you for a username and password.
+Enter your username and password.
+If the utility lets you login without giving you a message,
+you have already been registered.
+.PP
+If you enter your username and
+.B kinit
+responds with this message:
+.IP
+.nf
+.B Principal unknown (kerberos)
+.fi
+.sp 3p
+.LP
+you haven't been registered as a
+Kerberos
+user.
+See your system administrator.
+.PP
+A
+Kerberos
+name contains three parts.
+The first is the
+.IR "principal name" ,
+which is usually a user's or service's name.
+The second is the
+.IR instance ,
+which in the case of a user is usually 
+\s-1NULL\s+1.
+Some users may have privileged instances, however,
+such as
+.B root
+or
+.BR admin .
+In the case of a service, the instance is the
+name of the machine on which it runs; that is, there
+can be an
+.SM NFS
+service running on the machine ABC, which
+is different from the
+.SM NFS
+service running on
+the machine XYZ.
+The third part of a
+Kerberos
+name is the
+.IR realm .
+The realm corresponds to the
+Kerberos
+service providing authentication for the principal.
+For example, at MIT there is a
+Kerberos
+running at the Laboratory for Computer Science and one running at
+Project Athena.
+.PP
+When writing a
+Kerberos
+name, the principal name is
+separated from the instance (if not 
+\s-1NULL\s+1)
+by a period, and the realm (if not the local realm) follows, preceded by
+an ``@'' sign.
+The following are examples of valid
+Kerberos
+names:
+.sp 3p
+.nf
+.in +8
+.B billb
+.B jis.admin
+.B srz@lcs.mit.edu
+.B treese.root@athena.mit.edu
+.in -8
+.fi
+.sp 3p
+.PP
+When you authenticate yourself with
+Kerberos,
+typically through the
+.B kinit
+command,
+Kerberos
+gives you an initial
+Kerberos
+.IR ticket .
+(A
+Kerberos
+ticket
+is an encrypted protocol message that provides authentication.)
+Kerberos
+uses this ticket for network utilities such as
+.SM NFS\s0,
+.B rlogin
+and
+.BR rcp .
+The ticket transactions are done transparently,
+so you do not have to worry about their management.
+.br
+.ne 5
+.PP
+Note, however, that tickets expire.
+Privileged tickets, such as root instance tickets,
+expire in a few minutes, while tickets that carry more ordinary
+privileges may be good for several hours or a day, depending on the
+installation's policy.
+If your login session extends beyond the time limit,
+you will have to re-authenticate yourself to
+Kerberos
+to get new tickets.
+Use the
+.B kinit
+command to re-authenticate yourself.
+.PP
+If you use the
+.B kinit
+command to get your tickets,
+you can use the
+.BR kdestroy (1)
+command
+to destroy your tickets before you end your login session.
+For more information about the
+.B kinit
+and
+.B kdestroy
+commands,
+see the
+.BR kinit (1)
+and
+.BR kdestroy (1)
+manual pages.
+.PP
+Currently,
+Kerberos
+supports
+.SM NFS
+and other
+.SM RPC
+network services using the 
+.SB AUTH_KERB
+authentication type.
+In some environments, the following network services are also supported:
+.BR rlogin ,
+.BR rsh ,
+and
+.BR rcp .
+Other services are being worked on,
+such as the
+.BR pop
+mail system, but are not yet available.
+.SH "SEE ALSO"
+.BR kdestroy (1),
+.BR kinit (1),
+.BR klist (1),
+.BR kerbd (1M),
+.BR kerberos (3N),
+.BR krb.conf (5)
+.SH BUGS
+.LP
+Kerberos
+will not do authentication forwarding.
+In other words,
+if you use
+.B rlogin
+to login to a remote host,
+you cannot use
+Kerberos
+services from that host
+until you authenticate yourself explicitly on that host.
+Although you may need to authenticate yourself on the remote
+host,
+be aware that when you do so,
+.B rlogin
+sends your password across the network in clear text.
+.SH AUTHORS
+Steve Miller, MIT Project Athena/Digital Equipment Corporation
+.br
+Clifford Neuman, MIT Project Athena
+.PP
+The following people helped out on various aspects of the system:
+.PP
+Jeff Schiller designed and wrote the administration server and its
+user interface, 
+.BR kadmin .
+He also wrote the 
+.B dbm 
+version of the database management system.
+.PP
+Mark Colan developed the
+Kerberos
+versions of
+.BR rlogin ,
+.BR rsh ,
+and
+.BR rcp ,
+as well as contributing work on the servers.
+.PP
+John Ostlund developed the
+Kerberos
+versions of
+.B passwd
+and
+.BR userreg .
+.PP
+Stan Zanarotti pioneered
+Kerberos
+in a foreign realm (LCS),
+and made many contributions based on that experience.
+.PP
+Many people contributed code and/or useful ideas. These include,
+Jim Aspnes,
+Bob Baldwin,
+John Barba,
+Richard Basch,
+Jim Bloom,
+Bill Bryant,
+Rob French,
+Dan Geer,
+David Jedlinsky,
+John Kohl,
+John Kubiatowicz,
+Bob McKie,
+Brian Murphy,
+Ken Raeburn,
+Chris Reed,
+Jon Rochlis,
+Mike Shanzer,
+Bill Sommerfeld,
+Jennifer Steiner,
+Ted Ts'o,
+and
+Win Treese.
+.SH RESTRICTIONS
+COPYRIGHT 1985,1986 Massachusetts Institute of Technology

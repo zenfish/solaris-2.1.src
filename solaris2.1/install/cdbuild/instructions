@@ -1,0 +1,201 @@
+ @(#)instructions 1.15 92/07/27
+
+                 Solaris 2.x CD-ROM ASSEMBLY Instructions
+
+1) Set up Machine for correct configuration
+
+    a) Disk Drive Setup
+
+        sd0: 669Mb holds UFS SCSI Emulation of CD-ROM contents.
+            slice   start     blocks        type
+            0           0      1200/        backup
+            1        1200        40/        root (sun4)
+            2        1240        40/        root (sun4c)
+            3        1280        40/        root (sun4m)
+            4        1320        40/        root (unused boot)
+            5        1360        40/        root (unused boot)
+            6        1400        40/        root (unused boot)
+            7        1440        40/        root (unused boot)
+
+        sd1: 669Mb holds latest svr4 release, pkgs and build area of image
+            slice   start     blocks        mount point
+            0           0         51        /
+            1          51         76        swap
+            3         127        557        /50cdrom
+            6         684        352        /usr
+            7        1036        578        /pkgs
+
+        sd2: 1.3 GB disk for final CD images
+
+        sd3: 104MB 4.1.x release
+
+   b) If needed, upgrade 5.X (sd1) disk to latest release   TIME: ~.5 day
+      * install release
+      * add development  packages
+            SUNWbtool      - needed for make
+
+   c) Setup 5.x Mount Points
+      * boot sd(0,1,0)
+      * newfs /dev/rdsk/c0t1d0s3
+      * newfs /dev/rdsk/c0t1d0s7
+      * mount s3 on /50cdrom and s7 on /pkgs
+           vfstab entries:
+             /dev/dsk/c0t1d0s3 /dev/rdsk/c0t1d0s3 /50cdrom ufs 3 yes  -
+             /dev/dsk/c0t1d0s7 /dev/rdsk/c0t1d0s7 /pkgs    ufs 4 yes  -
+
+2) Copy Software Packages to machine                         TIME: ~3 hrs
+
+3) Copy patches to cdbuild hierarchy                         TIME: ~5 min
+      * cp <patches> ~/cdbuild/patches
+      also copy readme.ps, readme.txt, hsun4.o, hsun4c.o, instrrip, mthsfs
+      update config/patch_list to match the patches used
+
+4) Copy install package to package directory
+      * cp -r SUNWcdrom /pkgs
+
+5) Update disk configuration file
+      * cd cdbuild/config
+      * edit disk (if necessary)
+           Define disk that will be used to contain UFS image and boot
+           partitions (currently sd0)
+
+6) Update RELEASE file
+      * cd ..
+      * edit RELEASE
+           enter <consolidation> to be built (ie. Solaris_2.0_alpha5)
+
+7) Populate build machine with software
+      * login as root to build machine (i.e. cdmaster)
+      * cd  /50cdrom
+      * mkdir sundist
+      * cd sundist
+      * cp -r <dir>/cdbuild/* .   (this is an example)
+
+8) Check that all copied packages are ok  (optional)        TIME: ~ 10 min.
+      * cd /50cdrom/sundist
+      * make check
+
+9) Convert packages to cpio format               (optional)  TIME: ~1 hr
+    This step is good for performance on a real CD, but may not be worth
+    doing if you're building a CD image on a SCSI disk.
+      * cd /50cdrom/sundist
+      * make cpio
+
+10) Compress cpio format packages                 (optional)  TIME: ~1 hr
+    If you did step 11, you can compress the cpio files to
+    save space on the CD.  This step may also give a slight
+    performance boost.
+      * make compress
+
+11) Generate the correct "dot" files                        TIME: ~10 min
+      run the script to generate the packagetoc file
+      * make packagetoc
+
+      verify that the cdtoc and clustertoc files are correct
+
+12) Build UFS Image (Currently builds on sd0)                TIME: ~2 hrs
+      * cd /50cdrom/sundist
+      * make proto
+
+13) Test Boot ufs filesystem
+      * halt the system
+      * boot sd(0,3,2)
+
+14) Build RockRidge Image Under 4.1.1 Booted Machine         TIME: ~35 min
+      * boot 4.1.1
+      * mount slice 0 of cd image
+           mount /dev/sd3a /mnt
+      * cd /ymi
+          /ymi -> /space/ymi
+          /space is 1.3 GB disk
+      * mkdir prebeta3
+      * cp -r prebeta2.rr/volume.inf prebeta3
+      * vi prebeta3/volume.inf
+          change release name field in file
+      * /50cdrom/sundist/tools/make_rr /mnt prebeta3
+          creates ../image.prebeta3
+          this image is a rr image of the s0 partition
+
+15) Install RockRidge Image on SCSI test disk    (optional)
+      * save disk label
+          dd if=/dev/sd3a of=/var/tmp/label count=1
+         or
+          dd if=/dev/dsk/c0t0d0s0 of=/var/tmp/label count=1
+      * put RR fs on disk
+          dd if=/space/image.prebeta3 of=/dev/sd3a bs=100k
+         or
+          dd if=/space/image.prebeta3 of=/dev/dsk/c0t0d0s0 bs=100k
+      * restore disk label
+          dd if=/var/tmp/label of=/dev/sd3a count=1
+         or
+          dd if=/var/tmp/label of=/dev/dsk/c0t0d0s0 count=1
+
+16) Make final image of boot slices                              TIME: ~5 min
+      * under 4.1.1
+      * cd /50cdrom/sundist
+      * make bootparts
+
+17) Make final CD image                                          TIME: ~5 min
+      * under 4.1.1
+      * copy RR image of cdrom
+          cd /space
+          cp image.prebeta3 image.Solaris_2.0_prebeta3.0
+      * mount -r /dev/sd3a /50cdrom/sundist/mnt
+            this is where the copyright file is
+      * cd /50cdrom
+      * ln -s /space/image.Solaris_2.0_prebeta3.0
+      * cd sundist
+      * make image
+
+18) Make CD                                                      TIME: ~45 min
+      * under 4.1.1
+      * on cdmaster
+      * cd /ymi
+      * insert new, blank CD, wait for read light to go off
+      * ./makecda prebeta3 /space/image.Solaris_2.0_prebeta3.0 /dev/rsr1
+
+19) Dump {UFS RockRidge} Image To 8mm Tape  (under 4.1.x)       TIME: ~25 min
+      cd /50cdrom
+      mt -f /dev/rst0 rew
+      dd if=image.`cat sundist/RELEASE` of=/dev/rst0 bs=8k
+          o of=/dev/rmt/0 on svr4
+      mt -f /dev/rst0 offl
+      label tape with number of bytes and blocks (from dd output)
+                (`cat RELEASE` string; #records and #bytes)
+
+20) Dump Assembly Machine to 8mm tape        (under 4.1.x)       TIME: ~2 hrs
+      mt -f /dev/rst0 rew
+      dump 0ubsdf 126 6000 54000 /dev/nrst0 /50cdrom
+      dump 0ubsdf 126 6000 54000 /dev/nrst0 /dev/rsd2a
+      dump 0ubsdf 126 6000 54000 /dev/nrst0 /dev/rsd2b
+      dump 0ubsdf 126 6000 54000 /dev/nrst0 /dev/rsd2c
+
+
+Notes:
+
+a) Adding packages
+   To add an additional package to the CD build process, either the root_pkgs
+   or the usr_pkgs file in the config directory should be updated.
+
+   If the package is to be installed in the /usr filesystem and should be
+   installed on the CD's /usr, make sure it is not ifdef'ed out in usr_pkgs.
+   If the package does not need to be installed on the CD's /usr, include
+   it with the other usr packages in the ifdef NEVER section.
+
+   If the package is to be installed in the / filesystem and should be
+   installed on one of the CD's root slices, make sure it is not ifdef'ed
+   out in root_pkgs.  If the package does not need to be installed on any
+   of the CD's roots, include it with the other root packages in the
+   ifdef NEVER section.  Make sure to include the package under the appropriate
+   architecture ifdef's.  For example, for the kvm package for the Galaxy,
+   the SUNWkvm.m package is included with and "#ifdef sun4m" around it.
+
+b) Adding a new architecture
+   There are two files that need to be updated to support additional
+   architectures on the CD.  The first is config/root_pkgs, which needs
+   a new set of ifdefs and the proper root packages to be installed on the
+   root slice for the architecture.  The second file that needs to be updated
+   is config/partitions which needs an entry of the form
+      s4    boot    sun4d   sparc
+   for each root slice for each architecture supported on the CD.  In this
+   example, slice 4 is defined for the sun4d architecture.

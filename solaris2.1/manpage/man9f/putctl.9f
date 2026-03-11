@@ -1,0 +1,161 @@
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.nr X
+.TH putctl 9F "11 Apr 1991"
+.SH NAME
+putctl \- send a control message to a queue
+.SH SYNOPSIS
+.nf
+.na
+.ft 3
+#include <sys/stream.h>
+.ft 1
+.sp 0.5
+.BI "int putctl(queue_t *" q ", int " type ");"
+.ad
+.fi
+.SH ARGUMENTS
+.TP
+.I "q"
+Queue to which the message is to be sent.
+.TP 
+.I "type"
+Message type (must be control, not data type).
+.SH "INTERFACE LEVEL"
+.LP
+Architecture independent level 1 (DDI/DKI).
+.SH DESCRIPTION
+.IX "STREAMS queues" "send a control message to a queue" "" "send a control message to a queue \(em \fLputctl\fP"
+.BR "putctl" (\|)
+tests the 
+.I "type"
+argument to make sure a data type has
+not been specified, and then attempts to allocate a message block.
+.B "putctl"
+fails if 
+.I "type"
+is 
+.BR "M_DATA" ,
+.BR "M_DELAY" ,
+.BR "M_PROTO" ,
+or 
+.BR "M_PCPROTO" ,
+or if a message block cannot be allocated.
+If successful, 
+.B "putctl(\|)"
+calls the 
+.BR put (9E)
+routine of the queue
+pointed to by 
+.I "q"
+with the newly allocated and initialized messages.
+.SH "RETURN VALUES"
+On success, 
+.B "1"
+is returned.
+If 
+.I "type"
+is a
+data type, or if a message block cannot be allocated,
+.B "0"
+is returned.
+.SH "CONTEXT"
+.LP
+.BR putctl (\|)
+can be called from user or interrupt context.
+.SH EXAMPLE
+.LP
+The 
+.B "send_ctl"
+routine is used to pass control messages downstream.
+.B "M_BREAK"
+messages are handled with 
+.BR putctl (\|)
+(line 11).
+.BR putctl1 (9F)
+(line 16) is used for 
+.B "M_DELAY"
+messages, 
+so that 
+.I "parm"
+can be
+used to specify the length of the delay.
+In either case, if a message block cannot be allocated  a 
+variable recording the number of allocation failures 
+is incremented (lines 12, 17).
+If an invalid message type is detected, 
+.BR cmn_err (9F)
+panics
+the system (line 21).
+.LP
+.if t .ig IG
+.nf
+.ft 3
+ 1  void
+ 2  send_ctl(wrq, type, parm)
+ 3      queue_t *wrq;
+ 4      unchar type;
+ 5      unchar parm;
+ 6  {
+ 7	extern int num_alloc_fail;
+ 8
+ 9	switch (type) {
+10	case M_BREAK:
+11		if (!putctl(wrq->q_next, M_BREAK))
+12			num_alloc_fail++;
+13		break;
+14
+15	case M_DELAY:
+16		if (!putctl1(wrq->q_next, M_DELAY, parm))
+17			num_alloc_fail++;
+18		break;
+19
+20	default:
+21		cmn_err(CE_PANIC, "send_ctl: bad message type passed");
+22		break;
+23	}
+24  }
+.ft
+.fi
+.IG
+.if n .ig IG
+.nf
+.ft 3
+ 1  void
+ 2  send_ctl(wrq, type, parm)
+ 3      queue_t *wrq;
+ 4      unchar type;
+ 5      unchar parm;
+ 6  {
+ 7	extern int num_alloc_fail;
+ 8
+ 9	switch (type) {
+10	case M_BREAK:
+11		if (!putctl(wrq->q_next, M_BREAK))
+12			num_alloc_fail++;
+13		break;
+14
+15	case M_DELAY:
+16		if (!putctl1(wrq->q_next, M_DELAY, parm))
+17			num_alloc_fail++;
+18		break;
+19
+20	default:
+21		cmn_err(CE_PANIC, "send_ctl: bad message type passed");
+22		break;
+23	}
+24  }
+.ft
+.fi
+.IG
+.\".LP
+.\".FG "putctl \- pass control messages"
+.SH SEE ALSO
+.BR put (9E),
+.BR cmn_err (9F),
+.BR datamsg (9F),
+.BR putctl1 (9F)
+.LP
+.TZ DRIVER
+.br
+.TZ STREAMS

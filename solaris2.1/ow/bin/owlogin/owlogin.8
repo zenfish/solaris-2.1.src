@@ -1,0 +1,396 @@
+.\ @(#)owlogin.8	1.6 91/04/20 OWLOGIN SMI
+.TH OWLOGIN 8 "18 Apr 1991"
+.SH NAME
+owlogin - console display manager for OpenWindows
+.SH SYNOPSIS
+.B "owlogin"
+[ \-config \fIfilename\fP ] [ tty ]
+.SH DESCRIPTION
+.I Owlogin
+is a console display manager.  It manages the initialization
+of the window server, and the authentication and initiation
+of a user login session.  Owlogin is designed to be started by
+init(8), and takes the place of the console getty(8) and
+login(1) processes.
+.PP
+When it is started by init(8), owlogin spawns a window
+server, and displays a login window.  From the login window,
+a user can pop up other windows containing information about
+the workstation, or log into the system.
+.PP
+Owlogin supports multiple methods of logging into a system.
+The user is expected to choose a single method at the time
+of login via a choice item on the login window.
+In owlogin nomenclature, these are called
+.I sessions.
+Example sessions could include a traditional console login shell,
+logging into a SunView environment,
+logging into an OpenWindows environment, etc.
+Owlogin supports a set of resources that allow the possible
+user login sessions to be defined in the resource configuration file.
+.PP
+After a user has been authenticated by owlogin (i.e. entered
+their user name and password),
+the users resource file is read ($HOME/.Xdefaults).
+This allows the
+user to further customize their login session.  Only a subset
+of the owlogin configuration options are available to user
+control.  After the defaults file has been processed,
+the session that the user choose is initiated.
+This entails spawning the user's
+choice of shell, and giving it instructions to execute the
+session startup command.
+.PP
+When the session shell exits, owlogin assumes that the user
+is finished with their login session, and kills the window server.
+Owlogin then exits, to be restarted by init(8).
+.SH OPTIONS
+.TP
+.B \-config
+Specify the configuration resource file from which to read
+further customization information.  This file defaults to
+/usr/openwin/lib/Xdefaults.
+.TP
+.B tty
+Specify the terminal special device that owlogin is managing.
+This option defaults to /dev/console.
+.SH "SECURITY ISSUES"
+When installed correctly, owlogin does not introduce security risks
+to the system and the user.  However, there are several installation
+issues that are critical.
+.SS "The Harmless User"
+The most significant security issue is the choice of user id that
+the window server executes as.  Owlogin does not run the window
+server as the login user.  Running the window server as root would
+open the system to the possibility of intrusion (see the xnews(1)
+man page for more details).  Owlogin relies on the existence of a
+.I harmless user id
+as which to run the window server.
+.PP
+This harmless user id should be completely dedicated to this
+task, and should not be used for other purposes (using a
+pre-existing uid, such as daemon, would still open the system
+up to possible intrusion or tampering).  Additionally, the
+.I nobody
+user id should not be used, as this will invalidate the
+window server's user authentication scheme.
+.PP
+Owlogin defaults to using the "openwin" user name to run
+the window server.   If this user account doesn't exist,
+owlogin will use "nobody" and issue a warning message about
+security being sub-optimal.  This name can be changed by
+setting the "harmlessUser" configuration resource.
+.SS "Per-User Authentication"
+X11/NeWS supports several connection authentication mechanisms,
+including host-based access control, the MIT-MAGIC-COOKIE-1
+per-user authentication scheme, and the SUN-DES-1 per-user
+authentication scheme.  For more information, see the xnews(1)
+man page.  Owlogin supports MIT-MAGIC-COOKIE-1 and SUN-DES-1
+access control and will automatically configure the system to
+use these.
+.PP
+To maintain reasonable security on a system, it is important
+to use the per-user access controls.  By default, owlogin will
+enable both MIT-MAGIC-COOKIE-1 and SUN-DES-1 user access control
+systems and provide the window system with all necessary
+configuration information.
+The owlogin "authNames" configuration resource can be used to modify
+the list of authorization schemes used, but it is generally not
+safe to completely remove user authentication on a networked machine.
+.SH "CONFIGURATION RESOURCES"
+Owlogin searches for resources starting with the name "Login".
+All configuration resources contained in the owlogin configuration
+file should have the form "Login.resourcename: resourcevalue".
+This is the list of global configuration resources that owlogin
+supports.
+.TP
+.B server
+Specifies the window server that will be used.
+The default is "/usr/openwin/bin/xnews".
+This option can be reset by the user a login time.  However,
+for the new value to take effect, the user must be starting
+a session that kills and restarts the window server (see
+the SESSION RESOURCE CONFIGURATION section).
+.TP
+.B serverArgs
+Specifies the arguments to start the window server with.
+The default "\-nobanner".
+This option can be reset by the user a login time.  However,
+for the new value to take effect, the user must be starting
+a session that kills and restarts the window server (see
+the SESSION RESOURCE CONFIGURATION section).
+.TP
+.B display
+Specifies the display connection that will be used for this session.
+The default is ":0".
+This option can be reset by the user a login time.  However,
+for the new value to take effect, the user must be starting
+a session that kills and restarts the window server (see
+the SESSION RESOURCE CONFIGURATION section).
+.TP
+.B openWinHome
+Specifies the location of the OpenWindows installation.
+This resource will be used set various environment variables
+including OPENWINHOME, PATH, and LD_LIBRARY_PATH.
+The default is "/usr/openwin".
+This option can be reset by the user a login time.  However,
+for the new value to effect the window server, the user must
+be starting a session that kills and restarts the window server (see
+the SESSION RESOURCE CONFIGURATION section).
+.TP
+.B serverNice
+Specifies a process priority (a
+.B nice
+value) at which to run the window server.
+The default is "0".
+This option can be reset by the user a login time.
+.TP
+.B harmlessUser
+Specifies the user name of a harmless user id.  Owlogin will
+run the window server as this user.
+It is not recommended that this be set to any existing user
+or system user id.
+The default is "openwin".
+.TP
+.B authNames
+Specifies the authorization mechanisms to be used by the window
+server and the user sessions.  Multiple authorization schemes
+can be specified in this resource, and should be seperated by
+a space.  The default is "SUN-DES-1 MIT-MAGIC-COOKIE-1".
+.TP
+.B loginTimeout
+Specifies the length of time, in seconds, that the login window must
+be idle before owlogin invalidates the current attempt
+to log into the system.
+The default is "60".
+.TP
+.B screenSaver
+Specifies the program that owlogin will use as a screen saver.
+The default is "/usr/openwin/bin/xlock \-lock \-mode life".
+.TP
+.B screenSaverTimeout
+Specifies the length of time, in seconds, that the login window
+must be idle before owlogin will start a screen saver program.
+The default is "120".
+.TP
+.B logConsoleOutput
+Specifies whether or not owlogin will log the workstation
+console output.  Legal values are "true" or "false".
+The default is "true".
+.TP
+.B consoleLogSize
+Specifies the maximum size, in bytes, of the console log buffer.
+Any logged data beyond this size will be deleted.
+The default is 32768.
+.TP
+.B workspaceColor
+Specifies the default root window color.
+The default is a "#a0a0a0" (a medium gray).
+.TP
+.B windowColor
+Specifies the default window color that owlogin will use
+for its various windows.
+The default is "#e0e0e0" (a light gray).
+.TP
+.B bigTextFont
+Specifies the font that owlogin will use for titles and window headers.
+The default is "\-b&h\-lucida\-bold\-r\-normal\-sans\-*\-190\-*\-*\-*\-*\-*\-*".
+.SH "SESSION CONFIGURATION RESOURCES"
+.TP
+.B sessions
+Specifies the list of possible login sessions that the user
+will be able to choose from.  This should be a space seperated
+list of names.  These names should be used to specify further
+information about this session by using resources of the form
+"Login.SESSIONNAME.resource: value".
+.TP
+.B sessionLabel
+Specifies the label that will appear on the choice item for
+a given session.  If this resource is not specified for a
+given session, that session is ignored.
+.TP
+.B sessionStart
+Specifies the command which will initiate a user's login session.
+If this resource is not specified for a given session, that session
+is ignored.
+.TP
+.B loginShell
+Specifies whether a given session will be started as a login shell.
+If this resource is true, the shell that starts the user's session
+will read their dot files (.login for csh(1), and .profile for sh(1)).
+The default is "true".
+.TP
+.B usePty
+Specifies whether or not a given session will be started on the console
+terminal device, or on a pty.
+If owlogin does not use a pty, the users session will be started
+by spawning a shell with the arguments "\-c session-command", where
+session-command is the value of the sessionStart resource.
+If owlogin uses a pty, the value of the sessionStart resource will
+be written down the pty, to be read and executed by the login shell.
+This option is primarily a work-around
+for a csh(1) bug which doesn't allow the shell to be a login
+shell and process arguments.
+Legal values for this resource are "true", "trueifcsh",
+and "false".  The "trueifcsh" value will only use a pseudo terminal
+if the user's shell is csh(1) or tcsh(1).
+The default is "trueifcsh".
+.TP
+.B restartServerOnStart
+Specifies whether or not owlogin should completely restart the window
+server before starting the user's login session.  Legal values are
+"true" or "false".
+The default is "false".
+.TP
+.B killServerOnStart
+Specifies whether or not owlogin should kill the server when starting
+this particular session.  For example, this would be used to start a
+console login, or a SunView session.  Legal values for this resource
+are "true" or "false".
+The default is "false".
+.TP
+The default session resource values for owlogin are:
+Login.sessions: OW SH
+.br
+Login.OW.sessionLabel: OpenWindows
+.br
+Login.OW.sessionStart: exec /usr/openwin/lib/owsession
+.br
+Login.SH.sessionLabel: Console Login
+.br
+Login.SH.sessionStart:
+.br
+Login.SH.killServerOnStart: true
+.SH "MESSAGE RESOURCES"
+.TP
+.B welcome
+Specifies the login window title.  The default is "Login".
+.TP
+.B userNameMsg
+Specifies the label for the user name text field.  The default is "Username:".
+.TP
+.B passwordMsg
+Specifies the label for the password text field.  The default is "Password:".
+.TP
+.B loginUsingMsg
+Specifies the label for the session exclusive choice item.
+The default is "Login Using:".
+.TP
+.B loginButtonMsg
+Specifies the label for the login button.  The default is "Login".
+.TP
+.B cancelButtonMsg
+Specifies the label for the cancel login button.  The default is "Cancel".
+.TP
+.B helpButtonMsg
+Specifies the label for the help button.  The default is "Help...".
+.TP
+.B infoButtonMsg
+Specifies the label for the workstation information button.
+The default is "Workstation Info...".
+.TP
+.B rejectLoginMsg
+Specifies the footer message that signifies a failed login attempt.
+The default is "Login failed, please try again.".
+.TP
+.B loginHelpMsg
+Specifies the footer message that signifies that the user has failed
+to enter any user name.
+The default is "Please enter User ID.".
+.TP
+.B noLoginMsg
+Specifies the footer message that will be delivered if a user
+tries to log in when logins are disabled.
+The default is "Logins are currently disabled.".
+.TP
+.B loginTimeoutMsg
+Specifies the footer message that will be delivered if the
+current login attempt times out.
+The default is "Login has timed out, try again.".
+.TP
+.B infoWindowMsg
+Specifies the title of the workstation information window.
+The default is "Workstation Information".
+.TP
+.B motdMsg
+Specifies the title of the window area containing the contents
+of /etc/motd.
+The default is "Message of the day".
+.TP
+.B consoleMsg
+Specifies the title of the window area containing console log output.
+The default is "Console messages since last logout".
+.TP
+.B infoWindowDoneMsg
+Specifies the label of the button that returns the user from
+the workstation information window to the login window.
+The default is "Return to login window...".
+.TP
+.B wsNameInfo
+Specifies the label of the workstation name information field.
+The default is "Workstation Name:".
+.TP
+.B wsTypeInfo
+Specifies the label of the workstation type information field.
+The default is "Workstation Type:".
+.TP
+.B netDomainInfo
+Specifies the label of the network domain information field.
+The default is "Network Domain:".
+.TP
+.B inetAddrInfo
+Specifies the label of the internet address information field.
+The default is "Internet Address:".
+.TP
+.B hostIdInfo
+Specifies the label of the host identification number information field.
+The default is "Host ID:".
+.TP
+.B opSysInfo
+Specifies the label of the operating system identification field.
+The default is "Operating System:".
+.TP
+.B winSysInfo
+Specifies the label of the window system identification field.
+The default is "Window System:".
+.SH FILES
+.TP
+.B /usr/openwin/lib/Xdefaults
+This is the default configuration file for owlogin.
+This file name can be changed by using the
+.I \-config
+command line option.
+.TP
+.B /usr/openwin/lib/owsession
+This is the default session initiator to execute when a
+new user session is started.  This file name can be changed
+by setting the
+.I sessionStart
+session configuration resource.
+At the very minimum, this file should start a single terminal
+emulator.
+.TP
+.B /etc/ttytab
+The /etc/ttytab file contains information that is used by various routines
+to initialize and control the use of terminal special files.
+init(8) reads this file to determine what program will manage
+the console.
+.TP
+.B /etc/nologin
+The existence of this file will prevent all users, except root,
+from logging into the workstation.
+.TP
+.B /etc/motd
+This file, the message of the day, is displayed in the workstation
+information window.
+.SH BUGS
+Owlogin does not yet handle password aging or provide the auditing
+functionality of login(1).
+
+Owlogin may have some trouble starting if the ld.so cache doesn't
+contain libxview.so.  To work around this, use ldconfig(8) to tell
+ld.so where you keep your xview shared libraries.
+.SH "SEE ALSO"
+getty(8), init(8), login(1), xnews(1), ttytab(5)
+.SH COPYRIGHT
+Copyright 1990, 1991 - Sun Microsystems, Inc.

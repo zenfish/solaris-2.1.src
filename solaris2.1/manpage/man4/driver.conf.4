@@ -1,0 +1,182 @@
+.\" @(#)driver.conf.4 1.3 92/09/28 SMI;
+.TH driver.conf 4 "28 Sep 1992"
+.SH NAME
+driver.conf \- driver configuration files
+.SH SYNOPSIS
+.B driver.conf
+.SH DESCRIPTION
+.IX "driver configuration file" "" "\fLdriver.conf\fP \(em driver configuration file"
+.LP
+Driver configuration files pass information about device drivers and
+their configuration to the system. Most device drivers
+do not have to have configuration files.
+Drivers for devices that are self-identifying, such as the
+.SM SBus
+devices on many systems, can usually obtain all the
+information they need from the FCode PROM on the
+.SM SBus
+card using the DDI property interfaces.  See
+.BR ddi_prop_op (9F)
+for details.
+.PP
+The system associates a driver with its configuration file by name.
+For example, a driver in \f4/usr/kernel/drv\f1 called \f4wombat\f1
+has the driver configuration file \f4wombat.conf\f1 associated with it.
+By convention, the driver configuration file lives in the same directory
+as the driver.
+.PP
+Each entry in the driver configuration file corresponds to a prototype
+device information (devinfo) node in the kernel device tree.
+Each node has a \f2name\fP which is usually the name of the driver,
+and a \f2parent\fP name which is the name of the parent
+devinfo node it will be connected to.  Any number of name-value pairs may be
+specified to create properties on the prototype devinfo node.
+These properties can be sized and retrieved using the DDI property interfaces
+(for example,
+.BR ddi_getproplen (9F)
+and
+.BR ddi_getprop (9F)).
+The prototype devinfo node specification must be terminated with a
+semicolon (\f4;\f1).
+.LP
+The syntax of a single entry in a driver configuration file takes
+one of two forms.
+.LP
+.RS
+.nf
+\f4name\f1="\f2node name\fP" \f4parent\f1="\f2parent name\fP" [\f2property-name=value\fP ...]\f4;\f1
+.fi
+.RE
+.LP
+In this form, the parent name is a simple nexus driver name.
+.\" or a partial pathname.
+Alternatively, the parent can be specified by the type of interface it presents
+to its children.
+.LP
+.RS
+.nf
+\f4name\f1="\f2node name\fP" \f4class\f1="\f2class name\fP" [\f2property-name=value\fP ...]\f4;\f1
+.fi
+.RE
+.LP
+For example, the driver for the
+.SM SCSI
+host adapter may have different names on different platforms, but the
+target drivers can use class
+.B scsi
+to insulate themselves from these differences.
+.PP
+Items are separated by any number of newlines,
+.SM SPACE
+or
+.SM TAB
+characters.
+.LP
+The configuration file may contain several entries to specify different
+device configurations and parent nodes. The system may call the driver
+for each possible prototype devinfo node,
+and it is generally the responsibility of the drivers
+.BR probe (9E)
+routine to determine if the hardware described by the prototype devinfo node
+is really present.
+.LP
+Property names should obey the same naming convention as Open Boot PROM
+properties, in particular they should not contain at-sign (\f4@\f1),
+or slash (\f4/\f1) characters.
+Property values can be decimal integers or strings delimited by
+double quotes (\f4"\f1).
+Hexadecimal integers can be constructed by prefixing the digits with \f40x\f1.
+.LP
+A comma separated list of integers can be used to construct properties
+whose value is an integer array.  The value of such
+properties can be retrieved inside the driver using
+.BR ddi_getlongprop (9F)
+or one of the related property interfaces.
+.LP
+Comments are specified by placing a \f4#\f1
+character at the beginning of the comment string, the comment
+string extends for the rest of the line.
+.SH EXAMPLES
+.LP
+Here is a configuration file called
+.B ACME,simple.conf
+for a
+.SM VMEbus
+frame buffer called
+.BR ACME,simple .
+.LP
+.RS
+.ft 4
+.nf
+#
+# Copyright (c) 1992, by ACME Fictious Devices, Inc.
+#
+#ident	"@(#)ACME,simple.conf 	1.3	92/02/14"
+
+name="ACME,simple" class="vme"
+        reg=0x7d,0x400000,0x110600;
+.fi
+.ft 1
+.RE
+.LP
+This example creates a prototype devinfo node called
+.B ACME,simple
+under all parent nodes of class
+.BR vme .
+It specifies a property called
+.B reg
+that consists of an array of three integers.  The
+.B reg
+property is interpreted by the parent node, see
+.BR vme (4)
+for further details.
+.LP
+Here is a configuration file called
+.B ACME,example.conf
+for a pseudo device driver called
+.BR ACME,example .
+.LP
+.RS
+.ft 4
+.nf
+#
+# Copyright (c) 1992, ACME Fictious Devices, Inc.
+#
+#ident	"@(#)ACME,example.conf	1.2	92/02/14"
+
+name="ACME,example" parent="pseudo" debug-level=3;
+.fi
+.ft
+.RE
+.LP
+This example creates a devinfo node called
+.B ACME,example
+which will attach below the
+.B pseudo
+node in the kernel device tree.  The 
+.B pseudo
+node is the parent of all pseudo device drivers.
+A property called
+.B debug-level
+will be created on that devinfo node which will have the value 3.  The
+.B example
+driver will be able to fetch the value of this property using
+.BR ddi_getprop (9F).
+.SH "SEE ALSO"
+.BR sbus (4),
+.BR scsi (4),
+.BR vme (4),
+.BR ddi_getprop (9F),
+.BR ddi_getproplen (9F),
+.BR ddi_getlongprop (9F),
+.BR ddi_prop_op (9F)
+.LP
+.TZ DRIVER
+.SH WARNINGS
+.LP
+To avoid namespace collisions between multiple driver vendors,
+it is strongly recommended that the
+.I name
+property of the driver should begin with a vendor-unique string.
+A reasonably compact and unique choice is the vendor over-the-counter
+stock symbol.

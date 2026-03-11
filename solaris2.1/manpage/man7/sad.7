@@ -1,0 +1,318 @@
+.\" @(#)sad.7 1.20 92/09/18 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.nr X
+.TH sad 7 "3 Jul 1990"
+.SH NAME
+sad \- STREAMS Administrative Driver
+.SH SYNOPSIS
+.nf
+.ft 3
+#include <sys/types.h>
+#include <sys/conf.h>
+#include <sys/sad.h>
+#include <sys/stropts.h>
+.fi
+.sp
+.B int ioctl (
+.BI int " fildes" ,
+.BI int " command" ,
+.BI int " arg" );
+.SH DESCRIPTION
+.LP
+.IX "STREAMS Administrative Driver" "" "STREAMS Administrative Driver \(em \fLsad\fP"
+The 
+.SM STREAMS
+Administrative Driver provides an interface for 
+applications to perform administrative operations on 
+.SM STREAMS
+modules and drivers.
+The interface is provided through 
+.BR ioctl (2)
+commands.
+Privileged operations may access the 
+.B sad
+driver using
+.BR /dev/sad/admin . 
+Unprivileged operations may access the 
+.B sad
+driver using
+.BR /dev/sad/user .
+.LP
+.I fildes
+is an open file descriptor that refers to the 
+.B sad
+driver.
+.I command
+determines the control function to be performed as described below.
+.I arg
+represents additional information that is needed by this command.
+The type of
+.I arg
+depends upon the command, but it is generally an integer
+or a pointer to a
+.IR command -specific
+data structure.
+.SH COMMAND FUNCTIONS
+.LP
+The autopush facility (see 
+.BR autopush (1M))
+allows one to configure
+a list of modules to be automatically pushed on a stream when a driver is 
+first opened.
+Autopush is controlled by the following commands:
+.TP 10
+.SB SAD_SAP
+Allows the administrator to configure the given device's autopush information.
+.I arg
+points to a 
+.B strapush
+structure, which contains the following members:
+.sp .5
+.ta 5n +10n
+.nf
+.ft 3
+	uint   sap_cmd;
+	long   sap_major;
+	long   sap_minor;
+	long   sap_lastminor;
+	long   sap_npush;
+	uint   sap_list [MAXAPUSH] [FMNAMESZ + 1];
+.ft 1
+.fi
+.sp .5
+.IP
+The 
+.B sap_cmd
+field indicates the type of configuration being done.
+It may take on one of the following values:
+.RS 15
+.TP 15
+.SB SAP_ONE
+Configure one minor device of a driver.
+.TP
+.SB SAP_RANGE
+Configure a range of minor devices of a driver.
+.TP
+.SB SAP_ALL
+Configure all minor devices of a driver.
+.TP
+.SB SAP_CLEAR
+Undo configuration information for a driver.
+.RE
+.br
+.ne 5
+.IP
+The 
+.B sap_major
+field is the major device number of the device to be configured.
+The 
+.B sap_minor
+field is the minor device number of the device to be configured.
+The 
+.B sap_lastminor
+field is used only with the 
+.SB SAP_RANGE
+command, 
+which configures a range of minor devices between 
+.B sap_minor
+and 
+.BR sap_lastminor ,
+inclusive.
+The minor fields have no meaning for the 
+.SB SAP_ALL
+command.
+The 
+.B sap_npush
+field indicates the number of modules to be automatically
+pushed when the device is opened.
+It must be less than or equal to 
+.SB MAXAPUSH\f1 ,
+defined in 
+.BR sad.h .
+It must also be less than or equal to 
+.SB NSTRPUSH\f1,
+the maximum number of 
+modules that can be pushed on a stream, defined
+in the kernel master file.  The field 
+.B sap_list
+is an array of NULL-terminated module names to be pushed in the order 
+in which they appear in the list.
+.IP
+When using the 
+.SB SAP_CLEAR
+command, the user sets only 
+.B sap_major
+and
+.BR sap_minor .
+This will undo the configuration information for any of the
+other commands.  If a previous entry was configured as 
+.SB SAP_ALL\f1,
+.B sap_minor 
+should be set to zero.
+If a previous entry was configured as 
+.SB SAP_RANGE\f1 ,
+.B sap_minor
+should be set to the lowest minor device number in the range configured.
+.IP
+On failure, 
+.B errno
+is set to the following value:
+.RS 15
+.TP 10
+.SM EFAULT
+.I arg
+points outside the allocated address space.
+.TP 10
+.SM EINVAL
+The major device number is invalid, the number of modules is invalid, or the
+list of module names is invalid.
+.TP 10
+.SM ENOSTR
+The major device number does not represent a 
+.SM STREAMS
+driver.
+.TP 10
+.SM EEXIST
+The major-minor device pair is already configured.
+.TP 10
+.SM ERANGE
+The command is 
+.SB SAP_RANGE
+and 
+.B sap_lastminor
+is not greater than 
+.BR sap_minor ,
+or the command is 
+.SB SAP_CLEAR
+and 
+.B sap_minor
+is not equal to the first minor in the range.
+.TP 10
+.SM ENODEV
+The command is 
+.SB SAP_CLEAR
+and the device is not configured for autopush.
+.TP 10
+.SM ENOSR
+An internal autopush data structure cannot be allocated.
+.RE
+.br
+.ne 3
+.TP 10
+.SB SAD_GAP
+Allows any user to query the 
+.B sad
+driver to get the autopush 
+configuration information for a given device.
+.I arg
+points to a 
+.B strapush
+structure as described in the previous
+command.
+.br
+.ne 5
+.IP
+The user should set the 
+.B sap_major
+and 
+.B sap_minor
+fields of the
+.B strapush
+structure to the major and minor device numbers, respectively, of
+the device in question.
+On return, the 
+.B strapush
+structure will be filled in with the entire
+information used to configure the device.
+Unused entries in the module list will be zero-filled.
+.br
+.ne 3
+.IP
+On failure, 
+.B errno
+is set to one of the following values:
+.RS 15
+.TP 10
+.SM EFAULT
+.I arg
+points outside the allocated address space.
+.TP 10
+.SM EINVAL
+The major device number is invalid.
+.TP 10
+.SM ENOSTR
+The major device number does not represent a 
+.SM STREAMS
+driver.
+.TP 10
+.SM ENODEV
+The device is not configured for autopush.
+.RE
+.TP 10
+.SB SAD_VML
+Allows any user to validate a list of modules (that is,
+to see if they are installed on the system).
+.I arg
+is a pointer to a 
+.B str_list
+structure with the following members:
+.sp .5
+.ta 5n +20n
+.nf
+.ft 3
+	int	sl_nmods;
+	struct str_mlist	*sl_modlist;
+.ft 1
+.fi
+.sp .5
+.IP
+The 
+.B str_mlist
+structure has the following member:
+.sp .5
+.ta 5n +20n
+.nf
+.ft 3
+	char	l_name[FMNAMESZ+1];
+.ft 1
+.fi
+.sp .5
+.IP
+.B sl_nmods
+indicates the number of entries the user has allocated in the array and 
+.B sl_modlist
+points to the array of module names.
+The return value is 0 if the list is valid,
+1 if the list contains an invalid module
+name, or \-1 on failure.
+On failure, 
+.B errno
+is set to one of the following values:
+.RS 15
+.TP 10
+.SM EFAULT
+.I arg
+points outside the allocated address space.
+.TP 10
+.SM EINVAL
+The 
+.B sl_nmods
+field of the 
+.B str_list
+structure is less than or equal
+to zero.
+.RE
+.SH "SEE ALSO"
+.BR intro (2),
+.BR ioctl (2),
+.BR open (2)
+.LP
+.TZ STREAMS
+.SH DIAGNOSTICS
+.LP
+Unless otherwise specified, the return value from 
+.B ioctl
+is 0 upon success and \-1 upon failure with 
+.B errno
+set as indicated.

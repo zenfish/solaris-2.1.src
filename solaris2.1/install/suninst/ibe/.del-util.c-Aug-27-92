@@ -1,0 +1,191 @@
+/*      Copyright (c) 1991 Sun Microsystems, Inc.  All Rights Reserved.
+        Sun considers its source code as an unpublished, proprietary
+        trade secret, and it is available only under strict license
+        provisions.  This copyright notice is placed here only to protect
+        Sun in the event the source is deemed a published work.  Dissassembly,
+        decompilation, or other means of reducing the object code to human
+        readable form is prohibited by the license agreement under which
+        this code is provided to the user or company in possession of this
+        copy.
+
+        RESTRICTED RIGHTS LEGEND: Use, duplication, or disclosure by the 
+        Government is subject to restrictions as set forth in subparagraph 
+        (c)(1)(ii) of the Rights in Technical Data and Computer Software 
+        clause at DFARS 52.227-7013 and in similar clauses in the FAR and 
+        NASA FAR Supplement.
+ */
+
+#ident	"@(#).del-util.c-Aug-27-92 1.41 92/03/31 SMI"
+
+#include <time.h>
+#include "ibe.h"
+#include "ife_2_ibe_fw.h"
+#include "ibe_install.h"
+
+/* @@@
+#define KEEPDATAFILES	1
+*/
+
+char time_line[TIME_LINE_LEN];
+
+short			first_inst_data_dir = TRUE;
+short			first_inst_bdir = TRUE;
+extern REQ_PROPS	req_props_info;
+
+void send_mail(char *, int);
+
+/*
+ * Prints an error message to the status file and exits.
+ */
+void
+call_exit(int exit_stat, char *caller, char *exit_msg)
+{
+
+	if (exit_stat != 0) {
+		if (exit_msg != (char *)NULL) {
+			write_status(ERROR_COLON,caller,exit_msg,(char *)NULL);
+		}
+	} else {
+		if (exit_msg != (char *)NULL) {
+			write_status(INSTALL_COMPLETE,exit_msg,(char *)NULL,
+								(char *)NULL);
+		} else {
+			write_status(INSTALL_COMPLETE,(char *)NULL,(char *)NULL,
+								  (char *)NULL);
+		}
+	}
+
+	if ((req_props_info.Mail_users != (char *)NULL) &&
+	    (strcmp(req_props_info.Mail_users,NULL_STR) != 0)) {
+		send_mail(req_props_info.Mail_users,exit_stat);
+	}
+
+	close_status_file();
+
+#ifdef DEBUG
+	fprintf(debug_file,"Exiting with an exit status of %d\n",exit_stat);
+	fclose(debug_file);
+	debug_file = stderr;
+#endif
+	exit(exit_stat);
+}
+
+/*
+ * Malloc X amount of memory.  If we can not malloc the space, report and
+ * error and exit.
+ */
+void *
+xmalloc(int x)
+{
+void	*space;
+
+	if ((space=malloc(x)) == (char *)NULL) {
+		call_exit(EXIT_NO_INIT,XMALLOC,BAD_MALLOC);
+	}
+	return(space);
+}
+
+
+/*
+ * write status of installation to local status file
+ */
+void
+write_status(char * s1, char * s2, char * s3, char * s4)
+{
+        char status_line[STAT_LINE_LEN];
+ 
+        strcpy(status_line, s1);
+        if (s2) {
+                strcat(status_line, COLON_STR);
+                strcat(status_line, s2);
+        }
+        if (s3) {
+                strcat(status_line, COLON_STR);
+                strcat(status_line, s3);
+        }
+        if (s4) {
+                strcat(status_line, COLON_STR);
+                strcat(status_line, s4);
+        }
+        fprintf(status_file, STATUS_LINE, status_line);
+	printf(STATUS_LINE, status_line);
+
+}
+
+/*
+ * get date and time - local time
+ */
+char * get_time()
+{
+        time_t clock;
+        struct tm *local_time;
+        
+        (void) time(&clock);
+        local_time = localtime(&clock);
+        strftime(time_line, sizeof(time_line), TIME_FMT, local_time);
+        return time_line;
+}
+
+
+void
+set_inst_bdir(ADMIN_FILE a)
+{
+static char	env[PATHNAMELENGTH+25];
+
+	if (a.adm_bdir != (char *)NULL) {
+		sprintf(env,ENV_FORMAT,INST_BASE_DIR,a.adm_bdir);
+		if (first_inst_bdir) {
+			putenv(env);
+			first_inst_bdir = FALSE;
+		}
+#ifdef DEBUG
+	fprintf(debug_file, "Setting %s to '%s'\n",INST_BASE_DIR,getenv(INST_BASE_DIR));
+#endif
+	} else {
+		write_status(COULD_NOT_SET_INST_BDIR, a.adm_bdir, (char *)NULL,
+			(char *)NULL);
+	}
+}
+
+void
+set_inst_data_dir(char *s)
+{
+static char	env[PATHNAMELENGTH+25];
+
+	if (s != (char *)NULL) {
+		sprintf(env,ENV_FORMAT,INST_DATA_DIR,s);
+		if (first_inst_data_dir) {
+			putenv(env);
+			first_inst_data_dir = FALSE;
+		}
+#ifdef DEBUG
+	fprintf(debug_file, "Setting %s to '%s'\n",INST_DATA_DIR,getenv(INST_DATA_DIR));
+#endif
+	} else {
+		write_status(COULD_NOT_SET_INST_DDIR, s, (char *)NULL,
+			(char *)NULL);
+	}
+}
+
+short
+open_status_file()
+{
+        if ((status_file=fopen(status_file_name,FOPEN_APPEND))==(FILE *)NULL) {
+                status_file = stderr;
+                write_status(OPEN_STAT_FILE,NO_STATUS_FILE,status_file_name,
+                                                                (char *)NULL);
+		return(FALSE);
+        }
+        /*
+         * We want our writes to be O_SYNC
+         */
+        setbuf(status_file,(char *)NULL);
+	return(TRUE);
+}
+
+void
+close_status_file()
+{
+	fclose(status_file);
+	status_file = stderr;
+}

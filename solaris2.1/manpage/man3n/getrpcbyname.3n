@@ -1,0 +1,145 @@
+.\" @(#)getrpcbyname.3n 1.5 92/05/21 SMI; 
+.TH getrpcbyname 3N "24 Feb 1992"
+.SH NAME
+getrpcbyname, getrpcbynumber, getrpcent, setrpcent, endrpcent \- get RPC entry
+.SH SYNOPSIS
+.B #include <rpc/rpcent.h>
+.LP 
+.B "struct rpcent *getrpcent(void);"
+.LP
+.BI "struct rpcent *getrpcbyname(const char * " name );
+.LP
+.BI "struct rpcent *getrpcbynumber(const int " number );
+.LP
+.BI "void setrpcent(const int " stayopen );
+.LP
+.B "void endrpcent(void);"
+.LP
+.B cc
+.RI "[ " "flag" " \|.\|.\|. ] " "file" " \|.\|.\|."
+.B \-lnsl
+.RI "[ " "library" " \|.\|.\|. ]"
+.SH DESCRIPTION
+.LP
+.BR getrpcbyname(\|) ,
+.B getrpcbynumber(\|)
+and
+.B getrpcent(\|)
+each return a 
+RPC entry.
+.LP
+The entry may come from one of the following sources:
+the RPC file
+(see
+.BR rpc (4)),
+the NIS maps 
+.B rpc.byname 
+and
+.BR rpc.bynumber ,
+and the NIS+ table
+.BR rpc .
+The sources and their lookup order are specified in the
+.B /etc/nsswitch.conf
+file (see
+.BR nsswitch.conf (4)
+for details).
+.LP
+.B getrpcbyname(\|)
+searches for a RPC entry with a given RPC name.
+.LP
+.B getrpcbynumber(\|)
+searches for a RPC entry with a given RPC
+program number.
+.LP
+.B getrpcent(\|)
+enumerates RPC entries:  successive calls
+to
+.B getrpcent(\|)
+return either successive RPC entries or NULL.
+Enumeration may not be supported by some sources.
+.LP
+.B setrpcent(\|)
+``rewinds'' to the beginning of the enumeration of RPC entries.
+If the stayopen flag is non-zero, resources such as
+open file descriptors are not deallocated after each call to
+.B getrpcbynumber(\|)
+and
+.BR getrpcbyname(\|) .
+Calls to
+.B getrpcbyname(\|)
+and
+.B getrpcbynumber(\|)
+may leave the enumeration
+in an indeterminate state, so
+.B setrpcent(\|)
+should be called before the first
+.BR getrpcent(\|) .
+.LP
+.B endrpcent(\|)
+may be called to indicate that RPC processing is
+complete; the system may then close any open RPC file, deallocate
+storage, and so forth.
+It is legitimate, but possibly less efficient,
+to call more RPC routines after
+.BR endrpcent(\|) .
+.LP
+The internal representation of a RPC entry the
+.B rpcent
+structure defined in the header
+.BR <rpc/rpcent.h> ,
+and containing the following members:
+.IP
+.ft 3
+.nf
+	char *r_name;		/* name of server for this rpc program */
+	char **r_aliases;	/* a zero-terminated list of alternate names */
+	long r_number;		/* rpc program number */
+.fi
+.ft 1
+.SH "RETURN VALUES"
+.LP	
+.B getrpcbyname(\|)
+and
+.B getrpcbynumber(\|)
+return a pointer to a
+.B struct rpcent
+if they successfully locate the requested entry; otherwise they
+return NULL.
+.LP	
+.B getrpcent(\|)
+returns a pointer to a
+.B struct rpcent
+if it successfully enumerates an entry; otherwise it returns 
+NULL, indicating the end of the enumeration.
+.SH FILES
+.TP 20
+.PD 0
+.B /etc/rpc
+.TP
+.B /etc/nsswitch.conf
+.PD
+.SH SEE ALSO
+.BR rpcinfo (1M),
+.BR nsswitch.conf (4),
+.BR rpc (4)
+.SH NOTES
+.LP
+All information is contained in a static area, so it must be
+copied if it is to be saved.
+.LP
+Use of 
+.B getrpcent(\|)
+is deprecated; enumeration is well-defined for
+the rpc file and is supported (albeit inefficiently) for NIS
+and NIS+, but in general may not be well-defined.
+The semantics of enumeration are discussed in 
+.BR nsswitch.conf (4).
+.SH BUGS
+.LP
+Programs that call 
+.B getrpcbyname(\|)
+or
+.B getrpcbynumber(\|)
+routines cannot be linked statically since the implementation
+of these routines requires dynamic linker functionality to
+access shared objects at run time.

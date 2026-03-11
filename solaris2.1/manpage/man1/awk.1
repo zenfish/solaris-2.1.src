@@ -1,0 +1,461 @@
+.\" @(#)awk.1 1.28 92/09/26 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.nr X
+.TH awk 1 "26 Sep 1992"
+.tr `
+.SH NAME
+awk \- pattern scanning and processing language
+.SH SYNOPSIS
+.B awk
+[
+.BI \-f program-file
+]
+[
+.BI \-F c
+]
+[
+.I prog
+]
+[
+.I parameters
+]
+.if n .ti +5n
+[
+.IR filename .\|.\|.\
+]
+.SH AVAILABILITY
+.LP
+SUNWesu
+.SH DESCRIPTION
+.IX "awk" "" "\fLawk\fP \(em pattern scanning and processing language"
+.IX "text processing utilities" "pattern scanning and processing language" "" "pattern scanning and processing language \(em \fLawk\fP"
+\f4awk\fP
+scans each input
+.I filename\^
+for lines that match any of a set of patterns specified in
+.IR prog .
+With each pattern in
+.I prog\^
+there can be an associated action that will be performed
+when a line of a
+.I filename\^
+matches the pattern.
+The set of patterns may appear literally as
+.IR prog ,
+or in a file
+specified as
+\f4\-f\f1
+.IR program-file .
+The
+.I prog\^
+string should be enclosed in single quotes
+\f1(\f4\(fm\f1)
+to protect it from the shell.
+.PP
+.I Parameters,\^
+in the form 
+.I x\^
+=.\|.\|.\ 
+.I y\^
+=.\|.\|.\ etc., may be passed to
+.B awk.\^
+.PP
+Files are read in order;
+if there are no files, the standard input is read.
+The file name
+\f4\-\f1
+means the standard input.
+Each line is matched against the
+pattern portion of every pattern-action statement;
+the associated action is performed for each matched pattern.
+This means that the variable is not available for the
+.SM BEGIN
+pattern.
+.PP
+An input line is made up of fields separated by white space.
+(This default can be changed by using
+the
+.BI \-F c
+option or
+.BR FS ;
+see below).
+The fields are denoted
+\f4$1\f1,
+\f4$2\f1,
+\&.\|.\|.\|;
+\f4$0\f1
+refers to the entire line.
+.SH OPTIONS
+.TP 20
+.BI \-f " program-file"
+.B awk
+uses the set of patterns it reads from 
+.IR program-file .
+.TP
+.BI \-F c
+Use the character
+.I c
+as the field separator (FS)
+character.  See the discussion of
+.B FS
+below.
+.SH USAGE
+.PP
+A pattern-action statement has the form:
+.PP
+.ss 18
+.RS
+pattern { action }
+.RE
+.ss 12
+.PP
+A missing action means print the line;
+a missing pattern always matches.
+An action is a sequence of statements.
+A statement can be one of the following:
+.RS
+.TP 20
+.PD 0
+\fBif (\fR \fIconditional\fR \fB)\fR \fIstatement\fR [ \fBelse\fR \fIstatement\fR ]
+.TP
+\fBwhile (\fR \fIconditional\fR \fB)\fR \fIstatement\fR
+.TP
+\fBfor (\fR \fIexpression\fR \fB;\fR \fIconditional\fR \fB;\fR \fIexpression\fR
+\fB)\fR \fIstatement\fR
+.TP
+.B break
+.TP
+.B continue
+.TP
+\fB{\fR [ \fIstatement\fR ] .\|.\|.\fB}\fR
+.TP
+.IB variable "=" expression
+.TP
+\fBprint\fR [ \fIexpression-list\fR ] [ \fB> \fIexpression\fR ]
+.TP
+\fBprintf\fR \fIformat\fR [ \fB,\fR \fIexpression-list\fR ] [ \fB> \fIexpression\fR ]
+.TP
+.B next
+skip remaining patterns on this input line
+.TP
+.B exit
+skip the rest of the input
+.PD
+.RE
+.ss 12
+.PP
+Statements are terminated by
+semicolons, new-lines, or right braces.
+An empty expression-list stands for the whole line.
+Expressions take on string or numeric values as appropriate,
+and are built using the operators
+\f4+\f1,
+\f4\-\f1,
+\f4\(**\f1,
+\f4/\f1,
+\f4%\f1,
+and concatenation (indicated by a blank).
+The
+.B
+C
+operators
+\f4++\f1,
+\f4\-\-\f1,
+\f4+=\f1,
+\f4\-=\f1,
+\f4\(**=\f1,
+\f4/=\f1,
+and
+\f4%=\f1
+are also available in expressions.
+.br
+.ne 4
+Variables may be scalars, array elements
+(denoted
+x[i])
+or fields.
+Variables are initialized to the null string.
+Array subscripts may be any string,
+not necessarily numeric;
+this allows for a form of associative memory.
+String constants are quoted (\f4"\fP).
+.PP
+The
+.B print\^
+statement prints its arguments on the standard output
+(or on a file if
+\f4>\f2expr\^\f1
+is present), separated by the current output field separator,
+and terminated by the output record separator.
+The
+\f4printf\fP
+statement formats its expression list according to the format
+(see
+.BR printf (3S)).
+.PP
+The built-in function
+.B length\^
+returns the length of its argument
+taken as a string,
+or of the whole line if no argument.
+There are also built-in functions
+.BR exp ,
+.BR log ,
+.BR sqrt ,
+and
+.BR int .
+The last truncates its argument to an integer;
+.IR substr ( s , `m ,\c
+.IR `n )
+returns the
+.IR n -character
+substring of
+.I s\^
+that begins at position
+.IR m .
+The function
+.B sprintf
+.RI ( fmt , expr , expr
+, .\|.\|. )
+formats the expressions
+according to the
+.BR printf (3S)
+format given by
+.I fmt\^
+and returns the resulting string.
+.PP
+Patterns are arbitrary Boolean combinations
+(
+\f4!\f1,
+\(bv\^\(bv,
+\f4&&\f1,
+and parentheses) of
+regular expressions and
+relational expressions.
+Regular expressions must be surrounded
+by slashes and are as in
+.BR egrep (1).
+Isolated regular expressions
+in a pattern apply to the entire line.
+Regular expressions may also occur in
+relational expressions.
+A pattern may consist of two patterns separated by a comma;
+in this case, the action is performed for all lines
+between an occurrence of the first pattern
+and the next occurrence of the second.
+.PP
+A relational expression is one of the following:
+.PP
+.ss 18
+.RS
+expression matchop regular-expression
+.br
+expression relop expression
+.RE
+.ss 12
+.PP
+where a relop is any of the six relational operators in C,
+and a matchop is either
+\f4~\f1
+(for
+.IR contains )
+or
+\f4!~\f1
+(for
+.IR "does not contain" ).
+A conditional is an arithmetic expression,
+a relational expression,
+or a Boolean combination
+of these.
+.PP
+The special patterns
+.SM BEGIN
+and
+.SM END
+may be used to capture control before the first input line is read
+and after the last.
+.SM BEGIN
+must be the first pattern,
+.SM END
+the last.
+.PP
+A single character
+.I c\^
+may be used to separate the fields by starting
+the program with:
+.PP
+.RS
+.ft 3
+\s-1BEGIN\s+1 { \s-1FS\s+1 = \f2c\^\fP }
+.ft 1
+.RE
+.PP
+or by using the
+\f4\-F\f2c\^\f1
+option.
+.PP
+Other variable names with special meanings
+include
+.SM NF\*S,
+the number of fields in the current record;
+.SM NR\*S,
+the ordinal number of the current record;
+.SM FILENAME\*S,
+the name of the current input file;
+.SM OFS\*S,
+the output field separator (default blank);
+.SM ORS\*S,
+the output record separator (default new-line);
+and
+.SM OFMT\*S,
+the output format for numbers (default
+\f4%.6g\f1).
+.PP
+.SH EXAMPLES
+Print lines longer than 72 characters:
+.PP
+.ss 18
+.RS
+.ft 3
+length > 72
+.ft 1
+.RE
+.ss 12
+.PP
+Print first two fields in opposite order:
+.PP
+.ss 18
+.RS
+.ft 3
+{ print $2, $1 }
+.ft 1
+.RE
+.ss 12
+.PP
+Add up first column, print sum and average:
+.PP
+.ss 18
+.RS
+.ft 3
+	{ s += $1 }
+.br
+\s-1END\s+1	{ print "sum is", s, " average is", s/\s-1NR\s+1 }
+.ft 1
+.RE
+.ss 12
+.PP
+Print fields in reverse order:
+.PP
+.ss 18
+.RS
+.ft 3
+{ for (i = \s-1NF\s+1; i > 0; \-\-i) print $i }
+.ft 1
+.RE
+.ss 12
+.PP
+Print all lines between start/stop pairs:
+.PP
+.ss 18
+.RS
+.ft 3
+/start/, /stop/
+.ft 1
+.RE
+.ss 12
+.PP
+Print all lines whose first field is different from previous one:
+.PP
+.ss 18
+.RS
+.ft 3
+$1 != prev { print; prev = $1 }
+.ft 1
+.RE
+.ss 12
+.PP
+Print file, filling in page numbers starting at 5:
+.PP
+.ss 18
+.RS
+.ft 3
+/Page/ { $2 = n++; }
+       { print }
+.ft 1
+.RE
+.ss 12
+.PP
+     command line:
+.BI "  awk \-f" " program  n=5  input"
+.SH ENVIRONMENT
+.LP
+If any of the
+.SB LC_*
+variables (
+.SB "LC_CTYPE, LC_MESSAGES, LC_TIME, LC_COLLATE, LC_NUMERIC,"
+and
+.SB LC_MONETARY
+) (see
+.BR environ (5))
+are not set in the environment, the operational behavior of
+.B awk 
+for each corresponding locale category is determined by
+the value of the 
+.SB LANG
+environment variable. If
+.SB LC_ALL
+is set, its contents are used to override both the
+.SB LANG
+and the other 
+.SB LC_* 
+variables.  If none of the
+above variables is set in the environment, the "C"  (U.S
+style)
+locale determines how
+.B awk 
+behaves. 
+.TP
+.SB LC_CTYPE
+determines how
+.B awk 
+handles characters. When
+.SB LC_CTYPE
+is set to a valid value,
+.B awk
+can display and handle text and
+filenames containing valid characters for that locale.
+.B awk
+can display and handle Extended Unix Code (EUC) characters where any 
+character can be 1, 2, or 3 bytes wide.
+.B awk
+can also handle
+EUC characters of 1, 2, or more column widths. In the
+"C" locale, only characters from ISO 8859-1 are valid.
+.TP 
+.SB LC_MESSAGES
+determines how diagnostic and informative messages
+are presented. This includes the language and style of the
+messages,
+and the correct form of affirmative and negative responses.
+In
+the "C" locale, the messages are presented in the default form
+found in the program itself (in most cases, U.S/English).
+.SH SEE ALSO
+.BR grep (1),
+.\".BR lex (1),
+.BR nawk (1),
+.BR sed (1),
+.BR printf (3S),
+.BR environ (5)
+.SH NOTES
+Input white space is not preserved on output if fields are involved.
+.br
+There are no explicit conversions between numbers and strings.
+To force an expression to be treated as a number add 0 to it;
+to force it to be treated as a string concatenate the
+null string
+(\f4"\^"\fP) to it.
+.tr ``
+.\"	@(#)awk.1	6.2 of 9/2/83
+.\".Ee

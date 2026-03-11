@@ -1,0 +1,90 @@
+# @(#)Makefile.customer	1.6 92/08/26
+#
+# Copyright (c) 1990-91 Sun Microsystems, Inc.
+#
+# This file is a product of Sun Microsystems, Inc. and is provided for
+# unrestricted use provided that this legend is included on all tape
+# media and as a part of the software program in whole or part.  Users
+# may copy or modify this file without charge, but are not authorized to
+# license or distribute it to anyone else except as part of a product
+# or program developed by the user.
+#
+# THIS FILE IS PROVIDED AS IS WITH NO WARRANTIES OF ANY KIND INCLUDING THE
+# WARRANTIES OF DESIGN, MERCHANTIBILITY AND FITNESS FOR A PARTICULAR
+# PURPOSE, OR ARISING FROM A COURSE OF DEALING, USAGE OR TRADE PRACTICE.
+#
+# This file is provided with no support and without any obligation on the
+# part of Sun Microsystems, Inc. to assist in its use, correction,
+# modification or enhancement.
+#
+# SUN MICROSYSTEMS, INC. SHALL HAVE NO LIABILITY WITH RESPECT TO THE
+# INFRINGEMENT OF COPYRIGHTS, TRADE SECRETS OR ANY PATENTS BY THIS FILE
+# OR ANY PART THEREOF.
+#
+# In no event will Sun Microsystems, Inc. be liable for any lost revenue
+# or profits or other special, indirect and consequential damages, even
+# if Sun has been advised of the possibility of such damages.
+#
+# Sun Microsystems, Inc.
+# 2550 Garcia Avenue
+# Mountain View, California  94043
+
+# delete the -K PIC if you only want the unshared library:
+CFLAGS = -xF -K PIC -O -DSVR4 -I. -I$(DESTDIR)/include -I$(OPENWINHOME)/include
+CPSFLAGS =
+
+TARGET = libwire.a
+SHARED = libwire.so.1
+
+CFILES = connection.c error.c synch.c tag.c token.c util.c
+	
+CPSFILES = synch_cps.cps connection_cps.cps
+
+PUBLICHEADERS = wire.h wire_types.h
+
+PRIVATEHEADERS = wire_private.h
+	
+OBJECTS = ${CFILES:.c=.o}
+
+CPS_OUT_FILES =	${CPSFILES:.cps=.h}
+
+ALL_DEST = $(DESTDIR)/lib $(DESTDIR)/include/NeWS/wire $(DESTDIR)/client/wire
+
+all:	NeWS $(TARGET)
+
+NeWS:
+	-ln -s .. NeWS
+
+$(TARGET): $(OBJECTS)
+	rm -f $(TARGET)
+	ar qv $(TARGET) $(OBJECTS)
+#	ranlib $(TARGET)
+
+$(SHARED): $(OBJECTS)
+	rm -f $(SHARED)
+	ld -G -ztext -h$(SHARED) -o $(SHARED) $(OBJECTS)
+
+install_headers: $(DESTDIR)/include/NeWS/wire
+	install -m 444 $(PUBLICHEADERS) $(DESTDIR)/include/NeWS/wire
+
+install: install_headers $(TARGET) $(ALL_DEST)
+	install -m 644 $(TARGET) $(DESTDIR)/lib
+#	ranlib -t $(DESTDIR)/lib/$(TARGET)
+	install -m 444 Makefile $(CFILES) $(CPSFILES) $(PUBLICHEADERS) \
+		$(PRIVATEHEADERS) Makefile $(DESTDIR)/client/wire
+
+$(ALL_DEST): $(DESTDIR)
+	-install -d -m 775 $@
+	test -d $@
+
+clean:
+	rm -f $(OBJECTS) $(CPS_OUT_FILES) $(TARGET) core *~ *.BAK libwire.so.1
+
+tags:
+	ctags *.[ch]
+	
+connection.o:	connection.c connection_cps.h
+
+synch.o:	synch.c synch_cps.h
+
+.KEEP_STATE:

@@ -1,0 +1,73 @@
+'\" t
+.\" @(#)scsi_device.9s 1.9 92/09/17 SMI;
+.TH scsi_device 9S "17 Sep 1992"
+.SH NAME
+scsi_device \- SCSI device structure 
+.SH SYNOPSIS
+.ft 3
+#include <sys/scsi/scsi.h>
+.ft
+.SH "INTERFACE LEVEL"
+.LP
+SPARC architecture specific (SPARC DDI).
+.SH DESCRIPTION
+.LP
+The
+.BR scsi_device
+structure stores common information about each SCSI logical
+unit, including pointers to areas that contain both
+generic and device specific information. There is one
+.BR scsi_device
+structure for each logical unit attached to the system.
+.SH "STRUCTURE ELEMENTS"
+.ft 3
+.TS
+lw lw lw.
+struct scsi_address	sd_address;	/* target/lun address */
+dev_info_t	*sd_dev;	/* Cross-reference to our dev_info_t */
+kmutex_t	sd_mutex;	/* Mutex for this device */
+struct scsi_inquiry	*sd_inq;	/* scsi_inquiry data structure */
+struct scsi_extended_sense	*sd_sense;	/* extended request sense buffer */
+caddr_t	sd_private;	/* Target drivers private data */
+.TE
+.ft 
+.LP
+.BR sd_address
+contains the routing information that the target driver copies into
+a
+.BR scsi_pkt (9S)
+structure. The SCSA library routines use this information to determine which
+host adapter and SCSI bus a command is intended for. 
+.LP
+.BR sd_dev
+is a pointer to the corresponding
+.B dev_info
+structure.
+.LP
+.BR sd_mutex
+is a mutual exclusion lock for this device. It is be used to serialize
+uccess to a device. See
+.BR mutex (9F).
+.LP
+.BR sd_inq
+is initially NULL (zero). After executing
+.BR scsi_slave (9F)
+this field contains the inquiry data
+associated with the particular device.
+.LP
+.BR sd_sense
+is initially NULL (zero). After executing a
+.SM REQUEST SENSE
+command, this field contains the sense information
+associated with the particular device.
+.LP
+.BR sd_private
+is reserved for the use of target drivers and should generally be used
+to point to target specific data structures.
+.SH SEE ALSO
+.BR makecom (9F),
+.BR mutex (9F),
+.BR scsi_slave (9F),
+.BR scsi_pkt (9S)
+.LP
+.TZ DRIVER

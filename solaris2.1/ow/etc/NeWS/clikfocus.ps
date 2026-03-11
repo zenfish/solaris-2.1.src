@@ -1,0 +1,116 @@
+% Copyright (c) 1989, Sun Microsystems, Inc.  RESTRICTED RIGHTS LEGEND:
+% Use, duplication, or disclosure by the Government is subject to
+% restrictions as set forth in subparagraph (c)(1)(ii) of the Rights in
+% Technical Data and Computer Software clause at DFARS 52.227-7013 and
+% in similar clauses in the FAR and NASA FAR Supplement.
+%	@(#) clikfocus.ps 23.4 92/05/06
+%
+%  click_focus.ps: implement a click-to-type model of input focus
+
+/ClickFocus [ClassFocus ClassFullScreenInterest] [ ]
+classbegin
+
+% Defaults:
+
+% Class variables:
+
+    %	We don't need the full Notify/Dependent regalia here, but we
+    %	will need an interest that can turn off the fullscreen access.
+    %	It will get defined in makeinterests.
+    %
+    /DependentInterest	null	def
+
+
+% Methods:
+
+    %	Override:
+    %	Create the InterestName and InterestAction;
+    %	then let ClassFocus build the interests.
+    %
+    /makeinterests { %  - => interest interest
+	/DependentInterest
+	    null
+	    1 dict dup begin
+		/UpTransition /CleanUp self buildsend def
+	    end
+	    false /new ClassInterest send dup begin
+		/Synchronous true def
+		/Priority
+		  /FocusManagerPriority ClassInterest send
+		    def
+	    end				store
+
+	/InterestName dictbegin
+	    UserProfile /SetFocus get
+		/ClickSet self buildsend def
+	    UserProfile /RestoreFocus get
+		/ClickRestore self buildsend def
+	dictend store
+	/InterestAction /DownTransition store
+	/makeinterests super send
+    } def
+
+	
+
+    %	Override:
+    %	Get rid of the circular ref in InterestName,
+    %	and deactivate the button interests.
+    %	
+    /destroyinterests { %  - => -
+	/destroy DependentInterest send
+	InterestName cleanoutdict
+	/destroyinterests super send
+    } def
+
+%   Utilities
+
+    /CleanUp { %  ev  =>  -
+	pop
+	/deactivate DependentInterest send
+	/deactivatefullscreen self send
+	unblockinputqueue
+    } def
+
+    /ClickSet { %  ev  =>  -
+	dup /SetUpDependent self send
+	/activatefullscreen self send
+	unblockinputqueue
+	false DoEvent
+    } def
+
+    /ClickRestore { %  ev  =>  -
+	dup /SetUpDependent self send
+	/activatefullscreen self send
+	unblockinputqueue
+	true DoEvent
+    } def
+
+    /DoEvent { %  ev restore?  =>  -
+	exch /Canvas get				%  restore? cv
+	/inhibitfocus? self send {
+	    pop pop					%
+	} {						%  restore? cv
+	    dup /currentfocus self send ne {
+		lasteventtime				%  restore? cv time
+		3 -1 roll SetAndNotify			%
+	    } {		% client already has focus	%  restore? cv
+		pop pop					%
+	    } ifelse					%
+	} ifelse
+    } def
+
+    /SetUpDependent { %  ev  => -
+	/Name get
+	DependentInterest begin
+	    /Name exch def
+	    Process null eq
+	end {
+	    DependentInterest /addclient GlobalEventMgr send
+	} {
+	    nullevent /activate DependentInterest send
+	} ifelse
+    } def
+
+classend def
+
+	

@@ -1,0 +1,978 @@
+% Copyright (c) 1989, Sun Microsystems, Inc.  RESTRICTED RIGHTS LEGEND:
+% Use, duplication, or disclosure by the Government is subject to
+% restrictions as set forth in subparagraph (c)(1)(ii) of the Rights in
+% Technical Data and Computer Software clause at DFARS 52.227-7013 and
+% in similar clauses in the FAR and NASA FAR Supplement.
+%
+%     @(#)class.ps 23.19 92/05/06 
+%
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%									    %%
+%%			POSTSCRIPT OBJECT MODEL.			    %%
+%%									    %%
+%%   In PostScript, we build objects as dictionaries that may be the	    %%
+%%   targets of messages.  The server provides a primitive, 'send', for	    %%
+%%   sending these messages.						    %%
+%%									    %%
+%%   Objects may be one of three types: instances, classes, or metaclasses. %%
+%%									    %%
+%%   Instances are created by sending /new to a class.  This class must be  %%
+%%   a descendant of ClassObject, to be able to generate instances.	    %%
+%%									    %%
+%%   Classes are created by sending /newclass to a metaclass, itself a	    %%
+%%   class, descendant of SystemClass.					    %%
+%%									    %%
+%%   Metaclasses may be thought of as class "types".  Actions common to	    %%
+%%   sets of classes should be encapsulated in the metaclass.		    %%
+%%									    %%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%
+%			    METHOD COMPILER
+%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+%   All methods in a class are compiled to make them more efficient.
+%   We start by defining the method compiler so it is available when
+%   defining the SystemClass metaclass, the root of the object system.
+
+% Build a dict to be used by method compilation:
+/MethodCompileDict dictbegin
+
+    % Find start of super chain used by method compiler.
+    % If compiling in an instance, return self, otherwise
+    % return the current class.
+    /SuperSendSeed { % - => class ; get start of super chain
+	/ParentDictArray where pop
+	dup /ClassName known {soften} {pop /self cvx} ifelse
+    } def
+
+    % Define both the name and operator version of an operator name.
+    % Note: "put" rather than "def" to avoid executing code within the scope
+    % of "Temp".  This is to avoid accidentally using tokens in temp that are
+    % bound compiler directives rather than "themselves".  Because "end"
+    % is redefined to do something in the method compiler; Temp begin .. end
+    % will fail!
+    /OperatorPut { % dict key val => dict
+	exch 3 copy cvx exch put		% dict val key
+	dup where {				% dict val key [dict']
+	    exch get				% dict val key'(operator form)
+	    dup type /operatortype eq {		% dict val key'
+		3 copy exch put			% dict val key'
+	    } if				% dict val key|key'
+	} if
+	pop pop
+    } def
+
+    /Temp 2 dict /self null OperatorPut def
+    /CompileSend { % ...(self|super) 'send' => ...
+	//Temp 2 index known {
+	    % Optimize "self send", except if within a begin/end context.
+	    %
+	    % The "xcheck" below is to make sure operators like "ifelse"
+	    % are not confused for method names like /foo.  This is only
+	    % required when autobinding is off. The test is:
+	    %    condition {/method1} {/method2} ifelse self send
+	    % should produce
+	    %    {/method1} {/method2} ifelse cvx exec
+	    % not
+	    %    {/method1} {/method2} ifelse
+	    MethodCompilerDictLevel 0 le {
+		/Unchanged? false store
+		pop pop
+		dup type /nametype eq 1 index xcheck not and
+		{cvx} {{cvx exec} aload pop} ifelse
+	    } if
+	} {
+	    1 index /super eq {
+		/Unchanged? false store
+		pop pop
+		SuperSendSeed /supersend load
+		dup isarray? {
+		    pop /supersend cvx              % PostScript version
+		} if
+		MethodCompilerDictLevel 0 gt {
+		    % I think this works even if the method is recompiled?
+		    2 array astore cvx {self send} aload pop
+		} if
+	    } if
+	} ifelse
+    } def
+
+    /CompileSuperSend { % ... class 'supersend' => ... thisclass 'supersend'
+	/Unchanged? false store
+	exch pop SuperSendSeed exch
+    } def
+    
+    /CompileDictBegin { % - => -
+	/MethodCompilerDictLevel MethodCompilerDictLevel 1 add store
+    } def
+    
+    /CompileDictEnd { % - => -
+	/MethodCompilerDictLevel MethodCompilerDictLevel 1 sub store
+    } def
+    
+    /CompileLocalDicts { % num 'SetLocalDicts' => -
+	/Unchanged? false store
+	pop /MethodCompilerDictLevel exch store
+    } def
+    
+    /CompilePromote { % ... 'promote' => ... 'def'
+	MethodCompilerDictLevel 0 le {
+	    /Unchanged? false store
+	    pop /def load
+	} if
+    } def
+    
+    % methodcompile: Crack open the methods and fix for "super send",
+    %		     "self send", "promote".
+    %	/keyword self send	=> keyword (if no extra dicts on stack)
+    %	<other> self send	=> <other> cvx exec (ditto)
+    %	<any> super send	=> <any> class supersend
+    %	<any> supersend		=> currentclass supersend
+    %	promote			=> def (if no extra dicts on stack)
+    %
+    % Note: The reason for the "<any> supersend" translation is to handle
+    %	    the following case:
+    %
+    %		/foo ClassObject [] classbegin
+    %		    /bar {
+    %			/baz { /zot self send } /installmethod glorp send
+    %		    } def
+    %		    ...
+    %		classend def
+    %
+    %	    The `/zot self send' will initially be compiled into `/zot foo
+    %	    supersend' when /bar is methodcompiled during the definition of
+    %	    /foo; but the subsequent /installmethod will then convert the
+    %	    `foo supersend' into `self supersend' when sent to glorp.
+    %
+    %	    It could also be used when copying methods from one class to
+    %	    another:
+    %
+    %		/ClassFoo ClassObject [] classbegin
+    %		    ClassBar { def } forall
+    %   	classend def
+    %
+    %	    Note that this does make it impossible to explicitly use supersend
+    %	    to skip an intervening superclass within a method.
+    %
+    % Also note that /methodcompile can be used as a pseudo-method:
+    %	    {..} /methodcompile FooClass send
+    % will compile {..} for FooClass. (It returns the new executable array)
+    
+    % The method compiler's token dict.
+	/Temp 20 dict 
+	/send		//CompileSend		OperatorPut
+	/supersend	//CompileSuperSend	OperatorPut
+	/begin		//CompileDictBegin	OperatorPut
+	/end		//CompileDictEnd	OperatorPut
+	/SetLocalDicts	//CompileLocalDicts	OperatorPut
+	/dictbegin	//CompileDictBegin	OperatorPut
+	/dictend	//CompileDictEnd	OperatorPut
+	/promote	//CompilePromote	OperatorPut
+    def
+
+    % Parse an array for tokens in the Temp dict.  Execute associated
+    % proc from dict if token found.
+    /MethodCompile { % method => newmethod
+	dup xcheck exch				% cvx? proc
+	dup type /packedarraytype eq exch	% cvx? pack? proc
+	mark exch {				% cvx? pack? mark .. token
+	    dup isarray? {
+		MethodCompile
+	    } {
+		//Temp 1 index known {
+		    % don't change "/promote foo send" into "def foo send"
+		    dup xcheck {
+			//Temp 1 index get exec
+		    } if
+		} if
+	    } ifelse
+	} forall				% cvx? pack? mark ...
+	counttomark dup 3 add -1 roll {		% cvx? mark ... size pack?
+	    packedarray
+	} {
+	    array astore
+	} ifelse				% cvx? mark newarray
+	exch pop exch { cvx } if		% newproc
+    } def
+
+dictend def		    % End of MethodCompileDict
+
+%   METHOD COMPILATION UTILITIES
+
+/methodcompile { % method => newmethod
+    //MethodCompileDict begin
+	/MethodCompilerDictLevel 0 def
+	/Unchanged? true def
+	dup MethodCompile		% method newmethod
+	Unchanged? not {exch} if
+	pop
+    end
+} def
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%
+%			    SYSTEM METACLASS
+%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+% Every orphan class (or root class) must have a collection of methods.
+% Note that this includes both SystemClass and ClassObject as well so
+% there is no need to repeat these methods in there.
+% We don't do method compilation here to make sure they are compiled in
+% the proper context, i.e., when installed in a root class.
+
+/RootMethods dictbegin
+    % WARNING: /cleanoutclass is very dangerous.  It shouldn't
+    % call 'super' or it will clean them as well.
+    /cleanoutclass {self /emptyclass MetaClass send pop} def
+    
+    % Methods to deal with class information
+    /class? { self /ClassName known } def % - => bool ;true if I'm a class.
+    /classname { ClassName } def % - => name ;return my class name.
+    /class { /ClassName where pop } def % - => class; return my class object.
+    /metaclass? {		% - => bool; true if I'm a metaclass.
+	self /descendantof? SystemClass send
+    } def
+    /metaclassname {		% - => name; return my metaclass name.
+	MetaClass /ClassName get
+    } def 
+    /metaclass { MetaClass } def % - => dict ;return my metaclass.
+    /subclasses { SubClasses } def % - => array ;return subclass array.
+    % Note that we may not return a reference to the classes actual
+    % ParentDictArray, but a newly created array (in the case of instances).
+    /superclasses { % - => array ;return inheritance array.
+	ParentDictArray
+	dup type /dicttype eq {
+	    dup /ParentDictArray get
+	    exch 1 array astore append
+	} if
+    } def
+    /instanceof? { % obj => bool ; true if obj is ins of my class.
+	/classname exch send ClassName eq	% bool
+    } def
+    % Test if obj is instance of my class or any of my subclasses
+    /descendantof? { % obj => bool
+	/class exch send /class self send 2 copy eq {   % obj-class our-class
+	    pop pop true
+	} {
+	    exch /ParentDictArray get exch arraycontains?
+	} ifelse
+    } def
+    % Test if object can respond to method.
+    /understands? { % keyword => bool ; true if obj defines keyword.
+	where dup {exch pop} if
+    } def
+    
+    % Install a method in the object.  Method compiles the proc for this
+    % object, thus "self" and "super" handled.  Generally used
+    % to install an "instance method".  Also often used to install a
+    % revision to a method during debugging.
+    /installmethod { % name proc => -; compile and install a new method.
+	/methodcompile self send def
+    } def
+    % /doit: compile & execute proc; generally sent to instance, not class.
+    /doit { % <args> proc => <results>
+	/methodcompile self send exec
+    } def
+    
+    % Routines to handle promotion of defaults to instance vars.
+    % promote: promote a class variable to an instance variable.
+    % promoted?: check if the variable is an instance variable.
+    % ?promote: promote variable if it differs from the class version.
+    % unpromote: remove variable from instance vars.
+    /promote {self 3 1 roll put} def % name object => -
+    /promoted? {self exch known} def % name => bool
+    /unpromote {self exch undef} def % name => -; instance var name removed
+    /?promote { % name object => -
+	% Note: the value of the variable is determined by /send because
+	% it may be executable.
+	2 copy exch self send eq {pop pop} {/promote self send} ifelse
+    } def
+dictend def			    % End of RootMethods
+    
+%   Actual definition of SystemClass
+
+/SystemClass dictbegin
+
+    % Due to bootstrapping problems, we can't use classbegin/classend
+    % so we do their work from scratch here.
+
+    % We will first pretend classbegin was called on us ...
+    /SubClasses nullarray def
+    /MetaClass currentdict soften def	    % This is the mother class
+    /ClassName /SystemClass def
+    /ParentClasses nullarray def
+    /ParentDictArray nullarray def
+
+    % Note that "instance variables" in metaclasses are really
+    % "default class variables" to be present in every class generated
+    % by this metaclass.
+    % 
+    % Also, note that although InstanceVars is empty here, we do add some
+    % entries on every class, namely /ClassName, /SubClasses and /MetaClass.
+    /InstanceVars nulldict def
+
+    % Finally, this is a root class ...
+    //RootMethods {def} forall
+
+    %	    INTERNAL METHODS
+
+    %   CreateParentDictArray operates in the context of a class,
+    %	and returns the ParentDictArray for that class.  If the class
+    %	has no ParentClasses, the ParentDictArray is nullarray.
+    %	With a single parent class, it is [<super's parents> super].
+    %	For multiple parent classes, a hairy shuffle is required.
+    %
+    %   In the past, it used to attempt to propagate any inheritance
+    %	changes by sending /CreateParentDictArray to all SubClasses
+    %	found (useful when re-using a class).  As it was noted, we
+    %	didn't do the full job and propagate instance variable changes,
+    %	for example.  We no longer attempt this.
+    /CreateParentDictArray {
+	ParentClasses dup length {
+	    0		{pop nullarray}
+	    1		{0 get dup /ParentDictArray get [3 -1 roll] append}
+	    /Default	{ShuffleSuperClasses}
+	} case
+    } def
+
+    %   ShuffleSuperClasses Finds an order for the superclasses of a class
+    %   which multiply inherits, and thereby creates the ParentDictArray.
+    %   It builds a linked list in a dict to construct the order, starting
+    %   with the superclasses mentioned explicitly in the superclasses array.
+    %   0 is defined to the head of the list; each element is defined to its
+    %   successor; and the last is defined to null.  Then it works through
+    %   the ancestors of those classes, inserting them into the array in a
+    %   correct position.  Ancestors are handled in root-to-leaf order
+    %   within first-to-last order on the supers.  When the order has been
+    %   determined, the elements of the list are copied into an array, in
+    %   root-to-leaf order, and the dict is discarded.
+    /ShuffleSuperClasses { % [supers] => [parent-dicts]
+	growabledict begin		    %  the list, plus some locals
+	    dup arrayreverse 0 exch aload   %  [sups] 0 sup-n .. sup-0 [rev-ed]
+	    null exch length 1 add {	    %  [sups] 0 sup-n .. sup-0 0
+		2 copy def pop
+	    } repeat pop		    %  [sups]
+	    /LastSuper null store {
+		/CurrentClass 0 store	    %  sup (one from the array)
+		dup /ParentDictArray get {  %  sup anc
+		    currentdict 1 index known {
+			CurrentClass {	    %  sup anc CC; validate ancestor
+			    dup LastSuper eq { BadOrder } if
+			    2 copy eq {pop exit} if
+			    load dup null eq { BadOrder } if
+			} loop
+		    } {			    %  sup anc (unknown; splice it in)
+			dup CurrentClass load def
+			CurrentClass 1 index def
+		    } ifelse
+		    /CurrentClass exch store % sup
+		} forall		    %  sup
+		/LastSuper exch store
+	    } forall	%  list is complete; now turn it into an array
+	    [0 {load dup null eq {exit} if dup} loop pop]	%  PDA
+	end				    % discard the list-dict
+    } def
+
+    %    Report an apparent error in superclass structure.  Note that in some
+    %    weird cases (typically, when the client has already specified an
+    %    order among some of the ancestors), the shuffle may barf when a valid
+    %    order exists.  The client can always specify the order completely in
+    %    this case; the diagnostics generated here should help in finding
+    %    that order.  After printing the diagnostics, this routine executes
+    %    an intentionally undefined name, in order to induce an error.
+    /BadOrder { % class ancestor superclass => -error-
+	console
+	(Bad superclass order in definition of class %.\nSupers requested:\n)
+	[ClassName] fprintf
+	SubClasses {
+	    console (% ) [4 -1 roll /ClassName get] fprintf
+	} forall
+	console (\nAncestors processed:\n) writestring
+	0 {
+	    load dup null eq {
+		console (\n) writestring pop exit
+	    } {
+		console (% ) [ 3 index /ClassName get] fprintf
+	    } ifelse
+	} loop
+	console
+	(%, as ancestor of %, conflicted with previous placement of/by %\n)
+	[4 index /ClassName get 6 index /ClassName get
+	5 index null eq {CurrentClass} {LastSuper} ifelse /ClassName get
+	] fprintf
+	SuperClassOrderError		% purposely undefined
+    } def
+
+    % Utility to check if an object is compound ins var.
+    /Temp 10 dict dup begin
+	/stringtype	    dup def
+	/arraytype	    dup def
+	/packedarraytype    dup def
+	/dicttype	    dup def
+	
+	/canvastype	    dup def
+	/eventtype	    dup def
+	/processtype	    dup def
+    end def
+    /CompoundInsVar? { % obj => bool
+	//Temp 1 index truetype known {
+	    wcheck
+	} {
+	    pop false
+	} ifelse
+    } def
+    currentdict /Temp undef
+
+    %	    SUBCLASSER METHODS
+
+    /SetAncestry {  % superclasses class => class
+	begin
+	    % Convert ParentClasses to an array; null -> []
+	    dup isarray? not {[exch dup null eq {pop} if]} if
+	    /ParentClasses exch def
+
+	    %  Figure the order of all the superclasses of this class.
+	    CreateParentDictArray
+	    /ParentDictArray exch def
+
+	    % Add me to my ParentClasses' SubClasses list:
+	    ParentClasses {			    % class
+		/SubClasses 2 copy get		    % class /SubClasses array
+		dup currentdict arraycontains? {    % only add if not there!
+		    pop pop pop
+		} {
+		    [currentdict soften] append put
+		} ifelse
+	    } forall
+	currentdict end
+    } def
+	
+    /GetAncestry { % class => superclass(es)
+	/ParentDictArray get
+    } def
+
+    /AddInstanceVars {	% newinsvars class => class
+	begin
+	    %  First convert array to dict.
+	    dup isarray? {
+		dup length 0 eq {pop nulldict} {
+		    dictbegin
+			{null def} forall
+		    dictend
+		} ifelse
+	    } if			% newIVdict
+	    
+	    %  Make /InstanceVars: the sum of all super class's instance vars.
+	    /InstanceVars exch dictbegin	% /InstanceVars newIVdict
+		ParentClasses {/InstanceVars get {def} forall} forall
+		{			% uniquename value
+		    currentdict 2 index known {
+			console (%: % is duplicate instance variable.\n)
+			[ClassName 5 index] fprintf
+		    } if
+
+		    dup CompoundInsVar? {
+			console
+(Class %'s instance variable % may not be initialized
+to a writable version of a compound object; it should be made readonly.
+If it should be writable and shared, make it a class variable.  If each
+instance should have its own writable copy, set the value in NewInit.
+)
+			[ClassName 5 index] fprintf
+		    } if
+		    def			% Define the instance variable
+		} forall
+	    dictend def
+
+	    % Check for redefined class to have correct ins vars:
+	    currentdict /OldInsVars known {
+		dictbegin
+		    OldInsVars {def} forall
+		    InstanceVars {def} forall
+		dictend length
+		dup OldInsVars length ne exch InstanceVars length ne or {
+		    console
+		    (Warning: redefining % with different instance variables.\n)
+		    [ClassName] fprintf
+		} if
+		currentdict /OldInsVars undef
+	    } if
+	currentdict end
+    } def
+
+    %	    EXTERNAL METHODS
+
+    /newclass {	    % - => newclass ; create a new class object
+	InstanceVars growabledict copy begin
+	    /SubClasses nullarray def
+	    /MetaClass self def
+	currentdict end
+    } def
+
+    /renewclass {   % oldclass => newclass ; re-use an existing class object
+	dup /MetaClass get self ne {
+	    console
+	    (Warning: redefining % with a different metaclass, % (was %).\n)
+	    [ /classname 4 index send
+	      /classname self send
+	      /metaclassname 6 index send ] fprintf
+	} if
+	dup /InstanceVars get exch	% oldIVs class
+	dup /SubClasses get exch	% oldIVs SCs class
+	/emptyclass self send		% oldIVs SCs class'
+	InstanceVars exch copy begin	% oldIVs SCs
+	    /SubClasses exch def	% oldIVs
+	    /OldInsVars exch def
+	    /MetaClass self def
+	currentdict end
+    } def
+
+    /emptyclass {   % class => class'
+	dup cleanoutdict
+    } def
+
+    /initclass {    % name supers ivs class => class ; initialize a class
+	4 2 roll				% ivs class name supers
+	2 index /ClassName 4 -1 roll put	% ivs class supers
+	exch /SetAncestry self send		% ivs class
+	/AddInstanceVars self send		% class
+	begin
+	    % If this is a ROOT class, give it some pre-defined methods.
+	    % Note that the class is free to redefine them since /initclass
+	    % is called before this class defines anything.
+	    % Also, they should be compiled later (typically by classend).
+	    ParentClasses length 0 eq {
+		//RootMethods {def} forall
+	    } if
+	currentdict end
+    } def
+
+    /compileclass {	% class => -
+	dup begin //MethodCompileDict begin
+	    /AlreadyCompiled growabledict def
+	    dup dup {				% class class key value
+		dup xcheck 1 index isarray? and {
+		    AlreadyCompiled 1 index known {
+			AlreadyCompiled exch get
+		    } {
+			/MethodCompilerDictLevel 0 def
+			/Unchanged? true def
+			dup MethodCompile	% class class key proc proc'
+			Unchanged? {pop dup} if
+			AlreadyCompiled 2 index 2 index put
+			exch pop
+		    } ifelse			% class class key proc'
+		    put dup			% class class
+		} {
+		    pop pop			% class class
+		} ifelse
+	    } forall pop pop			% -
+	    /AlreadyCompiled nulldict def
+	end end
+    } def
+
+    % Customizeclass is called with two arguments, the class to be
+    % customized and the dictionary where this class is being defined.
+    /customizeclass {	% newclass dict => -
+	% Execute user's defaults.  The UserProfile procedure is called
+	% expecting:  classname newclass => classname newclass
+	begin
+	    /UserProfile where {
+		pop dup /ClassName get		% newclass classname
+		UserProfile 1 index known {
+		    exch			% classname newclass
+		    UserProfile 2 index get exec
+		} if
+		pop
+	    } if
+	    pop
+	end
+    } def
+
+    /destroyclass {	% class => - ; Remove a class from the system.
+	{
+	    ParentClasses {			% super
+		/SubClasses 2 copy get		% super /SubClasses array
+		dup self arrayindex {		% super /SubClasses array i
+		    arraydelete put		% -
+		} {				% super /SubClasses array
+		    pop pop			% super
+		    console (% not found in % when destroying the class\n)
+		    [ClassName /classname 6 -1 roll send] fprintf
+		} ifelse			% -
+	    } forall
+	} 1 index send
+	/emptyclass self send pop		% name
+    } def
+
+    % Finally, let's pretend that classend was also called on us ...
+    dictend					% SystemClass
+    dup /compileclass 2 index send
+    dup currentdict /customizeclass 3 index send
+
+def						% define SystemClass
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%
+%			CLASSBEGIN & CLASSEND
+%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+% Classbegin will use DefaultMetaClass if no metaclass is specified.
+/DefaultMetaClass SystemClass def
+
+% Create a sub-class of the given class using a specified metaclass.
+%    The instancevariables may be either an array or a dict.
+%    The advantage of using a dict is that the variables will be
+%    pre-initialized to a value you chose, rather than "null".
+%
+% Classbegin now has a polymorphic argument list:
+%   classname superclass(es) insvars => -
+%   classname metaclass superclass(es) insvars => -
+% (in either case the newclass is put on the dictionary stack).
+%
+% The shared indentation between classbegin-classend emphasizes their
+% dependence on paired usage: classbegin installs a dict and some
+% initial values; classend completes the process, popping the dict.
+/classbegin {
+    % Make sure there is a metaclass in the stack
+    2 index ismetaclass? not {
+	DefaultMetaClass 3 1 roll
+    } if
+    %  Re-use previously defined class so subclassers point
+    %  to correct dict after a class is redefined.
+    %  The metaclass will do the work in /renewclass.
+    %  The check for isclass? is for autoloads.
+    currentdict 4 index known {
+	currentdict 4 index get dup isclass? {	% ..IVs dict'
+	    /renewclass 4 index send		% ..IVs class
+	} {pop /newclass 3 index send} ifelse
+    } {/newclass 3 index send} ifelse		% ..IVs class
+    
+    %  Initialize the class
+    4 -1 roll /initclass exch send		% class
+    
+    %  Now set up the dictstack as though we'd done a send to this class.
+    dup /GetAncestry 1 index metasend {begin} forall
+    begin
+} def
+ 
+/classend { %  - => classname newclass
+	% Compile all the methods in this class.
+	currentdict /compileclass MetaClass send
+
+	ClassName	% return the class name
+	currentdict	% and the class
+    end						% classname newclass
+
+    % Time to unwind the dictstack and execute final setup code
+    dup /GetAncestry 1 index metasend arrayreverse {
+	currentdict ne {
+	    console (Dict stack disorder at classend of %.\n)
+	    [4 index] fprintf
+	    exit
+	} if
+	end
+    } forall					% classname newclass
+    dup currentdict /customizeclass 3 index metasend
+} def
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%
+%				UTILITIES
+%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+% SubClassResponsibility: this is a method implementation to be used by an
+% abstract superclass to force some subclass to implement the method.  Thus:
+%	/foo {/foo SubClassResponsibility} def
+% states that the superclass requires the /foo method to be specified by a
+% subclass.  The name inside the method is not required, but is useful for
+% making the stack dumps include an indication of which method is missing,
+% since the method name may have been a variable and thus not be visible in
+% the execution traceback.
+%
+/SubClassResponsibility {NotDefined} def % Deliberate error!
+
+% Test for objects of various kinds.
+/Temp 6 dict dup begin
+     /dicttype dup def
+     /canvastype dup def
+     /eventtype dup def
+     /processtype dup def
+end def
+/isobject? { % obj => bool; test for "sendable" object (instance or class).
+    //Temp 1 index type known {
+	/ParentDictArray known
+    } {pop false} ifelse
+} def
+/isinstance? { % obj => bool; test for instance of class.
+    //Temp 1 index type known {
+	dup /ParentDictArray known exch /ClassName known not and
+    } {pop false} ifelse
+} def
+/isclass? { % obj => bool; test for class.
+    //Temp 1 index type known {
+	/ClassName known
+    } {pop false} ifelse
+} def
+/ismetaclass? { % obj => bool; test for metaclass
+    //Temp 1 index type known {
+	dup /ClassName known {
+	    dup /ClassName get /SystemClass eq
+	    exch /ParentDictArray get SystemClass arraycontains? or
+	} if
+    } {pop false} ifelse
+} def
+
+/self { % - => obj; put current object on stack
+    % Note no "super" provided: it is always a method selector,
+    % never an object.
+    /ParentDictArray where not { currentdict } if
+} ?def
+
+/metasend { % <args> /name obj => <res> ; invoke a method in obj's metaclass
+    /metaclass exch send send
+} ?def
+
+/classdestroy { % class => -; remove a class from the system.
+    /destroyclass 1 index metasend
+} def
+
+% /wiresend and /wiresendsync. Procedures to facilitate message passing
+% to client-side objects.  Note that the arg* array MUST be present in
+% both cases.  Also, wiresendsync returns a variable number of resuts.
+
+/wiresend { % [arg*] methodname object => -
+    /WireSend exch send
+} def
+
+/wiresendsync { % [arg*] methodname object => result*
+    /WireSendSync exch send aload pop	% WireSendSync returns an array
+} def
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%
+%			    CLASSOBJECT
+%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+%
+% ClassObject is a class having no superclasses, thus is the root of the
+% class hierarchy.
+% Note: PostScript does not *require* a single root class hierarchy.
+%	Other classes can be defined with no superclasses.  For example,
+%	a utility class might be defined this way.
+%
+/ClassObject nullarray [] classbegin
+
+% Class Variables
+    /ObjectName	{ClassName} def
+
+% methods
+    % Make a new instance.
+    % NOTE: currently we do not make copies of compound instance
+    % variables that were specified via the dictbegin dictend form of
+    % passing instance variables to classbegin.  Classes needing that
+    % form of initialization should do it within /NewInit itself.  Thus, to
+    % initialize foo to a unique string use:
+    %    /NewInit {
+    %        /foo (initial value) def
+    %    } def
+    /new { % <args> => instance ; create initialized instance of a class
+	/NewObject self send
+	{/NewInit self send self} exch send
+    } def
+    /NewObject { % <creation args> => instance; create instance of a class
+	InstanceVars growabledict copy
+	dup /ParentDictArray self put
+    } def
+    /NewInit % <initialization args> => -; initialize new instance of a class
+        nullproc	% no-op, here to catch calls from subclasses
+    def
+    % Make an existing dict an instance.
+    % Mainly used by direct subclasses of ClassObject that want to turn
+    % an existing NeWS magic dict into an instance.  Note that this
+    % can also be used to turn things like framebuffer into a sendable
+    % object:  framebuffer /NewMagic ClassCanvas send!
+    /NewMagic { % <creation args> dict => instance ; turn dict into instance
+	dup begin InstanceVars {def} forall end
+	dup /ParentDictArray self put
+    } def
+    
+    % Destroy an existing object; only unpromotes the wire variables,
+    % to break reference cycles.
+    /destroy { % - => -
+	%   Make sure that we don't leave some process suspended forever.
+	/wireProcess promoted? {
+	    wireProcess /State get /suspended eq {
+		wireProcess continueprocess
+	    } if
+	    wireToken null ne 
+	    wireProcess /Stdout get null ne and {
+		null wireToken wireProcess /Stdout get setfileinputtoken
+	    } if
+	} if
+	
+	[/wireTags /wireToken /wireProcess] {unpromote} forall
+    } def
+    
+    % Handle an object going obsolete (only soft refs remain).  Default is
+    % to call /destroy, since /destroy should break any cyclic references,
+    % which is usually enough to deal with obsolescence.
+    /obsolete { % - => -; handle Obsolete.
+	/destroy self send
+    } def
+
+    % Each object has a name as well as a class name.  It defaults
+    % to the class name.  Sending /setname to an instance will promote
+    % /ObjectName to be an instance variable.
+    %
+    /name { ObjectName } def % - => name
+    /setname { /ObjectName exch promote } def % name => -
+    /named? { /ObjectName promoted? } def % - => bool
+    
+    % Allow app-specific properties to be associated with an object.
+    % These are simply key/value pairs that are stored in a created-on-demand
+    % dictionary.
+    /Properties nulldict def
+
+    % Associate a key/value pair within the object.
+    /setproperty { % key value => -
+	Properties nulldict eq {
+            /Properties growabledict promote
+	} if
+	Properties 3 1 roll put
+    } def
+
+    % Given the property key, return the property value.
+    /property { % key => value
+	Properties exch get
+    } def
+
+    % Return the value if this property, if present. If not present, return
+    % the argument passed to the method.
+    /?property { % key defaultvalue => value
+	Properties 3 1 roll ?get
+    } def
+
+    % Return the properties dictionary for browsing.
+    % It should be treated as a READ-ONLY object. Do not do puts into it.
+    /properties { % - => property-dictionary.
+	Properties
+    } def
+    
+    % Class variables to support wiresend
+    /wireTags null def		    	% Tagname-tagvalue pairs
+    /wireToken null def			% user token
+    /wireSendToken? true def		% Send the token during WireSend?
+    /wireProcess null def		% Process holding the wire
+    /wireSyncProc null def		% Process waiting for sync answer
+    /wireReturnValue null def		% Return value (sync answer)
+
+    % Wire methods
+    % /setwireclient stores a tagname-tagvalue dictionary, a token or null,
+    % and a process holding a wire to write upon. If the token argument is
+    % non-null, the object is stored in the usertoken table.
+    /setwireclient { % dict token | dict token process => -
+	dup type /processtype ne {currentprocess} if  % dict token process
+	/wireProcess exch soften promote	      % dict token 
+	dup null ne {				      % dict token
+	    self 1 index wireProcess /Stdout get
+	    setfileinputtoken		    	      % dict token
+	    /wireToken exch promote		      % dict
+	} {pop} ifelse				      % dict
+	/wireTags exch promote
+    } def
+
+    % /wireclient retrieves stored client data
+    /wireclient { % - => dict token process
+	wireTags wireToken wireProcess
+    } def
+
+    % /clearwireclient removes this object from the usertoken table and
+    % undefines the client data.
+    /clearwireclient { % - => -
+	wireToken null ne {
+	    null wireToken wireProcess /Stdout get setfileinputtoken
+	} if
+	[/wireTags /wireProcess /wireToken] {unpromote} forall
+    } def    
+
+    % /WireSend takes an array of data values to transmit, a name to select a
+    % tag, and an object. The object must have client data stored in it by
+    % /setwireclient. The array is mandatory, even if there are no arguments
+
+    /wireSyncMonitor createmonitor def
+    /WireSend { % [arg*] methodname => -
+	//wireSyncMonitor {
+	    wireProcess /Stdout get		% [arg*] name file
+	    wireTags 3 -1 roll get		% [arg*] file tag
+	    1 index tagprint			% [arg*] file
+	    wireSendToken? {
+		wireToken 1 index typedprint	% [arg*] file
+	    } if
+	    exch {1 index typedprint} forall flushfile
+	} monitor
+    } def
+    currentdict /wireSyncMonitor undef
+
+    % Synchronous version of /WireSend, expecting the same arguments, and with
+    % the same restriction on the object. It is ILLEGAL to call this from
+    % a connection listener.
+    /WireSendSync { % [arg*] methodname => [result*]
+	WireSend
+	/wireSyncProc currentprocess promote
+	currentprocess suspendprocess
+
+	% Sometime later, /wireresume promotes /wireReturnValue (see below)
+	wireReturnValue
+	/wireSyncProc unpromote
+	/wireReturnValue unpromote
+    } def
+
+    % /wireresume wakes up the process suspended during a wiresendsync,
+    % and stores an array of return values in the object for retrieval
+    % by wiresendsync. It is designed to be called from the client program.
+    /wireresume { % [result*] => -
+	/wireReturnValue exch promote
+	wireSyncProc continueprocess
+    } def
+
+    /wiresendtoken? { % - => bool
+	wireSendToken?
+    } def
+
+    /setwiresendtoken { % bool => -
+	/wireSendToken? exch promote 
+    } def
+
+classend def
+
+% Compatibility:
+%/Object {
+%    console
+%	(Warning: Please change your use of "Object" to "ClassObject".\n)
+%	fprintf
+%    ClassObject
+%} def
+/redef { % name obj => -; redefine an instance variable
+    console
+    (Warning: Please remove your use of "redef".  Use "def" in NewInit.\n)
+    fprintf
+    def
+} def
+
+% cleanup:
+currentdict /MethodCompileDict undef
+currentdict /RootMethods undef
+currentdict /Temp undef

@@ -1,0 +1,226 @@
+.\" @(#)rpc_svc_reg.3n 1.27 92/05/21 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.\" ident	"@(#)svid_rs:rs_lib/rpc_svc_reg	1.5"
+.\" @(#)rpc_svc_call 1.6 89/07/20 SMI;
+'\" macro stdmacro
+.\" Copyright (c) 1988 Sun Microsystems, Inc. - All Rights Reserved.
+.nr X
+.TH rpc_svc_reg 3N "17 Dec 1991"
+.SH NAME
+rpc_svc_reg, rpc_reg, svc_reg, svc_unreg, svc_auth_reg, xprt_register, xprt_unregister \- library routines for registering servers
+.SH DESCRIPTION
+.IX "RPC library routines for registering servers" "rpc_svc_reg" "" "\(em \fLrpc_svc_reg\fP"
+.IX "RPC library routines for registering servers" "rpc_reg" "" "\(em \fLrpc_reg\fP"
+.IX "RPC library routines for registering servers" "svc_reg" "" "\(em \fLsvc_reg\fP"
+.IX "RPC library routines for registering servers" "svc_unreg" "" "\(em \fLsvc_unreg\fP"
+.IX "RPC library routines for registering servers" "svc_auth_reg" "" "\(em \fLsvc_auth_reg\fP"
+.IX "RPC library routines for registering servers" "xprt_register" "" "\(em \fLxprt_register\fP"
+.IX "RPC library routines for registering servers" "xprt_unregister" "" "\(em \fLxprt_unregister\fP"
+.PP
+These routines are a part of the
+.SM RPC
+library which allows the
+.SM RPC
+servers to register themselves with
+.B rpcbind(\|)
+(see 
+.BR rpcbind (1M)),
+and associate the given program and version
+number with the dispatch function.
+When the RPC server receives a RPC request, the library invokes the
+dispatch routine with the appropriate arguments.
+.SS Routines
+See
+.BR rpc (3N)
+for the definition of the 
+.SB SVCXPRT
+data structure.
+.sp
+.PP
+.B
+#include <rpc/rpc.h>
+.PP
+.\" this routine was originally registerrpc_cots, then registerrpc_nt
+.BI "bool_t rpc_reg(const u_long " "prognum" ,
+.BI "const u_long " "versnum" ,
+.if n .ti +5n
+.BI "const u_long " "procnum" ,
+.if t .ti +5n
+.BI "const char *(*" "procname" ),
+.if n .ti +5n
+.BI "const xdrproc_t " "inproc" ,
+.BI "const xdrproc_t " "outproc" ,
+.ti +5n
+.BI "const char *" "nettype" );
+.IP
+Register program
+.IR prognum ,
+procedure
+.IR procname ,
+and version
+.I versnum
+with the
+.SM RPC
+service package.
+If a request arrives for program
+.IR prognum ,
+version
+.IR versnum ,
+and procedure
+.IR procnum ,
+.I procname
+is called with a pointer to its parameter(s);
+.I procname
+should return a pointer to its \f4static\fP result(s);
+.I inproc
+is the XDR function used to decode the parameters while
+.I outproc
+is the XDR function used to encode the results.
+Procedures are registered on all available transports of the class
+.IR nettype .
+See
+.BR rpc (3N).
+This routine returns \f40\f1 if the registration succeeded,
+\f4\-1\f1 otherwise.
+.sp
+.PP
+.BI "int svc_reg(const \s-1SVCXPRT\s+1 *" "xprt" ,
+.BI "const u_long " "prognum" ,
+.if n .ti +5n
+.BI "const u_long " "versnum" ,
+.if t .ti +5n
+.BI "const void (*" "dispatch" ),
+.if n .ti +5n
+.BI "const struct netconfig *" "netconf" );
+.IP
+Associates
+.I prognum
+and
+.I versnum
+with the service dispatch procedure,
+.IR dispatch .
+If
+.I netconf
+is
+.BR \s-1NULL\s+1 ,
+the service is not registered with the
+.I rpcbind
+service.
+If
+.I netconf
+is non-zero,
+then a mapping of the triple
+.RI [ prognum ,
+.IR versnum ,
+.IB netconf \(-> nc_netid\f1]
+to
+.IB \%xprt \(-> xp_ltaddr
+is established with the local
+.B rpcbind
+service.
+.IP
+The
+.B svc_reg(\|)
+routine returns \f41\f1 if it succeeds,
+and \f40\f1 otherwise
+.sp
+.PP
+.BI "void svc_unreg(const u_long " "prognum" ,
+.BI "const u_long " "versnum" );
+.IP
+Remove from the
+.B rpcbind
+service, all mappings
+of the triple
+.RI [ prognum ,
+.IR versnum ,
+.IR all-transports ]
+to network address
+and all mappings within the RPC service package
+of the double
+.RI [ prognum ,
+.IR versnum ]
+to dispatch routines.
+.sp
+.PP
+.br
+.ne 9
+.BI "int svc_auth_reg(const int " "cred_flavor" ,
+.BI "const enum auth_stat (*" "handler" ));
+.IP
+Registers the service authentication routine
+.I handler
+with the dispatch mechanism so that it can be
+invoked to authenticate RPC requests received
+with authentication type
+.IR cred_flavor .
+This interface allows developers to add new authentication
+types to their RPC applications without needing to modify
+the libraries.
+Service implementors usually do not need this routine.
+.IP
+Typical service application would call
+.B svc_auth_reg(\|)
+after registering the service and prior to calling
+.BR svc_run(\|) .
+When needed to process an RPC credential of type
+.IR cred_flavor ,
+the
+.I handler
+procedure will be called with two parameters
+.BI " (struct svc_req *" "rqst" ,
+.BI "struct rpc_msg *" "msg" )
+and is expected to return a valid
+.B "enum auth_stat"
+value.
+There is no provision to change or delete an authentication handler
+once registered.
+.IP
+The
+.B svc_auth_reg(\|)
+routine returns \f40\f1 if the registration is successful,
+\f41\f1 if
+.I cred_flavor
+already has an authentication handler registered for it,
+and \f4\-1\f1 otherwise.
+.sp
+.PP
+.BI "void xprt_register(const \s-1SVCXPRT\s+1 *" "xprt" );
+.IP
+After
+.SM RPC
+service transport handle
+.I xprt
+is created, it is registered with the
+.SM RPC
+service package.
+This routine modifies the global variable
+.B svc_fdset 
+(see
+.BR rpc_svc_calls (3N)).
+Service implementors usually do not need this routine.
+.sp
+.PP
+.BI "void xprt_unregister(const \s-1SVCXPRT\s+1 *" "xprt" );
+.IP
+Before an
+.SM RPC
+service transport handle
+.I xprt
+is destroyed, it unregisters itself with the
+.SM RPC
+service package.
+This routine modifies the global variable
+.B svc_fdset 
+(see
+.BR rpc_svc_calls (3N)).
+Service implementors usually do not need this routine.
+.SH SEE ALSO
+.BR rpcbind (1M),
+.BR rpc (3N),
+.BR rpc_svc_calls (3N),
+.BR rpc_svc_create (3N),
+.BR rpc_svc_err (3N),
+.BR rpcbind (3N),
+.BR select (3C)

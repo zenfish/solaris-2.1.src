@@ -1,0 +1,1015 @@
+'\" t
+.\" @(#)nis.1 1.11 92/09/25 SMI; new for SunOS 5.0
+.\" f2 = Italics
+.\" f3 = Boldface
+.\" f1 = Palatino
+.\" fP = Previous font
+.TH nis 1 "25 Sep 1992"
+.SH NAME
+nis, NIS+ \- a new version of the network information service
+.SH DESCRIPTION
+.LP
+.SM
+NIS+
+is a new version of the network information service.
+This version differs in several significant ways from version 2,
+which is referred to as
+NIS
+or 
+YP
+in earlier releases.
+Specific areas of enhancement have been the ability to scale to larger
+networks, security, and the administration of the service.
+.LP
+The man pages for NIS+ are broken up into three basic categories.
+Those in section 1 are the user commands
+that are most often executed from a shell script or directly from the
+command line.
+Section 1M man pages describe utility commands that can be used
+by the network administrator to administer the service itself. 
+The 
+NIS+
+programming API is described by man pages in section 3N.
+.LP
+All commands and functions
+that use 
+NIS
+version 2 are prefixed by the letters
+.B yp
+as in
+.BR ypmatch (1),
+.BR ypcat (1),
+.BR yp_match (3N),
+and
+.BR yp_first (3N).
+Commands and functions that use the new version are prefixed by the letters
+.B nis
+as in
+.BR nismatch (1),
+.BR nischown (1),
+.BR nis_list (3N),
+and
+.BR nis_add_entry (3N).
+.LP
+This man page introduces the NIS+ terminology.
+It also describes the NIS+ name space, authentication, and authorization policies.
+.\"
+.\"====================================================================
+.\"
+.SH "NIS+ NAME SPACE"
+.LP
+The naming model of NIS+ is based upon a tree structure.
+Each node in the tree corresponds to a NIS+ object.
+There are five different types of NIS+ objects:
+.IR directory ,
+.IR table ,
+.IR group ,
+.IR link ,
+and
+.IR private .
+.LP
+Each NIS+ name space will have at least one NIS+ directory object.
+A NIS+ directory is like a UNIX file system directory which contains other
+NIS+ objects including NIS+ directories.
+The NIS+ directory that forms the root of the NIS+ namespace
+is called the root directory.
+There are two special NIS+ directories: 
+.B org_dir
+and
+.BR groups_dir .
+The
+.B org_dir
+directory consists of all the system wide administration
+databases, such as
+.BR passwd ,
+.BR hosts ,
+and mail aliases.
+The
+.B groups_dir
+directory consists of NIS+ group objects which are used for access
+control.
+The collection of the
+.BR org_dir ,
+.B groups_dir
+and their parent directory is referred to as a NIS+ domain.
+NIS+ directories can be arranged in a tree-like structure.
+This allows the NIS+ namespace to
+be divided such that it can match the organizational hierarchy.
+.LP
+NIS+ tables, contained within NIS+ directories, store the actual
+information about some particular type.
+For example, the
+.B hosts
+system table stores information about the IP address of the hosts in
+that domain.
+NIS+ tables are multicolumn based and the tables can be
+searched through any of the searchable columns.
+Each table object defines the schema for its database.
+The NIS+ tables consist of NIS+ entry objects.
+For each entry in the NIS+ table, there is a NIS+ entry object.
+NIS+ entry objects conform to the schema defined by the NIS+ table object.
+.LP
+NIS+ group objects are used for access control at group granularity.
+NIS+ group objects, contained within the 
+.B group_dir
+directory of a domain, contain a list of all the NIS+ principals
+within a certain NIS+ group.
+.LP
+NIS+ link objects are like UNIX symbolic file-system links \(em they
+are typically used for short cuts in the NIS+ name space.
+.LP
+Refer to
+.BR nis_objects (3N)
+for more information about the NIS+ objects.
+.SH "NIS+ NAMES"
+The 
+NIS+
+service defines two forms of names,
+.I simple
+names and
+.I indexed
+names. Simple names are used by the service to identify
+NIS+
+objects contained within the
+NIS+
+namespace.
+Indexed names are used to identify
+NIS+
+entries contained within
+NIS+
+tables.
+Further, entries within
+NIS+
+tables are returned to the caller as
+NIS+
+objects of type 
+.IR entry . 
+NIS+
+objects are implemented as a union structure which is described in the
+file
+.BR <rpcsvc/nis_object.x> .
+The differences between the various types and the meanings of the
+component of these objects are described in the
+.BR nis_objects (3N)
+page.
+.SS "Simple Names"
+.LP
+Simple names are made up of a series of labels that are 
+separated by the `.'(dot) character.
+Each label is composed of printable characters from the ISO 
+Latin 1 set.
+Each label can be of any nonzero length,
+provided that the final result is fewer than
+.SB NIS_MAXNAMELEN
+octets including the separating dots. (See
+.B <rpcsvc/nis.h>
+for
+NIS+
+actual value for the current release.)
+Labels that contain special characters (see 
+.BR Grammar )
+must be quoted.
+.LP
+The
+NIS+
+namespace is organized as a singly rooted tree.
+Simple names identify nodes within this tree.
+These names are constructed such that
+the left most label in a name identifies the leaf node
+and all of the labels to the right of the leaf identify that
+object's parent node. The parent node is referred to as the leaf's
+.IR directory .
+This is a naming directory and should not be confused with a file
+system directory.
+.LP
+For example, the name
+.I example.simple.name.
+is a simple name with three labels, where
+.I example
+is the leaf node in this name, the directory of this leaf is
+.I simple.name.
+which by itself is a simple name. The leaf of which is
+.I simple
+and its directory is simply
+.IR name .
+.LP
+The function
+.BR nis_leaf_of (3N)
+returns the first label of a simple name.
+The function
+.BR nis_domain_of (3N)
+returns the name of the directory that contains the leaf.
+Iterative use of these two functions can break a simple name into
+each of its label components.
+.LP
+The name `.' (dot) is reserved to name the 
+.I global root
+of the namespace.
+Note that the root of the 
+NIS+
+namespace does not have to be the local root, and ending in a trailing
+dot.
+For systems that are connected to the Internet,
+this global root will be served by a Domain Name Service. 
+When a 
+NIS+
+server is serving a root directory whose name is not `.'(dot) this directory
+is referred to as a \f2local root\f1.
+.LP
+NIS+
+names are said to be \f2fully qualified\f1 when the name includes
+all of the labels identifying all of the directories, up to the 
+global root. Names without the trailing dot are called
+.I partially
+qualified.
+.SS "Indexed Names"
+.LP
+Indexed names
+are compound names that are composed of a search criterion
+and a simple name.
+The search criterion component is used to select entries from a
+table; the simple name component is used to identify the
+NIS+
+table that is to be searched. The search criterion is a series
+of column names and their desired values enclosed in bracket `[\|]' 
+characters. These criteria take the following form:
+.IP
+.BI "[" "column_name"\c
+.BI "=" "value"\cc
+.BI ", " "column_name"\c
+.BI  "=" "value"\c
+.B ", ... ]"
+.LP
+A search criterion is combined with a simple name to form an indexed
+name by concatenating the two parts, separated by a `,'(comma) character
+as follows.
+.IP
+.BI "[" " search-criterion " "]," table.directory.
+.LP
+When multiple column name/value pairs are present in the search criterion,
+only those entries in the table that have the appropriate value in all
+columns specified are returned. When no column name/value pairs are specified
+in the search criterion, \f2all\f1 entries in the table are returned.
+.SS "Grammar"
+.LP
+The following text represents a context-free grammar that defines
+the set of legal 
+NIS+
+names.
+The terminals in this grammar are the characters `.' (dot),
+`[' (open bracket), `]' (close bracket), `,' (comma),
+`=' (equals) and whitespace. Angle brackets (`<' and `>'), which
+delineate non-terminals, are not part of the grammar. The character
+`|' (vertical bar) is used to separate alternate productions and should
+be read as ``this production \f3OR\f1 this production''.
+.LP
+.RS 5
+.TS
+l c l.
+\f3name\fP	::=	. | <\f2simple name\f1> | <\f2indexed name\f1>
+\f2simple name\f1	::=	<\f2string\f1>. | <\f2string\f1>.<\f2simple name\f1>
+\f2indexed name\f1	::=	<\f2search criterion\f1>,<\f2simple name\f1>
+\f2search criterion\f1	::=	[ <\f2attribute list\f1> ]
+\f2attribute list\f1	::=	<\f2attribute\f1> | <\f2attribute\f1>,<\f2attribute list\f1>
+\f2attribute\f1	::=	<\f2string\f1> = <\f2string\f1>
+\f2string\f1	::=	ISO Latin 1 character set, the initial
+		character may not be a terminal character or
+		the characters '@' (at), '+' (plus), or
+		(`\-') hyphen.
+.TE
+.RE
+.LP
+Terminals that appear in strings must be quoted 
+with `"' (double quote).
+The `"' character may be quoted by quoting it with itself `""'.
+.SS "Name Expansion"
+The
+NIS+
+service only accepts fully qualified names.
+However, since such names may be unwieldy, the 
+NIS+
+commands in section 1 employ a set of standard expansion rules that 
+will attempt to fully qualify a partially qualified name.
+This expansion is actually done by the
+NIS+
+library function
+.BR nis_getnames (3N)
+which generates a list of names using the default NIS+ directory
+search path or the NIS+
+.SB PATH
+environment variable.
+The default NIS+ directory search path
+includes all the names in its path.
+.\" Missing info from Vipin's mark-ups- see hard copy
+.\" Missing:  ??? the global root which are at least two levels deep.
+.B nis_getnames(\|)
+is invoked by the functions
+.BR nis_lookup (3N)
+and
+.BR nis_list (3N)
+when the
+.SB EXPAND_NAME
+flag is used.
+.LP
+The
+.SB NIS_PATH
+environment variable contains an ordered list of simple names.
+The names are separated by the  `:' (colon) character.
+If any name in the list contains colons, the colon should be quoted
+as described in the 
+.B Grammar
+section.
+When the list is exhausted, the resolution function returns the error
+.SB NIS_NOTFOUND\s0.
+This may end up masking the fact that the name existed but a server
+for it was unreachable.
+If the name presented to the list or lookup
+interface is fully qualified, the
+.SB EXPAND_NAME
+flag is ignored.
+.br
+.ne 5
+.LP
+In the list of names from the
+.SB NIS_PATH
+environment variable, the '$' (dollar sign) character is treated specially. 
+Simple names that end with the label '$' have this character replaced
+by the default directory (see
+.BR nis_local_directory (3N)).
+Using "$" as a name in this list
+results in this name being replaced by the list of directories 
+between the default directory
+and the global root that contain at least two labels.
+.LP
+Below is an example of this expansion.
+Given the default directory of 
+.IR some.long.domain.name. ,
+and the
+.SB NIS_PATH
+variable set to 
+.BR fred.bar.:org_dir.$:$ .
+This path is initially broken up into the list :
+.IP 1
+.B fred.bar.
+.IP 2
+.B org_dir.$
+.IP 3
+.B $
+.LP
+The dollar sign in the second component is replaced by the default directory.
+The dollar sign in the third component is replaced with the names
+of the directories between the default directory and the global root that
+have at least two labels in them.
+The effective path value becomes :
+.IP 1
+.B fred.bar.
+.IP 2a
+.B org_dir.some.long.domain.name.
+.IP 3a
+.B some.long.domain.name.
+.IP 3b
+.B long.domain.name.
+.IP 3c
+.B domain.name.
+.LP
+Each of these simple names is appended to the partially qualified
+name that was passed to the lookup or list interface.
+Each is tried in turn until 
+.SB NIS_SUCCESS
+is returned or the list is exhausted. 
+.LP
+If the
+.SM NIS_PATH
+variable is not set, the path ``$'' is used.
+.LP
+The library function
+.BR nis_getnames (3N)
+can be called from user programs to
+generate the list of names that would be attempted. The program
+.BR nisdefaults (1)
+with the 
+.B \-s
+option can also be used to show the fully expanded path.
+.SS "Concatenation Path"
+.LP
+Normally all the entries for a certain type of
+information are stored within the table itself.
+However, there are times when it is desirable for the table to
+point to other tables where entries can be found.
+For example, you may want to store all the IP addresses in the
+host table for their own domain, and yet want to be able to
+resolve hosts in some other domain without explicitly
+specifying the new domain name.
+.\" "With this"  -- what is "this"???  A concatenation path?
+With this, you are basically creating a sort of flat name space
+out of a hierarchical structure.
+You can also create a table with no entries and
+just point the hosts or any other table to its parent domain.
+With this, you are moving the administrative
+burden of managing the tables to the parent domain.
+.br
+.ne 8
+.LP
+NIS+ provides a mechanism for concatenating different
+but related tables with a "NIS+ Concatenation Path".
+This path is set up at table creation time through
+.BR nistbladm (1).
+You can specify more than one table to be concatenated
+and they will be searched in the same order.
+The NIS+ client libraries, however, will not follow the 
+concatenation path set in the other tables.
+The concatenation path on an average will slow down the request
+response time because more tables and more servers are searched.
+..br
+.ne 5
+.SS "Namespaces"
+.LP
+The
+.SM NIS+
+service defines two additional
+.I disjoint
+namespaces for its own use.
+These namespaces are the
+.SM NIS+
+.I Principal
+namespace, and the
+.SM NIS+
+.I Group
+namespace. 
+The names associated with the group and principal namespaces are 
+syntactically identical to simple names.
+However, the information they represent 
+.I cannot
+be obtained by directly presenting these names to the
+.SM NIS+
+interfaces.
+Instead, special interfaces are defined to map these
+names into
+.SM NIS+
+names so that they may then be resolved.
+.SS "Principal Names"
+.LP
+.SM NIS+
+principal names are used to uniquely identify users and machines
+that are making
+.SM NIS+
+requests.
+These names have the form:
+.LP
+.RS 10
+.RB principal .domain
+.RE
+.LP
+Where
+.I domain
+is the fully qualified name of a 
+.SM NIS+
+directory where the named principal's credentials can be found. 
+See
+.B "Directories and Domains"
+for more information on domains.
+Note that in this name,
+.IR principal ,
+is not a leaf in the NIS+ namespace.
+.LP
+Credentials are used to map the identity of a host
+or user from one context such as a process UID into the
+.SM NIS+
+context.
+They are stored as records in a
+.SM NIS+
+table named
+.I cred
+which always appears in the 
+.I org_dir
+subdirectory, of the directory named in the principal name.
+.LP
+This mapping can be expressed as a replacement function
+.LP
+.RS 5
+.IB "principal.domain" " \-> [cname="
+.IB "principal.domain" "],cred.org_dir" .domain
+.RE
+.LP
+This latter name is a
+.SM NIS+
+name that can be presented to the
+.BR nis_list (3N)
+interface for resolution.
+.SM NIS+
+principal names are administered using the
+.BR nisaddcred (1)
+command.
+.LP
+The
+.I cred
+table contains five columns named
+.IR "cname" ", " "auth_name" ", " "auth_type" ", "
+.IR "public_data" ", and " "private_data" .
+There is one record in this table for each identity mapping for a 
+.SM NIS+
+principal.
+The current service supports two such mappings:
+.IP LOCAL 10
+This mapping is used to map from the UID of a given process to
+the
+.SM NIS+
+principal name associated with that UID.
+If no mapping exists, the name
+.I nobody
+is returned.
+When the effective UID of the process is 0 (for example, the super-user),
+the
+.SM NIS+
+name associated with the host is returned. Note that UIDs are sensitive
+to the context of the machine on which the process is executing. 
+.IP DES 10
+This mapping is used to map to and from a Secure RPC ``netname'' into a 
+.SM NIS+
+principal name. See
+.BR secure_rpc (3N)
+for more information on netnames. Note that since netnames contain the
+notion of a domain, they span 
+.SM NIS+
+directories.
+.LP
+The
+.SM NIS+
+client library function
+.BR nis_local_principal (3N)
+uses the
+.I cred.org_dir
+table to map the UNIX notion of an identity, a process' UID, into a
+.SM NIS+
+principal name.
+Shell programs can use the program
+.BR nisdefaults (1)
+with the
+.B -p
+switch to return this information.
+.LP
+Mapping from UIDs to a
+.SM NIS+
+principal name is accomplished by constructing a query
+of the form:
+.IP
+.BI "[auth_type=LOCAL, auth_name=" "uid" "],cred.org_dir." "default-domain" "."
+.LP
+This query will return a record containing the
+.SM NIS+
+principal name associated with this UID, in the machine's default domain.
+.LP
+The
+.SM NIS+
+service uses the DES mapping to map the names associated with Secure RPC
+requests into
+.SM NIS+
+principal names.
+RPC requests that use Secure RPC include the \f2netname\f1 of the
+client making the request in the RPC header. This name has the
+form:
+.IP
+.BI "unix." "UID" "\&@" "domain"
+.LP
+The service constructs
+a query using this name of the form:
+.IP
+.BI "[auth_type=DES, auth_name=" "netname" "],cred.org_dir." "domain" "."
+.LP
+where the domain part is extracted from the netname rather than using
+the default domain. This query is used to look up the mapping of this
+netname into a 
+.SM NIS+
+principal name in the domain where it was created.
+.LP
+This mechanism of mapping UID and netnames into a 
+.SM NIS+
+principal name guarantees that a client of the
+.SM NIS+
+service has only one principal name. This principal name is
+used as the basis for authorization which is described below.
+All objects in the
+.SM NIS+
+namespace and all entries in
+.SM NIS+
+tables must have an owner specified for them. This owner field always
+contains a
+.SM NIS+
+principal name.
+.SS "Group Names"
+.LP
+Like
+.SM NIS+
+principal names, 
+.SM NIS+
+group names take the form:
+.RS 10
+.RB group_name .domain
+.RE
+.LP
+All objects in the
+.SM NIS+
+namespace and all entries in
+.SM NIS+
+tables may optionally have a
+.I group owner
+specified for them. This group owner field, when filled in, always
+contains the fully qualified 
+.SM NIS+
+group name.
+.LP
+The 
+.SM NIS+
+client library defines several interfaces for dealing with
+.SM NIS+
+groups. These interfaces are detailed in the
+.BR nis_groups (3N)
+man page. These interfaces internally map
+.SM NIS+
+group names into a
+.SM NIS+
+simple name which identifies the
+.SM NIS+
+group object associated with that group name. This mapping can be
+shown as follows :
+.LP
+.RS 5 
+.IB "group.domain" " \->
+.IB "group" ".groups_dir" .domain
+.RE
+.LP
+The motivation for this mapping is to eliminate collisions between
+.SM NIS+
+group names and
+.SM NIS+
+directory names.
+For example, without this mapping, a directory with the name
+.IR engineering.foo.com. ,
+would make it impossible to have a group named
+.IR engineering.foo.com. .
+This is due to the restriction that within the 
+.SM NIS+
+namespace, a name unambiguously identifies a single object.
+With this mapping, the
+.SM NIS+
+.I group
+name
+.I engineering.foo.com.
+maps to the
+.SM NIS+
+.I object
+name
+.I engineering.groups_dir.foo.com.
+.LP
+The contents of a group object is a list of
+.SM NIS+
+principal names, and the names of other
+.SM NIS+
+groups. See
+.BR nis_groups (3N)
+for a more complete description of their use.
+.\"
+.\"====================================================================
+.\"
+.SH "NIS+ SECURITY"
+Unlike
+.SM NIS, NIS+
+defines a security model to control access to information managed
+by the service. The service defines access rights that are
+selectively granted to individual clients or groups of clients.
+Principal names and group names are used to define
+clients and groups of clients that may be granted or denied access
+to 
+.SM NIS+
+information.  These principals and groups are associated with
+.SM NIS+ 
+domains as defined below. 
+.LP
+The security model also uses the notion of a class of principals called
+.IR nobody ,
+which contains all clients, whether or not they have
+authenticated themselves to the service and the class
+.IR world ,
+which includes any client who has been authenticated.
+.SS "Directories and Domains"
+Some directories within the
+.SM NIS+
+namespace are referred to as 
+.SM NIS+
+.IR Domains .
+Domains are those
+.SM NIS+
+directories that contain the subdirectories
+.IR groups_dir " and " org_dir .
+Further, the subdirectory
+.I org_dir
+should contain the table named
+.IR cred .
+In particular, because of the way the group namespace and the
+principal namespace are implemented within the NIS+ namespace,
+.SM NIS+
+Group names and
+.SM NIS+
+Principal names
+.B always
+include the
+.SM NIS+
+domain name after their first label.
+.\"
+.\"====================================================================
+.\"
+.SS Authentication
+The
+.SM NIS+
+name service uses Secure RPC for the integrity of the NIS+ service.
+This means that users of the service and their machines must have a
+Secure RPC key pair associated with them. 
+This key is initially generated with either the
+.BR nisaddcred (1)
+or
+.BR newkey (1M)
+commands and modified with the
+.BR chkey (1)
+command. 
+.LP
+The use of Secure RPC allows private information to be stored in the
+name service that will not be available to untrusted machines or users
+on the network.
+This in turn makes the administration of files such as 
+.B /etc/passwd
+possible at these sites.
+.LP
+In addition to the Secure RPC key, users need a mapping of their
+UID into a
+.SM NIS+
+principal name.
+This mapping is created by the system administrator using
+the
+.BR nisaddcred (1)
+command.
+.LP
+Users that will be using machines in several
+.SM NIS+
+domains must insure that they have a
+.I local
+credential entry in each of those domains. 
+This credential should be created with the
+.SM NIS+
+principal name of the user in their ``home'' domain.
+For the purposes of
+.SM NIS+
+and Secure RPC, the home domain is defined to be the one where
+your Secure RPC key pair is located. 
+.\"
+.\"====================================================================
+.\"
+.SS "Authorization"
+The
+.SM NIS+
+service defines four access rights that can be granted or denied
+to clients of the service. 
+These rights are \f2read\f1, \f2modify\f1, \f2create\f1, and \f2destroy\f1.
+These rights are specified in the object structure at creation time and
+may be modified later with the
+.BR nischmod (1)
+command.
+In general, the rights granted for an object apply only to that
+object. However, for purposes of authorization,
+rights granted to clients reading \f2directory\f1 and \f2table\f1
+objects are granted to those clients for all of the 
+objects ``contained'' by the parent object.
+This notion of containment is abstract.
+The objects do not actually contain other
+objects within them. Note that \f2group\f1 objects do contain
+the list of principals within their definition.
+.LP
+Access rights are interpreted as follows:
+.IP read 10
+This right grants read access to an object. For directory and table
+objects, having read access on the parent object conveys read access to
+all of the objects that are direct children of a directory, or entries
+within a table.
+.IP modify 10
+This right grants modification access to an existing object.
+Read access is not required for modification. 
+However, in many applications, one will need to read an
+object before modifying it. Such reads will fail unless read
+access is also granted.
+.br
+.ne 3
+.IP create 10
+This right gives a client permission to create new objects where one
+had not previously existed. It is only used in conjunction with 
+directory and table objects. Having create access for a table allows a 
+client to add additional entries to the table. Having create access for
+a directory allows a client to add new objects to a
+.SM NIS+
+directory.
+.IP destroy 10
+This right gives a client permission to destroy or remove an existing
+object or entry. When a client attempts to destroy an entry or object
+by removing it, the service first checks to see if the table or directory
+containing that object grants the client destroy access. If it does,
+the operation proceeds, if the containing object does not grant this
+right then the object itself is checked to see if it grants this
+right to the client. If the object grants the right, then the operation
+proceeds otherwise the request is rejected.
+.LP
+Each of these rights may be granted to any one of four different categories.
+.TP
+.I owner
+A right may be granted to the 
+.I owner
+of an object. 
+The owner is the
+.SM NIS+
+principal identified in the owner field. 
+The owner can be changed with the
+.BR nischown (1)
+command.
+.TP
+.I group owner
+A right may be granted to
+the 
+.I group owner
+of an object.
+This grants the right to any principal
+that is identified as a member of the group associated with the object. 
+The group owner may be changed with the
+.BR nischgrp (1)
+command.
+The object owner need not be a member of this group.
+.TP
+.I world
+A right may be granted to everyone in the 
+.IR world .
+This grants the
+right to all clients who have authenticated themselves with the service.
+.TP
+.I nobody
+A right may be granted to the 
+.I nobody
+principal.
+This has the effect of granting the right to any client that makes a request
+of the service regardless of whether they are authenticated or not.
+.LP
+Note that for bootstrapping reasons, directory objects that are 
+.SM NIS+
+domains,
+the
+.I org_dir
+subdirectory and the
+.I cred
+table within that subdirectory
+must have read access to the 
+.I nobody
+principal.
+This makes navigation of the namespace possible when
+a client is in the process of locating its credentials.
+Granting this
+access does not allow the contents of other tables within
+.I org_dir
+to be read (such as the password table).
+.SS Directory Authorization
+.LP
+Additional capabilities are provided for granting access rights 
+to clients for directories.
+These rights are contained within the
+.I object access rights
+or OAR structure of a directory.
+This structure allows the
+.SM NIS+
+service to grant rights that are not granted by the directory object
+to be granted for objects contained by the directory of a specific type.
+.LP
+An example of this capability is a directory object which does not grant 
+create access to all clients,
+but does grant create access in the OAR structure for
+.I group
+type objects to clients who are members of the 
+.SM NIS+
+group associated with the directory. 
+In this example the only objects that could be created as children of
+the directory would have to be of the type group.
+.LP
+Another example is a directory object that grants create access only
+to the owner of the directory, and then additionally grants create
+access through the OAR structure for objects
+of type
+.IR table ", " 
+.IR link ", " 
+.IR group ", and " private
+to any member of the directory's group.
+This has the effect of giving nearly complete create access to
+the group with the exception of creating subdirectories. 
+The restricts the creation of new
+.SM NIS+
+domains as well since creating a domain requires creating both a 
+.IR groups_dir " and " org_dir
+subdirectory.
+.\"
+.\"====================================================================
+.\"
+.SS Table Authorization
+.LP
+As with directories, additional capabilities are provided for granting 
+access to entries within tables. Rights granted to a client by the
+access rights field in a table object apply to the table object and
+all of the entry objects ``contained'' by that table. If an access
+right is not granted by the table object, it may be granted by an
+entry within the table. This holds for all rights except \f2create\f1.
+.LP
+For example, a table may not grant read access to a client performing
+a
+.BR nis_list (3N)
+operation on the table. However, the access rights field of entries
+within that table may grant read access to the client. Note that
+access rights in an entry are granted to the owner and group owner
+of the
+.I entry
+and not the owner or group of the table.
+When the list operation is performed,
+all entries that the client has read access to are returned.
+Those entries that do not grant read access are not returned.
+If none of the entries that match the search criterion grant read access
+to the client making the request, no entries are returned and the
+result status contains the 
+.SM NIS_NOTFOUND
+error code.
+.LP
+Access rights that are granted by the rights field in an entry are
+granted for the entire entry. However, in the table object an additional
+set of access rights is maintained for each column in the table.
+These rights apply to the equivalent column in the entry.
+The rights are used to grant
+access when neither the table nor the entry itself grant access.
+The access rights in a column specification apply to the owner and
+group owner of the entry rather than the owner and group owner of
+the table object.
+.LP
+When a read operation is performed, if read access is not granted
+by the table, and not granted by the entry, but 
+.I is
+granted by the access rights in a column.
+Then that entry is returned with
+the correct values in all columns that are readable and the string
+.B *NP*
+in columns where read access is not granted.
+.LP
+As an example, consider a client that has performed a list operation
+on a table that does not grant read access to that client.
+Each entry object that satisfied the search criterion specified
+by the client is examined to see if it grants read access to the client.
+If it does, it is included in the returned result.
+If it does not, then each column is checked to see if it grants
+read access to the client.
+If any columns grant read access to the client, data in those columns
+is returned.
+Columns that do not grant read access have their contents
+replaced by the string 
+.BR *NP* .
+If none of the columns grant read
+access, then the entry is not returned.
+.br
+.ne 8
+.SH FILES
+.PD 0
+.TP 20
+.B <rpcsvc/nis_object.x>
+protocol description of an
+.SM NIS+
+object
+.TP 20
+.B <rpcsvc/nis.x>
+defines the
+.SM NIS+
+protocol using the RPC language as described in the 
+.TZ NETP .
+.TP 20
+.B <rpcsvc/nis.h>
+should be included by all clients of the
+.SM NIS+
+service
+.br
+.ne 5
+.PD
+.SH "SEE ALSO"
+.BR nischown (1),
+.BR nisdefaults (1),
+.BR nismatch (1),
+.BR ypcat (1),
+.BR ypmatch (1),
+.BR nis_add_entry (3N),
+.BR nis_domain_of (3N),
+.BR nis_getnames (3N),
+.BR nis_groups (3N),
+.BR nis_leaf_of (3N),
+.BR nis_list (3N),
+.BR nis_local_directory (3N),
+.BR nis_lookup (3N),
+.BR nis_objects (3N)
+.SH BUGS
+.LP
+The current implementation of the
+.SM NIS+
+service does not support serving the global root (`.').

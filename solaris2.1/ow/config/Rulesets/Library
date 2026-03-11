@@ -1,0 +1,467 @@
+#ident @(#)Library	1.2 92/02/01
+
+#
+# Copyright (c) 1987 by Sun Microsystems, Inc.
+#
+
+#
+#	Template file for building and installing libraries
+#
+#	Preconditions			Where defined
+#		SOURCEDIR		Makefile
+#		LIBRARY			Makefile
+#		SOURCES			Makefile
+#		HEADERS			Makefile
+#		OBJECTS			Makefile
+#
+#		DIR.optimized		Compiler
+#		DIR.debug		Compiler
+#		DIR.gprof		Compiler
+#		INSTALL.directory	Master.cfg via Makefile
+#		ANALYZE.dir
+
+
+##########      Public targets			##########
+
+all::			static        shared
+install::		installstatic installshared
+
+##########	Database Queries		##########
+default::		${l.LIB.get_lib_static.build:sh} \
+			  ${l.LIB.get_lib_shared.build:sh} 
+installdefault::	${l.LIB.get_lib_static.install:sh} \
+			  ${l.LIB.get_lib_shared.install:sh}
+
+##########	Semi-public Library targets	##########
+
+static::		optimized
+shared::		sharedoptimized
+optimized::		l.build${STATIC}optimized
+debug::			l.build${STATIC}debug
+gprof::			l.build${STATIC}gprof
+
+lint::			$${l.LIB.lint_sources}
+lintlib::		$${l.LIB.lintlib_base_name}
+
+installstatic::         installoptimized
+installshared::         installsharedoptimized 
+installoptimized::	l.inst${STATIC}optimized
+installdebug::		l.inst${STATIC}debug
+installgprof::		l.inst${STATIC}gprof
+installlintlib::	$${l.LIB.lintlib_install_name}
+
+installsharedoptimized::l.inst${SHARED}optimized
+installshareddebug::	warning.not.supported
+installsharedgprof::	warning.not.supported
+
+i18n::	strings
+
+# for string extraction
+#
+# depends on the Makefile defining:
+#
+# TEXTDOMAIN              = tnt.libcps
+#
+# and OS/*:
+#
+# MSG_PATH                = ${SOURCEDIR}/locale/templates/LC_MESSAGES
+# MSGUNIQ                 = ${SOURCEDIR}/locale/templates/LC_MESSAGES/msguniq
+
+
+strings:: ${SOURCES} ${HEADERS} ${MSGUNIQ}
+	@${TOUCH} strings
+	@${ECHO} "WARNING: The strings:: target in Rulesets/Library"
+	@${ECHO} "         NEEDS REVIEW BY THE I18N TEAM"
+	@${ECHO} "====["`date`" <Extracting Strings in ${LIBRARY}>]===="
+	@${RM} ${MSG_PATH}/${TEXTDOMAIN}.po
+	-@for i in ${SOURCES} ; do \
+	    ${CC} ${CPPFLAGS.optimized} ${CPPFLAGS} ${CPPFLAGS.OS} \
+		${local.OPTIONS} ${CONFIG.XNeWS} -DXGETTEXT \
+		${INCLUDE} -E -C $$i  | \
+		    ${XGETTEXT} -; \
+	done; \
+	@${ECHO} "Pruning duplicate strings..."
+	@${MSGUNIQ} ${MSG_PATH}/${TEXTDOMAIN}.po > \
+		${MSG_PATH}/${TEXTDOMAIN}.po.new; \
+	@${RM} ${MSG_PATH}/${TEXTDOMAIN}.po
+	@${MV} ${MSG_PATH}/${TEXTDOMAIN}.po.new ${MSG_PATH}/${TEXTDOMAIN}.po 
+
+
+
+##########      SunPro Make support routines    ##########
+#
+l.LIB.commonGBTflags	     = -S ${SOURCEDIR} -f ${CONFIG.DB} -n ${LIBRARY}
+l.LIB.get_lib_static.build   =${db_lookup.build} ${l.LIB.commonGBTflags} \
+				      -P l.build${STATIC}
+l.LIB.get_lib_shared.build   =${db_lookup.build} ${l.LIB.commonGBTflags} \
+				      -P l.build${SHARED}
+
+l.LIB.get_lib_static.install=${db_lookup.build} ${l.LIB.commonGBTflags} \
+				      -P l.inst${STATIC}
+l.LIB.get_lib_shared.install=${db_lookup.build} ${l.LIB.commonGBTflags} \
+				      -P l.inst${SHARED}
+#
+##########
+
+
+#	If there were only a way to say:
+#		if (${STATIC}==static) then
+#			optimized depends on ${l.LIB.opt_name}
+#		else
+#			optimized depends on nothing
+#	These lines do the same thing, but in an ugly way
+
+l.buildoptimized::
+l.buildstaticoptimized::$${l.LIB.opt_name}
+#      ======
+l.builddebug::
+l.buildstaticdebug::	$${l.LIB.debug_name}
+#      ======
+l.buildgprof::
+l.buildstaticgprof::	$${l.LIB.gprof_name}
+#      ======
+
+#
+#	SunOS4.x uses libfoo.so and libfoo.sa
+#	SunOS5.x only uses libfoo.so
+# This is another gross, ugly hack to let us configure this
+# behavior in the Compilers definition file
+#
+sharedoptimized::	l.build${SHARED}optimized
+shareddebug::		warning.not.supported
+sharedgprof::		warning.not.supported
+
+l.buildoptimized::
+l.buildsharedoptimized:: $${SharedLib_types}	# From the Compiler file
+#      ======
+build_so:		$${l.LIB.so_name}
+build_sa:		$${l.LIB.sa_name}
+
+warning.not.supported::
+	@${ECHO} "Warning: only optimized shared libraries are supported"
+
+
+l.instoptimized::
+l.inststaticoptimized::	$${l.LIB.opt_install_name}
+#     ======
+l.instdebug::
+l.inststaticdebug::	$${l.LIB.debug_install_name}
+#     ======
+l.instgprof::
+l.inststaticgprof::	$${l.LIB.gprof_install_name}
+#     ======
+
+l.instoptimized::
+l.instsharedoptimized:: $${SharedLib_types:build%=inst%}
+#     ======
+inst_so:		$${l.LIB.so_install_name}
+inst_sa:		$${l.LIB.sa_install_name}
+
+l.instlshareddebug::    warning.not.supported
+l.instlsharedgprof::    warning.not.supported
+
+#########################################################################
+#			Implementation					#
+#########################################################################
+
+# Optimized
+
+l.LIB.opt_base_name	= ${LIBRARY:%=lib%.a}
+l.LIB.opt_name		= ${l.LIB.opt_base_name:%=${DIR.targetarch}/%}
+l.LIB.opt_install_name	= ${l.LIB.opt_base_name:%=${INSTALL.directory}/%}
+l.LIB.opt_objects	= ${OBJECTS:%=${DIR.optimized}/%} \
+			  ${OBJECTS.sa:%=${DIR.optimized}/%}
+
+${DIR.optimized}/%.o: ${DIR.optimized} %.c
+	${CC} ${CPPFLAGS.optimized} ${CPPFLAGS} ${CFLAGS} ${CFLAGS.optimized} -c -o $@ $<
+
+${DIR.optimized}/%.o: ${DIR.optimized} %.cc
+	${COMPILE.cc} ${CPPFLAGS.optimized} ${CFLAGS.optimized} -o $@ $<
+
+${l.LIB.opt_name}: $${l.LIB.opt_objects}
+	@if [ -f $@ ] ; then ${RM} $@ ; fi
+	@${ECHO} ${AR} ${AROPT} $@
+	@for file in . ${l.LIB.opt_objects} ; do \
+		[ "." = "$$file" ] || ${ECHO} "	$$file"; \
+	done;
+	@${AR} ${AROPT} $@ ${l.LIB.opt_objects}
+	${RANLIB} $@
+
+${l.LIB.opt_install_name}: ${l.LIB.opt_name}
+	@if [ "x${INSTALL.directory}" = "x" ] ; then \
+		: ; \
+	else \
+		if [ ! -d ${INSTALL.directory} ] ; then \
+			${DINSTALL} ${INSTALL.directory}; \
+		fi ;\
+		${ECHO} ${l.LIB.opt_name} "	=>" ${INSTALL.directory}; \
+		${TINSTALL} ${l.LIB.opt_name} ${INSTALL.directory} ; \
+		${RANLIB} $@ ; \
+	fi
+
+##########
+
+# Debug
+
+l.LIB.debug_base_name	= ${LIBRARY:%=lib%_d.a}
+l.LIB.debug_name	= ${l.LIB.debug_base_name:%=${DIR.targetarch}/%}
+l.LIB.debug_install_name= ${l.LIB.debug_base_name:%=${INSTALL.directory}/%}
+l.LIB.debug_objects	= ${OBJECTS:%=${DIR.debug}/%} \
+			  ${OBJECTS.sa:%=${DIR.debug}/%}
+
+${DIR.debug}/%.o: ${DIR.debug} %.c
+	${CC} ${CPPFLAGS.debug} ${CPPFLAGS} ${CFLAGS} ${CFLAGS.debug} -c -o $@ $<
+
+${DIR.debug}/%.o: ${DIR.debug} %.cc
+	${COMPILE.cc} ${CPPFLAGS.debug} ${CFLAGS.debug} -o $@ $<
+
+${l.LIB.debug_name}: $${l.LIB.debug_objects}
+	@if [ -f $@ ] ; then ${RM} $@ ; fi
+	@${ECHO} ${AR} ${AROPT} $@
+	@for file in . ${l.LIB.debug_objects} ; do \
+		[ "." = "$$file" ] || ${ECHO} "	$$file"; \
+	done;
+	@${AR} ${AROPT} $@ ${l.LIB.debug_objects}
+	${RANLIB} $@
+
+${l.LIB.debug_install_name}: ${l.LIB.debug_name}
+	@if [ "x${INSTALL.directory}" = "x" ] ; then \
+		: ; \
+	else \
+		if [ ! -d ${INSTALL.directory} ] ; then \
+			${DINSTALL} ${INSTALL.directory}; \
+		fi ;\
+		${ECHO} ${l.LIB.debug_name} "	=>" ${INSTALL.directory}; \
+		${TINSTALL} ${l.LIB.debug_name} ${INSTALL.directory} ; \
+		${RANLIB} $@ ; \
+	fi
+
+
+##########
+
+# Gprof
+
+l.LIB.gprof_base_name	= ${LIBRARY:%=lib%_p.a}
+l.LIB.gprof_name	= ${l.LIB.gprof_base_name:%=${DIR.targetarch}/%}
+l.LIB.gprof_install_name= ${l.LIB.gprof_base_name:%=${INSTALL.directory}/%}
+l.LIB.gprof_objects	= ${OBJECTS:%=${DIR.gprof}/%} \
+			  ${OBJECTS.sa:%=${DIR.gprof}/%}
+
+${DIR.gprof}/%.o: ${DIR.gprof} %.c
+	${CC} ${CPPFLAGS.gprof} ${CPPFLAGS} ${CFLAGS} ${CFLAGS.gprof} -c -o $@ $<
+
+${DIR.gprof}/%.o: ${DIR.gprof} %.cc
+	${COMPILE.cc} ${CPPFLAGS.gprof} ${CFLAGS.gprof} -o $@ $<
+
+${l.LIB.gprof_name}: $${l.LIB.gprof_objects}
+	@if [ -f $@ ] ; then ${RM} $@ ; fi
+	@${ECHO} ${AR} ${AROPT} $@
+	@for file in . ${l.LIB.gprof_objects} ; do \
+		[ "." = "$$file" ] || ${ECHO} "	$$file"; \
+	done;
+	@${AR} ${AROPT} $@ ${l.LIB.gprof_objects}
+	${RANLIB} $@
+
+
+${l.LIB.gprof_install_name}: ${l.LIB.gprof_name}
+	@if [ "x${INSTALL.directory}" = "x" ] ; then \
+		: ; \
+	else \
+		if [ ! -d ${INSTALL.directory} ] ; then \
+			${DINSTALL} ${INSTALL.directory}; \
+		fi ;\
+		${ECHO} ${l.LIB.gprof_name} "	=>" ${INSTALL.directory}; \
+		${TINSTALL} ${l.LIB.gprof_name} ${INSTALL.directory} ; \
+		${RANLIB} $@ ; \
+	fi
+
+##########
+
+# Shared
+
+l.LIB.so_base_name	= ${LIBRARY:%=lib%.so.${LIBVER}}
+l.LIB.so_name		= ${l.LIB.so_base_name:%=${DIR.targetarch}/%}	# see Compilers/SunOSSVR4
+l.LIB.so_install_name   = ${l.LIB.so_base_name:%=${INSTALL.directory}/%}
+l.LIB.so_objects	= ${OBJECTS:%=${DIR.shared}/%}
+
+${DIR.shared}/%.o: ${DIR.shared} %.c
+	${CC} ${CPPFLAGS.shared} ${CPPFLAGS} ${CFLAGS} ${CFLAGS.shared} -c -o $@ $<
+
+${l.LIB.so_name}: $${l.LIB.so_objects}
+	@if [ -f $@ ] ; then ${RM} $@ ; fi
+	@${ECHO} ${SHLIBCMD} ${PURETEXT} ${HNAME} -o $@
+	@for file in . ${l.LIB.so_objects} ; do \
+		[ "." = "$$file" ] || ${ECHO} "	$$file"; \
+	done;
+	@${SHLIBCMD} ${PURETEXT} ${HNAME} -o $@ ${l.LIB.so_objects}
+	@if [ "${TARGET_ARCH}" = "-sun4-svr4" ] ; then \
+		if [ "x${SVR4-REORDER}" != "x" ] ; then \
+			${MAKE} ${SVR4-REORDER} ; \
+		fi ; \
+	fi
+
+${l.LIB.so_install_name}: ${l.LIB.so_name}
+	@if [ "x${INSTALL.directory}" = "x" ] ; then \
+		: ; \
+	else \
+		if [ ! -d ${INSTALL.directory} ] ; then \
+			${DINSTALL} ${INSTALL.directory}; \
+		fi ;\
+		${ECHO} ${l.LIB.so_name} "	=>" ${INSTALL.directory}; \
+		${TINSTALL} ${l.LIB.so_name} ${INSTALL.directory} ; \
+		${RM} ${INSTALL.directory}/lib${LIBRARY}.so; \
+		${ECHO} ${l.LIB.so_base_name} "	=>" lib${LIBRARY}.so ; \
+		${LN} ${l.LIB.so_base_name} \
+		      ${INSTALL.directory}/lib${LIBRARY}.so ; \
+	fi
+
+
+##########
+
+# Shared Static Archive (SunOS 4.x only, not used with Vr4)
+
+l.LIB.sa_base_name	= ${LIBRARY:%=lib%.sa.${LIBVER}}
+l.LIB.sa_name	   	= ${l.LIB.sa_base_name:%=${DIR.targetarch}/%}
+l.LIB.sa_install_name	= ${l.LIB.sa_base_name:%=${INSTALL.directory}/%}
+l.LIB.sa_objects	= ${OBJECTS.sa:%=${DIR.shared.sa}/%}
+
+${DIR.shared.sa}/%.o: ${DIR.shared.sa} %.c
+	${CC} ${CPPFLAGS.shared.sa} ${CPPFLAGS} ${CFLAGS} ${CFLAGS.shared.sa} -c -o $@ $<
+
+${l.LIB.sa_name}: $${l.LIB.sa_objects}
+	@if [ "x${l.LIB.sa_objects}" != "x" ] ; then \
+	    if [ -f ${l.LIB.sa_name} ] ; then \
+		${RM} ${l.LIB.sa_name} ; \
+	    fi ; \
+	    ${ECHO} ${AR} ${AROPT} ${l.LIB.sa_name} ; \
+	    for file in . ${l.LIB.sa_objects} ; do \
+		[ "." = "$$file" ] || ${ECHO} "	$$file"; \
+	    done; \
+	    ${AR} ${AROPT} ${l.LIB.sa_name} ${l.LIB.sa_objects} ; \
+	    ${RANLIB} $@ ; \
+	fi
+
+${l.LIB.sa_install_name}: ${l.LIB.sa_name}
+	@if [ "x${INSTALL.directory}" = "x" ] ; then \
+	    : ; \
+	else \
+	    if [ ! -d ${INSTALL.directory} ] ; then \
+		${DINSTALL} ${INSTALL.directory}; \
+	    fi ; \
+	    if [ -f ${l.LIB.sa_name} ] ; then \
+		${ECHO} ${l.LIB.sa_name} "	=>" ${INSTALL.directory}; \
+		${TINSTALL} ${l.LIB.sa_name} ${INSTALL.directory} ; \
+		${RANLIB} $@ ; \
+		${RM} ${INSTALL.directory}/lib${LIBRARY}.sa; \
+		${ECHO} ${l.LIB.sa_base_name} "	=>" lib${LIBRARY}.sa ; \
+		${LN} ${l.LIB.sa_base_name} \
+		      ${INSTALL.directory}/lib${LIBRARY}.sa ; \
+	    fi ; \
+	fi
+
+
+###########
+
+# Lint
+
+
+l.LIB.lintlib_base_name	= ${DIR.targetarch}/llib-l${LIBRARY}.ln
+l.LIB.lintlib_name	= ${LIBRARY:%=llib-l%.ln}
+l.LIB.lintlib_install_name= ${l.LIB.lintlib_name:%=${INSTALL.lintlib.dir}/%}
+l.LIB.lint_sources	= ${SOURCES:%.c=${DIR.lint}/%.ln}
+
+%.ln:			${DIR.lint}/%.ln
+
+${DIR.lint}/%.ln:	${DIR.lint} %.c
+	-@${LINT.c} -u ${ln.flag} $< -o $@ > ${@:.ln=.lo} 2>&1
+	@if [ -s ${@:.ln=.lo} ] ; then \
+	    ${ECHO} "Warning: lint problems: $<" ; \
+	    ${ECHO} "         See `${PWDCMD}`/${@:.ln=.lo}" ; \
+	    ${ECHO} '         for the lint output' ; \
+	else \
+		${RM} ${@:.ln=.lo} ; \
+	fi
+
+${l.LIB.lintlib_install_name}: ${l.LIB.lintlib_base_name}
+	@if [ "x${INSTALL.lintlib.dir}" = "x" ] ; then \
+	   : ; \
+	else \
+	   if [ ! -d ${INSTALL.lintlib.dir} ] ; then \
+		${DINSTALL} ${INSTALL.lintlib.dir}; \
+	   fi ;\
+	   ${ECHO} ${l.LIB.lintlib_base_name} "	=>" ${INSTALL.lintlib.dir}; \
+	   ${TINSTALL} ${l.LIB.lintlib_base_name} ${INSTALL.lintlib.dir} ; \
+	fi
+
+
+${l.LIB.lintlib_base_name}: ${SOURCES} $${l.LIB.lint_sources}
+	-@${LINT.c} -nu -C${LIBRARY} ${SOURCES} -o ${l.LIB.lintlib_base_name} \
+		> ${DIR.lint}/llib-l${LIBRARY}.lo 2>&1
+
+
+#
+# Other generic user callable targets
+#
+
+
+huh::
+	@echo "Library: Database Defaults for ${LIBRARY}"
+	@echo "Library:   Build (static):    ${l.LIB.get_lib_static.build:sh}"
+	@echo "Library:   Build (dynamic):   ${l.LIB.get_lib_shared.build:sh}"
+	@echo "Library:   Install (static):  ${l.LIB.get_lib_static.install:sh}"
+	@echo "Library:   Install (dynamic): ${l.LIB.get_lib_shared.install:sh}"
+
+clean::
+	@if [ -d ${DIR.shared} ];    then ${RMRECURSE} ${DIR.shared};    fi
+	@if [ -d ${DIR.shared.sa} ]; then ${RMRECURSE} ${DIR.shared.sa}; fi
+
+checkmakefile::	huh
+	@${ECHO} "  STATIC=      ${STATIC}"
+	@${ECHO} "  SHARED=      ${SHARED}"
+	@${ECHO} "  Building     ${l.LIB.opt_name}"
+	@${ECHO} "    DB static= ${l.LIB.get_lib_static.build:sh}"
+	@${ECHO} "    DB share = ${l.LIB.get_lib_shared.build:sh}"
+	@${ECHO} "  Installing   ${l.LIB.opt_install_name}"
+	@${ECHO} "    DB static= ${l.LIB.get_lib_static.install:sh}"
+	@${ECHO} "    DB share = ${l.LIB.get_lib_shared.install:sh}"
+	@${ECHO} "  Lint         ${l.LIB.lintlib_install_name}"
+
+
+.PRECIOUS: ${l.LIB.opt_name}      ${l.LIB.debug_name}      ${l.LIB.gprof_name}
+
+
+#
+#	Start of Swet/Hindsight
+#
+
+#
+#	Preconditions
+#		LIBRARY			# ... from local Makefile
+#		SOURCES
+#		HEADERS
+#		HINDSIGHT_environ_lm	# ... from ${CONFIGDIR}/OS/SunOS41
+#		HINDSIGHT_environ
+#	Exports:
+# 		analyzelib
+#	Modifies:
+#		.PRECIOUS
+#
+
+HINDSIGHT.macrofile	= ${LIBRARY}.z 
+LIBRARY.analyze		= ${ANALYZE.dir}/${LIBRARY}.ana
+
+${LIBRARY.analyze}: 	${HINDSIGHT.setup}
+	(eval ${HINDSIGHT_environ_lm}; ${ANALYZER.c} -o $@ ${SOURCES})
+
+analyzelib:		${LIBRARY.analyze}
+
+.PRECIOUS:	${LIBRARY.analyze}
+
+#
+#	End of Swet/Hindsight
+#
+
+#
+#	End of Rulesets/SunPro/library
+#
+

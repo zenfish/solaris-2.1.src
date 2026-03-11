@@ -1,0 +1,107 @@
+% Copyright (c) 1989, Sun Microsystems, Inc.  RESTRICTED RIGHTS LEGEND:
+% Use, duplication, or disclosure by the Government is subject to
+% restrictions as set forth in subparagraph (c)(1)(ii) of the Rights in
+% Technical Data and Computer Software clause at DFARS 52.227-7013 and
+% in similar clauses in the FAR and NASA FAR Supplement.
+%	@(#)cursfocus.ps 23.3 92/05/06
+%
+%  cursfocus.ps:  follow-cursor model of input focus
+
+
+/CursorFocus ClassFocus []
+classbegin
+
+% Defaults:
+
+% Class variables:
+
+% Methods:
+
+    %	Override:
+    %
+    /makeinterests { %  - => interest interest
+	/InterestName /EnterEvent store
+	/InterestAction dictbegin
+	    0	/DoEnter self buildsend		def
+	    1	/MaybeEnter self buildsend	def
+	    2	/DoEnter self buildsend		def
+	    3	/DoEnter self buildsend		def
+	    4	/MaybeEnter self buildsend	def
+	dictend store
+	/makeinterests super send
+    } def
+
+    %	Override:
+    %	Get rid of the circular ref in InterestAction,
+    %	and deactivate the button interests.
+    %	
+    /destroyinterests { %  - => -
+	InterestAction cleanoutdict
+	/destroyinterests super send
+    } def
+
+%   Utilities
+
+    %	Override:  make sure the focus canvas is (somewhere) under the mouse.
+    %
+    /ValidateFocus { % [clients] [PreChildClients]  =>  --
+	% if current focus isn't under mouse, unset it
+	/currentfocus self send type /canvastype eq {
+	    null canvasesunderpoint		%  [fb cv ... ]
+	    dup /currentfocus self send
+	    arraycontains? {			% current focus is ok
+		pop
+	    } {
+		false exch {
+		    dup isfocusclient? {
+			exch pop true exit
+		    } {
+			pop
+		    } ifelse
+		} forall {
+		    setfocus
+		} {
+		    null setfocus
+		} ifelse
+	    } ifelse
+	} if
+	/ValidateFocus super send
+    } def
+
+    /MaybeEnter { %  event => -
+	dup /Canvas get			%  ev this-cv
+	1 index /ClientData get {	%  ev this-cv dest-cv
+	    dup 2 index eq {
+		pop pop true exit	%  ev
+	    } if
+	    dup isfocusclient? {	%  ev this-cv dest-cv
+		pop pop pop		%  -
+		false exit
+	    } if
+	    /Parent get			%  ev cv cv'
+	} loop				%  false | ev true
+	{
+	    DoEnter
+	} {
+	    unblockinputqueue
+	} ifelse
+    } def
+
+    /DoEnter { %  event => -
+	unblockinputqueue
+	/Canvas get			%  cv
+	/inhibitfocus? self send {
+	    setpendingfocus		%  -
+	} {				%  cv
+	    dup /currentfocus self send eq {
+		pop			%  -
+	    } {				%  cv
+		lasteventtime
+		true SetAndNotify	%  -
+	    } ifelse
+	} ifelse
+    } def
+
+classend def
+
+		

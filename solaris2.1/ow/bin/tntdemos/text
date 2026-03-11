@@ -1,0 +1,427 @@
+#!/bin/sh
+psh "$@" << '%EOF'
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%
+% This file is a product of Sun Microsystems, Inc. and is provided for
+% unrestricted use provided that this legend is included on all tape
+% media and as a part of the software program in whole or part.	 Users
+% may copy or modify this file without charge, but are not authorized to
+% license or distribute it to anyone else except as part of a product
+% or program developed by the user.
+% 
+% THIS FILE IS PROVIDED AS IS WITH NO WARRANTIES OF ANY KIND INCLUDING THE
+% WARRANTIES OF DESIGN, MERCHANTIBILITY AND FITNESS FOR A PARTICULAR
+% PURPOSE, OR ARISING FROM A COURSE OF DEALING, USAGE OR TRADE PRACTICE.
+% 
+% This file is provided with no support and without any obligation on the
+% part of Sun Microsystems, Inc. to assist in its use, correction,
+% modification or enhancement.
+% 
+% SUN MICROSYSTEMS, INC. SHALL HAVE NO LIABILITY WITH RESPECT TO THE
+% INFRINGEMENT OF COPYRIGHTS, TRADE SECRETS OR ANY PATENTS BY THIS FILE
+% OR ANY PART THEREOF.
+% 
+% In no event will Sun Microsystems, Inc. be liable for any lost revenue
+% or profits or other special, indirect and consequential damages, even
+% if Sun has been advised of the possibility of such damages.
+% 
+% Sun Microsystems, Inc.
+% 2550 Garcia Avenue
+% Mountain View, California  94043
+%
+%
+% @(#)text 23.13 92/05/06
+%
+% Copyright (c) 1991 by Sun Microsystems, Inc.
+%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+/NeWS 3 0 findpackage beginpackage
+/TNTCore 3 0 findpackage beginpackage
+/TNT 3 0 findpackage beginpackage
+
+    ClassFramebuffer pop
+
+    /BeginLocale framebuffer send
+    /TNTdemos.I18N.MessageDir
+    /text.i18n.messagedir
+    /string /getvalue DefaultsService send
+    { /tnt.text bindtextdomain }
+    {(OPENWINHOME) {getenv} stopped
+        {pop}
+        {(/lib/locale) append /tnt.text bindtextdomain }
+        ifelse
+    }
+    ifelse
+    /EndLocale framebuffer send
+
+/ClassI18NMenu ClassMenu []
+classbegin
+    /textdomain /tnt.text def
+
+    /changeLabels { } def
+
+    /LocaleChanged {
+        /LocaleChanged super send
+        /changeLabels self send
+    } def
+
+classend def
+
+/TextCanvas ClassCanvas dictbegin
+    /Paragraph		null def
+    /FillColor		1 def
+    /TextColor		0 def
+    /TextFont		null def
+    /TextSize		24 def
+    /Points		null def
+    /GrayLevel		.5 def
+    /Contrast		0 def
+    /RealParagraph      null def
+dictend
+classbegin
+
+% Class Variables:
+    /CanvasMenu null def
+    /FontMenu null def
+    /PointMenu null def
+    /GrayMenu null def
+    /ContrastMenu null def
+
+    /textdomain /tnt.text def
+
+    /nFonts		0 def
+
+    /TextParagraph [
+	(Now is the time for all good men)
+	(To come to the aid of the party!)
+	(The Quick Brown Fox Jumps Over The Lazy Dog.)
+	(Its Crackers to Slip a Rozzer the Dropsy in Snide.)
+	()
+	(abcdefghijklmnopqrstuvwxyz)
+	(ABCDEFGHIJKLMNOPQRSTUVWXYZ)
+	(1234567890/=+-_|,.;:?!)
+	(<>()[]{}'"@#$%^&*~)
+	()
+    ] def
+
+    /AllParagraph [
+	[ 0 1 255 {
+	    dup 32 mod 31 eq { ] cvas [ } if
+	} for pop % ..the last [
+    ] def
+
+% Methods:
+
+    % Create a new canvas and add a menu
+    %
+
+    /ChangeParagraph {
+        /BeginLocale self send
+        /RealParagraph TextParagraph { gettext } forall
+            TextParagraph length array astore store
+        /EndLocale self send
+    } def
+
+    /NewInit {
+	/NewInit super send
+        /ChangeParagraph self send
+	/CreateMenu self send
+	/Paragraph RealParagraph store
+	/TextFont (Times-Roman) store
+	/Points (24 Points) store
+    } def
+
+    /LocaleChanged {
+        /LocaleChanged super send
+        /ChangeParagraph self send
+        Paragraph AllParagraph ne 
+             { /Paragraph RealParagraph store } if
+        /paint self send
+    } def
+
+    % Override to fill canvas with gray, rather than color
+    %
+    /FillCanvas { % gray => -
+	setgray clippath fill
+    } def
+
+    % Change the text and fill colors
+    %
+    /ChangeContrast { % contrast => -	    
+	{
+	    0 { 1 0 }
+	    1 { 0 1 }
+	    2 { GrayLevel 0 }
+	    3 { GrayLevel 1 }
+	    4 { 1 GrayLevel }
+	    5 { 0 GrayLevel }
+	} case
+	/TextColor exch def 
+	/FillColor exch def
+	/paint self send
+    } def
+
+    /SetContrast { % contrast menu => -
+	pop
+	/Contrast 1 index def
+	/ChangeContrast self send
+    } def
+
+    % Return the Text paragraph
+    %
+    /SetTextParagraph { % index menu => -
+	pop pop
+	/Paragraph RealParagraph def
+	/paint self send
+    } def
+
+    % Return the All paragraph
+    %
+    /SetAllParagraph { % index menu => -
+	pop pop
+	/Paragraph AllParagraph def
+	/paint self send
+    } def
+
+    % Change the current point size
+    %
+    /ChangePointSize { % points-index menu => -
+	/item exch send
+	aload pop   % this seems to be a bug work around
+	dup ( Points) append /Points exch def
+	cvi /TextSize exch def
+	TextFont Points /setfooter /Parent self send send
+	/paint self send
+    } def
+
+    % Change the current GrayLevel
+    %
+    /ChangeGray { % graylevel-index menu => -
+	1 index 2 gt {
+	    /item exch send
+	    aload pop	% this seems to be a bug work around
+	    cvr /GrayLevel exch def
+	}{
+	    pop 1 add .25 mul /GrayLevel exch def
+	} ifelse
+	Contrast /ChangeContrast self send
+	/paint self send
+    } def
+
+    % Change the current TextFont
+    %
+    /ChangeFont { % fontname-index menu => -
+        /item exch send
+        aload pop   % this seems to be a bug work around 
+	/TextFont exch def
+	TextFont Points /setfooter /Parent self send send
+	/paint self send
+    } def
+
+    % Render the text into the canvas
+    %
+    /FillCanvasWithText { % stringarray => -
+	dictbegin
+	    /para exch def
+	    /fontht currentfont fontheight TextSize max 1.5 mul def
+	    /y /size self send exch pop def
+	    /line 0 def
+	    { /y y fontht sub def
+		y 0 le {
+		    exit
+		} if
+		5 y moveto
+		para line get show
+		/line line 1 add para length mod def
+	    } loop
+	dictend pop
+    } def
+
+    % Repaint the canvas
+    %
+    /Paint { % - => -
+	gsave
+	    FillColor /FillCanvas self send
+	    TextColor setgray
+	    TextFont findfont TextSize scalefont setfont
+	    Paragraph /FillCanvasWithText self send
+	grestore
+    } def
+
+    /CreateMenu { % - => -
+	/nFonts 0 store
+	
+	/FontMenu
+	    /Grid framebuffer /new ClassMenu send
+	    [
+		FontDirectory {
+		    type /nametype eq {
+			pop
+		    } {
+			255 string cvs
+			% exclude this font if it has OpenLook in the name.
+			(OpenLook) search { pop pop pop } {
+			    % or if it is the olgx font.
+			    (olglyph) search { pop pop pop } {
+				% or if it is a bogus Xt+ font.
+				(12) search { pop pop pop } {
+				    % or if it has an XLFD long name.
+				    dup length 30 gt { pop } {
+					/nFonts nFonts 1 add store
+				    } ifelse
+				} ifelse
+			    } ifelse
+			} ifelse
+		    } ifelse
+		} forall
+	    ] /gt quicksort /setitemlist 2 index send
+	    /ChangeFont /setnotifier 2 index send
+	    [ true nFonts 3 add 4 idiv 4 ] /setlayoutparameters 2 index send
+	    /textfont 1 index send /FontName get
+	    findfont 8 scalefont /settextfont 2 index send
+	    true /setpinnable 2 index send
+	def
+	
+	/PointMenu
+	    /Grid framebuffer /new ClassMenu send
+	    [
+		(6) (8) (10) (12) (14) (16) (18) (24) (32) (64)
+	    ] /setitemlist 2 index send
+	    /ChangePointSize /setnotifier 2 index send
+	    true /setpinnable 2 index send
+	def
+	
+	/GrayMenu
+	    /Grid framebuffer /new ClassI18NMenu send
+            /changeLabels {
+                /BeginLocale self send
+	        [
+		    (Dark) gettext 
+                    (Medium) gettext 
+                    (Light) gettext
+		    (.1) (.2) (.25) (.3) (.4) (.5) (.6) (.7) (.75) (.8) (.9)
+	        ] /setitemlist self send
+                /EndLocale self send
+            } /installmethod 3 index send
+            /changeLabels 1 index send
+	    /ChangeGray /setnotifier 2 index send
+	    true /setpinnable 2 index send
+	def
+	
+	/ContrastMenu
+	    /Grid framebuffer /new ClassI18NMenu send
+            /changeLabels {
+                /BeginLocale self send
+	        [
+		 (Black on White) gettext 
+                 (White on Black) gettext 
+		 (Black on Gray) gettext
+                 (White on Gray) gettext
+		 (Gray on White) gettext 
+                 (Gray on Black) gettext
+	        ] /setitemlist self send
+                /EndLocale self send
+            } /installmethod 3 index send
+            /changeLabels 1 index send
+	    /SetContrast /setnotifier 2 index send
+	    true /setpinnable 2 index send
+	def
+	
+	/CanvasMenu
+	    /Grid framebuffer /new ClassI18NMenu send
+            dup /FontMenu FontMenu put
+            dup /PointMenu PointMenu put
+            dup /GrayMenu GrayMenu put
+            dup /ContrastMenu ContrastMenu put
+            /changeLabels {
+                /BeginLocale self send
+	        [
+		    [(Fonts) gettext FontMenu]
+		    [(Points) gettext PointMenu]
+		    [(Gray Level) gettext GrayMenu]
+		    [(Contrast) gettext ContrastMenu]
+		    [(Show Text) gettext /SetTextParagraph]
+		    [(Show All) gettext /SetAllParagraph]
+	        ] /setitemlist self send
+                (Text) gettext /setlabel self send
+                /EndLocale self send
+            } /installmethod 3 index send
+            /changeLabels 1 index send
+	    true /setpinnable 2 index send
+	def
+
+	CanvasMenu /setmenu self send
+	true /setmenuable self send
+    } def
+
+    /minsize { % - => w h
+	/minsize super send
+	64 max exch
+	64 max exch
+    } def
+
+    /preferredsize { % - => w h
+	/preferredsize super send
+	350 max exch
+	500 max exch
+    } def
+
+classend def
+
+/win
+    framebuffer /new TextCanvas send	    % name can
+    dup /Colormap get			    % name can cmap
+    installcolormap
+    /TextFont 1 index send		    % name can string
+    /Points 2 index send		    % name can string string
+    4 2 roll				    % string string name can
+    framebuffer /new ClassBaseWindow send   % string string name win
+def					    % string string
+
+/setfooter win send			    % -
+
+{
+    /paint eq {
+	BackgroundColor /FillCanvas self send
+	gsave
+	(Times-Bold) findfont 26 scalefont setfont
+	(ABC) dup stringbbox 4 2 roll pop pop		% (ABC) dx dy
+	exch 64 exch sub 2 div
+	exch 64 exch sub 2 div % 2 add			% (ABC) x y
+	moveto 0 setgray show
+	grestore
+	ForegroundColor BorderStroke /StrokeCanvas self send
+    } {
+	64 64
+    } ifelse
+} /seticonimage win send
+
+/changeLabels {
+    /BeginLocale self send
+    (Text) gettext /setlabel self send
+    /EndLocale self send
+} /installmethod win send
+	
+/LocaleChanged { % bool => -
+    /LocaleChanged super send
+    /changeLabels self send
+} /installmethod win send
+
+/tnt.text /settextdomain win send
+/changeLabels win send
+
+/place win send
+/new ClassEventMgr send
+dup /ProcessName (text LEM) put
+/activate win send
+/map win send
+
+newprocessgroup
+
+endpackage  % TNT
+endpackage  % TNTCore
+endpackage  % NeWS
+
+currentfile closefile
+%EOF

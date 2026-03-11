@@ -1,0 +1,159 @@
+.\" @(#)flock.3b 1.50 92/05/21 SMI; from UCB 4.2
+.\" Copyright (c) 1983 Regents of the University of California.
+.\" All rights reserved.  The Berkeley software License Agreement
+.\" specifies the terms and conditions for redistribution.
+.\"
+.TH flock 3B "29 Jul 1991"
+.SH NAME
+flock \- apply or remove an advisory lock on an open file
+.SH SYNOPSIS
+.LP
+.B /usr/ucb/cc
+.RI "[ " "flag" " \|.\|.\|. ] " "file" " \|.\|.\|."
+.LP
+.B
+#include <sys/file.h>
+.LP
+.BI "int flock(int " "fildes" ,
+.BI "int " "operation" );
+.IX  "flock"  ""  "\fLflock\fP \(em apply or remove an advisory lock on an open file"
+.IX  "file descriptors" "apply or remove advisory lock on open file" "" "apply or remove advisory lock on open file \(em \fLflock\fP"
+.IX  "lock" "apply or remove advisory lock on open file" "" "apply or remove advisory lock on open file \(em \fLflock\fP"
+.\" These operation parameters are defined in <sys/file.h>
+.\" and don't need to be defined in the synopsis.  A.L. 7/11/91
+.\".LP
+.\".nf
+.\".ft 3
+.\"#define	\s-1LOCK_SH\s0	1	/* shared lock */
+.\"#define	\s-1LOCK_EX\s0	2	/* exclusive lock */
+.\"#define	\s-1LOCK_NB\s0	4	/* don't block when locking */
+.\"#define	\s-1LOCK_UN\s0	8	/* unlock */
+.\".ft
+.\".fi
+.SH DESCRIPTION
+.LP
+.B flock(\|)
+applies or removes an
+.I advisory
+lock on the file associated with the file descriptor
+.IR fildes .
+A lock is applied by specifying an
+.I operation
+parameter
+.SB LOCK_SH
+or
+.SB LOCK_EX
+for a shared or exclusive lock.
+Additionally, this may be ORed with
+.SB LOCK_NB
+to make the operation non-blocking.
+To unlock
+an existing lock, the
+.I operation
+should be
+.SB LOCK_UN\s0\f1.
+.LP
+Advisory locks allow cooperating processes to perform
+consistent operations on files, but do not guarantee
+exclusive access (that is, processes may still access files
+without using advisory locks, possibly resulting in
+inconsistencies).
+.LP
+The locking mechanism allows two types of locks:
+.I shared
+locks and
+.I exclusive
+locks.
+More than one process may hold a shared lock for a file at any given time,
+but multiple exclusive, or both shared and exclusive,
+locks may not exist simultaneously on a file.
+.LP
+A shared lock may be
+.I upgraded
+to an exclusive lock, and vice versa, simply by specifying
+the appropriate lock type; the previous
+lock will be released and the new lock applied (possibly
+after other processes have gained and released the lock).
+.LP
+Requesting a lock on an object that is already locked
+normally causes the caller to block until the lock may be
+acquired.  If
+.SB LOCK_NB
+is included in
+.IR operation ,
+then this will not happen; instead the call will fail and
+the error
+.SM EWOULDBLOCK
+will be returned.
+.SH "RETURN VALUES"
+.LP
+.B flock(\|)
+returns:
+.TP
+0
+on success.
+.TP
+\-1
+on failure and sets
+.B errno
+to indicate the error.
+.SH ERRORS
+.TP 20
+\f4EBADF\fP
+The argument
+.I fildes
+is an invalid descriptor.
+.TP
+\f4EINVAL\fP
+.B cmd
+is not a valid argument.
+.TP
+\f4EOPNOTSUPP\fP
+The argument
+.I fildes
+refers to an object other than a file.
+.TP
+\f4EWOULDBLOCK\fP
+The file is locked and the
+.SB LOCK_NB
+option was specified.
+.br
+.ne 8
+.SH "SEE ALSO"
+.BR lockd (1M),
+.BR close (2),
+.BR dup (2),
+.BR exec (2),
+.BR fcntl (2),
+.BR fork (2),
+.BR open (2),
+.BR lockf (3C)
+.SH NOTES
+.LP
+Locks are on files, not file descriptors.  That is, file descriptors
+duplicated through
+.BR dup (2) 
+or
+.BR fork (2)
+do not result in multiple instances of a lock, but rather multiple
+references to a single lock.  If a process holding a lock on a file
+forks and the child explicitly unlocks the file, the parent will
+lose its lock.
+.LP
+Processes blocked awaiting a lock may be awakened by signals.
+.SH BUGS
+.LP
+Locks obtained through the
+.B flock(\|)
+mechanism are known only
+within the system on which they were placed.  Thus, multiple clients
+may successfully acquire exclusive locks on the same remote file.
+If this behavior is not explicitly desired, the
+.BR fcntl (2)
+or
+.BR lockf (3C)
+functions should be used instead; these make use of
+the services of the
+.B network lock manager
+(see
+.BR lockd (1M)).

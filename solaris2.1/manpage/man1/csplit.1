@@ -1,0 +1,287 @@
+.\" @(#)csplit.1 1.20 92/09/18 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.nr X
+.TH csplit 1 "14 Sep 1992"
+.bd S B 3
+.SH NAME
+csplit \- split a file with respect to a given context
+.SH SYNOPSIS
+.B csplit
+[
+.B \-s
+] [
+.B \-k
+] [
+.B \-f
+.I prefix
+]
+.I "filename argument1"
+.if n .ti +5n
+[ \|.\|.\|.
+.I argumentn
+]
+.SH AVAILABILITY
+.LP
+SUNWesu
+.SH DESCRIPTION
+.IX "csplit" "" "\fLcsplit\fP \(em split a file with respect to a given context"
+.IX "files" "split a file with respect to a given context" "" "split a file with respect to a given context \(em \fLcsplit\fP"
+\f4csplit\fP
+reads
+.I filename
+and separates it into
+.IR n +1
+sections,
+defined by the arguments
+.IR argument1 "\|.\|.\|.\|" argumentn .
+By default the sections are placed in
+\f4xx00\f1\|.\|.\|.\|\f4xx\f2n\f1\f1
+.RI ( n
+may not be greater than 99).
+These sections get the following pieces of
+.IR filename :
+.RS 2
+.TP 6
+00:
+From the start of
+.I filename
+up to (but not including) the line referenced by
+.IR argument1 .
+.PD 0
+.TP 6
+01:
+From the line referenced by
+.I argument1
+up to the line referenced by
+.IR argument2 .
+.sp -.5
+.RS 6
+\f4\&.\f1
+.sp -.5
+\f4\&.\f1
+.sp -.5
+\f4\&.\f1
+.RE
+.TP 6
+\f2n\f1:
+From the line referenced by
+.I argumentn
+to the end of
+.IR filename .
+.PD
+.RE
+.PP
+If the
+.I filename
+argument is a
+\f4\-\f1,
+then standard input is used.
+.PP
+The arguments
+.RI ( argument1 "\|.\|.\|.\|" argumentn )
+to
+\f4csplit\fP
+can be a combination of the following:
+.RS 2
+.TP 10
+.RI / rexp /
+A file is to be created for the section from the current line
+up to (but not including) the line containing the regular expression
+.IR rexp .
+The current line becomes the line containing
+.IR rexp .
+This argument may be followed by an optional
+\f4+\f1 or
+\f4\-\f1
+some number of lines
+(for example, \f4/Page/\-5\fP).
+See
+.BR ed (1)
+for a description of how
+to specify a regular expression.
+.TP
+.RI % rexp %
+This argument is the same as
+.RI / rexp /,
+except that no file is created for the section.
+.TP
+.I lnno\^
+A file is to be created from the current line up to (but not including)
+.IR lnno .
+The current line becomes
+.IR lnno .
+.TP
+.RI { num }
+Repeat argument.
+This argument may follow any of the above arguments.
+If it follows a
+.I rexp\^
+type argument, that argument is applied
+.I num\^
+more times.
+If it follows
+.IR lnno ,
+the file will be split every
+.I lnno\^
+lines
+.RI ( num\^
+times)
+from that point.
+.RE
+.PP
+Enclose all
+.I rexp\^
+type arguments that contain blanks or other characters meaningful to
+the shell in the appropriate quotes.
+Regular expressions may not contain embedded newlines.
+\f4csplit\fP
+does not affect the original file;
+it is the user's responsibility to remove it
+if it is no longer wanted.
+.SH OPTIONS
+.TP 10
+.B \-s
+\f4csplit\fP
+normally prints the character counts for each file created.
+If the 
+\f4\-s\f1
+option is present,
+\f4csplit\fP
+suppresses the printing of all character counts.
+.TP
+.B \-k
+.B csplit
+normally removes created files if an error occurs.
+If the
+.B \-k
+option is present,
+.B csplit
+leaves previously created files intact.
+.TP
+.BI \-f " prefix"
+If the
+\f4\-f\f1
+option is used, the created files are named
+\f2prefix\f400\c\f1
+\&\|.\|.\|.\|\c
+.IR prefixn .
+The default is
+\f4xx00\f1\|.\|.\|.\|\f4xx\f2n\f1.\f1
+.SH EXAMPLES
+This example creates four files,
+\f4cobol00\f1\|.\|.\|.\|\f4cobol03\f1.
+.PP
+.RS
+.ft 4
+example% csplit \-f cobol filename '/procedure division/' /par5./ /par16./
+.ft 1
+.RE
+.PP
+After editing the ``split'' files, they can be recombined as follows:
+.PP
+.RS
+.ft 4
+example% cat cobol0[0\-3] > filename
+.ft 1
+.RE
+.PP
+Note:  This example overwrites the original file.
+.PP
+This example splits the file at every 100 lines, up to 10,000 lines.
+The
+\f4\-k\f1
+option causes the created files to be retained if there
+are less than 10,000 lines; however, an error message would
+still be printed.
+.PP
+.RS
+.ft 4
+example% csplit \-k filename 100 {99}
+.ft 1
+.RE
+.PP
+If
+\f4prog.c\f1
+follows the normal
+C
+coding convention
+(the last line of a routine consists only of a
+\f4}\f1
+in the first character position),
+this example creates a file for each separate
+C
+routine (up to 21) in
+\f4prog.c\f1.
+.PP
+.RS
+.ft 4
+example% csplit \-k prog.c '%main(%\' '/^}/+1' {20}
+.ft 1
+.RE
+.SH ENVIRONMENT
+.LP
+If any of the 
+.SB LC_* 
+variables (
+.SB "LC_CTYPE, LC_MESSAGES, LC_TIME, LC_COLLATE, LC_NUMERIC," 
+and 
+.SB LC_MONETARY
+) (see 
+.BR environ (5))
+are not set in the environment, the operational behavior of
+.B csplit
+for each corresponding locale category is determined by 
+the value of the 
+.SB LANG
+environment variable.  If
+.SB LC_ALL
+is set, its contents are used to override both the 
+.SB LANG
+and the other
+.SB LC_* 
+variables.  If none of the
+above variables is set in the environment, the "C"  (U.S. style)
+locale determines how
+.B csplit
+behaves.
+.TP
+.SB LC_CTYPE
+Determines how 
+.B csplit
+handles characters. When 
+.SB LC_CTYPE
+is set to a valid value, 
+.B csplit
+can display and handle text and
+filenames containing valid characters for that locale.  
+.B csplit 
+can display and handle Extended Unix Code (EUC) characters where any individual 
+character can be 1, 2, or 3 bytes wide. 
+.B csplit
+can also handle 
+EUC characters of 1, 2, or more column widths. In the 
+"C" locale, only characters from ISO 8859-1 are valid.
+.TP
+.SB LC_MESSAGES
+Determines how diagnostic and informative messages
+are presented. This includes the language and style of the messages,
+and the correct form of affirmative and negative responses.  In
+the "C" locale, the messages are presented in the default form
+found in the program itself (in most cases, U.S./English).
+.SH SEE ALSO
+.BR ed (1),
+.BR sh (1),
+.BR environ (5)
+.SH DIAGNOSTICS
+Self-explanatory except for:
+.RS
+.ft 4
+\f2arg\fP \- out of range
+.ft 1
+.RE
+.PP
+which means that the given argument did not reference a line
+between the current position and the end of the file.
+.\"	@(#)csplit.1	6.2 of 9/2/83
+.\".Ee

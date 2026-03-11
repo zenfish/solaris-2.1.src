@@ -1,0 +1,266 @@
+% Copyright (c) 1990, Sun Microsystems, Inc.  RESTRICTED RIGHTS LEGEND:
+% Use, duplication, or disclosure by the Government is subject to
+% restrictions as set forth in subparagraph (c)(1)(ii) of the Rights in
+% Technical Data and Computer Software clause at DFARS 52.227-7013 and
+% in similar clauses in the FAR and NASA FAR Supplement.
+%
+%      @(#) borderbag.ps 1.27 92/09/18
+%
+/ClassBorderBag ClassBag []
+classbegin
+
+    /Trackable?	true def
+    /Menuable?	true def
+
+    /NGap 0 def
+    /EGap 0 def
+    /SGap 0 def
+    /WGap 0 def
+
+    /NInset 0 def
+    /EInset 0 def
+    /SInset 0 def
+    /WInset 0 def
+
+    % "unshaped" (1x1) clients are reshaped to their preferred size
+    % after they are first added to the client:
+
+    /addclient { % /name client => -
+	dup 3 1 roll /addclient super send
+
+	currentcanvas exch /Parent 1 index send setcanvas
+	/reshaped? 1 index send not {
+	    0 0 /preferredsize 3 index send
+	    /reshape 6 -1 roll send
+	} {
+	    pop
+	} ifelse
+	setcanvas
+    } def
+
+    /setinsets { % ninset einset sinset winset => -
+	/WInset exch promote
+	/SInset exch promote
+	/EInset exch promote
+	/NInset exch promote
+	/invalidate self send
+    } def
+
+    /insets { % - => ninset einset sinset winset
+	NInset EInset SInset WInset
+    } def
+
+    /setgaps { % ngap egap sgap wgap => -
+	/WGap exch promote
+	/SGap exch promote
+	/EGap exch promote
+	/NGap exch promote
+	/invalidate self send
+    } def
+
+    /gaps { % - => ngap egap sgap wgap
+	NGap EGap SGap WGap
+    } def
+
+    % Layout is done by using the client names to reference routines
+    % in dictionaries that set/reference these local variables:
+    % W,H - size without insets
+    % CW,CH - size of center client
+    % NH,SH,EW,WW - perpendicular dimensions of surrounding clients.
+
+    % Set NH,SH,EW,WW from current sizes of clients:
+
+    /BorderDict		% w h => - (side effect NH SH EW WW)
+	8 dict dup begin
+	    /North	{/NH exch def pop} def
+	    /-North-	//North def
+	    /South	{/SH exch def pop} def
+	    /-South-	//South def
+	    /East	{pop /EW exch def} def
+	    /-East-	//East def
+	    /West	{pop /WW exch def} def
+	    /-West-	//West def
+	end
+    def
+
+    /GetBorder { % - => - (sets NH,SH,EW,WW)
+	/NH 0 def /SH 0 def /EW 0 def /WW 0 def
+	ClientDict {				% name client
+	    BorderDict 3 -1 roll 2 copy known {
+		get				% client prog
+		/size 3 -1 roll send		% prog w h
+		3 -1 roll exec			% -
+	    }{
+		pop pop pop
+	    } ifelse
+	} forall
+    } def
+
+    % Layout sets all the variables and then uses these methods
+    % to return the positions of each client:
+
+    /LayoutDict		% WInset SInset => x y w h
+    9 dict dup begin
+	/Center	{WW WGap add SH SGap add xyadd CW CH} def
+	/North	{WW WGap add H NH sub xyadd CW NH} def
+	/East	{W EW sub SH SGap add xyadd EW CH} def
+	/South	{WW WGap add 0 xyadd CW SH} def
+	/West	{SH SGap add add WW CH} def
+	/-North- {H NH sub add W NH} def
+	/-East-	{W EW sub 0 xyadd EW H} def
+	/-South- {W SH} def
+	/-West-	{WW H} def
+	end
+    def
+
+    /Layout {
+	8 dict begin
+	    /size self send
+	    /H exch NInset sub SInset sub def
+	    /W exch EInset sub WInset sub def
+	    /GetBorder self send
+	    /CW W WW WGap add EW EGap add add sub def
+	    /CH H SH SGap add NH NGap add add sub def
+	    ClientDict {			% name client
+		LayoutDict 3 -1 roll 2 copy known {
+		    get				% client prog
+		    WInset SInset 3 -1 roll	% client w s prog
+		    exec			% client x y w h
+		    /?reshape 6 -1 roll send	% -
+		}{
+		    pop pop pop
+		} ifelse
+	    } forall
+	end
+    } def
+
+    % CalculateSize sends the message (/minsize or /preferredsize)
+    % to each object and uses the result and MaxSizeDict to raise
+    % the values from minimum.  W and H and the sum of the client
+    % sizes are maxed and returned.
+
+    /CalculateSizeDict	% w h => - (side effect W H CW CH)
+	9 dict dup begin
+	    /Center	{CH max /CH exch def CW max /CW exch def} def
+	    /North	{pop CW max /CW exch def} def
+	    /South	//North def
+	    /-North-	{pop W max /W exch def} def
+	    /-South-	//-North- def
+	    /East	{exch pop CH max /CH exch def} def
+	    /West	//East def
+	    /-East-	{exch pop H max /H exch def} def
+	    /-West-	//-East- def
+	end
+    def
+
+    /CalculateSize { % /minsize | /preferredsize => w h
+	8 dict begin
+	    /GetBorder self send
+	    /W 0 def /H 0 def /CW 0 def /CH 0 def
+	    ClientDict {			% message name client
+		CalculateSizeDict 3 -1 roll 2 copy known {
+		    get				% message client prog
+		    2 index 3 -1 roll send	% message prog w h
+		    3 -1 roll exec		% message
+		}{
+		    pop pop pop
+		} ifelse
+	    } forall				% message
+	    pop
+	    WW WGap add CW add EGap EW add add W max EInset add WInset add
+	    SH SGap add CH add NGap NH add add H max NInset add SInset add
+	end
+    } def
+
+    /minsize { % - => minw minh
+	gsave /setdrawable self send
+	/minsize /CalculateSize self send
+	grestore
+	TransformSize
+    } def
+
+    /preferredsize { % - => preferredw preferredh
+	gsave /setdrawable self send
+	/preferredsize /CalculateSize self send
+	grestore
+	TransformSize
+    } def
+
+    /normalizesize { % w h => w' h'
+	% I think this only works if the center client is a canvas.  If
+	% it is a region and the bag is scaled or rotated, the region
+	% will return the size in the bag's coordinate system, not in
+	% the CTM.  But this avoids transforming the coordinates to/from
+	% the bag's CTM, which introduces it's own problem of drifting
+	% them through roundoff errors.
+	/Center /client self send {		% w h client
+	    /size self send			% w h client sw sh
+	    /size 3 index send			% w h client sw sh cw ch
+	    xysub				% w h client dw dh
+	    5 -2 roll 3 index 3 index xysub	% client dw dh cw-dw ch-dh
+	    /normalizesize 6 -1 roll send	% dw dh cw' ch'
+	    xyadd				% w' h'
+	} if
+    } def
+
+    IncludeDemos? {
+	/demo { % - => window bag
+	10 dict begin
+
+	    /DemoCanvas ClassCanvas []
+	    classbegin
+		/NewInit { % minw minh prefw prefh hue => -
+		    /NewInit super send
+		    /BackgroundColor exch 1 1 hsbcolor def
+		    /preferredsize [4 2 roll] cvx def
+		    /minsize [4 2 roll] cvx def
+		} def
+	    classend def
+
+	    % instantiate a border bag instance
+	    /bag framebuffer /new ClassBorderBag send def
+
+	    % Instantiate and add the central client
+	    /Center 10 10 50 25 .1 bag /new DemoCanvas send
+	    /addclient bag send
+
+	    % Instantiate and add the eastern client
+	    /East 20 20 20 100 .3 bag /new DemoCanvas send
+	    /addclient bag send
+
+	    % Instantiate and add the western client
+	    /West 20 20 20 100 .5 bag /new DemoCanvas send
+	    /addclient bag send
+
+	    % Instantiate and add a wide northern client
+	    /-North- 30 60 50 60 .7 bag /new DemoCanvas send
+	    /addclient bag send
+
+	    % Instantiate and add the southern client (a Region)
+	    /s framebuffer /new ClassRegion send def
+	    /minsize {40 70} /installmethod s send
+	    /preferredsize {60 70} /installmethod s send
+	    s /BackgroundColor .9 1 1 hsbcolor put
+	    /South s /addclient bag send
+
+	    5 10 15 20 /setgaps bag send
+	    10 10 10 10 /setinsets bag send
+
+	    /win bag framebuffer /new ClassBaseWindow send def
+	    /BeginLocale win send
+	    ClassName (% Demo) /tnt dgettext sprintf
+	    /EndLocale win send
+
+	    dup /setlabel win send
+	    dup /seticonlabel win send
+	    /new ClassEventMgr send
+	    dup /ProcessName 4 -1 roll put
+	    /place win send
+	    /activate win send
+	    /map win send
+
+	    win bag
+	end
+	} def
+    } if
+classend def

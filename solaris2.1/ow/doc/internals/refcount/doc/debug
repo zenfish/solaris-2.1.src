@@ -1,0 +1,481 @@
+.\"
+.\" @(#)debug	1.2 8/9/90
+.\"
+.\" 	debug - debugging tools and information
+.\"
+.bp
+.NH
+Debugging
+.\"
+.NH 2
+General Information
+.\"
+.LP
+A memory \fIleak\fR occurs when memory is allocated 
+but never freed.  
+The server/client model influences resource 
+management in the system: resources are allocated 
+as needed to support clients.   
+Therefore, size of the server fluctuates during use.
+Resources allocated to process a client's
+requests do not necessarily disappear when that 
+client exits;  
+they may be re-used by subsequent server processing.
+The specific fluctuation in server size depends on the number
+of processes run and the type of
+work performed by each one.
+.LP
+Following is a list of the 
+\*(Nw operators and commands that
+provide information about the state of the system
+with regard to memory resources.
+Each is discussed below; additional information can
+be found in the \fI\*(Nw Programmer's Guide\fR and
+in the manual pages for the commands.
+.LP
+Operators:
+.in +.5i
+.TS
+;
+l w(2i) l w(2i).
+\fBrefcnt\fR	\fBreffinder\fR
+\fBobjectdump\fR	\fBvmstatus\fR
+.TE
+.in -.5i
+.LP
+Commands:
+.in +.5i
+.TS
+;
+l w(2i) l w(2i).
+\fLobjectwatcher\fR
+\fLpsps\fR
+.TE
+.in -.5i
+.LP
+Note that most of these tools should optimally
+be used from a terminal that is not running
+on the system being investigated.
+This separation of processing is important because
+everything invoked on the \*(Sd system 
+changes the state of its memory - allocating
+resources to deal with printing text, 
+gathering the data requested, etc.
+.\"
+.NH 2
+Identifying a Memory Leak
+.LP
+In order to identify a memory leak, the 
+test case must be as specific as possible.
+Noticing that the size of the server has
+grown after running 15 applications doesn't
+mean there's a problem.
+.LP
+The test case must be narrowed down to
+specific actions within a specific
+environment.  Examples include: bringing up an
+xterm and quitting it; deleting mail
+messages; resizing an image; running a \*(Ps program.
+It is important that actions be repeated.
+The first time any action is performed, 
+some resources allocated to support
+the operation will probably not be destroyed when the
+operation completes.  
+.LP
+There are two basic
+reasons for this phenomenon: 1) much of the
+server processing is not synchronous, i.e.,
+it is on a subsequent pass through some
+processing that objects from previous 
+operations get destroyed; 2) many objects in
+the system are cached for performance
+reasons; their allocation is seen the
+first time an operation is performed, but
+de-allocation is seen later or not at all.
+Information obtained from invoking some processing once
+is not useful.
+.LP
+The \fBvmstatus\fR operator should be used
+first to identify a leak because it
+provides general information about memory
+allocation/de-allocation.
+It should be run before and after the operation
+in question.  Using the example of starting
+and quitting an appliation, \fBvmstatus\fR should
+be run 
+before the application is opened, after
+it's open and then again after it is quit.  This
+will indicate whether resources allocated for
+the creation get destroyed when the application
+dies.  The first time this is done, much of
+the memory allocated will \fInot\fR be
+freed.
+.\"
+.NH 2
+Gathering Data
+.LP
+It is important to note which of two scenarios exists: 
+1) running code (application, \*(Ps, etc.) not 
+provided with the product;
+2) running the product as it was shipped.
+If new code is being run on the server, that code
+is the most suspect.  
+.LP
+The memory management scheme of reference counting
+is exposed upwards in the system.  It is necessary to
+understand the design and implementation when writing
+new \*(Ps code and applications because operations can
+indirectly cause memory allocation/de-allocation.
+.LP
+It is very easy in \*(Ps code to leave objects on the
+stacks, create a cyle or handle obsolescence and/or
+destruction processing improperly.  All these areas
+deal with reference-counted objects and should be suspect
+when debugging.
+.LP
+Running
+\fLobjectwatcher\fR during multiple invocations
+of the test case will indicate the 
+specific object types being leaked.  The 
+type of object is important.  Processes and
+rooted canvases, in particular, reference
+many other objects.  If one
+of them is leaking, so is everything that
+it references.  
+.LP
+If a process is leaking,
+the \fLpsps\fR command should be run to determine
+which process is the problem; then the
+\fBgetprocesses\fR operator can be run to get a handle 
+on the process.  
+If a process is being
+leaked, obsolescence and destruction processing
+should be checked carefully for bugs.
+.LP
+If a window is staying on the screen after some
+processing has exited,
+\fBcanvasesunderpoint\fR can be used to get a
+handle on the canvas, and \fBreffinder\fR can
+be run to gather information about the objects
+still holding references.
+.LP
+If other object types are being leaked, \fBreffinder\fR
+should be run to see what objects are holding the
+references.  If the references are on the stack, for
+example, code should be checked for proper clean up.
+.\"
+.LP
+In addition to the operators and command mentioned, other
+tools discussed below are available to people working in
+the source code: compile-time options and tools that are
+used from \fLdbx\fR.
+Within each section below, tools are discussed in
+alphabetical order.
+.\"
+.NH 2
+\*(PS Operators
+.\"
+.LP
+\fBobjectdump\fR
+.LP
+This operator prints information about what datums are currently
+allocated in the system.  A textual description of datums in
+the server is dumped to a specified file.  The file is specified
+on the \*(Ps stack as the argument to \fLobjectdump\fR.
+.LP
+Refer to the usage document in \fL/usr/xnews/doc/internals/refcount/tools\fR
+for more information.
+.LP
+\fBtrace\fR
+.LP
+The \fLtrace.ps\fR can be loaded from a \fLpsh\fR to utilize
+\*(Ps tracing.  Once the file is loaded, a function or a 
+method in a class can be traced.
+.sp
+.in +.5i
+\fLpsh> (NeWS/NDE/trace.ps) LoadFile pop
+.br
+psh> /destroy /trace ClassFrame send
+.br
+psh> some operation\fR
+.in -.5i
+.sp
+This example will trace destruction on NDE frames.  Tracing can be
+done on any or all classes.  See the \fLtrace.ps\fR file for details.
+.\"
+.LP
+\fBrefcnt\fR
+.LP
+The \fBrefcnt\fR operator expects an object on the \*(Ps stack 
+and returns two numbers on the stack: the object's total 
+reference count and its soft reference count.
+.sp
+.in +.5i
+\fLpsh> /cv framebuffer newcanvas def
+.br
+psh> cv setcanvas
+.br
+psh> cv refcnt
+.br
+psh> pstack
+.br
+\fR2  0
+.in -.5i
+.\"
+.LP
+\fBreffinder\fR
+.LP
+The \fBreffinder\fR operator is the companion to \fBrefcnt\fR.  It
+expects an object on the \*(Ps stack.  It then walks through the
+system and finds all references to the specified object.  Information
+about the references is printed out: whether the reference is hard
+or soft; information about the datum holding the reference; traceback
+indicating where the reference was found and information about the
+process ultimately containing the reference, if it was a process
+that was being searched.
+.LP
+The traceback is in the form: "DATUM/FIELD,".  For example:
+PROCESS/GC, CS_GC/CANVAS, XN_CANVAS/PRE-INTEREST LIST, if the 
+target datum was an interest.
+.LP
+Example:  a canvas is created that is a child of the framebuffer.
+The only reference to the canvas is in the user dict on the 
+process' dictionary stack.
+.sp
+.in +.5i
+\fLpsh> /cv framebuffer newcanvas def
+.br
+psh> cv reffinder\fR
+.sp
+On the server's stdout:
+.sp
+>RF: Found a hard reference:
+.br
+>dict[
+.br
+>    /execfile: file(?,W,R) 
+.br
+>    /OriginatingHost: (localhost)
+.br
+>    /cv: canvas(300x300,retained)
+.br
+>    ]
+.br
+>RF: Traceback:
+.br
+>PROCESS/DICTIONARY STACK[1], DICTIONARY/ITEM #10: VALUE,  
+.br
+>RF: Process currently walking:
+.br
+>process(15160004, runnable, `reffinder') 
+.in -.5i
+.sp
+Refer to the usage document in \fL/usr/xnews/doc/internals/refcount/tools\fR
+for more information.
+.\"
+.LP
+\fBvmstatus\fR
+.LP
+This is the tool with which to start perusing the system.  It can be
+used to gather information about memory consumption, to determine
+whether an operation is leaking memory, or to
+debug known memory leaks.  It takes no arguments and returns three numbers
+on the \*(Ps stack:
+.sp
+.in +.5i
+\fLpsh> vmstatus
+.br
+psh> pstack
+.br
+\fR1096  831.660  1224
+.in -.5i
+.sp
+The numbers are, in order: amount of available memory, amount of
+memory used, system break value (\fLsbrk\fR return value).  For the purpose 
+of finding
+memory leaks, the second number is the most interesting.  When
+memory is allocated, the "used" number increases; when memory is
+freed, this number decreases because the amount of memory in use has
+decreased.
+.LP
+This is a good tool to use initially to determine whether a particular
+operation or processing sequence appears to be leaking memory.  Note
+that it is important to run test sequences more than once; three times
+is usually sufficient.  This duplication is necessary to account for
+initialization performed the first time an operation is executed.
+.LP
+Some memory allocated in the system will either not be freed while
+the server is running or will not be freed within the time frame defined
+by consecutive calls to \fLvmstatus\fR.  This memory looks like
+it's leaking, but it's not.  Examples of this type of memory are
+font information and cached variables.  
+Some memory 
+is allocated the first time a font is created and is not freed while
+the server is running.  Font datums are typically cached when not in
+use to avoid the performance cost of re-loading them at a later
+time.  Other parts of the system cache
+internal variables for performance reasons, such as \*(Cs saving calculated
+rendering information to avoid having to re-calculate it.  This memory is 
+eventually freed, but not necessarily during the time frame observed while
+debugging.  Most of the cached variables are found in the \*(Cs and
+Shapes layers.
+.\"
+.NH 2
+Commands
+.\"
+.LP
+\fBobjectwatcher\fR
+.LP
+Two commands exist that utilize the \fLobjectdump\fR \*(Ps
+operator.  \fLobjectdiff\fR is a C program that takes two
+output files from different runs of \fLobjectdump\fR and
+performs a diff on them.  The differences between the two,
+including total memory usage differences, are printed to 
+stdout.
+.LP
+\fLobjectwatcher\fR is a shell script that generates an
+\fLobjectdump\fR output file and compares that against
+a previous file using \fLobjectdiff\fR.  It prints 
+information about all datums allocated in the system 
+since the last invocation of it. To use \fLobjectwatcher\fR,
+it must be run once to flush information about existing 
+datums.  Then an operation can be performed (e.g., popping
+up a menu), followed by another invocation of 
+\fLobjectwatcher\fR.  This will list information about
+allocation activity generated by the operation.  Then
+another operation can be performed if desired (e.g.,
+bringing down the menu) and \fLobjectwatcher\fR run again.
+(In general, most of the datums allocated for popping up
+the menu should be shown as deallocated when the menu
+is brought down.)
+.LP
+It is important to note, as was mentioned in the discussion
+of \fLvmstatus\fR, that many operations in the system
+cause memory to be allocated that is not necessarily 
+de-allocated when the operation completes.  It is important
+to the understand the operation being analyzed to avoid
+getting the wrong impression from \fLobjectwatcher\fR
+results.  Cached datums and datums allocated for information
+that is shared within the system (some menus do this)
+will often show up as "leaking" in these results because
+de-allocation of them happens outside the viewing window.
+.LP
+Refer to the man page for details.
+.\"
+.LP
+\fBpsps\fR
+.LP
+This command prints a list of the processes currently active
+in the system.  Information about the number of datums on
+each of the process stacks, the process state, name and
+ID is printed.  Refer to the man page for the command for
+details.
+.\"
+.NH 2
+Compile-time Options
+.\"
+.LP
+\fBREFCOUNT_BY_FUNCTION\fR
+.LP
+Turning on this flag causes the macros that manipulate
+reference counts to be compiled as functions: harden,
+soften, incref and decref.  This is necessary for setting
+breakpoints within \fLdbx\fR in this processing and for using
+the datum and allocation tracing.
+.LP
+\fBREF_TRACE\fR
+.LP
+This flag causes the necessary code to be compiled to trace
+datums and/or memory allocation in the system.  Information
+about using the facility is found above in the section
+on \fLdbx\fR tools.
+.\"
+.NH 2
+\fLdbx\fB Tools
+.\"
+.LP
+The following tools can be used or invoked from within \fLdbx\fR.
+.\"
+.LP
+\fBdatum and alloc tracing\fR
+.LP
+Tracing of datums and memory allocation can be invoked from within
+\fLdbx\fR.  Datums can be traced by type or specific address, and
+all memory allocation calls (\fLpalloc()\fR) can be traced.
+All output is sent to a file.  This file can be purged and re-opened
+for subsequent runs.  If it is not purged, additional information is
+appended.
+.LP
+To use the facility, the server must be built with the \fL-DREF_TRACE\fR
+flag turned on in the following directories: Core, palloc, X11.
+The \fL-DREFCOUNT_BY_FUNCTION\fR flag must be turned on in all server
+directories; this causes the processing that manipulates references
+to be compiled as functions instead of macros.
+.LP
+Once the server is built, run it from \fLdbx\fR.  Start the server.  Once
+it has initialized, type "ctl-C" and do the following:
+.sp
+.in +.5i
+\fLdbx> call set_ref_trace(-3)
+.br
+dbx> call set_ref_trace(1)
+.br
+dbx> call set_ref_trace_opt(cv_addr, 2)
+.br
+\fR
+.in -.5i
+.sp
+The first call loads the symbol table information.  This must be done
+before any tracing is invoked.  The second call indicates that 
+references are to be traced.  The call to \fLset_ref_trace_opt()\fR
+requires two arguments: what type or specific object to trace, and
+an integer value - '2'
+indicates that all manipulations of references on the particular
+canvas should be traced.  This includes: harden, soften, incref,
+decref, new, destroy and obsolete.  
+Specific operations can also be traced.
+.LP
+Only two calls to \fRset_ref_trace()\fR are needed to set up
+memory allocation tracing:
+.sp
+.in +.5i
+\fLdbx> call set_ref_trace(-3)
+.br
+dbx> call set_ref_trace(8)
+.br
+\fR
+.in -.5i
+.LP
+Refer to the usage information in the file
+\fL/usr/xnews/doc/internals/refcount/tools/ref_trace\fR for details
+about the possible argument values and how to use this tool.
+.\"
+.LP
+\fBdbx_reffinder(/* REF *ref_addr, int boolean */)\fR
+.LP
+The \fBreffinder()\fR tool can be invoked from within \fLdbx\fR.  
+The function \fLdbx_reffinder()\fR is called with the \fIaddress\fR
+of a \fLstruct ref\fR and an int provided as arguments.  An address
+must be used because of structure passing problems on 
+different architectures.  The boolean variable specifies whether to 
+print all
+references (boolean = 0) or just hard references (boolean = 1).
+.\"
+.LP
+\fBdecode_object(/* PSFILE *file, struct object obj, int depth */)\fR
+.LP
+If information about a particular datum is useful, \fLdecode_object()\fR
+can be called to print information about a specified datum.  The 
+\fLfile\fR argument specifies the output file (0 indicates stdout);
+\fLobj\fR is the \fLstruct object\fR to be decoded; and \fLdepth\fR
+is a tracing level (usually 1 or 2).
+.\"
+.LP
+\fBdump(/* no args */)\fR
+.LP
+Calling \fLdump()\fR will cause information about the \*(Ps
+code currently being executed to be printed.  This is very
+useful when server processing is being traced because it
+shows the upper level execution context that led to the particular
+processing within the server.
+.\"

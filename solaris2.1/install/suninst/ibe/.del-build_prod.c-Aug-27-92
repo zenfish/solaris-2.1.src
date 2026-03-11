@@ -1,0 +1,202 @@
+/*      Copyright (c) 1991 Sun Microsystems, Inc.  All Rights Reserved.
+        Sun considers its source code as an unpublished, proprietary
+        trade secret, and it is available only under strict license
+        provisions.  This copyright notice is placed here only to protect
+        Sun in the event the source is deemed a published work.  Dissassembly,
+        decompilation, or other means of reducing the object code to human     
+	readable form is prohibited by the license agreement under which
+        this code is provided to the user or company in possession of this copy.
+        RESTRICTED RIGHTS LEGEND: Use, duplication, or disclosure by the
+        Government is subject to restrictions as set forth in subparagraph
+        (c)(1)(ii) of the Rights in Technical Data and Computer Software
+        clause at DFARS 52.227-7013 and in similar clauses in the FAR and
+        NASA FAR Supplement.
+ */
+
+#ident	"@(#).del-build_prod.c-Aug-27-92 1.14 91/09/03 SMI"
+
+#include "ibe.h"
+#include "ibe_install.h"
+#include <memory.h>
+
+int
+build_prod( PRODUCT_DEF * product_def, 
+	   REQ_PROPS * req_props)
+{
+	PRODUCT_DEF * current_prod;
+	PACKAGE_DEF * cur_pkg;
+
+/*
+ * order the list of architectures so that the default architecture, if it exists, is the
+ * first in the list; otherwise, do nothing with architecture
+ */
+
+/*
+	for each product
+		if (not os) continue;
+
+		for each package
+			if(package arch list length equals 1)
+				do nothing;
+
+			if(package arch list does not contain default arch)
+				do nothing;
+
+			if(package arch list does contain default arch)
+				put default arch at head of list;
+
+ 	 */
+        for(current_prod = product_def; current_prod != NULL;
+                                current_prod = current_prod->next) {
+
+		/* we don`t touch the application products */
+		if((root_usr_kvm(current_prod)) == NOT_OS)
+			continue;
+
+		for (cur_pkg = current_prod->packages ; cur_pkg != NULL; 
+		    cur_pkg = cur_pkg->next) {
+			
+			if(cur_pkg->arch.arch_ids->next != NULL) {
+				fix_arch_list(cur_pkg, req_props);
+			}
+				
+		} /* for(cur_pkg */
+ 
+
+	} /* for(current_prod */
+
+	return NOERR;
+}
+
+void
+fix_arch_list (PACKAGE_DEF * pkg, REQ_PROPS * req_props)
+{
+	ARCHES * cur_arch;
+	ARCHES * req_arch;
+	u_int	arch_match = 0;
+
+	for(cur_arch = pkg->arch.arch_ids; cur_arch != NULL;
+	    cur_arch = cur_arch->next) {
+
+		if (req_props->arch.arch_type == DEFAULT) {
+			if(def_arch(cur_arch->arch) != DEF_ARCH) {
+
+				/* delete this entry */
+				if(cur_arch->prev != NULL)
+					cur_arch->prev->next = cur_arch->next;
+				else /* head */
+					pkg->arch.arch_ids = cur_arch->next;
+
+				if(cur_arch->next != NULL)
+					cur_arch->next->prev = cur_arch->prev;
+			}
+				
+		}
+		else if (req_props->arch.arch_type == LIST) {
+			arch_match = 0;
+			for(req_arch = req_props->arch.arch_ids; req_arch != NULL;
+			    req_arch = req_arch->next) {
+
+				if(arch_cmp(req_arch->arch, cur_arch->arch) == 
+				    ARCH_MATCH)
+					arch_match++;
+			}
+			if(arch_match == 0) {
+
+					/* delete this entry */
+				if(cur_arch->prev != NULL)
+					cur_arch->prev->next = cur_arch->next;
+				else /* head */
+					pkg->arch.arch_ids = cur_arch->next;
+
+				if(cur_arch->next != NULL)
+					cur_arch->next->prev = cur_arch->prev;
+			}
+		}
+
+	} /* for */
+
+/* if the package architecture list contains the default architecture, put that
+ * arch at the head of the package architecture list
+ */
+
+	for(cur_arch = pkg->arch.arch_ids; cur_arch != NULL;
+	    cur_arch = cur_arch->next) {
+		if(def_arch(cur_arch->arch) == DEF_ARCH) {
+			/* if cur_arch is not head of list, put it there */
+			if(cur_arch != pkg->arch.arch_ids) {
+
+				cur_arch->prev->next = cur_arch->next;
+				if(cur_arch->next != NULL)
+					cur_arch->next->prev = cur_arch->prev;
+
+				cur_arch->prev = NULL;
+				cur_arch->next = pkg->arch.arch_ids;
+
+				pkg->arch.arch_ids = cur_arch;
+			}
+			return;
+		} /* def arch */
+	}
+
+
+	return;
+}
+
+int
+arch_cmp(char * req_arch, char * pkg_arch)
+{
+	char pkg_inst[ARCHLEN];
+	char req_inst[ARCHLEN];
+	char * pkg_impl;
+	char * req_impl;
+
+	if( (req_arch == NULL) || (pkg_arch == NULL) )
+		return ARCH_NO_MATCH;
+
+	/* exact match */
+	if( strlen(req_arch) == strlen(pkg_arch) )
+		if(memcmp(req_arch, pkg_arch,
+    	    	    strlen(req_arch)) == STR_MATCH )
+			return ARCH_MATCH;
+
+	/* if either arch is all.all -  it's a match */
+	if( (memcmp(pkg_arch, ALL_DOT_ALL, strlen(pkg_arch)) == STR_MATCH) ||
+	    (memcmp(req_arch, ALL_DOT_ALL, strlen(req_arch)) == STR_MATCH) )
+		return ARCH_MATCH;
+
+	/* if instruction set matches, and pkg arch is x.all - it's a match 
+	 *	req = x.y and pkg = x.all then match
+	 */
+	memccpy(pkg_inst, pkg_arch, DOT_CHAR, strlen(pkg_arch));
+	memccpy(req_inst,  req_arch, DOT_CHAR, strlen(req_inst));
+
+	if (strlen(pkg_inst) == strlen(req_inst)) {
+		if( memcmp(pkg_inst, req_inst, strlen(req_inst)) == STR_MATCH  ) {
+			pkg_impl = memchr(pkg_arch, DOT_CHAR, strlen(pkg_arch));
+			pkg_impl++;
+
+			if( memcmp(pkg_impl, ALL_STR, strlen(pkg_impl)) == 
+			    STR_MATCH ) 
+				return ARCH_MATCH;
+
+			req_impl = memchr(req_arch, DOT_CHAR, strlen(req_arch));
+			req_impl++;
+
+			if( memcmp(req_impl, ALL_STR, strlen(req_impl)) == 
+			    STR_MATCH ) 
+				return ARCH_MATCH;
+		}
+	}
+
+	return ARCH_NO_MATCH;
+
+	
+
+
+
+
+
+
+
+}

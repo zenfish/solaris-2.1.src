@@ -1,0 +1,120 @@
+# @(#)Makefile.ref 23.3 92/05/06
+#
+# Copyright (c) 1987 by Sun Microsystems, Inc.
+#
+
+# Global macro definitions
+DEFAULTNEWSHOME=/usr/NeWS
+DESTDIR=
+INSDIR=${DESTDIR}/${DEFAULTNEWSHOME}
+VER=SUNREF
+#
+LIBDIR=${INSDIR}/lib
+PSLIBDIR=${LIBDIR}/NeWS
+INCLUDE=../../server/include
+FONTS=../../fonts
+REFPS=${VER}ps
+
+PSFILES=AdobeMap.ps \
+	UI.ps \
+	X10.ps \
+	class.ps \
+	clikfocus.ps \
+	colors.ps \
+	compat.ps \
+	cursor.ps \
+	cursfocus.ps \
+	debug.ps \
+	demomenu.ps \
+	eventlog.ps \
+	focus.ps \
+	icon.ps \
+	init.ps \
+	journal.ps \
+	liteUI.ps \
+	liteitem.ps \
+	litemenu.ps \
+	litetext.ps \
+	litewin.ps \
+	mouse.ps \
+	repeat.ps \
+	selection.ps \
+	stroke.ps \
+	statdict.ps \
+	systoklst.ps \
+	util.ps
+
+SUNUI=UI.ps
+
+VXSUI=UI.ps.vxs
+
+SYSVUI=UI.ps.sysv
+
+
+all:	ps ${REFPS}
+
+ps:     ${PSFILES} 
+
+demomenu.ps: 
+	${GET} -Gdemomenu.ps SCCS/s.demomenu.ps.ref
+
+systoklst.ps: ${INCLUDE}/systokenlist
+	(echo {;sed 's/[01]//' ${INCLUDE}/systokenlist;echo })>systoklst.ps
+	chmod g+w systoklst.ps
+
+${INCLUDE}/systokenlist: ${INCLUDE}/Makefile
+	(cd ${INCLUDE}; make systokenlist)
+
+${INCLUDE}/Makefile:
+	(cd ${INCLUDE}; ${GET} -GMakefile SCCS/s.Makefile.ref)
+	@echo ${INCLUDE}/Makefile retrieved...
+
+AdobeMap.ps: ../../server/graphics/AdobeMap
+	(echo magic:AdobeSequence begin;awk <../../server/graphics/AdobeMap '{ printf "/%s %d def\n", $$1, $$2 }';echo end)>AdobeMap.ps
+
+../../server/graphics/AdobeMap:
+	cd ../../server/graphics; make AdobeMap
+
+cursor.ps: ${FONTS}/Cursor/cursor.ps
+	rm -f cursor.ps
+	cp ${FONTS}/Cursor/cursor.ps .
+
+${FONTS}/Cursor/cursor.ps: ${FONTS}/Cursor/Makefile
+	cd ${FONTS}/Cursor; make cursor.ps
+
+${FONTS}/Cursor/Makefile:
+	(cd ${FONTS}/Cursor; ${GET} -GMakefile SCCS/s.Makefile.ref)
+	@echo ${FONTS}/Cursor/Makefile retrieved...
+
+icon.ps: ${FONTS}/Icon/icon.ps
+	rm -f icon.ps
+	cp ${FONTS}/Icon/icon.ps .
+
+${FONTS}/Icon/icon.ps: ${FONTS}/Icon/Makefile
+	cd ${FONTS}/Icon; make icon.ps
+
+${FONTS}/Icon/Makefile:
+	(cd ${FONTS}/Icon; ${GET} -GMakefile SCCS/s.Makefile.ref)
+	@echo ${FONTS}/Icon/Makefile retrieved...
+
+SUNREFps: ${SUNUI}
+
+VXSREFps: ${VXSUI}
+	rm -f UI.ps
+	mv ${VXSUI} UI.ps
+
+SYSVREFps: ${SYSVUI}
+	rm -f UI.ps
+	mv ${SYSVUI} UI.ps 
+
+install: ${PSFILES}  
+	(cd ${PSLIBDIR}; rm -f ${PSFILES}); cp ${PSFILES} ${PSLIBDIR}
+
+depend: ${PSFILES} 
+
+clean:
+
+.SUFFIXES: .ps .ps~  
+.ps~.ps: 
+	${GET} -G$*.ps $< 
+

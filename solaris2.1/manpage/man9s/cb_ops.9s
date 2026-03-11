@@ -1,0 +1,116 @@
+'\" t
+.\" @(#)cb_ops.9s 1.27 92/09/17 SMI; from _source_
+.TH cb_ops 9S "11 Apr 1991"
+.SH NAME
+cb_ops \- character/block entry points structure
+.SH SYNOPSIS
+.LP
+.nf
+.ft 3
+#include <sys/devops.h>
+.ft 1
+.fi
+.SH "INTERFACE LEVEL"
+.LP
+SPARC architecture specific (SPARC DDI).
+.SH DESCRIPTION
+.IX "character/block entry points structure for drivers" "cb_ops" "" "\(em \fLcb_ops\fP"
+.LP
+.B cb_ops
+contains all entry points
+for drivers that support both character and block entry points.
+All leaf device drivers supporting
+direct user process access to a device should declare a
+.BR cb_ops .
+.LP
+All drivers which safely allow multiple threads of execution in the driver
+at the same time should set the
+.B cb_flag
+to
+.SB D_MP.
+.LP
+Non-\s-1STREAMS\s0 drivers should set
+.B cb_str
+to
+.SB NULL.
+.LP
+The following DDI/DKI or DKI-only or DDI-only functions are
+provided in the character/block driver operations structure.
+.sp
+.TS
+l 2 l 2 l 2.
+block/char	Function	Description
+
+b/c	XXopen	DDI/DKI
+b/c	XXclose	DDI/DKI
+b	XXstrategy	DDI/DKI
+b  	XXprint	DDI/DKI
+b  	XXdump	DDI(Sun)
+c	XXread	DDI/DKI
+c	XXwrite	DDI/DKI
+c	XXioctl	DDI/DKI
+c	XXdevmap	DDI(Sun)
+c	XXmmap	DKI
+c	XXsegmap	DKI
+c	XXchpoll	DDI/DKI
+c	XXprop_op	DDI(Sun)   
+.TE
+.SH "STRUCTURE MEMBERS"
+.ft 3
+.TS
+lw(.5i) lw(4i).
+int	(*cb_open)(dev_t *devp, int flag, int otyp, cred_t *credp);
+int	(*cb_close)(dev_t dev, int flag, int otyp, cred_t *credp);
+
+int	(*cb_strategy)(struct buf *bp);
+int	(*cb_print)(dev_t dev, char *str);
+int	(*cb_dump)(dev_t dev, caddr_t addr, daddr_t blkno, int nblk);
+int	(*cb_read)(dev_t dev, struct uio *uiop, cred_t *credp);
+int	(*cb_write)(dev_t dev, struct uio *uiop, cred_t *credp);
+int	(*cb_ioctl)(dev_t dev, int cmd, int arg, int mode, 
+	     cred_t *credp, int *rvalp);
+int	(*cb_devmap)();
+int	(*cb_mmap)(dev_t dev, off_t off, int prot);
+.br
+.ne 4
+int	(*cb_segmap)(dev_t dev, off_t off, struct as *asp,
+	     addr_t *addrp, off_t len, unsigned int prot,
+	     unsigned int maxprot, unsigned int flags, cred_t *credp);
+int	(*cb_chpoll)(dev_t dev, short events, int anyyet,
+	     short *reventsp, struct pollhead **phpp);
+.br
+.ne 6
+int	(*cb_prop_op)(dev_t dev, dev_info_t *dip,
+	     ddi_prop_op_t prop_op, int mod_flags,
+	     char *name, caddr_t valuep, int *length);
+struct	streamtab *cb_str;   /* streams information */
+int	cb_flag;	/* driver compatibility flag*/
+.TE
+.ft
+.SH "SEE ALSO"
+.BR chpoll (9E),
+.BR close (9E),
+.BR dump (9E),
+.BR ioctl (9E),
+.BR mmap (9E),
+.BR open (9E),
+.BR print (9E),
+.BR prop_op (9E),
+.BR read (9E),
+.BR segmap (9E),
+.BR strategy (9E),
+.BR write (9E),
+.BR nodev (9F),
+.BR nulldev (9F),
+.BR dev_ops (9S),
+.BR qinit (9S)
+.LP
+.TZ DRIVER
+.LP
+.TZ STREAMS
+.SH NOTES
+.LP
+The
+.B devmap
+entry point is not defined in this release and should be set to
+.BR nodev .

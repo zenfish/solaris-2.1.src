@@ -1,0 +1,347 @@
+.\" @(#)ipcs.1 1.19 92/09/14 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.nr X
+.TH ipcs 1 "14 Sep 1992"
+.SH NAME
+ipcs \- report inter-process communication facilities status
+.SH SYNOPSIS
+.B ipcs
+[
+.B \-abcmopqst
+] [
+.B \-C
+.I corefile
+] [
+.B \-N
+.I namelist
+]
+.SH AVAILABILITY
+.LP
+SUNWipc
+.SH DESCRIPTION
+.IX "ipcs" "" "\fLipcs\fP \(em report inter-process communication facilities status"
+.IX "interprocess communication" "report status" "" "report status \(em \fLipcs\fP"
+.LP
+.B ipcs
+prints information about active inter-process communication facilities.
+Without
+.IR options ,
+information is printed in short format for message queues,
+shared memory,
+and semaphores that are currently active in the system.
+.LP
+The information that is displayed is controlled
+by the options supplied.
+.SH OPTIONS
+.TP 15
+.B \-m
+Print information about active shared memory segments.
+.TP
+.B \-q
+Print information about active message queues.
+.TP
+.B \-s
+Print information about active semaphores.
+.LP
+If
+.BR \-q ,
+.BR \-m ,
+or
+.B \-s
+are specified,
+information about only those indicated is printed.
+If none of these three are specified,
+information about all three is printed subject to these options:
+.TP 15
+.B \-a
+Use all print
+options.
+(This is a shorthand notation for
+.BR \-b ,
+.BR \-c ,
+.BR \-o ,
+.BR \-p ,
+and
+.BR \-t .)
+.TP 15
+.B \-b
+Print information on biggest allowable size:
+maximum number of bytes in messages on queue for message queues,
+size of segments for shared memory,
+and number of semaphores in each set for semaphores.
+See below for meaning of columns in a listing.
+.TP
+.B \-c
+Print creator's login name and group name.
+See below.
+.TP
+.B \-o
+Print information on outstanding usage:
+number of messages on queue and total number of bytes in messages on queue for
+message queues and number of processes attached to shared memory segments.
+.TP
+.B \-p
+Print process number information:
+process
+.SM ID
+of last process to send a message,
+process
+.SM ID
+of last process to receive a message on message queues,
+process
+.SM ID
+of creating process, and process
+.SM ID
+of last process to attach or detach on shared memory segments.
+See below.
+.TP
+.B \-t
+Print time information:
+time of the last control operation that changed the access permissions for
+all facilities,
+time of last
+.B msgsnd
+and last
+.B msgrcv
+on message queues,
+time of last
+.B shmat
+and last
+.B shmdt
+on shared memory,
+time of last
+.B semop
+on semaphores.
+See below.
+.TP
+.BI \-C " corefile"
+Use the file
+.I corefile
+in place of
+.BR /dev/kmem .
+.TP
+.BI \-N " namelist"
+Use the file
+.I namelist
+in place of
+.BR /kernel/unix .
+.PD
+.LP
+The column headings and the meaning of the columns in an
+.B ipcs
+listing
+are given below; the letters in parentheses indicate the
+options
+that cause the corresponding heading to appear;
+``all''
+means that the heading always appears.
+Note:  These options only determine
+what information is provided for each facility; they do
+not
+determine which facilities are listed.
+.ta 10n
+.LP
+.PD 0
+.TP 16
+\f4T\f1	(all)
+Type of the facility:
+.RS 20
+.TP 4
+\f4q\f1
+message queue
+.TP
+\f4m\f1
+shared memory segment
+.TP
+\f4s\f1
+semaphore
+.RE
+.PD
+.TP 16
+\f4ID\f1	(all)
+The identifier for the facility entry.
+.TP
+\f4KEY\f1	(all)
+The key used as an argument to
+\f4msgget\fP,
+\f4semget\fP,
+or
+\f4shmget\fP
+to create the facility entry.
+(Note:\ 
+The key of a shared memory segment is changed to
+\f4IPC_PRIVATE\f1
+when the segment has been removed until all processes attached to the segment
+detach it.)\ 
+.TP
+\f4MODE\f1	(all)
+The facility access modes and flags:
+The mode consists of 11 characters that are interpreted as follows.
+The first two characters are:
+.sp \n(PDu
+.RS 20
+.PD 0
+.TP 4
+\f4R\f1
+A process is waiting on a
+.IR msgrcv .
+.TP
+\f4S\f1
+A process is waiting on a
+.IR msgsnd .
+.TP
+\f4D\f1
+The associated shared memory segment has been removed.
+It will disappear when the last process attached to the segment
+detaches it.
+.TP
+\f4C\f1
+The associated shared memory segment is to be cleared when the
+first attach is executed.
+.TP
+\f4\-\f1
+The corresponding special flag is not set.
+.RE
+.PD
+.IP "" 16
+The next nine characters are interpreted as three sets of three bits each.
+The first set refers to the owner's permissions;
+the next to permissions of others in the user-group of the facility entry;
+and the last to all others.
+Within each set, the first character indicates permission to read,
+the second character indicates permission to write
+or alter the facility entry,
+and the last character is currently unused.
+.IP
+The permissions are indicated as follows:
+.sp \n(PDu
+.RS 20
+.PD 0
+.TP 4
+\f4r\f1
+Read permission is granted.
+.TP
+\f4w\f1
+Write permission is granted.
+.TP
+\f4a\f1
+Alter permission is granted.
+.TP
+\f4\-\f1
+The indicated permission is
+not
+granted.
+.RE
+.PD
+.TP 16
+\f4OWNER\f1	(all)
+The login name of the owner of the facility entry.
+.TP
+\f4GROUP\f1	(all)
+The group name of the group of the owner of the facility entry.
+.TP
+\f4CREATOR\f1	(a,c)
+The login name of the creator of the facility entry.
+.TP
+\f4CGROUP\f1	(a,c)
+The group name of the group of the creator of the facility entry.
+.TP
+\f4CBYTES\f1	(a,o)
+The number of bytes in messages currently outstanding on the associated
+message queue.
+.TP
+\f4QNUM\f1	(a,o)
+The number of messages currently outstanding on the associated message queue.
+.br
+.ne 2
+.TP
+\f4QBYTES\f1	(a,b)
+The maximum number of bytes allowed in messages outstanding on the associated
+message queue.
+.br
+.ne 2
+.TP
+\f4LSPID\f1	(a,p)
+The process
+.SM ID
+of the last process to send a message to the associated queue.
+.br
+.ne 2
+.TP
+\f4LRPID\f1	(a,p)
+The process
+.SM ID
+of the last process to receive a message from the associated queue.
+.TP
+\f4STIME\f1	(a,t)
+The time the last message was sent to the associated queue.
+.TP
+\f4RTIME\f1	(a,t)
+The time the last message was received from the associated queue.
+.TP
+\f4CTIME\f1	(a,t)
+The time when the associated entry was created or changed.
+.TP
+\f4NATTCH\f1	(a,o)
+The number of processes attached to the associated shared memory segment.
+.TP
+\f4SEGSZ\f1	(a,b)
+The size of the associated shared memory segment.
+.TP
+\f4CPID\f1	(a,p)
+The process
+.SM ID
+of the creator of the shared memory entry.
+.TP
+\f4LPID\f1	(a,p)
+The process
+.SM ID
+of the last process to attach or detach the shared memory segment.
+.TP
+\f4ATIME\f1	(a,t)
+The time the last attach was completed to the associated shared memory
+segment.
+.TP
+\f4DTIME\f1	(a,t)
+The time the last detach was completed on the associated shared memory
+segment.
+.TP
+\f4NSEMS\f1	(a,b)
+The number of semaphores in the set associated with the semaphore entry.
+.TP
+\f4OTIME\f1	(a,t)
+The time the last semaphore operation was completed on the set associated
+with the semaphore entry.
+.DT
+.PD
+.SH FILES
+.PD 0
+.TP 20
+.B /etc/group
+group names
+.TP
+.B /etc/passwd
+user names
+.TP
+.B /dev/kmem
+memory
+.TP
+.B /kernel/unix
+system namelist
+.PD
+.SH SEE ALSO
+.BR msgop (2),
+.BR semop (2),
+.BR shmop (2)
+.SH NOTES
+.LP
+If the user specifies either the \f4\-C\fP or \f4\-N\fP flag, the real
+and effective UID/GID is set to the real UID/GID of the
+user invoking
+.BR ipcs .
+.LP
+Things can change while
+.B ipcs
+is running; the information it gives is guaranteed to be accurate
+only when it was retrieved.

@@ -1,0 +1,321 @@
+#
+# The Tool Talk (Link Service 2.0) backbone source master makefile
+#
+# Copyright (c) 1989 by Sun Microsystems, Inc.
+#
+
+include $(TT_DIR)/../../Makefile.master
+
+SCCSFILES:sh = (cd SCCS;ls s.* 2>/dev/null) | sed -e 's_^s\.__'
+
+.INIT:: $(SCCSFILES)
+
+all::
+
+SUNOS_TT_VERSION = 1.0.2
+SVR4_TT_VERSION = 1.0.2
+TT_VERSION = $($(TARG_SYS)_TT_VERSION)
+
+TT_SHARED = SL
+
+.KEEP_STATE:
+
+MACH = $(TARGET_MACH:-%=%)
+ARCH = $(TARGET_ARCH:-%=%)
+
+TT_INSTALL_BIN = $(PRODBINDIR)
+TT_INSTALL_LIB = $(PRODLIBDIR)
+TT_INSTALL_INCLUDE = $(DESTDIR)/include/desktop
+TT_INSTALL_ETC = $(PRODBINDIR)
+TT_INSTALL_LOCALE = $(PRODLIBDIR)/locale
+TT_INSTALL_MAN1 = $(MANDIR)/man1
+TT_INSTALL_MAN3 = $(MANDIR)/man3
+TT_INSTALL_MAN8 = $(MANDIR)/man8
+TT_INSTALL_EXAMPLES = $(DESTDIR)/share/src/tooltalk
+TT_INSTALLED_BIN = $$OPENWINHOME/bin
+
+MODE = -O3
+
+TT_LIB = -ltt
+
+TT_SERVER_LIBS = $(TT_LIB)
+
+TT_LIBS = $(TT_LIB)
+
+TTSERVERLIBS = $(TT_DIR)/lib/mp/mp_s.a
+
+# don't know yet where netisam goes on SVR4.
+
+SVR4_DEFAULT_NETISAM_DIR = $(TT_DIR)/netisam
+SUNOS_DEFAULT_NETISAM_DIR = 
+JLE_DEFAULT_NETISAM_DIR = 
+DEFAULT_NETISAM_DIR = $($(TARG_SYS)_DEFAULT_NETISAM_DIR)
+
+# Use NETISAMHOME if set, else use the default
+NETISAM_DIR = $($(NETISAMHOME)DEFAULT_NETISAM_DIR)$(NETISAMHOME) 
+
+NETISAM_INCLUDE = $(NETISAM_DIR)/include
+
+NETISAM_LIB = $(NETISAM_DIR)/lib/libisam.a
+
+OPENWINHOME = $(DESTDIR)
+
+DEFAULT_GUIDEHOME = /usr/local/guide
+
+GUIDEHOME:sh = echo ${GUIDEHOME:-/usr/local/guide}
+
+SVR4_XINCLUDE = $(OPENWINHOME)/include
+SUNOS_XINCLUDE = $(OPENWINHOME)/include
+JLE_XINCLUDE = $(SUNDAEHOME)/include
+XINCLUDE = $($(TARG_SYS)_XINCLUDE)
+
+
+#
+# This isn't needed if OPT_DLOPEN_X11 is defined in /tt/lib/tt_options.h
+# Currently, OPT_DLOPEN_X11 is turned off for non-SYSV systems.
+#
+SUNOS_XLIB = -lX11
+XLIB = $($(TARG_SYS)_XLIB)
+
+
+I18NLIB = -lI18N
+
+#
+# To build against SVr4, setenv $TARGET_SYS to "SVR4".
+# To build against 4.1.1. unsetenv $TARGET_SYS or setenv $TARGET_SYS to "SUNOS"
+# To build against SYSVish interfaces on 4.x, set $ALT_SYSV to "SYSV", but
+#	don't set $ALT_SVR4.
+# To build against TIRPC on 4.x, set $ALT_TLI to "TLI".
+# 
+# In SVR4, we set $(SYSV) and $(TLI) automatically.
+#
+SVR4_SVR4=	SVR4
+SUNOS_SVR4=	
+JLE_SVR4=	
+SVR4 = $($(TARG_SYS)_SVR4)
+
+#
+# Set $(SYSV) to "SYSV" under SVR4, or to the value of $ALT_SYSV on 4.1.1
+#
+SVR4_SYSV = SYSV
+SUNOS_SYSV = $(ALT_SYSV)
+JLE_SYSV = $(ALT_SYSV)
+SYSV= $($(TARG_SYS)_SYSV)
+
+#
+# Set $(TLI) to "TLI" under SVR4, or to the value of $ALT_TLI on 4.1.1.
+#
+SVR4_TLI = TLI
+SUNOS_TLI = $(ALT_TLI)
+JLE_TLI = $(ALT_TLI)
+TLI = $($(TARG_SYS)_TLI)
+
+TLI_NETLIBS = -L/usr/onctk/lib -lrpc -lnsl
+
+SUNOS_NETLIBS =
+JLE_NETLIBS =
+SVR4_NETLIBS = -lnsl -lsocket
+NETLIBS = $($(TARG_SYS)_NETLIBS)
+
+
+# For no known good reason, -ldl is required on 4.1.1, but not on
+# SVR4, and if it is included in SVR4, XOpenDisplay dies!
+
+#
+# libce isn't needed in the link phase if OPT_DLOPEN_CE is defined in 
+# /tt/lib/tt_options.h
+#
+#SUNOS_CE_LIB = -lce -ldl
+#JLE_CE_LIB = -lce -ldl
+#SVR4_CE_LIB = -lce
+#CE_LIB = $($(TARG_SYS)_CE_LIB)
+
+#
+# CE includes are not installed at TT build time, so
+# pick them out of the CE source.
+#
+CE_DIR = $(TT_DIR)/../ce
+
+#
+# To avoid tickling bugs in ld.so, it's important to link with absolute
+# library paths only.
+#
+TT_ABS_DIR = cd $(TT_DIR) ;pwd | /usr/bin/tr -d \\012
+
+SUNOS_TT_AUX_LIBS = $(XLIB) $(I18NLIB) -ldl
+JLE_TT_AUX_LIBS = $(XLIB) $(I18NLIB)
+SVR4_TT_AUX_LIBS = $(XLIB) $(SVR4_NETLIBS) -ldl
+TT_AUX_LIBS = $($(TARG_SYS)_TT_AUX_LIBS)
+
+#
+# These are the libraries that are implied by the other libraries
+# on the link line, but which must be made explicit in order to
+# get CC to link libC statically.
+#
+IMPLIED_LIBS = -lintl -lw -lc
+
+# following magic only uses MY_X_DIR if it is set
+
+MY_INC = -I$(MY_X_DIR)/include
+
+NOT_MY_INC = $($(MY_X_DIR)MY_INC)
+
+INCLUDES = -I$(TT_DIR)/lib -I$(NETISAM_INCLUDE) $($(NOT_MY_INC)MY_INC) \
+	   -I$(XINCLUDE) -I$(CE_DIR)
+
+TLI_CPPFLAGS = -DTLI
+
+SYSV_CPPFLAGS = -DSYSV
+
+# _NO_LONGLONG no longer needed for jup_prebeta1
+#SVR4_CPPFLAGS = -DSVR4 -D_NO_LONGLONG=""
+
+SVR4_CPPFLAGS = -DSVR4
+
+
+CPPFLAGS += $(DEFINES) $(INCLUDES) -DTT_VERSION='"$(TT_VERSION)"' $($(TLI)_CPPFLAGS) $($(SYSV)_CPPFLAGS) $($(SVR4)_CPPFLAGS)
+
+#
+# The SVr4 version of C++ chokes on the preprocessor #line hints sometimes.
+# (See bug 1053057.)  Add this to CPPFLAGS when needed (c.f. mp/Makefile).
+#
+SVR4_ACPP_BUG_FLAGS =  -Qoption acpp -P
+
+MY_LIB = -L$(MY_X_DIR)/lib
+
+NOT_MY_LIB = $($(MY_X_DIR)MY_LIB)
+
+SUNOS_LINKFLAGS = -L$(TT_ABS_DIR:sh)/lib $($(NOT_MY_LIB)MY_LIB) -L$(OPENWINHOME)/lib 
+JLE_LINKFLAGS = -L$(TT_ABS_DIR:sh)/lib $($(NOT_MY_LIB)MY_LIB) -L$(OPENWINHOME)/lib -L$(SUNDAEHOME)/lib
+SVR4_LINKFLAGS = -L$(TT_ABS_DIR:sh)/lib $($(NOT_MY_LIB)MY_LIB) -L$(OPENWINHOME)/lib 
+LINKFLAGS += $($(TARG_SYS)_LINKFLAGS)
+
+MAKE = make
+
+OBJECT_FILES =  $(SOURCE_FILES:.cc=.o) \
+		$(C_SOURCE_FILES:.c=.o) \
+		$(YACC_SOURCE_FILES:.y=.o) \
+		$(LEX_SOURCE_FILES:.l=.o)
+
+SHARED_OBJECT_FILES = $(OBJECT_FILES:%=pic/%)
+
+SVR4_PIC_OPT = 
+
+pic/%.o: %.cc
+	$(PICCOMPILE.cc) -o $@ $<
+
+# CC keeps the old -pic flag, but cc changes to -K pic in SVR4.
+SVR4_PIC_FLAG = -K pic
+SUNOS_PIC_FLAG = -pic
+JLE_PIC_FLAG = -pic
+PIC_FLAG = $($(TARG_SYS)_PIC_FLAG)
+
+PICCOMPILE.cc = $(CCC) $(CCFLAGS) -pic $(CPPFLAGS) $($(SVR4)TARGET_ARCH) -c
+
+pic/%.o: %.c
+	$(PICCOMPILE.c) -o $@ $<
+
+PICCOMPILE.c = $(CC) $(CCFLAGS) $(PIC_FLAG) $(CPPFLAGS) $($(SVR4)TARGET_ARCH) -c
+
+PICLIB =
+
+SLPICLIB = slpiclib
+
+slpiclib: pic $$(SHARED_OBJECT_FILES)
+
+pic:
+	-@mkdir pic
+
+# The following is provided by the Makefile.master in the release build env.
+#CCC = /windows/xview/lang/SC1.0/CC
+CCFLAGS += $(MODE) $(SB)
+
+SVR4_CPP = /usr/ccs/lib/cpp
+SUNOS_CPP = /usr/lib/cpp
+CPP = $($(TARG_SYS)_CPP)
+
+SVR4_MSGFMT = msgfmt
+SUNOS_MSGFMT = $($(OWV3_OPENWINHOME)OPENWINHOME)$(OWV3_OPENWINHOME)/bin/msgfmt
+MSGFMT = $($(TARG_SYS)_MSGFMT)
+
+COMPILE.cc = $(CCC) $(CCFLAGS) $(CPPFLAGS) $($(SVR4)TARGET_ARCH) -c
+LINK.cc = $(CCC) $(CCFLAGS) $(CPPFLAGS) $(LINKFLAGS) $($(SVR4)TARGET_ARCH)
+#std command for linking TT/LS clients
+SVR4_LINKCLIENT.cc = \
+	$(CCC) $(CCFLAGS) -o $@ $(LINKFLAGS) $(OBJECT_FILES) \
+	$(TT_LIBS) $(TT_AUX_LIBS) $(IMPLIED_LIBS) -Bstatic
+SUNOS_LINKCLIENT.cc = sh $(TT_DIR)/tt_ld.sh $(CCLIBDIR) $@ $(LINKFLAGS) -- \
+	$(OBJECT_FILES) $(TT_LIBS) $(TT_AUX_LIBS)
+SVR4_LINKSERVER.cc = \
+	$(CCC) $(CCFLAGS) -o $@ $(LINKFLAGS) $(OBJECT_FILES) \
+	$(TTSERVERLIBS) $(TT_LIBS) $(TT_AUX_LIBS) $(IMPLIED_LIBS) -Bstatic
+SUNOS_LINKSERVER.cc = sh $(TT_DIR)/tt_ld.sh $(CCLIBDIR) $@ $(LINKFLAGS) -- \
+	$(OBJECT_FILES) $(TTSERVERLIBS) $(TT_LIBS) $(TT_AUX_LIBS)
+LINKSERVER.cc = $($(TARG_SYS)_LINKSERVER.cc)
+LINKCLIENT.cc = $($(TARG_SYS)_LINKCLIENT.cc)
+
+CCLIBDIR = $(CCC:%/CC=%)
+CCLIB = $(CCLIBDIR)/libC.a
+
+.SUFFIXES:
+.SUFFIXES: .cc .c .i .s .files .saber .saber++ .po .mo $(SUFFIXES)
+
+.cc:
+	$(LINK.cc) -o $@ $< $(LDLIBS)
+
+.cc.o:
+	$(COMPILE.cc) $(OUTPUT_OPTION) $<
+
+.cc.c:
+	$(CCC) $(CCFLAGS) -F $(CPPFLAGS) $< | sed '/^#/d' > $*.c
+
+.c.o:
+	$(COMPILE.c) $(OUTPUT_OPTION) $<
+
+# cpp include files
+SVR4_QOPTION = -Qoption acpp
+.cc.files:
+	$(CCC) -E $($(SVR4)_QOPTION) -H $(CPPFLAGS) $< 1> /dev/null 2> $*.files
+
+# cpp output
+.cc.i:
+	$(CCC) -E $(CPPFLAGS) $< > $*.i
+.c.i:
+	$(CC) -E $(CPPFLAGS) $< > $*.i
+
+# assembler
+.c.s:
+	$(COMPILE.c) -Qproduce .s $(OUTPUT_OPTION) $<
+
+# message catalogs
+.po.mo:
+	rm -f $@
+	$(MSGFMT) $<
+
+SVR4_YACC = /usr/ccs/bin/yacc
+SUNOS_YACC = $(CCC:/CC=/yacc++)
+YACC = $($(TARG_SYS)_YACC)
+YFLAGS = -d
+YACC.y = $(YACC) $(YFLAGS)
+LEX = lex
+LFLAGS = -t
+LEX.l = $(LEX) $(LFLAGS)
+
+all clean install:: $$(SUBDIRS)
+
+all:= TARGET=all
+clean:= TARGET=clean
+install:= TARGET=install
+
+$(SUBDIRS): FRC
+	cd $@; $(MAKE) "DEFINES=$(DEFINES)" $(COMMONFLAGS) $(TARGET)
+
+clean:: 
+	$(RM) $(OBJECT_FILES)
+
+MAKELIB = 
+
+FRC:
+
+# This is needed for those who want to build the library when it is shared
+-ltt:

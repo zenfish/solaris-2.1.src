@@ -1,0 +1,253 @@
+@(#)notes 1.12 91/04/26
+
+- Split program into two parts, owdm and owlogin.
+
+	owdm - OpenWindows Display Manager
+
+		Responsible for managing the window server,
+		user login (via owlogin), and session lifetime.
+
+	owlogin - OpenWindows login tool
+
+		Handles all GUI interaction including the login
+		window, the workstation information window, etc.
+		Spawned by owdm to query user for login information.
+		Responsible for validating the new user, but not
+		for starting the users session.
+
+		If a user successfully logs into the system, owlogin
+		exits with a zero(?) status, and returns the new user's
+		information (user id) in a file (specified by a
+		command line argument).
+
+
+- If you type into the console logging textsw, and you get a notice,
+	focus gets taken away from you.
+
+	XView promises this will get fixed for FCS.  Bug 1056576
+
+- Can root login?
+	Not at the moment :-(
+
+- installation script (install_owlogin).
+	+ should always provide a default config file
+
+- Help
+
+- SVR4.  Maybe this thing should be a SVR4-only program?
+
+- Should there be an option to chroot() the server for better security?
+
+- When init kills the owlogin process, it would be nice if the server died
+	(it only gets a HUP).  This can really bite us when owlogin gets
+	nuked, and the server gets left running.  When a new owlogin
+	starts up, it can't successfully start a server because the
+	framebuffer is already locked.
+
+	Probably need to create a lock file that contains the server pid.
+	When owlogin starts up, it should check for the existance of this
+	file, and if it exists, kill the pid (of course, this could end
+	up killing some harmless process - maybe it should check the
+	process arguements or something).
+
+	Alternatively, there may be some creative way to get init to
+	manage this problem through the "window" option.
+
+
+
+- Need to add all of the functionality of /bin/login.  Including:
+	+ audit stuff
+	+ password aging
+
+	+ check for /etc/nologin if not superuser			DONE
+	+ check for secure terminal (if not, disallow root login)	DONE
+	+ catch repeated login failures					DONE
+	+ time out a login						DONE
+	+ if no home, login with home == /				DONE
+	+ utmp and wtmp							DONE
+	+ log into lastlog						DONE
+	+ set owner/group/permessions of framebuffer devices		DONE
+	+ chown and chmod tty						DONE
+	+ init user and group ids					DONE
+	+ setsecretkey							DONE
+	+ init working directory					DONE
+	+ init environment (destroy old one)				DONE
+	+ set umask							DONE
+	+ log root login						DONE
+	+ print motd							DONE
+
+
+
+
+==== Finished Stuff ====
+
+
+- Fix signal problems found when running as root.			DONE
+
+- Resources should be Login, not EZLogin.				DONE
+
+- Need to use syslog instead of printf for messages			DONE
+
+- Add console logging							DONE
+
+- Key translations for login - where does Xt get its translation	DONE
+	parser. I.e.  the thing that will translate:
+
+		Ctrl<Key>H:	delete_previos_character() \n\
+		Ctrl<Key>D:	delete_character() \n\
+		<Key>:		insert_character() \
+	etc.
+
+	RESOLUTION: There is no accepted way to do this right now.  And
+	all European editting characters are the same.  Punt, for now.
+
+
+- Need to add idle screen (fork xlock?)					DONE
+
+- resources should be Login.machinename.resourcename: foo so that one	DONE
+	config file can contain resources for multiple machines.
+
+- Need to load users .Xdefaults before starting session (this is where	DONE
+	the user could specify server arguments.
+
+- Need to add X11 security						DONE
+	
+- How does the user specify other server configuration options.		DONE
+	For instance:
+	-defeateventsecurity
+	-dev
+	etc.
+
+	Probably sufficient to let them do it in their resource file.
+	Or do we need a big property sheet?
+
+	Resolution: Jarret thinks that it is fine to force people to edit
+	.Xdefaults.  Just load it at login time.
+
+- There needs to be a way that the user can configure their login	DONE
+	window, without touching the ttytab, or the /usr/openwin...
+	hierarchy.  Prehaps the standard config file should be
+	/etc/owlogin.conf.
+
+	In other words, if a user wants the default site config (picked
+	up from /usr/openwin/etc/owlogin/owlogin.conf) but wants the root
+	background to be blue, what does he do?  Copy the entire thing
+	and modify ttytab?
+
+	Resolution: configuration is an expert option.  It is acceptable
+	to require editting of /etc/ttytab and the creation of a new
+	owlogin.conf file in /etc.
+
+- Add Authorization to the set of defaults.  Need to be able to turn it	DONE
+	off (requires restart of server).
+
+- When in the greet loop, why do we have to restart the server for a	DONE
+	session? If we clean up our resources sufficiently, it shouldn't
+	be necessary.
+
+	The server doesn't have to re-read the authentication cookies.
+	OWlogin just has to create the users local set.
+
+	Also, if the user resets serverargs or display in their .Xdefaults
+	file, the server will have to be restarted.
+
+- Should we be reloading defaults if the file gets touched?		DONE
+	Nope - given that we are restarted after every login, it isn't
+	worth the hassle.
+
+- Clean up files in /tmp, including:					DONE
+	.Xauth*
+	.console*
+	.xnews-auth
+
+- Get rid of all bzero, etc						DONE
+
+- The default config file should be /usr/openwin/lib/Xdefaults		DONE
+
+- Stop the server from printing out that HUP message.  This is a matter	DONE
+	of removing some bogus debugging code from SunOSI.c.
+
+- See about getting Patrick to add "logos" to xlock			DONE
+
+- Put all strings into resource list (some of the info sheet strings	DONE
+	aren't in there).
+
+- csh problems - maybe use pty fix.					DONE
+	Pretty much done - some echoing problems with ksh.
+
+- the "login to use" exclusive choice should be user programmable.  By	DONE
+	default, it will just contain OW and a shell, but a user should
+	be able to add SunView, or anything else that can be forked.
+
+	Basically, we need to add the idea of sessions.  The user
+	should be able to decide which session to log in using.
+	The resource configuration should look like:
+
+		Login.sessions: OW, SH
+		Login.OW.sessionlabel: OpenWindows
+		Login.OW.sessionstart: exec /usr/openwin/lib/owsession
+
+		Login.SH.sessionlabel: Console Shell
+		Login.SH.sessionstart:
+		Login.SH.killserveronstart: true
+	
+	The above are the default configuration for owlogin.
+
+
+	Attributes mean:
+
+		sessionlabel: this string is the label put in the choice
+			item.  Type: string.  No default.
+
+		sessionstart: this string is the command exec'ed to start
+			the session.  Type: string.  No default.
+
+		loginshell: determines whether the session is run within
+			a login shell.  Type: boolean.  Default: true.
+		
+		usepty: determines whether the session shell is started
+			within a new pty, or within the original tty.
+			If started within a pty, the 'startsession'
+			command is handed to the shell through the pty
+			connection (i.e. the shell reads it from stdin).
+			Needed to work around a csh bug.  Type: enum
+			(true, false, trueifcsh).  Default: trueifcsh.
+
+		killserveronstart: kill the server before starting the
+			session.  This implies that the session will not
+			need the X server.  Type: boolean.  Default: false.
+
+		restartserveronstart: if true, the X server will be restarted
+			at login time (before the 'sessionstart' string
+			is executed).  This option is overriden to a
+			value of false if 'killserveronstart' is true.
+			Type: boolean.  Default: false
+
+
+	Any attribute which doesn't have a default, and is not explicitly
+	defined by the defaults file will invalidate the session it is 
+	applied toward.
+		
+- Fix isColorDisplay().  It is completely bogus.			DONE
+
+- Multiple screen support - just needs to paint all screens at startup.	DONE
+
+- Add SUN-DES-1 support.  And a config option to select this or magic	DONE
+	cookie
+
+	This entails:
+		- adding a default that specifies which methods to
+			use
+		- adding code to SetLocalAutho... that inits and
+			generates all auth methods
+		- figuring out how to tell the server to let in new
+			user ids.  Probably can just do "xhost +netname"
+			and then write the users .Xauthority.
+	
+	See R5 xdm code.
+
+- change defaults names so that they match the Xrm conventions.  I.e:	DONE
+	logconsoleoutput -> logConsoleOutput
+
+- Write a man page							DONE
+

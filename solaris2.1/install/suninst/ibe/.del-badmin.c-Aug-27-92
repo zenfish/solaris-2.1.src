@@ -1,0 +1,424 @@
+/*      Copyright (c) 1991 Sun Microsystems, Inc.  All Rights Reserved.
+        Sun considers its source code as an unpublished, proprietary
+        trade secret, and it is available only under strict license
+        provisions.  This copyright notice is placed here only to protect
+        Sun in the event the source is deemed a published work.  Dissassembly,
+        decompilation, or other means of reducing the object code to human
+        readable form is prohibited by the license agreement under which
+        this code is provided to the user or company in possession of this
+        copy.
+
+        RESTRICTED RIGHTS LEGEND: Use, duplication, or disclosure by the
+        Government is subject to restrictions as set forth in subparagraph
+        (c)(1)(ii) of the Rights in Technical Data and Computer Software
+        clause at DFARS 52.227-7013 and in similar clauses in the FAR and
+        NASA FAR Supplement.
+ */
+
+#ident	"@(#).del-badmin.c-Aug-27-92 1.20 92/03/04"
+
+#include "ibe.h"
+#include "ibe_install.h"
+#include <string.h>
+#include <stdlib.h>
+#include <unistd.h>
+#include <assert.h>
+#include <sys/types.h>
+#include <sys/stat.h>
+#include <errno.h>
+
+#define SEPARATOR	" : "
+
+
+char  cur_root_bdir[PATHNAMELENGTH + 1];
+char  cur_usr_bdir[PATHNAMELENGTH + 1];
+char  cur_kvm_bdir[PATHNAMELENGTH + 1];
+char  cur_app_bdir[PATHNAMELENGTH + 1];
+char  cur_ow_bdir[PATHNAMELENGTH + 1];
+char  cur_cl_usr_bdir[PATHNAMELENGTH + 1];
+char  cur_cl_kvm_bdir[PATHNAMELENGTH + 1];
+
+
+char  *cl_kvm_bdir_list = (char *)NULL;
+char  *cl_usr_bdir_list = (char *)NULL;
+
+extern char g_basedir[];
+
+
+
+char *
+build_admin(	int pkg_type, 
+		PACKAGE_DEF * pkg, 
+		u_int install_flag,
+		ADMIN_FILES * admin_files, 
+		REQ_PROPS * req_props,
+		PRODUCT_DEF * one_product)
+{
+	char * basedir;
+	char * current_admin = (char *)NULL;
+
+	switch (pkg_type) {
+
+		case ROOT : 
+			basedir = pkg->def_basedir;
+
+			if((basedir == (char *)NULL) ||
+			   (strcmp(basedir, cur_root_bdir))) {
+
+				if(build_admin_file(install_flag,
+				    &admin_files->root, basedir) == ERROR) {
+
+					write_status(MSG_NO_ADMIN, (char *)NULL,
+					    (char *)NULL, (char *)NULL);
+
+					return (char *)NULL;
+				}
+				if(basedir != (char *)NULL) 
+					strcpy(cur_root_bdir, basedir);
+				else
+					cur_root_bdir[0] = NULL_CHAR;
+			}
+
+			current_admin = admin_files->root.adm_file;
+			break;
+
+		case USR : 
+			basedir = pkg->def_basedir;
+
+			if((basedir == (char *)NULL) ||
+			   (strcmp(basedir, cur_usr_bdir))) {
+
+				if(build_admin_file(install_flag,
+				    &admin_files->usr, basedir) == ERROR) {
+
+					write_status(MSG_NO_ADMIN, (char *)NULL,
+					    (char *)NULL, (char *)NULL);
+
+					return (char *)NULL;
+				}
+				if(basedir != (char *)NULL) 
+					strcpy(cur_usr_bdir, basedir);
+				else
+					cur_usr_bdir[0] = NULL_CHAR;
+			}
+
+			current_admin = admin_files->usr.adm_file;
+			break;
+
+		case KVM : 
+			basedir = pkg->def_basedir;
+
+			if((basedir == (char *)NULL) ||
+			   (strcmp(basedir, cur_kvm_bdir))) {
+
+				if(build_admin_file(install_flag,
+				    &admin_files->kvm, basedir) == ERROR) {
+
+					write_status(MSG_NO_ADMIN, (char *)NULL,
+					    (char *)NULL, (char *)NULL);
+
+					return (char *)NULL;
+				}
+				if(basedir != (char *)NULL) 
+					strcpy(cur_kvm_bdir, basedir);
+				else
+					cur_kvm_bdir[0] = NULL_CHAR;
+			}
+
+			current_admin = admin_files->kvm.adm_file;
+
+			break;
+
+		case APP : /* since applications may not be relocatable,
+			    * the basdir may be NULL and not be an error
+			    */
+
+			if((basedir = req_props->appl_bdir) == (char *)NULL)
+				basedir = pkg->def_basedir;
+
+			if((basedir == (char *)NULL) ||
+			   (strcmp(basedir, cur_app_bdir))) {
+
+				if(build_admin_file(install_flag,
+				    &admin_files->appl, basedir) == ERROR) {
+
+					write_status(MSG_NO_ADMIN, (char *)NULL,
+					    (char *)NULL, (char *)NULL);
+
+					return (char *)NULL;
+				}
+				if(basedir != (char *)NULL) 
+					strcpy(cur_app_bdir, basedir);
+				else
+					cur_app_bdir[0] = NULL_CHAR;
+			}
+
+			current_admin = admin_files->appl.adm_file;
+
+			break;
+
+		case OPENWIN : /* since openwin may not be relocatable,
+                                * the basdir may be NULL and not be an error
+                               applications  */
+
+                        if((basedir = req_props->openwin_bdir) == (char *)NULL)
+                                basedir = pkg->def_basedir;
+
+                        if((basedir == (char *)NULL) ||
+                           (strcmp(basedir, cur_ow_bdir))) {
+
+                                if(build_admin_file(install_flag,
+                                    &admin_files->openwin, basedir) == ERROR) {
+
+                                        write_status(MSG_NO_ADMIN, (char *)NULL,
+                                            (char *)NULL, (char *)NULL);
+
+                                        return (char *)NULL;
+                                }
+                                if(basedir != (char *)NULL)
+                                        strcpy(cur_ow_bdir, basedir);
+                                else
+                                        cur_ow_bdir[0] = NULL_CHAR;
+                        }
+ 
+                        current_admin = admin_files->openwin.adm_file;
+
+                        break;
+
+		case CLIENT_USR :
+
+			if((req_props->client_usr_bdir)!= (char *)NULL) {
+				basedir = strdup(req_props->client_usr_bdir);
+			}
+			else if(pkg->def_basedir != (char *)NULL) {
+				basedir = strdup(pkg->def_basedir);
+			}
+			else	/* error */
+				return ((char *)NULL);
+
+			if(bld_bdir(&basedir, one_product->id,
+			    one_product->version, 
+			    pkg->arch.arch_ids->arch) == ERROR)
+				return (char *)NULL;
+
+			if(basedir == (char *)NULL)
+				return (char *)NULL;
+
+#ifdef DEBUG
+	fprintf(debug_file, "build_admin:client_usr:basdir = %s\n",
+		basedir);
+#endif
+			
+
+			if(strcmp(basedir, cur_cl_usr_bdir)) {
+			/* new basedir: build admin file */
+
+				if(build_admin_file(install_flag,
+				    &admin_files->client_usr, basedir) == ERROR) {
+
+					write_status(MSG_NO_ADMIN,
+				  	    (char *)NULL, (char *)NULL,
+					    (char *)NULL);
+
+					return ((char *)NULL);
+				}
+
+				strcpy(cur_cl_usr_bdir, basedir);
+
+				if(cl_usr_bdir_list == (char *)NULL)
+					cl_usr_bdir_list = calloc((size_t)1,
+					strlen(basedir)+ strlen(SEPARATOR));
+				else
+
+					realloc(cl_usr_bdir_list, 
+					    strlen(basedir)+
+					    strlen(cl_usr_bdir_list)+
+					    strlen(SEPARATOR));
+
+				strcat(cl_usr_bdir_list, basedir);
+				strcat(cl_usr_bdir_list, SEPARATOR);
+			}
+			current_admin = admin_files->client_usr.adm_file;
+			break;
+
+		case CLIENT_KVM :
+
+			if((req_props->client_kvm_bdir) != (char *)NULL){
+				basedir = strdup(req_props->client_kvm_bdir);
+			}
+			else if(pkg->def_basedir != (char*)NULL) {
+				basedir = strdup(pkg->def_basedir);
+			}
+			else	/* error */
+				return (char *)NULL;
+
+			if(bld_bdir(&basedir, one_product->id,
+			    one_product->version,
+			    pkg->arch.arch_ids->arch) == ERROR)
+				return (char *)NULL;
+
+			if(basedir == (char *)NULL)
+				return (char *)NULL;
+			
+
+			if(strcmp(basedir, cur_cl_kvm_bdir)) {
+			/* new basedir: build admin file */
+
+				if(build_admin_file(install_flag,
+				    &admin_files->client_kvm, basedir) == ERROR) {
+
+					write_status(MSG_NO_ADMIN, (char *)NULL,
+					    (char *)NULL, (char *)NULL);
+					return (char *)NULL;
+				}
+				strcpy(cur_cl_kvm_bdir, basedir);
+
+				if(cl_kvm_bdir_list == (char *)NULL) {
+					cl_kvm_bdir_list = calloc((size_t)1,
+					strlen(basedir)+ strlen(SEPARATOR));
+				}
+				else {
+					realloc(cl_kvm_bdir_list, 
+					    strlen(basedir)+
+					    strlen(cl_kvm_bdir_list)+
+				 	    strlen(SEPARATOR));
+				}
+
+				strcat(cl_kvm_bdir_list, basedir);
+				strcat(cl_kvm_bdir_list, SEPARATOR);
+			}
+			current_admin = admin_files->client_kvm.adm_file;
+			break;
+
+		default :
+			write_status(MSG_NO_ADMIN, BAD_PKG_TYPE,
+			    (char *)NULL, (char *)NULL);
+			/* error stuff */
+			return ((char *)NULL);
+	}
+	if (basedir != (char *)NULL)
+		strcpy(g_basedir, basedir);
+	else
+		g_basedir[0] = NULL_CHAR;
+
+	return current_admin;
+}
+
+int
+bld_bdir(char ** ret_basedir, char * id, char * version, char * arch)
+{
+
+	char * newbasedir;
+#ifdef DEBUG
+	assert(arch !=(char *)NULL);
+#endif
+
+
+	newbasedir = calloc((size_t)1, 
+	    (strlen(id)+strlen(*ret_basedir)+strlen(version)+strlen(arch) + 3));
+
+	if (newbasedir != (char *)NULL) {
+		strcpy(newbasedir, *ret_basedir);
+		strcat(newbasedir, SLASH_STR);
+		strcat(newbasedir, id);
+		strcat(newbasedir, "_");
+		strcat(newbasedir, version);
+		strcat(newbasedir, "_");
+		strcat(newbasedir, arch);
+		
+		*ret_basedir = newbasedir;
+
+#ifdef DEBUG
+	fprintf (debug_file,"bld_bdir: newbasedir = %s\n", newbasedir);
+	fprintf (debug_file,"bld_bdir: *ret_basedir = %s\n", *ret_basedir);
+#endif
+		return (NOERR);
+	}
+	else {
+		write_status(MSG_REALLOC_ERR, (char *)NULL, (char *)NULL,
+		    (char *)NULL);
+		return (ERROR);
+	}
+}
+
+int
+bld_croot_bdir(char ** ret_basedir, char * id, char * version, 
+	       char * pkg_id, char * pkg_version, ARCHES * arch)
+{
+	char * newbasedir;
+	ARCHES * this_arch;
+
+	newbasedir = calloc((size_t)1, 
+	    (strlen(id) + strlen(*ret_basedir) +
+	     strlen(version) + strlen(pkg_id) + strlen(pkg_version) + 
+	     ARCHLEN + 3));
+
+	if (newbasedir != (char*)NULL) {
+		strcpy(newbasedir, *ret_basedir);
+		strcat(newbasedir, SLASH_STR);
+		strcat(newbasedir, id);
+		strcat(newbasedir, "_");
+		strcat(newbasedir, version);
+		strcat(newbasedir, SLASH_STR);
+		strcat(newbasedir, pkg_id);
+		strcat(newbasedir, "_");
+		strcat(newbasedir, pkg_version);
+
+		for (this_arch = arch; this_arch != NULL; 
+	    	this_arch = this_arch->next) {
+			strcat(newbasedir, "_");
+			strcat(newbasedir, this_arch->arch);
+		}
+		
+		*ret_basedir = newbasedir;
+		return (NOERR);
+	}
+
+	else {
+		write_status(MSG_REALLOC_ERR, (char *)NULL, (char *)NULL,
+		    (char *)NULL);
+		return (ERROR);
+	}
+
+}
+	
+
+int
+create_dir(char * pathname)
+{
+	char * last_slant;
+
+        if(access(pathname,X_OK) != EXIT_SUCCESS) {
+                last_slant = strrchr(pathname, SLASH_CHAR);
+		if (last_slant != NULL) {
+                	*last_slant = '\0';
+
+                	create_dir(pathname);
+
+                	*last_slant = SLASH_CHAR;
+		}
+
+                if(mkdir(pathname, MKDIR_MODE) != EXIT_SUCCESS) {
+			if(errno != EEXIST) {
+				write_status(MSG_BAD_MKDIR, pathname, 
+				    (char *)NULL, (char *)NULL);
+			return (ERROR);
+			}
+			else
+				return (NOERR);
+                }
+
+#ifdef DEBUG
+	fprintf(debug_file, "create_dir making <%s>\n", pathname);
+#endif
+
+        } /* if(access */
+
+        else {
+#ifdef DEBUG
+                fprintf (debug_file,"create_dir - path exists %s\n", pathname);
+#endif
+                return (NOERR);
+        }	
+	return (NOERR);
+}

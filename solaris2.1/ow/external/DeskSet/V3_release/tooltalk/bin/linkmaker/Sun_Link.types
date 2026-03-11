@@ -1,0 +1,60 @@
+/*
+ *
+ * Sun_Link.types
+ *
+ * Copyright (c) 1990 by Sun Microsystems, Inc.
+ */
+
+ptype Sun_Link_Maker {
+	start		"linkmaker";
+	per_session	1;
+      observe:
+	session tt_obj_changed(in string node)
+		=> start opnum=1;
+	session tt_obj_deleted(in string node)
+		=> start opnum=2;
+};
+
+otype Sun_Link {
+      observe:
+	end_deleted(in string node)
+		=> Sun_Link_Maker session start opnum=100;
+	end_changed(in string node)
+		=> Sun_Link_Maker session start opnum=101;
+
+      handle:
+	create(in string link_type,
+		       in node_list origin, in node_list destination,
+		       in link_changes changes)
+		=> Sun_Link_Maker session start opnum=120;
+	update(in link_changes changes)
+		=> Sun_Link_Maker session start opnum=121;
+	follow(in string from_node, out string bad_node)
+		=> Sun_Link_Maker session start opnum=122;
+	delete()
+		=> Sun_Link_Maker session start opnum=123;
+	check()
+		=> Sun_Link_Maker session start opnum=124;
+};
+
+otype Sun_Include_Link : Sun_Link {
+      observe:
+	end_deleted(in string node)
+		=> Sun_Link_Maker session start opnum=200
+		from Sun_Link;
+	end_changed(in string node)
+		=> Sun_Link_Maker session start opnum=201
+		from Sun_Link;
+
+      handle:
+	create(in string link_type,
+		       in node_list origin, in node_list destination,
+		       in link_changes changes)
+		=> Sun_Link_Maker session start opnum=220
+		from Sun_Link;
+	update(in link_changes changes) => from Sun_Link;
+	follow(in string from_node, out string bad_node) => from Sun_Link;
+	delete() => Sun_Link_Maker session start opnum=221
+		from Sun_Link;
+	check() => from Sun_Link;
+};

@@ -1,0 +1,391 @@
+.\" @(#)xgl_quadrilateral_mesh.3 2.16 92/10/22 SMI;
+.so man3/xgl.macs
+.\" .EQ
+.\" delim $$
+.\" .EN
+.TH xgl_quadrilateral_mesh 3 "7 December 1992" "XGL Release 3.0" "XGL Graphics Library"
+.SH NAME
+xgl_quadrilateral_mesh \- draws a quadrilateral mesh
+.SH SYNOPSIS
+.nr F1 \w'Xgl_facet_list     'u
+.nr F2 \w'row_dim, col_dim,     'u
+.ta .25i +\n(F1u +\n(F2u
+.B "#include\ <xgl/xgl.h>"
+.LP
+.nf
+.IP \fBvoid\fP 5
+.B xgl_quadrilateral_mesh (
+.B	Xgl_ctx	ctx,
+.B	Xgl_usgn32	row_dim, col_dim,
+.B	Xgl_facet_list	*facets,
+.B	Xgl_pt_list	*pl );
+.fi
+.SH DESCRIPTION
+.\" indexing
+.IX xgl_quadrilateral_mesh
+.IX Operator xgl_quadrilateral_mesh
+.IX Primitive xgl_quadrilateral_mesh
+.\" also index on other Primary index terms
+.IX Quadrilateral xgl_quadrilateral_mesh
+.LP
+.SS Purpose
+This operator
+draws a
+quadrilateral (quad) mesh according to the
+parameter list and the graphics state described
+in the Context \fIctx\fP, which can only be
+a \s-13D\s0 Context.
+.LP
+A quad mesh is defined by a single point list containing
+at least four vertices.
+Four vertices define a quad, and additional vertices
+define additional quads. Each quad should be planar.
+.LP
+More precisely, a quad mesh consists of a matrix of
+\fIm\fP rows and \fIn\fP columns (\fIm\fP, \fIn\fP > 2) of vertices
+.IP "" 30
+\fBv\fP\d\s-40,0\s0\u\ \fBv\fP\d\s-40,1\s0\u\u\  . . .  \d\fBv\fP\d\s-40, \fIn\fP\(mi1\s0\u
+.IP "" 30 
+\fBv\fP\d\s-41,0\s0\u\ \fBv\fP\d\s-41,1\s0\u\u\  . . .  \d\fBv\fP\d\s-41, \fIn\fP\(mi1\s0\u
+.IP "" 28
+\(.      .      .      .      .
+.IP "" 28
+\(.      .      .      .      .
+.IP "" 28
+\(.      .      .      .      .
+.IP "" 30
+\fBv\fP\d\s-4\fIm\fP\(mi1,0\s0\u\ \fBv\fP\d\s-4\fIm\fP\(mi1,1\s0\u\u\  . . .  \
+\d\fBv\fP\d\s-4\fIm\fP\(mi1, \fIn\fP\(mi1\s0\u
+.LP
+stored as an ordered list of \fIm\fP\(mu\fIn\fP vertices
+.IP "" 13
+{\fBv\fP\d\s-40,0\s0\u\,\fBv\fP\d\s-40,1\s0\u\, \u . . . \d\, \fBv\fP\d\s-40, \fIn\fP\(mi1\s0\u\, \fBv\fP\d\s-41,0\s0\u\ , \fBv\fP\d\s-41,1\s0\u\, \u . . . \d\, \fBv\fP\d\s-41, \fIn\fP\(mi1\s0\u\, \u . . . \d\, \fBv\fP\d\s-4\fIm\fP\(mi1,0\s0\u\, \fBv\fP\d\s-4\fIm\fP\(mi1,1\s0\u\, ... , \fBv\fP\d\s-4\fIm\fP\(mi1, \fIn\fP\(mi1\s0\u\ }\ .
+.LP
+The quad mesh above defines (\fIm\fP\(mi1)\(mu(\fIn\fP\(mi1) quads
+\fBq\fP\d\s-4k\s0\u\ (\fIk\fP=0, 1,..., (\fIm\fP\(mi1)(\fIn\fP \(mi1)\(mi1) 
+formed from
+each square of adjacent vertices
+.\" .IP "" 30
+.sp
+.ta 2.1i +.5i
+	\fBv\fP\d\s-4\fIi, j\fP\s0\u	\fBv\fP\d\s-4\fIi\fP, \fIj\fP+1\s0\u
+.\" .IP "" 30
+.sp
+.ta 2.1i +.5i
+	\fBv\fP\d\s-4\fIi\fP+1, \fIj\fP\s0\u	\fBv\fP\d\s-4\fIi\fP+1, \fIj\fP+1\s0\u	
+.LP
+where \fIi\fP = \(lf\fIk/(m-1)\fP \(rf and \fIj \fP= \fIk\fP \fBmod\fP
+\fI(n-1)\fP.  
+The quads are drawn in the order \fBq\fP\d\s-4\fBk\fP\s0\u(\fIk\fP=0, 1,..., (\fIm\fP\(mi1)(\fIn\fP\(mi1) \(mi1).
+
+.\" $m+1$ rows and $n+1$ columns $ ( m, ~ n > 0 ) $ of vertices
+.\" .LP
+.\" .ce
+.\" .EQ
+.\" matrix {
+.\" ccol { bold v sub 00 above  bold v sub 10 above . above . above . above
+.\" bold v sub m0 }
+.\" ccol { bold v sub 01 above  bold v sub 11 above . above . above . above
+.\" bold v sub m1 }
+.\" ccol { ... above ... above . above . above . above ... }
+.\" ccol { bold v sub { 0 ~ n } above  bold v sub { 1 ~ n } above . above . above . above
+.\" bold v sub { m ~ n } }
+.\" }
+.\" .EN
+.\" .LP
+.\" stored as an ordered list of $ ( m+1) ( n+1 ) $ vertices
+.\" .LP
+.\" .ce
+.\" .EQ
+.\" size 12 roman "{" bold v sub 00 , ~ bold v sub 01 , ~ ... , ~ bold
+.\" v sub { 0 ~ n } , ~ bold v sub 10, ~ bold v sub 11 , ~ ... , ~ bold
+.\" v sub { 1 ~ n } , ~ ... , ~ bold v sub m0 , ~ bold v sub m1 , ~
+.\" \&... , ~ bold v sub { m ~ n } size 12 roman "}" .
+.\" .EN
+.\" .LP
+.\" The quad mesh above defines
+.\" $ m n $ quads $ bold q sub k ~ ( k = 0, ~ 1, ..., ~ m  n - 1 )
+.\" $ formed from each square of adjacent vertices
+.\" .ce
+.\" .EQ
+.\" matrix {
+.\" lcol { bold v sub { i ~ j } above bold v sub { ( i + 1 ) ~ j } }
+.\" lcol { bold v sub { i ~ ( j + 1 ) } above bold v sub { ( i + 1 ) ~ ( j + 1 ) }
+.\" } }
+.\" .EN
+.\" where $ i = left floor  k over { m + 1 } right floor $ and $ j = k ~ bold 
+.\" mod ~ ( n + 1 ) . $
+.\" The quads are drawn in the order $ bold q sub k ~ ( k = 0, ~ 1, ..., ~ m  n - 1 ) . $
+.LP
+.SS Parameters
+.IP \fIctx\fP
+The \s-1XGL\s0 \s-13D\s0 Context containing the graphics
+state used when processing
+.BR xgl_\%quadrilateral_\%mesh (3) .
+.IP \fIrow_dim\fP
+The number of \fIvertex\fP rows in the quad mesh;
+equal to \fIm\fP in the above discussion.
+.IP \fIcol_dim\fP
+The number of \fIvertex\fP columns in the mesh;
+equal to \fIn\fP in the above discussion. 
+.IP \fIfacets\fP
+A pointer to an \fIXgl_facet_list\fP structure,
+which is defined as:
+.so man3/xgl_facet_list.so
+.IP
+\fIfacets\(->facet_type\fP
+is the data type used to define each facet in the list.
+\fIXgl_\%facet_\%type\fP defines four enumerated values as
+possible facet data types:
+.nf
+.RS 10
+\s-2XGL_\%FACET_\%NONE\s0,
+\s-2XGL_\%FACET_\%COLOR\s0,
+\s-2XGL_\%FACET_\%NORMAL\s0,
+\s-2XGL_\%FACET_\%COLOR_\%NORMAL\s0,
+.\" \s-2XGL_\%FACET_\%DATA\s0,
+.\" \s-2XGL_\%FACET_\%COLOR_DATA\s0,
+.\" \s-2XGL_\%FACET_\%NORMAL_DATA\s0,
+.\" \s-2XGL_\%FACET_\%COLOR_\%NORMAL_DATA\s0.
+.fi
+.RE
+.IP
+The value of this field determines the interpretation
+of the union \fIfacets\(->facets\fP,
+which points to the first element of an array
+of facet information.
+For example, if \fIfacets\(->facet_type\fP is
+\s-2XGL_\%FACET_\%COLOR\s0,
+\fIfacets\(->facets.color[i]\fP should be the
+data for the \fIi+1'th\fP Xgl_color_facet.
+.IP
+This array of facet data is assumed to be
+\fIfacets\(->num_facets\fP elements long.
+.IP
+The \fIfacets\fP information is not used to draw
+the quads if \fIfacets\fP is \s-2NULL\s0,
+if \fIfacets\(->facet_type\fP is \s-2XGL_\%FACET_\%NONE\s0,
+or if \fIfacets\(->num_facets\fP is less than
+(\fIrow_dim\fP\(mi1)\(mu(\fIcol_dim\fP\(mi1).
+.\" $ ( row_dim - 1 ) times ( col_dim - 1 ) . $
+Otherwise, the data in the \fIi'th\fP facet is used
+for quad \fBq\d\fIi\fP\u .
+.\" $ bold q sub i ~ . $
+.IP \fIpl\fP
+A pointer to an \fIXgl_pt_list\fP structure, which is defined as
+.so man3/xgl_pt_list.so
+.IP
+\fIpl\(->pt_type\fP specifies the type of the points in
+\fIpl\(->pts\fP.
+.IP
+\fIpl\(->bbox\fP specifies a bounding box for the quad mesh.
+This parameter is either \s-2NULL\s0,
+or is the bounding box around all of the points in
+\fIpl\(->pts\fP.
+The bounding box information can be used to optimize
+clipping and also to simplify rendering when
+its projection on the view surface is small.
+(See
+.BR \s-2XGL_\%CTX_\%THRESHOLD (3)\s0 .
+)
+.IP
+If the application does not want to provide bounding
+box information, \fIbbox\fP must be \s-2NULL\s0.
+If the bounding box is given, it is the application's
+responsibility to ensure that it is correct.
+.IP
+In releases of \s-1XGL\s0 before 3.0, if an application provided a bounding
+box, then \fIbbox\fP was a pointer to a structure of type Xgl_bbox.
+\s-1XGL\s0 3.0 still supports this approach for backward compatibility, but
+applications now can store bounding box information in any of six new
+structures, which are similar to Xgl_bbox:
+.sp .5
+.RS 15
+.nf
+Xgl_bbox_i2d
+Xgl_bbox_f2d
+Xgl_bbox_f3d
+Xgl_bbox_status
+Xgl_bbox_d2d
+Xgl_bbox_d3d
+.fi
+.RE
+.IP
+In place of a structure of type Xgl_bbox, an application can use one of
+the above structures.  For example, if an application uses a variable
+called bbox_f2d of type Xgl_bbox_f2d, it needs to cast the pointer
+to this structure using (Xgl_bbox *) (&bbox_f2d) before passing the
+information to \s-1XGL\s0.
+.IP
+\fIpl\(->num_pts\fP is ignored.
+.IP
+\fIpl\(->pts\fP is a union of pointers,
+one of which points to the array of points
+that make up the vertices of the quads in the mesh.
+The value of \fIpl\(->pt_type\fP determines the
+interpretation of this union.
+.IP
+For further details about
+this union of pointers and the effect of
+\fIpl\(->pt_type\fP and \fIfacets\(->facet_type\fP
+on how facets are colored, see
+.BR xgl_\%polygon (3) .
+These details are the same for all primitives
+that draw polygons.
+.IP
+If vertices with \fIflag\fP information are used,
+two bits within the flag determine if particular
+quadrilateral edges are drawn (1 means draw it).
+The bits can be manipulated using macros defined
+in the header file \fIxgl.h\fP.
+\s-2XGL_\%DRAW_\%EDGE\s0 and \s-2XGL_\%DRAW_\%PREV_\%EDGE\s0
+specify the two edge flag bits (corresponding to
+0x1 and 0x2, respectively).
+The macros \s-2XGL_\%SET_\%EDGE_\%FLAG(PT)\s0 and
+\s-2XGL_\%SET_\%PREV_\%EDGE_\%FLAG(PT)\s0 can be
+used to set the flags when given a pointer
+to a point containing flag information.
+Likewise, macros are available to clear the flag bits.
+For more information, see the include file \fIxgl.h\fP.
+.LP
+The edge flag bits are used only if the attribute
+.BR \s-2XGL_\%CTX_\%SURF_\%EDGE_\%FLAG (3)\s0
+is \s-2TRUE\s0.
+They are interpreted as follows:
+.IP
+The flag bits for vertex \fBv\fP\d\s-40,0\s0\u\ are ignored.
+.IP
+For vertices \fBv\fP\d\s-4\fIi, \fP0\s0\u\, \fIi\fP > 0, 
+the flag bit \s-2XGL_\%DRAW_\%EDGE\s0 (0x1)
+controls the edge
+.sp .5
+\fB[v\fP\d\s-4\fIi\fP\(mi1, 0\s0\u\, \fBv\fP\d\s-4\fIi, \fP0\s0\u\fB]\fP ;
+bit \s-2XGL_\%DRAW_\%PREV_\%EDGE\s0 (0x2) is ignored.
+.sp
+.IP
+For vertices \fBv\fP\d\s-40, \fIj\fP\s0\u\, \fIj\fP > 0, 
+the flag bit \s-2XGL_\%DRAW_\%PREV_\%EDGE\s0 (0x2)
+controls the edge
+.sp .5
+\fB[v\fP\d\s-40, \fIj\fP\(mi1\s0\u\, \fBv\fP\d\s-40, \fIj\fP\s0\u\fB]\fP ;
+bit \s-2XGL_\%DRAW_\%EDGE\s0 (0x1) is ignored.
+.sp
+.IP
+For vertices \fBv\fP\d\s-4\fIi, j\fP\s0\u\, \fIi\fP, \fIj\fP > 0,
+the flag bit \s-2XGL_\%DRAW_\%EDGE\s0 (0x1)
+controls the edge 
+.sp .5
+\fB[v\fP\d\s-4\fIi\fP\(mi1, \fIj\fP\s0\u\, \fBv\fP\d\s-4\fIi, j\fP\s0\u\fB]\fP ,
+and the flag bit \s-2XGL_\%DRAW_\%PREV_\%EDGE\s0 (0x2)
+controls the edge
+.sp .5
+\fB[v\fP\d\s-4\fIi, \fP\fIj\fP\(mi1\s0\u\,
+\fBv\fP\d\s-4\fIi, j\fP\s0\u\fB]\fP .
+.\"
+.\" The flag bits for vertex $ bold v sub 00 $ are ignored.
+.\" For vertices $ bold v sub { i 0 } , ~ ~ i > 0 , $ bit 0x1 of its edge flag
+.\" is for the edge
+.\" $ size 12 roman "[" bold v sub { (i - 1) ~ 0 } , ~ bold v sub { i ~ 0 }
+.\" size 12 roman "]" ~ ; $
+.\" bit 0x2 is ignored. For
+.\" vertices $ bold v sub { 0 j } , ~ ~ j > 0 , $ bit 0x2 of its edge flag
+.\" is for the edge 
+.\" $ size 12 roman "[" bold v sub { 0 ~ (j - 1) } , ~ bold v sub { 0 ~ j } 
+.\" size 12 roman "]" ~ ; $
+.\" bit 0x1 is ignored.
+.\" For vertices $ bold v sub { i j } , ~ ~ i, j > 0 , $ bit 0x1 of its edge flag
+.\" is for the edge 
+.\" $ size 12 roman "[" bold v sub { (i - 1) ~ j } , ~ bold v sub { i ~ j } 
+.\" size 12 roman "]" ~ , $ and bit 0x2 of its edge flag
+.\" is for the edge  
+.\" $ size 12 roman "[" bold v sub { i ~ (j - 1) } , ~ bold v sub { i ~ j }  
+.\" size 12 roman "]" ~ . $
+.LP 
+.SH "FACET COLORING"
+Generally, a \fIfacet\fP refers to a single polygon,
+which might be either a general or simple polygon.
+The Context attributes specify how this facet is to be colored.
+The vertex point type \fIpl[i].pt_type\fP and the facet type
+\fIfacet_type\fP also interact to affect the color of the polygon.
+The model is simple: The point and facet types determine how
+the normal and base colors of each vertex are obtained.
+Then the Context attributes are applied to color the facet.
+For more information about facet coloring, 
+see
+.BR xgl_\%polygon (3) .
+.LP
+.SH "RETURN VALUE"
+Nothing is returned.
+.SH "SEE ALSO"
+.LP
+.nf
+.BR xgl_\%multi_\%simple_\%polygon (3)
+.BR xgl_\%polygon (3)
+.BR xgl_\%triangle_\%list (3)
+.BR xgl_\%triangle_\%strip (3)
+.fi
+.LP
+.so man3/xgl_att_poly.so
+.SH "NOTES"
+All points in \fIpl[]\fP must have the same \fIXgl_pt_type\fP.
+.LP
+\s-12D\s0 point types do not work with a \s-13D\s0 Context.
+.LP
+.\" When filling the interior of quadrilateral meshes,
+.\" s-1XGL\s0 uses a technique that ensures that adjoining
+.\" quadrilaterals within a mesh and adjoining meshes do not overlap.
+.\" \s-1XGL\s0 assumes that pixels along the top and left edges of a
+.\" quadrilateral are \fIinside\fP the quadrilateral,
+.\" and those along the right and bottom edges are \fIoutside\fP.
+.\" Using this scheme, pixels along the common edge of two
+.\" adjoining quadrilaterals are not drawn twice. 
+.\" However, it also prevents pixels from being drawn
+.\" along the right and bottom edges of the clipping window.
+.\" (Note that this is only true for polygons,
+.\" triangle strips, and quadrilateral meshes.
+.\" It is not true for lines, edges, stroke text, curves,
+.\" and markers.)
+The \s-1XGL\s0 drawing primitives
+.BR xgl_\%quadrilateral_\%mesh (3) ,
+.BR xgl_\%triangle_\%strip (3) ,
+and
+.BR xgl_\%triangle_\%list (3)
+may not draw edges of adjoining facets 
+when \fIz\fP-buffering is not enabled.
+This problem occurs on certain devices or when using
+\s-1XGL\s0 to render across a network.
+To avoid this problem applications using these operators
+should either enable
+\fIz\fP-buffering 
+or convert the
+quadrilateral mesh, triangle strip, or triangle list data into individual
+polygon data and call a polygon primitive (
+.BR xgl_\%multi_\%simple_\%polygon (3)
+or
+.BR xgl_\%polygon (3)
+) with \fIz\fP-buffering disabled.
+Both approaches will render each facet of the mesh,
+strip, or list individually and with correct edges.
+.LP
+The \s-1XGL\s0 drawing primitives xgl_quadrilateral_mesh,
+.BR xgl_\%triangle_\%strip (3) ,
+and
+.BR xgl_\%triangle_\%list (3)
+may produce inconsistent results when
+used with an \s-1RGB\s0 Raster (
+.BR \s-2XGL_\%DEV_\%COLOR_\%TYPE (3)\s0
+is \s-2XGL_\%COLOR_\%RGB\s0)
+on the \s-1GX\s0 graphics accelerator. 
+This will occur when there is no clipping of the object,
+depth cueing is off, and \fIz\fP-buffering is disabled.
+In this case, \s-1XGL\s0 fully accelerates its rendering   
+and does not dither the \s-1RGB\s0 colors before rendering
+them on the device.
+To avoid this problem, either use an Indexed Raster or enable 
+\fIz\fP-buffering.
+.LP
+Non-planar quadrilaterals within a quadrilateral mesh
+may not be rendered properly on some devices.
+.\" .EQ
+.\" delim off
+.\" .EN

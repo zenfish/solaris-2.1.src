@@ -1,0 +1,98 @@
+#
+# @(#)Makefile - Ice breaker install methods master 1.0 91/04/23 SMI
+#
+# @(#).del-Makefile-Aug-27-92 1.37 92/03/01
+#
+
+CFILES= ife.c 			
+
+#IBE_CFILES= i_file.c
+
+HDRS= 	ife_strings.h 
+
+#IBE_HDRS= i_file.h action_req_defs.h
+
+
+#SHARENFS= ../../libs/sharenfs
+#SHARENFS_LIB= libsharenfs.a
+OPENWIN=${OPENWINHOME}
+
+# passed in from upper level makefile for -g or -O optimization 
+OPTFLAG= -g
+
+#
+# Use for compiling on 5.0
+#
+#CPPFLAGS=-Xt -DLOCALHOSTONLY -DIBE_DEBUG
+CPPFLAGS=-Xt -DLOCALHOSTONLY 
+CFLAGS= ${OPTFLAG} ${CPPFLAGS} -c 
+LDFLAGS= ${OPTFLAG}
+XVIEW_LIBS=-lxview -lolgx -lX11
+#LIBDIRS=-L${SHARENFS} 
+LIBDIRS=
+LIBS=-lnsl -lsocket -lintl
+#
+# Use for compiling on 4.1.x
+#
+#CPPFLAGS=-c -Xc -DSYS41 -DDEBUG
+#CFLAGS=i ${CPPFLAGS}
+#CC=/usr/local/lang/acc
+#LIBS=-lnsl -ll
+
+IBE_DIR=../ibe
+#LDFLAGS= -L${OPENWIN}/lib 
+INCLUDE=-I. -I${IBE_DIR} 
+CMDS=ife
+LINTERR=lint_errors
+BUILD_STATIC=
+
+OBJS=${CFILES:%.c=%.o}
+#IBE_OBJS=${IBE_CFILES:%.c=${IBE_DIR}/%.o}
+LINTFILES=${CFILES:%.c=%.ln}
+
+.KEEP_STATE:
+
+.DONE: done
+
+.FAILED: failed
+
+#all:	${IBE_HDRS:%.h=${IBE_DIR}/%.h} ${HDRS} ${CMDS}
+all:	${HDRS} ${CMDS}
+
+${OBJS}: Makefile $<
+	${CC} ${CFLAGS} ${INCLUDE} $<
+
+#ibe_files::
+#	cd ${IBE_DIR}; make OPTFLAG=${OPTFLAG} ${IBE_OBJS:${IBE_DIR}/%.o=%.o}
+
+#${CMDS}: ${OBJS} ibe_files 
+${CMDS}: ${OBJS} 
+	@echo Linking program: $@
+	${CC} ${LDFLAGS} -o $@ ${OBJS} ${BUILD_STATIC} ${LIBDIRS} ${LIBS} 
+#	${CC} ${LDFLAGS} -o $@ ${OBJS} ${IBE_OBJS} ${BUILD_STATIC} ${LIBDIRS} ${LIBS} 
+
+lint:   ${LINTFILES}
+
+${LINTFILES}:
+	@echo Running lint on ${@:%.ln=%.c} - See ${@:%.ln=%.${LINTERR}} for errors
+	-@${LINT.c} -c ${INCLUDE} ${@:%.ln=%.c} > ${@:%.ln=%.${LINTERR}} 2>&1
+
+tags::
+	@echo "Building tags file for ife"
+	@/bin/rm -f tags
+	ctags -f tags -t ${CFILES} ${HDRS}
+
+cleanlint::
+	-rm *.ln *.${LINTERR}
+
+strip::
+	for i in ${CMDS}; do strip $$i; done
+
+clean::
+	-rm -f core errs *.o *.BAK *.ln *.${LINTERR}
+
+done::
+	@echo "Make finished."
+
+failed::
+#	-rm ${CMDS}

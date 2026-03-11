@@ -1,0 +1,76 @@
+% Copyright (c) 1989, Sun Microsystems, Inc.  RESTRICTED RIGHTS LEGEND:
+% Use, duplication, or disclosure by the Government is subject to
+% restrictions as set forth in subparagraph (c)(1)(ii) of the Rights in
+% Technical Data and Computer Software clause at DFARS 52.227-7013 and
+% in similar clauses in the FAR and NASA FAR Supplement.
+%       @(#)Xgrabs.ps 23.3 92/05/06
+
+%
+% Xgrabs.ps - Used by the X11 grabs code (Xgrabs.c)
+%
+%	This file also contains other code that provides various functionality
+%	for X input.
+%
+
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% Active Grab Templates
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+Xcompat_private begin
+
+%
+% these events are used as interests to capture events for Active Grabs
+% See X11/Xgrabs.c for its use [activate_grab()].
+%
+% NOTE: we cannot do NeWS=>X11 name mapping in these interests because
+% we may be grabbing an event that is ultimately destined for a NeWS
+% process.
+%
+% keyboard events
+%
+/XActiveGrabKeyboard createevent dup begin
+    /Name /XNoTransDict ClassXInputMgr send def        % keyboard keycodes
+    /Action 2 dict begin
+	/DownTransition { grabkbddown } def
+	/UpTransition   { grabkbdup } def
+    currentdict end def
+    /Canvas null def
+    /Exclusivity true def
+    /Synchronous true def
+    /Priority 200 def			% greate than global input handler & X
+					% clients but less than repeat handler 
+end def
+
+
+/XRouteButton {		% event -> -
+    dup /Action get {
+	/DownTransition	{ grabptrdown }	def
+	/UpTransition	{ grabptrup }	def
+    } case
+} def
+
+/XGrabButtonsDict dictbegin
+    /XButtonsDict ClassXInputMgr send {			% event key val
+        pop /XRouteButton load def			% event
+    } forall
+    /MouseDragged	{ grabptrmouse } def		% pointer motion
+    /EnterEvent		{ grabptrmisc } def
+    /ExitEvent		//EnterEvent def
+    /KeymapNotify	//EnterEvent def
+dictend def
+
+%
+% match pointer events instead
+%
+/XActiveGrabPointer createevent dup begin
+    /Name XGrabButtonsDict def
+    /Canvas null def
+    /Exclusivity true def
+    /Synchronous true def
+    /Priority 200 def			% greate than global input handler & X
+					% clients but less than repeat handler 
+end def
+
+
+end

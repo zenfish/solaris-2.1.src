@@ -1,0 +1,280 @@
+# @(#)Makefile.panel	1.32	92/03/06 SMI
+#
+# Makefile for Guide-generated XView panels
+#
+# Input parameters:
+#	PANEL = panel_name
+#	LIBCSRCS = .c files that go in the library
+#	LIBHDRS = extra .h files not derived from $(PANEL) 
+#	LIBCCSRCS = .cc files that go in the library
+#	LDLIBS = list of local libraries to include in the build
+#
+# Files:
+#	$(PANEL).G		Guide source
+#	$(PANEL).c		Window-system independent interface
+#	$(PANEL)_xv.c		XView source (derived from $(PANEL)_stubs.c)
+#	$(PANEL)_panel.h	Public header file
+#	$(PANEL)_panel_impl.h	Private header file
+#
+# Targets:
+#	test: $(PANEL)		Executable that implements the panel
+#	test: $(PANEL).test	Guide-generated panel prototype
+#	lib: $(PANEL)_panel.xv.a Library of panel XView implementation code
+
+.KEEP_STATE:
+
+# Sources
+SOURCE.G = $(PANEL:%=%.G)
+SOURCE.c = $(PANEL:%=%.c)
+SOURCE.xv = $(PANEL:%=%_xv.c)
+SOURCE.h = $(PANEL:%=%_panel.h) $(PANEL:%=%_panel_impl.h)
+_PANEL.test = $(PANEL:%=%.test)
+PANEL.test = $(_PANEL.test:%=$(OBJDIR)/%)
+_PANEL.xvlib = $(PANEL:%=%_panel.xv.a)
+PANEL.xvlib = $(_PANEL.xvlib:%=$(OBJDIR)/%)
+
+.PRECIOUS: $(PANEL.xvlib)
+
+# tooltalk and deskset lib's (can be overridden)
+LDLIBS.tt = -ltt
+LDLIBS.deskset = -ldeskset
+LDLIBS.ce = -lce -ldl
+
+# for our local copy of GUIDE lib's 
+GUIDEDIR=$(AUDIO)/guide
+
+# Compiler flags.
+
+# from Makefile.master - for XView stuff only
+INCLUDE += -I$(GUIDEDIR)/include
+# for all compiles (XView & C++ code)
+CPPFLAGS += -I$(AUDIO)/include
+# LDFLAGS += $(LDPATH:%=-L%) -L$(GUIDEDIR)/libguidexv/$(OBJDIR) \
+#		-L$(GUIDEDIR)/libguide/$(OBJDIR) -L$(GUIDEHOME)/lib
+# guide flags ...
+GXVFLAGS = -a -g -p atool
+
+SUNOS_LDLIBS.xfp=
+SVR4_LDLIBS.xfp=
+XFP_LDLIBS.xfp=
+LDLIBS.xfp= $($(TARG_SYS)_LDLIBS.xfp)
+
+LDLIBS.xv = $(LDPATH:%=-L%) $(XVIEW_LIBDIR) $(X_LIBDIR) \
+	-L$(GUIDEDIR)/libguidexv/$(OBJDIR) \
+	-L$(GUIDEDIR)/libguide/$(OBJDIR) \
+	$(PANEL.xvlib) $(LDLIBS) -lguidexv -lguide -lxview -lolgx \
+	$(LDLIBS.deskset) $(LDLIBS.tt) $(LDLIBS.ce) $(LDLIBS.xfp) -lX11
+LDLIBS.audio=-laudio
+LDLIBS.misc=
+
+# OS specific libraries to link to
+SUNOS_LDLIBS=
+SVR4_LDLIBS=-lsocket -lrpcsvc -lintl
+XFP_LDLIBS=-lsocket -lrpcsvc -lintl
+LDLIBS.sys=$($(TARG_SYS)_LDLIBS)
+
+# using the ANSI compiler now
+CC = $(ACC)
+
+LOAD.cc = $(CCC) $(CCFLAGS) $(LDFLAGS) #$(TARGET_ARCH)
+
+# set the object file directory
+
+SUNOS_DIR=
+SVR4_DIR=-svr4
+TARG_DIR=$($(TARG_SYS)_DIR)
+
+# set this if you want to make some other variant and place the objects
+# there...
+VARIANT_DIR=
+
+OBJDIR=$(ARCH)$(TARG_DIR)$(VARIANT_DIR)
+
+$(OBJDIR):; ?mkdir $(OBJDIR)
+
+# compile rules for using OBJDIR
+
+$(OBJDIR)/%.o: %.c
+	$(COMPILE.c) -o $@ $<
+$(OBJDIR)/%.o: %.cc
+	$(COMPILE.cc) -o $@ $<
+
+# modify CFLAGS, LDFLAGS, etc., for different variants ...
+#
+# NOTE: when building a variant, we can't set the VARIANT_DIR
+# using a conditional macro (because it's ref'd as part of a target,
+# i guess). instead, have the target run another make that sets
+# VARIANT_DIR (see targets section below).
+
+_opt :=		CFLAGS = -O4
+_prof :=	CFLAGS = -O -pg -DPROFILED
+_prof :=	LDFLAGS = -pg -Bstatic
+_prof :=	LDLIBS.ce=
+_debug :=	CFLAGS = -g -DDEBUG
+_debug :=	LDFLAGS = -g
+test :=		CFLAGS = -g
+
+# XView options:
+# 	-DOWV2 == compile for V2 compatability (no DnD, Tooltalk or I18N)
+XVOPTS =
+
+# CPPFLAGS is defined in Makefile.master, we'll append to it here 
+CPPFLAGS += $(XVOPTS)
+
+# Derived files
+INFO.guide = $(SOURCE.G:%.G=%.info)
+HDRS.guide = $(SOURCE.G:%.G=%_ui.h)
+HDRS = $(SOURCE.h) $(HDRS.guide) $(LIBHDRS)
+
+SRCS.guide = $(SOURCE.G:%.G=%_ui.c)
+SRCS.cmn = $(SOURCE.c) $(SRCS.guide)
+SRCS.xv = $(SOURCE.xv)
+SRCS.test = $(SOURCE.G:%.G=%_stubs.c)
+SRCS.derived = $(HDRS.guide) $(SRCS.guide) # $(INFO.guide) $(SRCS.test)
+SRCS = $(SRCS.cmn) $(SRCS.xv) $(LIBCSRCS)
+
+_OBJS.cmn = $(SRCS.cmn:%.c=%.o) $(LIBCSRCS:%.c=%.o) $(LIBCCSRCS:%.cc=%.o)
+OBJS.cmn = $(_OBJS.cmn:%=$(OBJDIR)/%)
+_OBJS.xv = $(SRCS.xv:%.c=%.o)
+OBJS.xv = $(_OBJS.xv:%=$(OBJDIR)/%)
+_OBJS.test = $(SRCS.test:%.c=%.o)
+OBJS.test = $(_OBJS.test:%=$(OBJDIR)/%)
+_OBJS.main = $(PANEL:%=%_main.o)
+OBJS.main = $(_OBJS.main:%=$(OBJDIR)/%)
+$(OBJS.test) $(OBJS.main) :=	CPPFLAGS += -DMAIN
+
+$(OBJS.cmn) $(OBJS.xv) $(OBJS.test) $(OBJS.main): $(OBJDIR)
+
+_PANEL.xvobjs = $(_OBJS.cmn) $(_OBJS.xv)
+PANEL.xvobjs = $(OBJS.cmn) $(OBJS.xv)
+# PANEL.xvobjs = $(_OBJS.xvobjs:%=$(OBJDIR)/%)
+PANEL.libs = $(PANEL.xvlib)
+PANEL.tsts = $(PANEL.test) $(OBJDIR)/$(PANEL)
+
+# for Makfile.master compatability
+
+CFILESALL = $$(SRCS.cmn) $$(SRCS.xv) $$(LIBCSRCS)
+
+# Targets
+
+default: lib progs
+lib:	srcs $(PANEL.libs)
+_opt:	lib progs
+_debug:	lib progs
+_prof:	lib progs
+opt:;	$(MAKE) VARIANT_DIR=_optimized DEFS="$(DEFS)" _opt
+debug:;	$(MAKE) VARIANT_DIR=_debugged DEFS="$(DEFS)" _debug
+prof:;	$(MAKE) VARIANT_DIR=_profiled DEFS="$(DEFS)" _prof
+test:	srcs tests
+tests:	$$(PANEL.tsts)
+progs:	$$(PROGS)
+srcs:	$$(HDRS) $$(SRCS.cmn) $$(SRCS.xv) $$(SRCS.derived)
+
+includes:: $$(HDRS)
+
+#$(PANEL.xvlib): $$@($$(_PANEL.xvobjs))
+#	?$(AR) rc $@ $?
+#	?$(RANLIB) $@
+#	?$(RM) $?
+
+$(PANEL.xvlib): $(PANEL.xvobjs)
+	?$ $(RM) $@
+	?$(AR) qc $@ $(PANEL.xvobjs)
+	?$(RANLIB) $@
+#	?$(RM) $?
+
+$(PANEL.test): $$(PANEL.xvlib) $$(OBJS.test)
+	$(LOAD.cc) -o $(PANEL.test) $(OBJS.test) $(LDLIBS.xv) $(LDLIBS.sys)
+
+$(PANEL): $(OBJDIR)/$(PANEL)
+
+$(OBJDIR)/$(PANEL): $$(PANEL.xvlib) $$(OBJS.main)
+	$(LOAD.cc) -o $(OBJDIR)/$(PANEL) $(OBJS.main) $(LDLIBS.xv) \
+	$(LDLIBS.audio) $(LDLIBS.sys)
+
+$(OBJS.main): $$(SOURCE.c)
+	$(COMPILE.c) -o $@ $?
+
+# Generic rules
+
+# XXX - MOBIUS HACKUS: 
+#	- create and cd to .guide to run gxv to get around strange
+#	  bug in make/sccs that results in gxv clobbering the Makefile.
+#	- run a sed script over _ui.c files to change name of help
+#	  data to "audiotool:panelname-controlname".
+#	- mv everything back up to working directory
+#
+# NOTE: instead of making all gxv generated sources depend on the .G,
+# just make the _ui.h dependant on the .G and everything else
+# depend on that.
+#
+rungxv: $(SOURCE.G)
+	@if [ ! -d .guide  ] ; then rm -f .guide; mkdir .guide ; fi
+	@(echo $(GUIDEHOME)/bin/gxv $(GXVFLAGS) $(SOURCE.G) ; cd .guide; \
+		rm -f icon ; \
+		ln -s ../icon . ; \
+		$(GUIDEHOME)/bin/gxv $(GXVFLAGS) ../$(SOURCE.G); \
+		rm -f foo.c ; \
+		mv -f $(PANEL)_ui.c foo.c ; \
+		sed "s/XV_HELP_DATA, \"$(PANEL):/XV_HELP_DATA, \"audiotool:$(PANEL)-/" \
+			< foo.c > $(PANEL)_ui.c ; \
+		rm -f ../$(PANEL)_ui.c ../$(PANEL)_ui.h ../$(PANEL)_stubs.c; \
+		mv -f $(PANEL)_ui.c $(PANEL)_ui.h $(PANEL)_stubs.c $(PANEL).info .. ; \
+		rm -f foo.c Makefile icon; )
+
+## $(SRCS.guide): $(HDRS.guide)
+## 	@touch $@
+## $(INFO.guide): $(HDRS.guide)
+## 	@touch $@
+## $(SRCS.test): $(HDRS.guide)
+## 	@touch $@
+
+ETAGS = etags
+CTAGS = ctags
+tags:
+	-?$(ETAGS) $(SRCS) $(HDRS)
+	-?$(CTAGS) -x $(SRCS) $(HDRS) > Tags
+
+LISTPROC = enscript -G -2r -p -
+listing:
+	-?$(LISTPROC) $(HDRS) $(SRCS) > $(PANEL).listing
+
+SUNOS_XGETTEXT_PATH:sh = echo ${OWTOOLDIR:-${OPENWINHOME}/bin}
+JLE_XGETTEXT_PATH   = ${OPENWINHOME}/bin
+SVR4_XGETTEXT_PATH  = /usr/bin
+XFP_XGETTEXT_PATH   = /usr/bin
+XGETTEXT_PATH       = ${${TARGET_SYS}_XGETTEXT_PATH}
+XGETTEXT            = ${XGETTEXT_PATH}/xgettext
+
+SUNOS_XGETTEXT_CMD = -d -n
+JLE_XGETTEXT_CMD   = 
+SVR4_XGETTEXT_CMD  = 
+XFP_XGETTEXT_CMD   = 
+
+DOMAIN=atool_labels
+strings:: $(AUDIO)/extract_strings.sh
+	-?$(ACC) -E $(CFLAGS) $(CPPFLAGS) $(INCLUDE) $(SRCS) | \
+		 /bin/sh $(AUDIO)/extract_strings.sh \
+			 $(TARGET_SYS) $(XGETTEXT) $(DOMAIN) $(AUDIO)
+alint::
+	-?alint -s -F $(CFLAGS) $(CPPFLAGS) $(INCLUDE) \
+		$(XVIEW_LIBDIR) $(X_LIBDIR) \
+		-L$(GUIDEDIR)/libguidexv/$(OBJDIR) \
+		-L$(GUIDEDIR)/libguide/$(OBJDIR) \
+		-lguidexv -lguide -lxview -lolgx \
+		$(LDLIBS.deskset) $(LDLIBS.tt) $(LDLIBS.ce) -lX11 \
+		$(LDLIBS.sys) -lm $(SRCS)
+
+# don't remove $(SRCS.derived) when cleaning!
+clean::
+	$(RM) $(PANEL.libs) $(PANEL.tsts) $(OBJDIR)/*.o \
+	    $(PROGS:%=$(OBJDIR)/%) core *.orig *.rej .make.state .nse*
+
+spotless:: clean
+	sccs clean
+
+# This fixes the default library rules
+.c.a:
+	$(COMPILE.c) -o $% $<
+.cc.a:
+	$(COMPILE.cc) -o $% $<

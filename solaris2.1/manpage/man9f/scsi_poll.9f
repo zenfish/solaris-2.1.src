@@ -1,0 +1,99 @@
+.\" @(#)scsi_poll.9f 1.13 92/09/17 SMI; from _source_
+.TH scsi_poll 9F "17 Sep 1991"
+.SH NAME
+scsi_poll \-  run a polled SCSI command on behalf of a target driver
+.SH SYNOPSIS
+.nf
+.ft 3
+#include <sys/scsi/scsi.h>
+.LP
+.sp .5v
+.BI "int scsi_poll(struct scsi_pkt *" pkt ");"
+.fi
+.SH ARGUMENTS 
+.TP
+.I "pkt"
+Pointer to the
+.BR scsi_pkt (9S)
+structure.
+.SH "INTERFACE LEVEL"
+.LP
+SPARC architecture specific (SPARC DDI).
+.SH DESCRIPTION
+.IX "scsi_poll" "" "\fLscsi_poll\fP \(em run a polled SCSI command on behalf of a target driver"
+.LP
+.B scsi_poll(\|)
+requests the host adapter driver to run a polled command.
+Unlike
+.BR scsi_transport (9F)
+which runs commands asynchronously,
+.BR scsi_poll (\|)
+runs commands to completion.
+If
+.B pkt_time
+is zero it is defaulted to 
+.SM SCSI_POLL_TIMEOUT
+to prevent an indefinite hang of the system.
+.\" Old description follows:
+.\".LP
+.\".B scsi_poll(\|)
+.\"requests the host adapter driver to run a polled command.
+.\".B scsi_poll(\|)
+.\"saves the 
+.\".B pkt_flags,
+.\".B pkt_comp 
+.\"and
+.\".B pkt_time
+.\"fields in
+.\".IR pkt ,
+.\"and then ORs the 
+.\".B pkt_flags
+.\"with 
+.\".SM FLAG_NOINTR
+.\"and zeroes the 
+.\".BR pkt_comp .
+.\"If 
+.\".B pkt_time
+.\"is zero it is changed to 
+.\".SM SCSI_POLL_TIMEOUT
+.\"to prevent an indefinite hang of the system.
+.\".B scsi_poll(\|)
+.\"attempts to run the SCSI command by
+.\"calling  
+.\".BR scsi_transport (9F).
+.\"If the packet is not accepted, the routine fails.
+.\"If the packet is accepted,
+.\".B scsi_poll(\|)
+.\"polls 
+.\".B pkt_reason
+.\"and 
+.\".B pkt_state
+.\"for 
+.\".SM SCSI_POLL_TIMEOUT
+.\"seconds and returns failure if the command does not 
+.\"complete successfully. Once the command is started, the host adapter driver
+.\"polls for completion for
+.\".B pkt_time
+.\"seconds. The 
+.\".BR pkt_flags ", " pkt_comp ,
+.\"and 
+.\".B pkt_time
+.\"fields are restored to their original value before returning.
+.SH "RETURN VALUES"
+.B scsi_poll(\|)
+returns:
+.TP 10
+0
+command completed successfully.
+.TP 
+-1
+command failed.
+.SH CONTEXT
+.B scsi_poll (\|)
+can be called from user or interrupt level. 
+.SH SEE ALSO
+.BR makecom (9F),
+.BR scsi_transport (9F),
+.BR scsi_pkt (9S)
+.LP
+.TZ DRIVER

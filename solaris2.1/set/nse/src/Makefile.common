@@ -1,0 +1,33 @@
+#
+# @(#)Makefile.common 1.6 91/12/19 SMI
+#
+
+AR	= ar
+CC 	= cc
+CFLAGS  = $(DBX)
+DBX 	=
+HDRS	= $(SRCDIR)/makestate.h
+
+OBJS =  comp_depinfo.o comp_makestate.o \
+	cpp_depinfo.o cpp_makestate.o \
+	ld_depinfo.o ld_makestate.o \
+	depinfo.o makestate.o lock.o
+
+
+comp.int.a: $(HDRS) $(OBJS)
+	$(AR) rv $@ $(OBJS)
+	$(RANLIB) $@
+
+$(OBJS):	$(SRCDIR)/$$(@:%.o=%.c)
+	$(CC) $(CFLAGS) $(DEFLIST) $(CPPFLAGS) -c $(SRCDIR)/$(@:.o=.c)
+
+
+install install_unbundled:
+	-mkdir ${DESTDIR}/usr ${DESTDIR}/usr/nse ${DESTDIR}/usr/nse/lib
+	install -m 644 comp.int.a ${DESTDIR}/usr/nse/lib
+
+
+clean clobber:
+	rm -f $(OBJS) comp.int.a core a.out
+
+

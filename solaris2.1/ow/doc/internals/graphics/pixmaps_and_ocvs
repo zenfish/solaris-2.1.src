@@ -1,0 +1,264 @@
+#ident "@(#)pixmaps_and_ocvs	1.4 90/12/31 LIBCSCRIPT SMI"
+
+
+		File:		$(SOURCEDIR)/doc/internals/graphics/pixmaps_and_ocvs
+
+		Author:		Deron Johnson
+
+		Date:		12/27/90
+
+		Subject:	Color interpretation of X11 pixmaps when used
+				from NeWS
+
+		Modifications:
+
+		12/28/90	It turns out that it is not legal to apply 
+				XGetWindowAttributes or XChangeWindowAttributes
+				to a pixmap.  Thus, the references to the
+				behavior of these requests on a pixmap have been
+				deleted.
+			        
+		12/29/90	XCreatePixmap restricts depth to be one of the
+				supported depths of the screen (remember: X11
+				does not support any inter-depth pixel copies).
+				
+=======================================================================================
+=======================================================================================
+
+
+Definitions
+-----------
+
+A "memory raster" is a Shapes object which contains pixel data in a
+buffer which lies in system virtual memory.  It is used to hold bitmap
+image data of a depth supported by the server. 
+
+An X11/NeWS "orphan canvas" is a server-level object which is associated with
+a memory raster.   When accessed through the X11 protocol, it appears as an
+X11 "pixmap".  When accessed through the NeWS protocol, it appears as a canvas.
+
+An orphan canvas can be created in one of three ways:
+
+	1. From X11 via XCreatePixmap.
+
+	2. From NeWS via buildimage.
+
+	3. From NeWS via readcanvas.
+
+An orphan canvas which is created via X11 (i.e. a pixmap) can be accessed through 
+either the X11 or NeWS protocol.  To gain access to the pixmap from NeWS, the
+operator /XLookupID must be used.  This operator takes the pixmap resource ID
+and returns the orphan canvas object associated with that pixmap.
+
+The converse to the above does NOT hold: orphan canvases which are created
+via the NeWS protocol are NOT accessible through the X11 protocol.  This is
+because they do not possess an X resource ID.
+
+An orphan canvas can never be inserted into the canvas hierarchy.  In other words,
+it does not have a parent canvas, and cannot have child canvases.
+
+A "rooted canvas" (in contrast to an orphan canvas) is a canvas which CAN
+be inserted into the canvas hierarchy.  Rooted canvases are primarily created 
+through X11 with XCreateWindow and through NeWS with newcanvas.
+
+
+NeWS Orphan Canvases
+--------------------
+
+A NeWS orphan canvas, because it does not have a parent, is not associated
+with any screen.  One can think of it as "hanging off to the side" of the
+canvas trees of the attached devices.  As a convenient abstraction, one
+can think of orphan canvases as belonging to a single, unique "orphan screen."
+
+NeWS orphan canvases possess a color interpretation; they have a colormap
+associated with them.  This colormap is used by the 'imagecanvas' operator
+to perform color space translations when the source or destination canvas is 
+an orphan canvas.  These colormaps are not ordinary colormaps; they are
+special "orphan colormaps."  More will be said of this below.
+
+
+X11 Orphan Canvases (Pixmaps)
+-----------------------------
+
+An X11 pixmap is not treated in exactly the same manner as a NeWS orphan colormap.  
+There are a few differences:
+
+1) They belong to one of the attached device screens, rather than the
+   orphan canvas.  This is specified in the X11 protocol.
+
+2) At creation time, The pixmap depth must be one of the supported depths of
+   the screen it is being created on.  From NeWS' standpoint, this is an 
+   artificial restriction, but from X11's standpoint, this makes sense because
+   inter-depth pixel copies are not allowed.   So even though a server may
+   support a 24-bit memory raster format, you cannot get to it through X11;
+   you can only get to it by creating a 24-bit NeWS orphan canvas.
+
+3) There are more restrictions on rendering from pixmaps to rooted canvases in
+   X11 than in the NeWS protocol.  For example, whereas NeWS lets you imagecanvas
+   from any orphan canvas onto any rooted canvas, X11 requires the both the 
+   rooted and orphan canvases to belong to the same screen.  Also, whereas 
+   the NeWS imagecanvas operator performs inter-depth conversions, X11 requires
+   both the source and destination of the copy operation to be of the same depth.
+
+4) There is no color interpretation for an X11 pixmap.  It is a "bucket of
+   pixels" rather than a "bucket of colors" (as in NeWS).  Thus, there is
+   never any meaningful colormap for a pixmap, when viewed from the X11
+   protocol.
+
+It is the fourth item which is the main interest of this document.
+
+
+Color Interpretation of X11 Orphan Canvases (Pixmaps)
+-----------------------------------------------------
+
+A number of points should be mentioned about the fact that X11 pixmaps have no 
+color interpretation.
+
+The first point which should be made is that there are no X11 rendering
+requests which require or utilize the colormap field of pixmap orphan
+canvas.  Because this field is unused, it may be used to store other
+information.  This will become important when we discuss the dual identity
+of orphan canvases (below).
+
+
+Dual Identity of Orphan Canvases
+--------------------------------
+
+In some applications which use both X11 and NeWS, (such as pageview), an pixmap 
+orphan canvas created from X11 may be used as the source or destination of the 
+NeWS imagecanvas operator.  In this situation, we are faced with the problem
+of what the color interpretation of the pixmap should be.  Neither X11 or
+NeWS protocols explicitly address this problem.   Thus, it is up to the
+implementor of a merged X11/NeWS server to decide what the color interpretation
+should be.  That is what this section discusses: what the color of an X11
+pixmap is when operated on by NeWS operators.  (Note that we do not have to
+define the reverse interpretation--that of a NeWS orphan canvas when operated
+on by an X11 request--because this is not possible, because NeWS orphan canvases
+lack X11 resource IDs.)
+
+We will define the color interpretation for a pixmap by attaching some colormap 
+to it using the canvas structure colormap field.  Note that, from the above 
+discussion, this field is available to use in any way that we choose.  This 
+colormap will be seen and used by the imagecanvas code in the same way as it uses
+the colormap attached to a rooted canvas or an orphan canvas which was
+created from NeWS.
+
+This decided, we must then proceed to determine exactly what type of
+colormap to associate with a given X11 pixmap.  To do this, we must
+first look at the special characteristics of an orphan colormap.
+
+
+Orphan Colormaps
+----------------
+
+A rooted colormap is a colormap which is associated with some attached,
+physical screen device.  It contains a mapping between pixels and RGB
+color values.   It may be "installed" (i.e. loaded) into the physical hardware 
+LUTs on the device.  Associated with the rooted colormap is a "rooted visual"
+which contains attributes describing the colormap (such as number of entries,
+changeability, etc.)  The rooted visuals which are possible for a device are
+determined by the characteristics of the device.    Because of this, you
+may only create rooted colormaps for visuals which are supported by the
+device.
+
+A rooted colormap is created via X11 using XCreateColormap or through NeWS using 
+'createcolormap'.  The colormap of the root window of a screen is initially
+a rooted colormap.
+
+An orphan colormap is one which is created using either 'readcanvas' or
+the first polymorphic form of 'buildimage' (the one without the colormap
+argument).   This type of colormap is almost identical to a rooted colormap
+with three exceptions:
+
+	1) It is not possible to install an orphan colormap, because there
+	   is not physical hardware associated with it.  Installation requests
+	   on this type of colormap are no-ops.
+
+	2) An orphan colormap is associated with an "orphan visual."  The
+	   set of orphan visuals is determined, not by the properties of any 
+	   device--as for a rooted visual--but by the supported memory raster 
+	   formats and how bitmap data is represented in them.   For example,
+	   a server running on a CG6 device may only support rooted visuals
+	   which have an 8-bit visual depth, but it may support orphan
+	   visuals of depth 1, 4, 8, and 24.  Note that even though an orphan 
+	   visual may have exactly the same attributes as a rooted visual
+	   (ex. rooted 8-bit StaticColor vs. orphan 8-bit StaticColor),
+	   it is a DIFFERENT object, and it has a different XID.
+
+	3) An orphan colormap with an orphan visual of a certain class and depth 
+	   may have different contents from a rooted colormap with a rooted
+	   visual with the same class and depth.  For example, in the OW3
+	   server, the orphan 8-bit StaticGray colormap is a linear ramp
+	   from 0 to 255.   On the other hand, in order to reduce colormap
+	   flashing between Sunview monochrome applications and X11/NeWS
+	   windows, the rooted 8-bit StaticGray is a SHIFTED linear ramp:
+	   255, 0 to 254.
+
+
+To simplify the server code, it is desirable to make operations canvases and 
+colormaps as generic as possible by hiding the differences between orphan and 
+rooted colormaps.  Thus, for the most part, the details of the different
+behavior of rooted and orphan colormaps are hidden in the device-dependent
+colormap functions which are attached to the screen structure.
+
+From NeWS, an orphan colormap is differentiated from a rooted colormap
+by it's /Installable attribute.  The /Installable attribute of an orphan
+canvas is 'false'.  For a rooted colormap, this attribute is 'true.'
+
+Orphan colormaps do possess XIDs, but they really cannot be manipulated
+from the X11 side because the X11 protocol does not acknowledge the
+existence of pixmap colormaps.
+
+
+Color Interpretation of an X11 Pixmap
+-------------------------------------
+
+We now define the color interpretation of an X11 pixmap which will be
+implemented by the OW3 server.   
+
+To start out with, we reiterate that this color interpretation is only
+used by NeWS operators.
+
+The criteria for choosing the type of colormap to attach to an X11
+pixmap when it is created are as follows:
+
+	1) It should be an orphan colormap.  This is necessary because
+	   a rooted colormap of the appropriate depth may not be 
+	   defined for the particular screen device.
+
+	2) It should be a colormap which is friendly to NeWS.  Thus,
+	   it should be a static class colormap.
+
+	3) If there is a static class color colormap available for 
+	   a given depth, it should be used in preference to a
+	   static class gray colormap of the same depth.
+
+These criteria distill down into the following practical rules:
+
+	1) For 1-bit pixmaps, attach the 1-bit orphan StaticGray colormap.
+
+	2) For n-bit pixmaps (where n = 4 or 8), attach the n-bit orphan
+	   StaticColor colormap.
+
+	3) For 24-bit pixmaps, attach the 24-bit TrueColor colormap.
+
+The fact that the screen of the pixmap's colormap (the orphan screen) differs
+from the screen of the pixmap (some rooted screen) is not a concern.  This
+is because, in the code, the treatment of the screen of a colormap is completely
+separate and independent from the screen of a canvas.
+
+When changing the colormap of a canvas, X11 requires the visual of the new
+colormap to be the same as the visual of the canvas.  Specifically, it 
+requires the two visuals to be the pointer.  For NeWS, this is a
+little too restrictive.  There is no fundamental reason why an orphan colormap
+cannot be attached to a rooted canvas (or, conversely, a rooted colormap to
+an orphan canvas) so long as the attributes of the two visuals match.  The
+only difference is whether the XInstallColormap and XUninstallColormap requests
+(and their NeWS counterparts) will be a no-op or not.
+
+Therefore, it is beneficial to relax the visual match restriction for NeWS
+"cv /Colormap cmap put" operations.  Rather than requiring the visual
+pointers to be the same, we merely require that all of the attributes of
+the visuals be the same.
+
+

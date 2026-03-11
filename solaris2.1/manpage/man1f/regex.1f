@@ -1,0 +1,195 @@
+.\" @(#)regex.1f 1.21 92/09/18 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.nr X
+.TH regex 1F "5 Jul 1990"
+.SH NAME
+regex \- match patterns against a string
+.SH SYNOPSIS
+\f3regex\f1
+[\f3\-e\f1] [\f3\-v\f1 \f3"\f2string\f3"\f1] [\f2pattern\f1 \f2template\f1] \f2... pattern\f1 [\f2template\f1]
+.SH DESCRIPTION
+.IX "regex" "" "\fLregex\fP \(em (FMLI utility) match patterns against a string"
+.IX "FMLI" "regex" "" "\fLregex\fP \(em match patterns against a string"
+The
+.B regex
+command takes a string
+from
+.I the standard input,
+and a list of
+.I pattern
+/
+.I template
+pairs,
+and runs
+.B regex (\|)
+to compare the string against each
+.I pattern
+until there is a match.
+When a match occurs,
+.B regex
+writes the corresponding
+.I template
+to
+.I the standard output
+and returns TRUE.
+The last (or only)
+.I pattern
+does not need a template.
+If that is the pattern that matches the string,
+the function simply returns TRUE.
+If no match is found,
+.B regex
+returns FALSE.
+.PP
+The argument
+.I pattern
+is a regular expression of the form described in
+.B regex (\|).
+In most cases
+.I pattern
+should be enclosed in single quotes
+to turn off special meanings of characters.
+Note that only the final
+.I pattern
+in the list may lack a
+.I template .
+.PP
+The argument
+.I template
+may contain the strings
+.B $m0
+through
+.B $m9 ,
+which will be expanded to the part of
+.I pattern
+enclosed in
+.B ( .\|.\|. )$0
+through
+.B ( .\|.\|. )$9
+constructs
+(see examples below).
+Note that if you use this feature,
+you must be sure to enclose
+.I template
+in single quotes
+so that FMLI does not expand
+.B $m0
+through
+.B $m9
+at parse time.
+This feature gives
+.B regex
+much of the power of
+.BR cut (1),
+.BR paste (1),
+and
+.BR grep (1),
+and some of the capabilities of
+.BR sed (1).
+If there is no
+.I template,
+the default is
+.B "$m0$m1$m2$m3$m4$m5$m6$m7$m8$m9".
+.SH OPTIONS
+.TP 10
+.B \-e
+Evaluate the corresponding template and write the result to
+.I the standard output.
+.TP 10
+\f3\-v "\f2string\f1"
+Use
+.I string
+instead of
+.I the standard input
+to match against patterns.
+.SH EXAMPLES
+.PP
+To cut the 4th through 8th letters out of a string (this example
+will output \f3strin\f1 and return TRUE):
+.PP
+.RS
+\f3\(garegex \-v "my string is nice" '^.{3}(.{5})$0' '$m0'\(ga\f1
+.RE
+.PP
+In a form, to validate input to field 5 as an integer:
+.PP
+.RS
+\f3valid=\(garegex \-v "$F5" '^[0-9]+$'\(ga\f1
+.RE
+.PP
+In a form, to translate an environment variable
+which contains one of the numbers \f31\f1, \f32\f1, \f33\f1, \f34\f1, \f35\f1
+to the letters \f3a\f1, \f3b\f1, \f3c\f1, \f3d\f1, \f3e\f1:
+.PP
+.RS
+\f3value=\(garegex \-v "$VAR1" 1 a 2 b 3 c 4 d 5 e '.*' 'Error'\(ga\f1
+.RE
+.PP
+Note the use of the pattern \f3'.*'\f1 to mean "anything else".
+.PP
+In the example below,
+all three lines constitute a single backquoted expression.
+This expression, by itself, could be put in a menu definition file.
+Since backquoted expressions are expanded as they are parsed,
+and output from a backquoted expression
+(the \f3cat\f1 command, in this example)
+becomes part of the definition file being parsed,
+this expression would read \f3/etc/passwd\f1
+and make a dynamic menu of all the login ids on the system.
+.PP
+.RS
+.nf
+.ft 3
+\(gacat /etc/passwd | regex '^([^:]*)$0.*$' '
+name=$m0
+action=\(gamessage "$m0 is a user"\(ga'\(ga
+.ft 1
+.fi
+.RE
+.SH DIAGNOSTICS
+If none of the patterns match, \f3regex\f1 returns FALSE,
+otherwise TRUE.
+.SH NOTES
+Patterns and templates must often be enclosed in single quotes to
+turn off the special meanings of characters.
+Especially if you use the \f3$m0\f1 through \f3$m9\f1 variables in the template,
+since FMLI will expand the variables
+(usually to "") before \f3regex\f1 even sees them.
+.PP
+Single characters in character classes (inside \f3[\|]\f1) must
+be listed before character ranges, otherwise they will not be
+recognized.
+For example, \f3[a-zA-Z_/]\f1 will not find underscores (\f3_\f1) or
+slashes (\f3/\f1), but \f3[_/a-zA-Z]\f1 will.
+.PP
+The regular expressions accepted by \f3regcmp\f1 differ slightly from
+other utilities (that is, \f3sed\f1, \f3grep\f1, \f3awk\f1, \f3ed\f1, etc.).
+.PP
+\f3regex\f1 with the \f3\-e\f1 option forces subsequent commands
+to be ignored.
+In other words if a backquoted statement appears as follows:
+.PP
+.RS
+\f3\(garegex -e ...; command1; command2\(ga\f1
+.RE
+.PP
+\f2command1\f1
+and
+\f2command2\f1
+would never be executed.
+However, dividing the expression into two:
+.PP
+.RS
+\f3\(garegex -e ...\(ga\(gacommand1; command2\(ga\f1
+.RE
+.PP
+would yield the desired result.
+.SH SEE ALSO
+.BR awk (1),
+.BR cut (1),
+.BR grep (1),
+.BR paste (1),
+.BR sed (1),
+.BR regcmp (3G)
+.\"	.Ee

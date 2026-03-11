@@ -1,0 +1,146 @@
+/*      Copyright (c) 1991 Sun Microsystems, Inc.  All Rights Reserved.
+        Sun considers its source code as an unpublished, proprietary
+        trade secret, and it is available only under strict license
+        provisions.  This copyright notice is placed here only to protect
+        Sun in the event the source is deemed a published work.  Dissassembly,
+        decompilation, or other means of reducing the object code to human
+        readable form is prohibited by the license agreement under which
+        this code is provided to the user or company in possession of this
+        copy.
+
+        RESTRICTED RIGHTS LEGEND: Use, duplication, or disclosure by the
+        Government is subject to restrictions as set forth in subparagraph
+        (c)(1)(ii) of the Rights in Technical Data and Computer Software
+        clause at DFARS 52.227-7013 and in similar clauses in the FAR and
+        NASA FAR Supplement.
+ */
+
+#ident  "@(#).del-softinfo.c-Aug-27-92 1.5 91/07/03 SMI"
+
+#include "ibe.h"
+#include "ibe_externs.h"
+#include "ibe_install.h"
+
+#include <stdlib.h>
+#include <unistd.h>
+#include <sys/types.h>
+#include <sys/stat.h>
+
+FILE *
+opensoft(PRODUCT_DEF * prod)
+{
+	char * filename;
+	char * entry1;
+	char * entry2;
+	FILE * fp;
+
+	if ( (filename = calloc(sizeof(SOFT_PATH) + sizeof(prod->id) + 
+	    sizeof(prod->version), sizeof(char))) == (char *)NULL ) {
+		write_status(CALLOC_ERR, (char *)NULL, (char *)NULL,
+		    (char *)NULL);
+		return (FILE *)NULL;
+	}
+	strcpy(filename, SOFT_PATH);
+	strcat(filename, prod->id);
+	strcat(filename, "_");
+	strcat(filename, prod->version);
+
+	/* check for existence of /var/sadm/softinfo directory */
+	if(!(access(SOFTINFO, X_OK)) == EXIT_SUCCESS) {
+		if(!(mkdir(SOFTINFO, MKDIR_MODE)) == EXIT_SUCCESS) {
+			write_status(MSG_BAD_MKDIR, SOFTINFO, (char *)NULL,
+			    (char *)NULL);
+			return(FILE *)NULL;
+		}
+	} 
+
+	if((fp = fopen(filename, "a")) == NULL) {
+		write_status(OPEN_SOFT_ERR, filename, (char *)NULL, 
+		     (char *)NULL);
+		return (FILE *)NULL;
+	}
+
+	if ( (entry1 = calloc(sizeof(OS_ENTRY) + sizeof(prod->id) + 3, 
+	    sizeof(char))) == (char *)NULL ) {
+		write_status(CALLOC_ERR, (char *)NULL, (char *)NULL,
+		    (char *)NULL);
+		return (FILE *)NULL;
+	}
+
+	if ( (entry2 = calloc(sizeof(VERSION_ENTRY) + sizeof(prod->version) + 3, 
+	    sizeof(char))) == (char *)NULL ) {
+		write_status(CALLOC_ERR, (char *)NULL, (char *)NULL,
+		    (char *)NULL);
+		return (FILE *)NULL;
+	}
+
+	strcpy(entry1, OS_ENTRY);
+	strcat(entry1, prod->id);
+	strcat(entry1, "\n");
+
+	strcpy(entry2, VERSION_ENTRY);
+	strcat(entry2, prod->version);
+	strcat(entry2, "\n");
+
+	fprintf(fp, entry1);
+	fprintf(fp, entry2);
+
+	free(filename);
+	free(entry1);
+	free(entry2);
+
+	return (fp);
+}
+
+int
+sort_file(PRODUCT_DEF * prod)
+{
+	char systemline[256];
+
+	strcpy(systemline, "sort -u -o ");
+	strcat(systemline, SOFT_PATH);
+	strcat(systemline, prod->id);
+	strcat(systemline, "_");
+	strcat(systemline, prod->version);
+	strcat(systemline, " ");
+	strcat(systemline, SOFT_PATH);
+	strcat(systemline, prod->id);
+	strcat(systemline, "_");
+	strcat(systemline, prod->version);
+
+#ifdef DEBUG
+	fprintf(debug_file, "systemline = %s\n", systemline);
+#endif
+
+	return(system(systemline));
+}
+
+
+int
+root_usr_kvm(PRODUCT_DEF * product)
+{
+	PACKAGE_DEF * pkg;
+	int usr_kvm = FALSE;
+
+	for(pkg = product->packages; pkg != NULL; pkg = pkg->next) {
+		switch (pkg->pkg_type) {
+			case ROOT:
+					return(ROOT);
+
+			case CLIENT_USR:
+			case USR:
+			case CLIENT_KVM:
+			case KVM:	usr_kvm = TRUE;
+					break;
+
+			default:
+					break;
+		}
+	}
+	if(usr_kvm)
+		return(USR_KVM);
+	else
+		return(NOT_OS);
+}
+
+

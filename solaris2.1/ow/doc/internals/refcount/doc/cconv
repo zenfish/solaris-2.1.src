@@ -1,0 +1,396 @@
+.\"
+.\" @(#)cconv	1.2 8/9/90
+.\"
+.\" 	conventions - coding conventions for server programmers
+.\"
+.bp
+.NH
+C Coding Conventions
+.\"
+.NH 2
+The \fLref\fB Interface
+.\"
+.LP
+Certain coding conventions must be followed in the server C code to
+avoid introducing bugs.
+The \fLref\fR structure is at the heart of server datum processing.
+It should be considered a pointer substitute.  It is used to access
+datums and is passed in argument lists and returned from functions,
+all instead of pointers to data structures.  The \fLref\fR is used
+because it is the size of a pointer and contains information about
+what it references.  The size makes it inexpensive to use, and 
+because information is available in it about what it references,
+some system processing can be performed without having to access
+the whole datum.
+.LP
+Because the \fLref\fR is the primary way to access datums, it
+is the interface to most of the server processing.  
+Most server processing acting on datums
+requires \fLref\fRs as arguments.  When a datum is
+returned as the result of some processing, it is a
+reference to the datum that is returned, not the datum
+itself.
+In addition, macros and
+functions exist to specifically manipulate the information 
+available in a \fLref\fR: 
+manipulating the reference itself and the reference count of
+the associated datum.
+The macros/functions that manipulate information in a
+\fLref\fR can be called from any layer in the 
+system:
+.sp
+.in +.5i
+.IP \(bu 3
+incref(ref)
+.sp .5
+Increment the reference count of the datum
+referenced by \fLref\fR.  If the reference is hard, increment
+only the total count.  If the reference is soft, the 
+total and soft counts are incremented.
+.IP \(bu
+decref(ref)
+.sp .5
+Decrement the reference count of the datum
+referenced by \fLref\fR.  If the reference is hard, decrement
+only the total count.  If the reference is soft, the total
+and soft counts are decremented.
+Obsolescence or destruction processing may be invoked,
+depending on the resultant total and soft counts.
+.IP \(bu
+soften(ref)
+.sp .5
+Make the hard reference represented by \fLref\fR soft.
+The side effect of this operation is that the count of
+soft references on the datum is incremented.
+The total reference count remains unchanged.
+If the total and soft counts are equal after this
+processing takes place, the datum is obsolete.
+.IP \(bu
+harden(ref)
+.sp .5
+Make the soft reference represented by \fLref\fR hard.
+The side effect of this operation is that the count
+of soft references on the datum is decremented.  
+The total reference count
+remains unchanged.
+Caution must be exercised when using this processing.
+If the datum is already obsolete, but obsolete
+processing has not completed, hardening a remaining
+soft reference can cause unpredictable results.
+.in -.5i
+.\"
+.NH 2
+The \*(Cs Interface
+.\"
+.LP
+There are two interfaces associated with the \*(Cs layer.
+The external interface requires \fLref\fRs as arguments.
+All code outside of \*(Cs uses only this interface.
+The external interface is denoted by "cs_" at the
+beginning of a macro or function name.
+.LP
+Within the \*(Cs library, two calling interfaces can be
+used.  The external interface as described above can
+be used, and a different internal interface exists.  
+The internal interface is denoted by macros and functions
+whose names begin with "cv_" (or in some non-standard
+cases, no prefix).  This interface is \fIonly\fR
+used by code within the \*(Cs library.  The internal
+interface requires pointers to canvases as arguments
+instead of \fLref\fRs.  
+.LP
+In general, the internal interface is used by \*(Cs library
+code.  It exists for performance
+reasons since at this level fields in the structures must
+be manipulated explicitly.  
+However, the data structures do not contain some of the
+information found in a \fLref\fR, namely the indications 
+that a reference
+is soft or that the referenced datum is executable.
+Therefore, the external interface must be used when it 
+is necessary to preserve
+all the characteristics of a reference during an operation.
+.LP
+Examples:
+.in +.3i
+.LP
+\fLcs_width(cvref)\fR is called by
+Nucleus code, passing a \fLref\fR to a
+canvas as an argument.  \fLcanvas_get_width(cv)\fR is the internal
+\*(Cs macro used to access the canvas data structure.
+It is called by  
+the \fLcs_width\fR macro and
+other \*(Cs processing; it takes a pointer to a \*(Cs
+orphan canvas structure as its argument (width information
+is in the orphan fields).
+.LP
+\fLcs_insertcanvasabove(cvref, afterref, x, y)\fR is called by
+Nucleus code, passing \fLref\fRs to two canvases and \fLx,y\fR
+coordinates as arguments.
+\fLcv_insertcanvasabove(cv, after, x, y)\fR is the internal
+\*(Cs function.
+It is called by 
+the \fLcs_insertcanvasabove\fR macro and
+other \*(Cs processing; it takes pointers to two \*(Cs
+rooted canvas structures and coordinate values as its arguments.
+.in -.3i
+.LP
+In general, a \fLref\fR is only passed internally within \*(Cs
+when setting values in a structure:
+\fLcanvas_set_colormap(ocv_ptr, colormap_ref)\fR
+takes a pointer to an orphan canvas structure and a \fLref\fR
+as arguments because the colormap field in the data structure is
+of type \fLREF\fR.
+.\"
+.NH 2
+General Notes
+.\"
+.LP
+.B
+Taking the Address of an Expression:
+.R
+.LP
+Care must be exercised when using the functions and macros
+that operate on references.  Many of the macros take the
+address of their argument as part of their processing,
+usually to pull out some of the packed data in a \fLref\fR.
+Because of this, it is dangerous to embed calls as follows:
+.sp
+This is \fInot\fR valid:
+.sp 
+.in +.5i
+\fLif (is_ref_zero(ref = new(type))) {
+.br
+	...
+.br
+}\fR
+.in -.5i
+.sp
+Because the \fLis_ref_zero\fR macro takes the address of
+its argument (a \fLref\fR) as part of its processing.
+This results in trying to take the address of an expression
+which is not legal C.  This mistake is particularly
+dangerous because some compilers do not complain about
+the construct, but the resulting code does not behave
+as expected and is difficult to debug.
+In these cases, a local variable must be used:
+.sp
+This is valid:
+.sp
+.in +.5i
+\fLref = new(type);
+.sp
+if (is_ref_zero(ref)) {
+.br
+	...
+.br
+}\fR
+.in -.5i
+.sp
+.\"
+.LP
+.B
+Passing an Object as a Function Argument
+.R
+.LP
+Since a Nucleus \fLstruct object\fR contains \fLREF\fR fields,
+it is common to see code such as the following:
+.sp
+.in +.5i
+\fLstruct execution_stack *es;
+.br
+struct object obj;
+.br
+struct corpus *cptr;
+.sp
+obj = corpus_of(es->env.forall)->corpus.array.objects[0];
+.sp
+cptr = corpus_of(es->executed);
+\fR
+.in -.5i
+.sp
+The \fLcorpus_of()\fR macro takes a \fLREF\fR as an argument.  
+It works to pass a \fLstruct object\fR to it \fIonly\fR because
+of the code to which the macro actually expands.
+Only the first four bytes of the \fLstruct object\fR are used:
+.sp
+.in +.5i
+\fL#define refword(refp)	(*((long *)(refp)))
+.br
+#define entity_addr(ref) (refword(&(ref)) = 
+.br
+		((unsigned)(entp)->type) <<
+.br
+		(set_entity_of((ref), (entp))))
+.br
+#define corpus_of(ref) ((struct corpus *)(entity_addr(ref)))\fR
+.in -.5i
+.sp
+However, it is a very bad idea to pass a \fLstruct object\fR as an
+argument to a function that is expecting a \fLREF\fR.  The compiler
+will pass the second word of the \fLstruct object\fR as the 
+second argument.
+The code may
+compile and run, but the execution will be incorrect.
+In the following examples, \fLsomefunction()\fR expects two \fLREF\fRs
+as arguments.  The first example is wrong.  The second is correct. 
+.sp
+.in +.5i
+\fLstruct object obj;
+.br
+REF ref;
+.sp
+somefunction(obj, ref);\fR
+.in -.5i
+.sp
+The correct code is:
+.sp
+.in +.5i
+\fLstruct object obj;
+.br
+REF ref;
+.sp
+somefunction(getref(&obj), ref);\fR
+.in -.5i
+.\"
+.LP
+.B
+Soft References
+.R
+.LP
+Many reference counting bugs are related to a reference being
+soft.  The softness of a reference must be considered
+when it is used to create a new reference.
+If the new reference is to be unconditionally hard,
+macros such as \fLassign_ref()\fR or 
+\fLset_typed_entity_object()\fR must be used.
+These macros specifically set type and entity offset 
+information but leave the soft and executable flags
+equal to zero.  If the new reference is to be identical
+to the existing one, the \fLref\fR can be explicitly
+copied, or a macro such as \fLset_object_from_ref()\fR
+can be used.  This macro copies the entire \fLref\fR
+to the specified object structure.
+.LP
+Since a new reference has been created, the reference count
+of the datum must be incremented.  \fIIt is always
+best to increment the \fBnew\fI reference: doing so will
+result in the correct counts (total and possible soft)
+being incremented.\fR
+.LP
+The following \fIincorrect\fR example uses a soft reference to 
+a canvas to set the action field in an event:
+.sp
+.in +.5i
+.nf
+\fLvoid
+.br
+set_canvas_in_event(evref, cvref)
+.br
+REF evref, cvref;
+.br
+{
+.br
+	struct corpus *evc = corpus_of(evref);
+.sp
+	set_typed_entity_object(&evc->corpus.event.action,
+.br
+		cvref.type, entity_addr(cvref));
+.br
+	incref(cvref);
+.br
+}\fR
+.in -.5i
+.sp
+.LP
+The code above is incorrect for two reasons.
+The softness and executability of the \fLcvref\fR reference are lost 
+because the macro used does not set the soft or
+executable flag.   Because it is necessary to 
+preserve the softness of the reference in this
+example (executabilty doesn't happen to matter,
+but would in a different scenario), the wrong
+macro has been used to define the new reference.
+.LP
+In addition, the existing reference is incremented
+instead of the new reference.  If both are soft (or hard)
+this will result in correct behavior only by chance.
+In the example, the new reference is hard,
+but the soft one is incremented.  The counts will be
+erroneously incremented, adding a soft
+reference to the datum.  This extra soft reference
+will cause the datum to go obsolete prematurely and
+prevent the datum from being be garbage collected.
+No obsolescence handler will remove this reference,
+and since soft references are counted, the datum
+will be left with one soft (counted) reference.
+.LP
+Correct code:
+.sp
+.in +.5i
+.nf
+\fLvoid
+.br
+set_canvas_in_event(evref, cvref)
+.br
+REF evref, cvref;
+.br
+{
+.br
+struct corpus *evc = corpus_of(evref);
+.sp
+	set_object_from_ref(&evc->corpus.event.action, cvref);
+.br
+	object_incref(&evc->corpus.event.action);
+.br
+}\fR
+.in -.5i
+.sp
+.\"
+.LP
+.B
+Copying References
+.R
+.LP
+Care must be exercised when copying references to make sure
+the softness of a reference is handled correctly.  If a
+reference is copied from an uncounted reference, the 
+soft reference count of the datum must be checked.  If the
+datum is already obsolete, a hard reference cannot be added
+to it: this would cause a cycle in the reference counting
+that would cause the datum to never be garbage-collected.
+.LP
+Examples:  If an uncounted reference from the canvas hierarchy
+is used to create a new reference to a canvas, the soft count of
+the canvas must be checked:
+.sp
+.in +.5i
+.nf
+\fLstruct object *obj;
+.sp
+	set_object_from_ref(obj, canvas->topchild);
+.br
+ 	if (softcount_of(obj) == refcount_of(obj))
+.br
+		obj->soft = TRUE;\fR
+.sp
+.in -.5i
+.sp
+.\"
+.LP
+If a counted reference to a canvas is used to
+create a new reference to that canvas, the softness is also
+copied, so the soft count does not need to be checked:
+.sp
+.in +.5i
+.nf
+\fLREF cvref;
+.br
+struct object *obj;
+.sp
+	cvref = cs_currentcanvas(ee->gontext);
+.br
+ 	set_object_from_ref(obj, cvref);\fR
+.sp
+.in -.5i
+.\"

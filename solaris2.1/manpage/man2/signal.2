@@ -1,0 +1,152 @@
+.\" @(#)signal.2 1.16 92/09/18 SMI; from SVr4
+.\" Copyright 1989 AT&T
+.nr X
+.TH signal 2 "5 Jul 1990"
+.SH NAME
+signal, sigset, sighold, sigrelse, sigignore, sigpause \- simplified signal management for application processes
+.SH SYNOPSIS
+.LP
+.B
+#include <signal.h>
+.LP
+.BI "void (*signal (int " "sig" ,
+.BI "void (*" "disp" ")(int)))(int);"
+.LP
+.BI "void (*sigset (int " "sig" , 
+.BI "void (*" "disp" ")(int)))(int);"
+.LP
+.BI "int sighold(int " "sig" );
+.LP
+.BI "int sigrelse(int " "sig" );
+.LP
+.BI "int sigignore(int " "sig" );
+.LP
+.BI "int sigpause(int " "sig" );
+.SH DESCRIPTION
+.IX "signal management" "simplified" "" "simplified, for application processes \(em \fLsignal\fP"
+.IX "signal" "" "\fLsignal\fP \(em "modify signal disposition"
+.IX "sigset" "" "\fLsigset\fP \(em modify signal disposition"
+.IX "sighold" "" "\fLsighold\fP \(em adds \fLsig\fP to the calling process's signal mask" 
+.IX "sigrelse" "" "\fLsigrelse\fP \(em removes \fLsig\fP from the calling process's signal mask" 
+.IX "sigignore" "" "\fLsigignore\fP \(em sets the disposition of \fLsig\fP to \fLSIG_IGN\fP" 
+.IX "sigpause" "" "\fLsigpause\fP \(em removes \fLsig\fP from the calling process's signal mask and suspends the calling process until a signal is received"
+These functions provide simplified
+signal management for application processes.
+See
+.BR signal (5)
+for an explanation of general signal concepts.
+.PP
+.B signal(\|)
+and
+.B sigset(\|)
+are used to modify signal dispositions.
+\f2sig\f1 specifies the signal, which may be any signal except
+\f4SIGKILL\fP and \f4SIGSTOP\fP.
+\f2disp\f1 specifies the signal's disposition, which may be 
+\f4SIG_DFL\fP, \f4SIG_IGN\fP, or the address of a signal handler.
+If
+.B signal(\|)
+is used, \f2disp\f1 is the address of a
+signal handler, and \f2sig\f1 is not \f4SIGILL\fP,
+\f4SIGTRAP\fP, or \f4SIGPWR\fP, the system first sets the signal's disposition
+to \f4SIG_DFL\fP before executing the signal handler.
+If
+.B sigset(\|)
+is used and \f2disp\f1 is the address of a signal
+handler, the system adds \f2sig\f1 to the calling process's signal 
+mask before executing the signal handler;
+when the signal handler returns, the system restores the
+calling process's signal mask to its state prior to the delivery of
+the signal.
+In addition, if
+.B sigset(\|)
+is used and \f2disp\f1 is equal to \f4SIG_HOLD\fP,
+\f2sig\f1 is added to the calling process's signal mask and the
+signal's disposition remains unchanged.
+.PP
+.B sighold(\|)
+adds \f2sig\f1 to the calling process's signal mask.
+.PP
+.B sigrelse(\|)
+removes \f2sig\f1 from the calling process's signal mask.
+.PP
+.B sigignore(\|)
+sets the disposition of \f2sig\f1 to \f4SIG_IGN\fP.
+.PP
+.B sigpause(\|)
+removes \f2sig\f1 from the calling process's signal mask 
+and suspends the calling process until a signal is received.
+.SH "RETURN VALUES"
+On success,
+.B signal(\|)
+returns the signal's previous disposition.
+On failure, it returns \f4SIG_ERR\fP and sets
+\f4errno\f1 to indicate the error.
+.PP
+On success,
+.B sigset(\|)
+returns
+\f4SIG_HOLD\fP if the signal had been blocked or the signal's
+previous disposition if it had not been blocked.
+On failure, it returns \f4SIG_ERR\fP and sets
+\f4errno\f1 to indicate the error.
+.PP
+All other functions return zero on success.
+On failure, they return \-1 and set \f4errno\f1 to indicate the error.
+.br
+.ne 7
+.SH ERRORS
+.PP
+These functions fail if any of the following are true:
+.TP 15
+\f4EINTR\fP
+A signal was caught during the function
+.BR sigpause(\|) .
+.TP 15
+\f4EINVAL\fP
+The value of the \f2sig\f1 argument is not a valid signal or
+is equal to \f4SIGKILL\fP or \f4SIGSTOP\fP.
+.SH SEE ALSO
+.BR kill (2),
+.BR pause (2),
+.BR sigaction (2),
+.BR sigsend (2),
+.BR wait (2),
+.BR waitid (2),
+.BR signal (5)
+.SH NOTES
+.B sighold(\|)
+in conjunction with
+.B sigrelse(\|)
+or
+.B sigpause(\|)
+may be used to establish critical regions of code that require
+the delivery of a signal to be temporarily deferred.
+.P
+If
+.B signal(\|)
+or
+.B sigset(\|)
+is used to set 
+\f4SIGCHLD\fP's disposition to a signal handler, \f4SIGCHLD\fP will not
+be sent when the calling process's children are stopped or continued.
+.PP
+If any of the above functions are used to set
+\f4SIGCHLD\fP's
+disposition to
+\f4SIG_IGN\fP,
+the calling process's child processes will not create zombie processes when
+they terminate
+(see
+.BR exit (2)).
+If the calling process subsequently
+waits for its children, it
+blocks until all of its children terminate;
+it then returns a value of \-1 with
+\f4errno\fP
+set to
+\f4ECHILD\fP
+(see
+.BR wait (2),
+.BR waitid (2)).
+.\"	@(#)signal.2	6.2 of 9/6/83

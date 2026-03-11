@@ -1,0 +1,157 @@
+#! /bin/sh
+
+case "`/sbin/uname -m`" in
+	'sun4c')
+		mv $BASEDIR/kernel/drv/gt.4c $BASEDIR/kernel/drv/gt
+		rm $BASEDIR/kernel/drv/gt.4m > /dev/null
+		removef SUNWgt /kernel/drv/gt.4c > /dev/null
+		removef SUNWgt /kernel/drv/gt.4m > /dev/null
+		removef -f SUNWgt > /dev/null
+		installf SUNWgt /kernel/drv/gt > /dev/null
+		installf -f SUNWgt > /dev/null
+		;;
+	'sun4m')
+		mv $BASEDIR/kernel/drv/gt.4m $BASEDIR/kernel/drv/gt
+		rm $BASEDIR/kernel/drv/gt.4c > /dev/null
+		removef SUNWgt /kernel/drv/gt.4c > /dev/null
+		removef SUNWgt /kernel/drv/gt.4m > /dev/null
+		removef -f SUNWgt > /dev/null
+		installf SUNWgt /kernel/drv/gt > /dev/null
+		installf -f SUNWgt > /dev/null
+		;;
+	*)	
+		exit 0
+		;;
+esac
+
+[ ! -h /dev/gt0 ] && ln -s /dev/fbs/gt0 /dev/gt0
+[ ! -h /dev/gta0 ] && ln -s /dev/fbs/gta0 /dev/gta0
+if /usr/sbin/prtconf -vp | /bin/fgrep -s "'gt'"; then
+	/usr/sbin/add_drv -m '* 0666 root sys' gt
+	exit 0
+fi
+
+PATH="/usr/bin:/usr/sbin:${PATH}"
+export PATH
+NAMEMAJOR="$BASEDIR/etc/name_to_major"
+MINORPERM="$BASEDIR/etc/minor_perm"
+
+if test ! -f ${NAMEMAJOR} -o ! -w ${NAMEMAJOR}; then
+	echo "add_major: data file ${NAMEMAJOR} is missing/inacessible." >&2
+	exit 1
+fi
+
+if test ! -f ${MINORPERM} -o ! -w ${MINORPERM}; then
+	echo "add_minor: data file ${MINORPERM} is missing/inacessible." >&2
+	exit 1
+fi
+
+trap "rm -f /tmp/$$.*;exit" 0 1 2 3 13 15
+TMP=/tmp/$$
+
+# adds new major numbers to system for device drivers
+# Usage:
+#	add_major name1 name2 name3 name4 ....
+
+add_major()
+{
+sort +1 -2n ${NAMEMAJOR} | nawk '#
+BEGIN	{oldmajor = -1}
+NR == 1	{n=split(namelist,x)
+	 if (n < 1)
+	    exit(1)
+	 for (i=1; i<=n; i++)
+	    chklist[x[i]]++
+	}
+	{for (name in chklist)
+	 {
+	    if ($1 == name)
+		delete chklist[name]
+	 }
+	 if (($2 - oldmajor) > 1)
+	 {
+	    gap++
+	    gaplist[gap] = oldmajor " " $2;
+	 }
+	 oldmajor = $2;
+	}
+END	{addsize=1
+	 for (name in chklist)
+	    addlist[addsize++] = name
+	
+	 addidx = 1
+	 for (i=1; i<=gap && addidx < addsize; i++)
+	 {
+	    split(gaplist[i],x)
+	    begmajor = x[1]
+	    endmajor = x[2]
+	    for (begmajor++;begmajor < endmajor && addidx < addsize;)
+	    {
+		printf "%s %d\n",addlist[addidx],begmajor
+		addidx++
+		begmajor++
+	    }
+	 }
+	 for (; addidx < addsize; addidx++)
+	 {
+	    oldmajor++
+	    printf "%s %d\n",addlist[addidx],oldmajor
+	 }
+	}
+' namelist="$*" - > $TMP.new
+if [ -s $TMP.new ]
+then
+#    echo "Adding following devices to ${NAMEMAJOR}"
+#    cat $TMP.new
+    sort +1 -2n ${NAMEMAJOR} $TMP.new -o ${NAMEMAJOR}
+fi
+}
+
+# adds new minor permissions to system for device drivers
+# Usage:
+#	add_minor perm1 perm2 perm3 perm4 ....
+#    i.e.
+#	add_minor 'sd:* 0666 bin bin' 'sd:a 0644 root sys'
+
+add_minor()
+{
+for p in "$@"
+do echo "$p"
+done | nawk '#
+FILENAME != "-"	{permtab[$1] = $0;next}
+FILENAME == "-"	{
+		 if ($4 == "") {
+			 printf("Missing token: (%s), skipping.\n", $0)
+			 next
+		 }
+		 if ($5 != "") {
+			 printf("Too many arguments: (%s), skipping.\n", $0)
+			 next
+		 }
+		 if ($1 !~ /:/) {
+			 printf("Bad name:minor pair: %s, skipping.\n", $1)
+			 next
+		 }
+		 if ($2 < "0000" || $2 > "4777") {
+			 printf("Bad mode: %s, skipping %s.\n", $2, $1)
+			 next
+		 }
+		 if (!($1 in permtab))
+		     print >> permtmp
+		 next
+		}
+' permtmp=$TMP.perm ${MINORPERM} - >&2
+
+if [ -s $TMP.perm ]
+then
+#	echo "Adding following permissions to ${MINORPERM}"
+#	cat $TMP.perm
+	sort +0 -1 ${MINORPERM} $TMP.perm -o ${MINORPERM}
+fi
+}
+
+add_major gt
+add_minor 'gt:* 0666 root sys'
+touch ${BASEDIR}/reconfigure
+
+exit 0

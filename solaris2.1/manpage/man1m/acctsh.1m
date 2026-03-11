@@ -1,0 +1,367 @@
+.\" @(#)acctsh.1m 1.24 92/09/19 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.nr X
+.TH acctsh 1M "16 Sep 1992"
+.SH NAME
+acctsh, chargefee, ckpacct, dodisk, lastlogin, monacct, nulladm, prctmp, prdaily, prtacct, runacct, shutacct, startup, turnacct \- shell procedures for accounting
+.SH SYNOPSIS
+.B /usr/lib/acct/chargefee
+.I login-name number
+.PP
+.B /usr/lib/acct/ckpacct
+[
+.I blocks
+]
+.PP
+.B /usr/lib/acct/dodisk
+[
+.B \-o
+] [
+.IR files " . . ."
+]
+.PP
+.B /usr/lib/acct/lastlogin
+.PP
+.B /usr/lib/acct/monacct
+.I number
+.PP
+.B /usr/lib/acct/nulladm
+.IR file " . . ."
+.PP
+.B /usr/lib/acct/prctmp
+.I file
+.PP
+.B /usr/lib/acct/prdaily
+[
+.B \-l
+] [
+.B \-c
+] [
+.I mmdd
+]
+.PP
+.B /usr/lib/acct/prtacct
+.I file
+[
+.BI '' heading ''
+]
+.PP
+.B /usr/lib/acct/runacct
+[
+.I mmdd
+] [
+.I mmdd state
+]
+.PP
+.B /usr/lib/acct/shutacct
+[
+.BI '' reason ''
+]
+.PP
+.B /usr/lib/acct/startup
+.PP
+.B /usr/lib/acct/turnacct
+.B on
+\(bv
+.B off
+\(bv
+.B switch
+.SH DESCRIPTION
+.IX "acctsh" "" "\fLacctsh\fP \(em shell procedures for accounting"
+.IX "chargefee" "" "\fLchargefee\fP \(em accounting shell procedure" ""
+.IX "ckpacct" "" "\fLckpacct\fP \(em accounting shell procedure" ""
+.IX "dodisk" "" "\fLdodisk\fP \(em accounting shell procedure" ""
+.IX "lastlogin" "" "\fLlastlogin\fP \(em accounting shell procedure" ""
+.IX "monacct" "" "\fLmonacct\fP \(em accounting shell procedure" ""
+.IX "nulladm" "" "\fLnulladm\fP \(em accounting shell procedure" ""
+.IX "prctmp" "" "\fLprctmp\fP \(em accounting shell procedure" ""
+.IX "prdaily" "" "\fLprdaily\fP \(em accounting shell procedure" ""
+.IX "prtacct" "" "\fLprtacct\fP \(em accounting shell procedure" ""
+.IX "runacct" "" "\fLrunacct\fP \(em accounting shell procedure" ""
+.IX "shutacct" "" "\fLshutacct\fP \(em accounting shell procedure" ""
+.IX "startup" "" "\fLstartup\fP \(em accounting shell procedure" ""
+.IX "turnacct" "" "\fLturnacct\fP \(em accounting shell procedure" ""
+.IX "accounting shell procedures" "chargefee" "" "\(em \fLchargefee\fP"
+.IX "accounting shell procedures" "ckpacct" "" "\(em \fLckpacct\fP"
+.IX "accounting shell procedures" "dodisk" "" "\(em \fLdodisk\fP"
+.IX "accounting shell procedures" "lastlogin" "" "\(em \fLlastlogin\fP"
+.IX "accounting shell procedures" "monacct" "" "\(em \fLmonacct\fP"
+.IX "accounting shell procedures" "nulladm" "" "\(em \fLnulladm\fP"
+.IX "accounting shell procedures" "prctmp" "" "\(em \fLprctmp\fP"
+.IX "accounting shell procedures" "prdaily" "" "\(em \fLprdaily\fP"
+.IX "accounting shell procedures" "prtacct" "" "\(em \fLprtacct\fP"
+.IX "accounting shell procedures" "runacct" "" "\(em \fLrunacct\fP"
+.IX "accounting shell procedures" "shutacct" "" "\(em \fLshutacct\fP"
+.IX "accounting shell procedures" "startup" "" "\(em \fLstartup\fP"
+.IX "accounting shell procedures" "turnacct" "" "\(em \fLturnacct\fP"
+.B chargefee
+can be invoked to charge a
+.I number
+of units to
+.IR login-name .
+A record is written to
+.BR /var/adm/fee ,
+to be merged with other accounting records by
+.BR runacct .
+.PP
+.B ckpacct
+should be initiated using
+.BR cron (1M)
+to periodically check the size of
+.BR /var/adm/pacct .
+If the size exceeds
+.IR blocks ,
+1000 by default,
+.B turnacct
+will be invoked with argument
+.I switch.
+If the number of free disk blocks in the
+.B /var
+file system
+falls below 500,
+.B ckpacct
+will automatically turn off the collection of
+process accounting records via
+the
+.I off
+argument to
+.BR turnacct .
+When at least 500 blocks are restored, 
+the accounting will be activated again
+on the next invocation of
+.BR ckpacct .
+This feature is sensitive to the frequency at which
+.B ckpacct
+is executed, usually by
+.BR cron .
+.PP
+.B dodisk
+should be invoked by
+.B cron
+to perform the disk accounting functions.
+.PP
+.B lastlogin
+is invoked by
+.B runacct
+to update
+.BR /var/adm/acct/sum/loginlog ,
+which shows the last date on which each person logged in.
+.PP
+.br
+.ne 5
+.B monacct
+should be invoked once each month or each accounting
+period.
+.I number
+indicates
+which month or period it is.
+If
+.I number
+is not given, it defaults to the
+current month (01\-12).
+This default is useful if
+.B monacct
+is to executed using
+.BR cron (1M)
+on the first day of each month.
+.B monacct
+creates summary files in
+.B /var/adm/acct/fiscal
+and restarts the summary files in
+.BR /var/adm/acct/sum .
+.PP
+.B nulladm
+creates
+.I file
+with mode 664 and ensures that owner and group are
+.BR adm .
+It is called by
+various accounting shell procedures.
+.PP
+.B prctmp
+can be used to print the session record file (normally
+.B /var/adm/acct/nite/ctmp
+created by
+.B acctcon1 
+(see
+.BR acctcon (1M)).
+.PP
+.B prdaily
+is invoked by
+.B runacct
+to format a report of the previous day's accounting data.
+The report resides in
+.B /var/adm/acct/sum/rprt/mmdd
+where
+.I mmdd
+is the month and day of the report.
+The current daily accounting reports may be printed by typing
+.BR prdaily . 
+Previous days' accounting reports can be printed by using the
+.I mmdd
+option and specifying the exact report date desired.
+The
+.B \-l
+flag prints a
+report of exceptional usage by login id for
+the specified date.
+Previous daily reports are cleaned up
+and therefore inaccessible after each invocation of
+.BR monacct .
+The
+.B \-c
+flag prints a report
+of exceptional resource usage by command,
+and may be used on current day's accounting data only.
+.PP
+.B prtacct
+can be used to format and print any total accounting
+(
+.B tacct 
+)
+file.
+.PP
+.B runacct
+performs the accumulation of connect,
+process,
+fee,
+and disk accounting on a daily basis.
+It also creates summaries of command usage.
+For more information, see
+.BR runacct (1M).
+.PP
+.B shutacct
+is invoked during a system shutdown
+to turn process accounting
+off and append a 
+.I reason 
+record to
+.BR /var/adm/wtmp .
+.PP
+.B startup
+can be invoked when the system is brought
+to a multi-user state to
+turn process accounting on.
+.PP
+.B turnacct
+is an interface to
+.B accton
+(see
+.BR acct (1M))
+to turn process accounting
+.B on
+or
+.BR off .
+The
+.B switch
+argument moves the current
+.B /var/adm/pacct
+to the next free name in
+.BI /var/adm/pacct incr
+(where
+.I incr
+is a number starting with
+.B 1
+and incrementing by one 
+for each additional
+.B pacct
+file),
+then turns accounting back on again.
+This procedure is called by
+.B ckpacct
+and thus can be taken care of by the
+.B cron
+and used to keep
+.B pacct
+to a reasonable size.  
+.B shutacct
+uses
+.B turnacct
+to stop process accounting.  
+.B startup
+uses
+.B turnacct
+to start process accounting.
+.SH OPTIONS
+.TP
+.B \-o
+Use
+.B acctdusg
+(see
+.BR acct (1M))
+to do a slower version of disk accounting by login directory.
+.I files
+specifies the one or more filesystem names where disk
+accounting will be done.  If
+.I files
+are used, disk accounting will be done on these filesystems only.
+If the
+.B \-o
+flag is used,
+.I files
+should be mount points of mounted filesystems.
+If the
+.B \-o
+option is omitted,
+.I files
+should be the special file
+names of mountable filesystems.
+.SH FILES
+.PD 0
+.TP 28
+.B /var/adm/fee
+accumulator for fees
+.TP
+.B /var/adm/pacct
+current file for per-process accounting
+.TP
+.BI /var/adm/pacct incr
+used if
+.B pacct
+gets large and during
+execution of daily accounting procedure
+.TP
+.B /var/adm/wtmp
+login/logoff summary
+.TP
+.B /usr/lib/acct/ptelus.awk
+contains the limits for exceptional
+usage by login \s-1ID\s+1
+.TP
+.B /usr/lib/acct/ptecms.awk
+contains the limits for exceptional
+usage by command name
+.TP
+.B /var/adm/acct/nite
+working directory
+.TP
+.B /var/adm/acct/sum/loginlog
+file updated by last login
+.br
+.ne 5
+.TP
+.B /usr/lib/acct
+holds all accounting commands listed in
+section \s-11M\s+1 of this manual
+.TP
+.B /var/adm/acct/sum
+summary directory contains information for
+.B monacct
+.TP
+.B var/adm/acct/fiscal
+fiscal reports directory
+.PD
+.SH SEE ALSO
+.BR acct (1M),
+.BR acct (2),
+.BR acct (4),
+.BR acctcms (1M),
+.BR acctcom (1),
+.BR acctcon (1M),
+.BR acctmerg (1M),
+.BR acctprc (1M),
+.BR cron (1M),
+.BR fwtmp (1M),
+.BR utmp (4)
+.\"	@(#)acctsh.1m	6.4 of 9/2/83

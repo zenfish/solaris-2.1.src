@@ -1,0 +1,214 @@
+.\" @(#) asetmasters.5 1.3 1/17/91 14:23:43
+.TH asetmasters 4 "13 Sep 1991"
+.SH NAME
+asetmasters, tune.low, tune.med, tune.high, uid_aliases, cklist.low, cklist.med, cklist.high \- ASET master files
+.SH SYNOPSIS
+.LP
+.B /usr/aset/masters/tune.low
+.LP
+.B /usr/aset/masters/tune.med
+.LP
+.B /usr/aset/masters/tune.high
+.LP
+.B /usr/aset/masters/uid_aliases
+.LP
+.B /usr/aset/masters/cklist.low
+.LP
+.B /usr/aset/masters/cklist.med
+.LP
+.B /usr/aset/masters/cklist.high
+.SH DESCRIPTION
+.IX "ASET master files" "asetmasters" "" "\(em \fLasetmasters\fP"
+.IX "ASET master files" "tune.low" "" "\(em \fLtune.low\fP"
+.IX "ASET master files" "tune.med" "" "\(em \fLtune.med\fP"
+.IX "ASET master files" "tune.high" "" "\(em \fLtune.high\fP"
+.IX "ASET master files" "uid_aliases" "" "\(em \fLuid_aliases\fP"
+.IX "ASET master files" "cklist.low" "" "\(em \fLcklist.low\fP"
+.IX "ASET master files" "cklist.med" "" "\(em \fLcklist.med\fP"
+.IX "ASET master files" "cklist.high" "" "\(em \fLcklist.high\fP"
+.IX "Automated Security Enhancement Tool" "See ASET"
+.LP
+The
+.B /usr/aset/masters
+directory contains several files used by the
+Automated Security Enhancement Tool (ASET).
+.B /usr/aset
+is the default operating directory for
+ASET.
+An alternative working directory can be specified
+by the administrators through the
+.B aset \-d
+command or the
+.SB ASETDIR
+environment variable.
+See
+.BR aset (1M).
+.LP
+These files are provided by default to meet the
+need of most environments.
+The administrators, however, can
+edit these files to meet their specific needs.
+The format and usage of these files are described below.
+.LP
+All the master files allow comments and blank lines
+to improve readability. Comment lines must start
+with a leading "#" character.
+.TP 12
+.B tune.low
+.PD 0
+.TP
+.B tune.med
+.TP
+.B tune.high
+.PD
+These files are used by the
+.B tune
+task 
+(see
+.BR aset (1M))
+to restrict the permission settings for system objects.
+Each file is used by ASET
+at the security level indicated by the suffix.
+Each entry in the files is of the form:
+.RS 15
+.I "pathname mode owner group type"
+.RE
+.IP
+where
+.RS 15
+.TP 15
+.IR pathname
+is the full pathname
+.TP
+.IR mode
+is the permission setting
+.TP
+.IR owner
+is the owner of the object
+.TP
+.IR group
+is the group of the object
+.TP
+.IR type
+is the type of the object
+It can be 
+.B symlink
+for a symbolic link,
+.B directory
+for a directory, or 
+.B file
+for everything else.
+.RE
+.IP
+Regular shell wildcard ("*", "?", ...) characters can be used in the
+.I pathname
+for multiple references. See
+.BR sh (1).
+The
+.I mode
+is a five-digit number that represents the permission setting.
+Note that this setting represents a least restrictive value.
+If the current setting is already more restrictive than the
+specified value, ASET does not loosen the permission settings.
+.LP
+For example, if 
+.I mode 
+is
+.BR 00777 ,
+the permission will not be changed, since it is always less
+restrictive than the current setting.
+.IP
+Names must be used for 
+.I owner
+and 
+.I group
+instead of numeric ID's. 
+.B ?
+can be used as a \*(lqdon't care\*(rq character in
+place of 
+.IR owner , 
+.IR group ,
+and 
+.I type
+to prevent ASET
+from changing the existing values of these parameters.
+.TP
+.B uid_alias
+This file allows user ID's to be shared by
+multiple user accounts.
+Normally, ASET discourages such sharing for accountability
+reason and reports user ID's that are shared.
+The administrators can, however, define permissible
+sharing by adding entries to the file.
+Each entry is of the form:
+.RS 15
+.I "uid=alias1=alias2=alias3= ..."
+.RE
+.IP
+where
+.RS 15
+.TP 12
+.IR uid
+is the shared user id
+.TP 
+.IR alias?
+is the user accounts sharing the user ID
+.RE
+.IP
+For example, if 
+.B sync
+and 
+.B daemon
+share the user ID
+.BR 1 ,
+the corresponding entry is:
+.RS 15
+.B 1=sync=daemon
+.RE
+.TP
+.B cklist.low
+.PD 0
+.TP
+.B cklist.med
+.TP
+.B cklist.high
+.PD
+These files are used by the
+.B cklist
+task
+(see
+.BR aset (1M)),
+and are created the first time the task is run at the
+.IR low ,
+.IR medium ,
+and
+.I high
+levels.
+When the
+.B cklist
+task is run, it compares the specified directory's contents
+with the appropriate
+.BI cklist. level
+file and reports any discrepancies.
+.SH EXAMPLES
+.LP
+The following is an example of valid entries for the
+.BR tune.low ,
+.BR tune.med ,
+and
+.B tune.high
+files:
+.RS
+.ft 3
+.ta +5 +5	+5 +5
+/bin	00777	root	staff	symlink
+/etc	02755	root	staff	directory
+/dev/sd*	00640	root	operator	file
+.ft 1
+.RE
+.DT
+.SH "SEE ALSO"
+.BR aset (1M),
+.BR asetenv (4)
+.LP
+.I ASET Administrator Manual

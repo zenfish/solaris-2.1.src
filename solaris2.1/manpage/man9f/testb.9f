@@ -1,0 +1,144 @@
+.\" @(#)testb.9f 1.33 92/09/30 SMI; 
+.\" Copyright 1989 AT&T
+.TH testb 9F "11 Apr 1991"
+.SH NAME
+testb \- check for an available buffer
+.SH SYNOPSIS
+.LP
+.B #include <sys/stream.h>
+.LP
+.BI "int testb(int " size ", unsigned int " pri ");"
+.SH ARGUMENTS
+.TP 15
+.I "size"
+Size of the requested buffer.
+.TP 
+.I "pri"
+Priority of the allocb request.
+.SH "INTERFACE LEVEL"
+.LP
+Architecture independent level 1 (DDI/DKI).
+.SH DESCRIPTION
+.B "testb(\|)"
+checks to see if an 
+.BR allocb (9F)
+call is likely to succeed
+if a buffer of 
+.I "size"
+bytes at priority 
+.I "pri"
+is requested.
+Even if 
+.B "testb(\|)"
+returns successfully,
+the call to 
+.BR "allocb" (9F)
+can fail. The \fIpri\fP argument is no longer used, but retained for compatibility.
+.SH "RETURN VALUE"
+Returns 
+.B "1"
+if a buffer of the 
+requested size is available, and 
+.B "0"
+if one is not.
+.SH "CONTEXT"
+.LP
+.B "testb(\|)"
+can be called from user or interrupt context.
+.SH EXAMPLES
+.LP
+In a service routine, if 
+.BR copymsg (9F)
+fails (line 6), the message
+is put back on the queue (line 7) and a routine, 
+.BR "tryagain" ,
+is
+scheduled to be run in one tenth of a second (
+.BR "HZ/10" ).
+Then the service routine returns.
+.LP
+When the 
+.BR timeout (9F)
+function runs, if there is no message on the front of the
+queue, it just returns.  Otherwise, for each message
+block in the first message, check to see if an allocation
+would succeed.  If the number of message blocks equals
+the number we can allocate, then enable the service procedure.
+Otherwise, reschedule 
+.B "tryagain"
+to run again in another tenth
+of a second.  Note that 
+.B "tryagain"
+is merely an approximation.
+Its accounting may be faulty.  Consider the case of a message
+comprised of two 1024-byte message blocks.  If there is
+only one free 1024-byte message block and no free 2048-byte
+message blocks, then 
+.B "testb(\|)"
+will still succeed twice.  If
+no message blocks are freed of these sizes before the service
+procedure runs again, then the 
+.BR copymsg (9F)
+will still fail.
+The reason 
+.B "testb(\|)"
+is used here is because it is significantly
+faster than calling 
+.BR "copymsg" .
+We must minimize the amount
+of time spent in a 
+.B "timeout"
+routine.
+.LP
+.nf
+.ft 3
+ 1  xxxsrv(q)
+ 2      queue_t *q;
+ 3  {
+ 4	mblk_t *mp;
+ 5	mblk_t *nmp;
+        . . .
+ 6	if ((nmp = copymsg(mp)) == NULL) {
+ 7		putbq(q, mp);
+ 8		timeout(tryagain, (long)q, HZ/10);
+ 9		return;
+10	}
+	. . .
+11  }
+12
+13  tryagain(q)
+14      queue_t *q;
+15  {
+16	register int can_alloc = 0;
+17	register int num_blks = 0;
+18	register mblk_t *mp;
+19
+20	if (!q->q_first)
+21		return;
+22	for (mp = q->q_first; mp; mp = mp->b_cont) {
+23		num_blks++;
+24		can_alloc += testb((mp->b_datap->db_lim -
+25		    mp->b_datap->db_base), BPRI_MED);
+26	}
+27	if (num_blks == can_alloc)
+28		qenable(q);
+29	else
+30		timeout(tryagain, (long)q, HZ/10);
+31  }
+.ft
+.fi
+.\".LP
+.\".FG "testb \- check for buffer"
+.SH SEE ALSO
+.BR allocb (9F),
+.BR bufcall (9F)
+.LP
+.TZ DRIVER
+.br
+.TZ STREAMS
+.SH "NOTES"
+.LP
+The
+.I pri
+argument is provided for compatibility only.
+Its value is ignored.

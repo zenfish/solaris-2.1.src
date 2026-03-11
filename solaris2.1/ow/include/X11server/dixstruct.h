@@ -1,0 +1,84 @@
+/*
+ * @(#)dixstruct.h 24.6 91/02/13
+ */
+
+/***********************************************************
+Copyright 1987 by Digital Equipment Corporation, Maynard, Massachusetts,
+and the Massachusetts Institute of Technology, Cambridge, Massachusetts.
+
+                        All Rights Reserved
+
+Permission to use, copy, modify, and distribute this software and its 
+documentation for any purpose and without fee is hereby granted, 
+provided that the above copyright notice appear in all copies and that
+both that copyright notice and this permission notice appear in 
+supporting documentation, and that the names of Digital or MIT not be
+used in advertising or publicity pertaining to distribution of the
+software without specific, written prior permission.  
+
+DIGITAL DISCLAIMS ALL WARRANTIES WITH REGARD TO THIS SOFTWARE, INCLUDING
+ALL IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS, IN NO EVENT SHALL
+DIGITAL BE LIABLE FOR ANY SPECIAL, INDIRECT OR CONSEQUENTIAL DAMAGES OR
+ANY DAMAGES WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS,
+WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION,
+ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS
+SOFTWARE.
+
+******************************************************************/
+/*
+ * Copyright (c) 1988 by Sun Microsystems, Inc.
+ */
+
+/*
+ * dixstruct.h - 
+ */
+
+#ifndef DIXSTRUCT_H
+#define DIXSTRUCT_H
+
+#include <X11server/dix.h>
+#include <X11server/resource.h>
+#include <X11server/gc.h>
+#include <X11server/pixmap.h>
+#include <X11server/X11.h>		/* for ConnectionBuffer */
+
+/*
+ * 	direct-mapped hash table, used by resource manager to store
+ *      translation from client ids to server addresses.
+ */
+
+#define MAX_REQUEST_LOG 100
+
+typedef struct _Client {
+    int 	index;
+    Mask 	clientAsMask;
+    pointer 	requestBuffer;
+    Bool 	swapped;
+    Bool      clientXInitDone;
+    void (*pSwapReplyFunc)();		
+    XID		errorValue;
+    int 	sequence;
+    int 	closeDownMode;
+    int 	noClientException;  /* this client died or needs to be killed*/
+    REF 	lastDrawable;
+    Drawable 	lastDrawableID;
+    REF 	lastGC;
+    GContext 	lastGCID;    
+#ifdef DEBUG
+    int 	requestLog[MAX_REQUEST_LOG];
+    int 	requestLogIndex;
+#endif
+    pointer 	screenPrivate[MAXSCREENS];
+    REF		input_agent;
+    ConnectionBufferPtr input;
+    ConnectionBufferPtr output;
+    PSFILE	*infile;
+    PSFILE	*outfile;
+    REF		connection;	/* refcounting bites us */
+    REF		*saveSet;
+    int 	numSaved;
+} ClientRec;
+
+extern void CloseDownClient();
+
+#endif /* DIXSTRUCT_H */

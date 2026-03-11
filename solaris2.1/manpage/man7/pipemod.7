@@ -1,0 +1,107 @@
+.\" @(#)pipemod.7 1.1 92/08/21 SMI; new for 5.0
+'\" Copyright 1992 Sun Microsystems
+.TH pipemod 7 "21 Aug 1992"
+.SH NAME
+pipemod \- STREAMS pipe flushing module
+.SH DESCRIPTION
+.IX "pipemod" "" "\fLpipemod\fP \(em STREAMS pipe flushing module"
+.IX "STREAMS pipe flushing module" "" "STREAMS pipe flushing module \(em \fLpipemod\fP"
+.LP
+The typical stream is composed of a stream head connected to
+modules and terminated by a driver.
+Some stream configurations such as pipes and
+.SB FIFOs
+do not have a driver and hence certain features
+commonly supported by the driver need to be provided by other means.
+Flushing is one such feature, and it is provided by the
+.B pipemod
+module.
+.LP
+Pipes and
+.SB FIFOs
+in their simplest configurations only have stream heads.
+A write side is connected to a read side.
+This remains true when modules are pushed. The twist occurs at a point
+known as the mid-point.
+When an
+.SB M_FLUSH
+message is passed from a write queue to a read queue the
+.SB FLUSHR
+and/or
+.SB FLUSHW
+bits have to be switched.
+The mid-point of a pipe is not always easily detectable, especially if
+there are numerous modules pushed on either end of the pipe.
+In that case there needs to be a mechanism to intercept all
+message passing through the stream.
+If the message is an
+.SB M_FLUSH
+message and it is at the mid-point, the flush bits need to be switched.
+This bit switching is handled by the
+.B pipemod
+module.
+.LP
+.B pipemod
+should be pushed onto a pipe or
+.SB FIFO
+where flushing of any kind will take place.
+The
+.B pipemod
+module can be pushed on either end of the pipe.
+The only requirement is that it is pushed onto an end that
+previously did not have modules on it.
+That is, pipemod must be the first module pushed onto a pipe so that it is
+at the mid-point of the pipe itself.
+.LP
+The
+.B pipemod
+module handles only
+.SB M_FLUSH
+messages. All other messages
+are passed on to the next module using the
+.B putnext(\|)
+utility routine.
+If an
+.SB M_FLUSH
+message is passed to
+.B pipemod
+and the
+.SB FLUSHR
+and
+.SB FLUSHW
+bits are set, the message is not processed but is passed to the next
+module using the
+.B putnext(\|)
+routine.
+If only the
+.SB FLUSHR
+bit is set, the
+.SB FLUSHR
+bit is turned off and the
+.SB FLUSHW
+bit is set.
+The message is then passed on to the next module using
+.BR putnext(\|) .
+Similarly, if the
+.SB FLUSHW
+bit is the only bit set in the
+.SB M_FLUSH
+message, the
+.SB FLUSHW
+bit is turned off and the
+.SB FLUSHR
+bit is turned on.
+The message is then passed to the next module on the stream.
+.LP
+The
+.B pipemod
+module can be pushed on
+any stream that desires the bit switching.
+It must be pushed onto a pipe or
+.SB FIFO
+if any form of flushing must take place.
+.br
+.ne 4
+.SH SEE ALSO
+.LP
+.TZ STREAMS

@@ -1,0 +1,64 @@
+#!/bin/sh -ve
+SOURCEDIR=$1
+TOOLDIR=$2
+BUILDENV=$SOURCEDIR/bin/xnews/Reorder
+rm -rf $BUILDENV/Temp
+mkdir $BUILDENV/Temp
+rm -f $BUILDENV/Sets/xnews.order
+# nonuniq.sh
+## stripnm line
+nm -n $SOURCEDIR/bin/xnews/xnews/Obj-sun4/xnews.o | \
+        awk '$2=="T" || $2=="t" {print $0}' | \
+        grep -v ".*\.o" > $BUILDENV/Temp/xnews.nmlist
+## next 3 lines
+sort +2 $BUILDENV/Temp/xnews.nmlist | \
+        uniq -2 -d | \
+        awk '{print $NF}' > $BUILDENV/Temp/xnews.nonuniq
+## next 3 lines
+fgrep -f $BUILDENV/Temp/xnews.nonuniq $BUILDENV/Temp/xnews.nmlist | \
+        awk '{print $1"/"$3" +"}' | \
+        sort +2 > $BUILDENV/Sets/xnews.order
+cat $BUILDENV/Temp/xnews.nonuniq | awk -f $BUILDENV/bin/ToSet.awk > \
+        $BUILDENV/Temp/nonuniq.func
+#
+# delete next 2 lines once data for shapes has been collected
+#
+cat $BUILDENV/Sets/xnews.shapes | awk -f $BUILDENV/bin/ToSet.awk > \
+        $BUILDENV/Temp/shapes.func
+
+for i in shapes.func xnews.nmlist nonuniq.func 
+do mv $BUILDENV/Temp/$i $BUILDENV/Sets ; done
+
+cd $BUILDENV/Sets 
+../$TOOLDIR/pacman -p xnews.nmlist \
+                            -c pac
+# sort.prog
+# for i in A B C D E F G H I J K ; do sort -n +2 $i ; done | \
+#        awk '{print $1, $2}' >> xnews.order
+# rm -f A B C D E F G H I J K data
+#
+# until shapes data is collected use this
+#
+for i in A B C D E F G H I J K Sh; do sort -n +2 $i ; done | \
+        awk '{print $1, $2}' >> xnews.order
+rm -f A B C D E F G H I J K Sh data shapes.func xnews.nmlist nonuniq.func
+cd ..
+# reorder
+if [ -f  /usr/local/lang/SC1.0/crt0.o ] ; then
+	CRT0=/usr/local/lang/SC1.0/crt0.o
+	LIB=/usr/local/lang/SC1.0
+elif [ -f /usr/dist/local/sun4/lang/SC1.0/crt0.o ] ; then
+	CRT0=/usr/dist/local/sun4/lang/SC1.0/crt0.o
+	LIB=/usr/dist/local/sun4/lang/SC1.0
+else
+	echo "Error: can not find crt0.o"
+	exit 1;
+fi
+$TOOLDIR/reorder -e -l Sets/xnews.order \
+        $SOURCEDIR/bin/xnews/xnews/Obj-sun4/xnews.o xnews+.o
+/bin/ld -Bdynamic -dc -dp -e start -X -o xnews+ \
+	$CRT0 -L$LIB -L$LIB/ansi_lib \
+        xnews+.o -lc -lsunwindow -lpixrect -lc -lansi
+mv xnews+ $SOURCEDIR/bin/xnews/xnews/Obj-sun4/xnews+
+rm -rf $BUILDENV/Temp
+

@@ -1,0 +1,145 @@
+#!/bin/csh
+#
+# build.xgl.solaris2.1:
+#
+#   A script for building, archiving, and packaging 
+#	XGL 3.0 deliverables to Solaris 2.1
+#
+#	(includes build of XGL GS and GT pipelines which
+#	 are delivered by the Graphics Consolidation)
+#
+#	This script writes its output to two files in the
+#	$XGLHOME/logs directory:
+#		xgl_errors - error messages from build
+#		log.DDMMYY.HH:MM:SS - stdout log file
+#
+#   Assumes the following:
+#	1) An environment variable called $LOCAL_CC points to the
+#	   location of the SparcCompilers version 2.0.1.
+#
+#	2) The top of the XGL build direrctory tree is pointed to by the
+#	   environment variable $XGL.  Below this are three directories,
+#	   packages, sccs_dirs, and xgl_src.  packages contains the input
+#	   packaging files (such as prototype) and the output area for the
+#	   built packages, sccs_dirs is the SCCS directory tree,
+#	   xgl_src is where the source build area is located.
+#
+#	   $XGL is set in this script (see "*** SHOULD BE CHANGED! ***"
+#	   below).  $LOCAL_CC is specified in cshrc.xgl.solaris2.1.
+#
+#	   The cshrc file that is "source"d as the first step in this
+#	   script sets up the remainder of the XGL build environment...
+#	   such as the $XGLHOME environment variable that points
+#	   to the XGL build area and the SCCS_LINK link in the build area.
+#
+#	3) $OPENWINHOME must be set.
+#
+#	   This is probably done as part of the normal setup of the
+#	   window system.
+#
+#   usage: build.xgl.solaris2.1
+#	
+
+#
+#===== prepare environment =====
+#
+
+# primary XGL environment variable  *** SHOULD BE CHANGED! ***
+# (this points to the top of the build hierarchy)
+setenv XGL /export/home/greenacres/xgl-3.0.fcs/src-release/fcs
+source $XGL/cshrc.xgl.solaris2.1
+
+
+#
+#===== setup log files =====
+#
+cd $DEV_DIR > /dev/null
+mkdir logs >& /dev/null
+"rm" -f $ERR_LOG_FILE
+echo ">>>>> START <<<<<" `date "+ %d%h%y - %T"` > $LOG_FILE
+echo ">>>>> START <<<<<" `date "+ %d%h%y - %T"` >& $ERR_LOG_FILE
+
+
+################################################################
+### 12/13/92 - The folowing sections have been commented out
+###            because they are only needed if your are building
+###            the library from a source tree that is connected
+###            to an SCCS hierarchy. -- davel
+###
+#
+#===== prepare build area =====
+#
+###echo ">>>>> Linking to top level SCCS directory <<<<<" >> $LOG_FILE
+###"rm" -f SCCS_LINK
+###(ln -s $XGL/sccs_dirs SCCS_LINK >> $LOG_FILE) >>& $ERR_LOG_FILE
+###"rm" -f SCCS
+###(ln -s SCCS_LINK/SCCS >> $LOG_FILE) >>& $ERR_LOG_FILE
+###"rm" -rf $DEV_DIR/lib/xglfonts
+
+#
+# set up build directory tree (if necessary)
+#
+###echo ">>>>> Set up build directory tree <<<<<" >> $LOG_FILE
+###(/usr/ccs/bin/make setup-all  >> $LOG_FILE) >>& $ERR_LOG_FILE
+
+#
+# extract source files from SCCS (if necessary)
+#
+###echo "  cd" $DEV_DIR >> $LOG_FILE
+###cd $DEV_DIR > /dev/null
+###echo ">>>>> Extract <<<<<" >> $LOG_FILE
+###(/usr/ccs/bin/make extract-all >> $LOG_FILE) >>& $ERR_LOG_FILE
+###chmod a+x mo.script >> $LOG_FILE
+################################################################
+
+#
+# modify compiler link
+#
+rm svr4_lang
+ln -s $LOCAL_CC svr4_lang
+
+#
+#===== build =====
+#
+echo "  cd" $DEV_DIR/src >> $LOG_FILE
+cd $DEV_DIR/src > /dev/null
+ 
+echo ">>>>> Make opt <<<<<" `date "+ %d%h%y - %T"` >> $LOG_FILE
+echo ">>>>> Make opt <<<<<" >>& $ERR_LOG_FILE
+echo make opt \"$LOCAL_SUBDIRS\" >> $LOG_FILE
+(/usr/ccs/bin/make opt "$LOCAL_SUBDIRS" >> $LOG_FILE) >>& $ERR_LOG_FILE
+echo ">>>>> DONE WITH OPT src <<<<<" `date "+ %d%h%y - %T"` >> $LOG_FILE
+
+#
+# build install_check program
+#
+echo "  cd" $DEV_DIR/demo >> $LOG_FILE
+cd $DEV_DIR/demo > /dev/null
+("rm" -f install_check >> $LOG_FILE) >>& $ERR_LOG_FILE
+
+echo make opt \"install_check\" >> $LOG_FILE
+(/usr/ccs/bin/make install_check TYPE=OPT >> $LOG_FILE) >>& $ERR_LOG_FILE
+
+echo ">>>>> DONE WITH OPT demo <<<<<" `date "+ %d%h%y - %T"` >> $LOG_FILE
+echo ">>>>> DONE WITH OPT <<<<<" >>& $ERR_LOG_FILE
+
+
+#
+#===== package the software =====
+#
+echo "   START PACKAGING   "   >> $LOG_FILE
+cd $XGL_PKGOUT >> $LOG_FILE
+"rm" -rf SUNW* >> $LOG_FILE
+cd $XGL_PKGIN >> $LOG_FILE
+
+(pkgmk -d $XGL_PKGOUT -f dg/prototype -b $XGLHOME RELBASE=$XGL_PKGIN >> $LOG_FILE) >>& $ERR_LOG_FILE
+(pkgmk -d $XGL_PKGOUT -f er/prototype -b $XGLHOME RELBASE=$XGL_PKGIN >> $LOG_FILE) >>& $ERR_LOG_FILE
+(pkgmk -d $XGL_PKGOUT -f rt/prototype -b $XGLHOME RELBASE=$XGL_PKGIN >> $LOG_FILE) >>& $ERR_LOG_FILE
+
+echo "   END PACKAGING "   >> $LOG_FILE
+
+#
+# close log files
+#
+echo ">>>>> END <<<<<" `date "+ %d%h%y - %T"` >>& $LOG_FILE
+echo ">>>>> END <<<<<" `date "+ %d%h%y - %T"` >>& $ERR_LOG_FILE

@@ -1,0 +1,203 @@
+.\" @(#)xgl_pt_list.3 2.15 92/10/26 SMI;
+.so man3/xgl.macs
+.TH xgl_pt_list 3 "7 December 1992" "XGL Release 3.0" "XGL Graphics Library"
+.SH NAME
+xgl_pt_list \- structure used to pass vertex information
+to several \s-1XGL\s0 primitives
+.SH SYNOPSIS
+.B "#include <xgl/xgl.h>"
+.LP
+.nf
+.B "typedef struct {"
+.in +0.2i
+.B    "Xgl_pt_type		pt_type;"
+.B    "Xgl_bbox		*bbox;"
+.B    "Xgl_usgn32		num_pts;"
+.\" .B    "Xgl_usgn32		num_data_values;"
+.B    "Xgl_pt_ptr_union	pts;"
+.in -0.2i
+.B "} Xgl_pt_list;"
+.fi
+.SH DESCRIPTION
+.\" indexing
+.IX xgl_pt_list
+.IX Xgl_pt_type
+.IX Xgl_bbox
+.IX Xgl_pt_ptr_union
+.\" also index on other Primary index terms
+.IX "point list"
+.IX "point types"
+.LP
+.BR Xgl_\%pt_\%list (3)
+is the structure used to pass
+vertex data to the following \s-1XGL\s0 primitives:
+.RS
+.nf
+.BR xgl_\%multi_\%simple_\%polygon (3)
+.BR xgl_\%multimarker (3)
+.BR xgl_\%multipolyline (3)
+.BR xgl_\%polygon (3)
+.BR xgl_\%quadrilateral_\%mesh (3)
+.BR xgl_\%triangle_\%list (3)
+.BR xgl_\%triangle_\%strip (3)
+.fi
+.RE
+.LP
+Other \s-1XGL\s0 primitives (for example,
+.BR xgl_\%multiarc (3)
+)
+use more specialized data structures to define their
+associated vertex data.
+Still other \s-1XGL\s0 primitives (for example,
+.BR xgl_\%nurbs_\%curve (3)
+)
+restrict the possible point types to a subset of the types listed here.
+.LP
+The individual members of \fIXgl_pt_list\fP are defined as follows:
+.IP \fIpt_type\fP
+Specifies the point type of the vertex data stored in the array
+\fIpts\fP.
+One of 30 different point types can be used, 12 for
+\s-12D\s0 Contexts, 18 for \s-13D\s0 Contexts. 
+The enumerated type \fIXgl_pt_type\fP specifies the
+30 types available (see table below for a listing of
+all available types). 
+The point type names are formed by combining words and
+abbreviations that specify the information available within
+the vertex data.
+.IP
+Colors, normals, and flags can be included
+within the vertex data (the flags specify whether edges
+will be drawn). 
+The vertex position data can be specified in one of
+three data types: Integer (I), Floating Point (F),
+or Fixed-Point Binary (B).
+It can be \s-12D\s0 or \s-13D\s0, and it can be homogeneous (H). 
+As an example, vertex data that contains floating point
+\fIx\fP-, \fIy\fP-, and \fIz\fP-coordinate information (\s-13D\s0), with colors and
+normals included for each vertex, have a type name of:
+\s-2XGL_PT_\%COLOR_\%NORMAL_\%F3D\s0.
+.IP \fIbbox\fP
+Specifies a bounding box that surrounds all of the vertices within
+this point list.
+This entry is optional; it saves some checking for \s-1XGL\s0.
+If the user doesn't specify this field, it should be \s-1NULL\s0.
+If the bounding box is given, it is the application's
+responsibility to ensure that it is correct.
+.IP
+In releases of \s-1XGL\s0 before 3.0, if an application provided a bounding
+box, then \fIbbox\fP was a pointer to a structure of type Xgl_bbox.
+\s-1XGL\s0 3.0 still supports this approach for backward compatibility, but
+applications now can store bounding box information in any of six new
+structures, which are similar to Xgl_bbox:
+.sp .5 
+.RS 15
+.nf  
+Xgl_bbox_i2d
+Xgl_bbox_f2d
+Xgl_bbox_f3d
+Xgl_bbox_status
+Xgl_bbox_d2d
+Xgl_bbox_d3d
+.fi
+.RE
+.IP
+In place of a structure of type Xgl_bbox, an application can use one of
+the above structures.  For example, if an application uses a variable
+called bbox_f2d of type Xgl_bbox_f2d, it needs to cast the pointer
+to this structure using (Xgl_bbox *) (&bbox_f2d) before passing the
+information to \s-1XGL\s0.
+.IP \fInum_pts\fP
+The number of vertices stored in the array \fIpts\fP.
+.\" .IP \fInum_data_values\fP
+.\" The number of data values at each point.
+.IP \fIpts\fP
+A pointer to an array of vertex data. 
+The type \fIXgl_pt_ptr_union\fP is a union of pointers to
+different point types.
+It is a structure defined in
+.BR xgl_\%struct (3)
+as follows: 
+.in +0.5i
+.Ls
+typedef union {
+    Xgl_pt_i2d                          *i2d;
+    Xgl_pt_color_i2d                    *color_i2d;
+    Xgl_pt_flag_i2d                     *flag_i2d;
+    Xgl_pt_i2h                          *i2h;
+ 
+    Xgl_pt_f2d                          *f2d;
+    Xgl_pt_color_f2d                    *color_f2d;
+    Xgl_pt_flag_f2d                     *flag_f2d;
+    Xgl_pt_f2h                          *f2h;
+    Xgl_pt_f3d                          *f3d;
+    Xgl_pt_color_f3d                    *color_f3d;
+    Xgl_pt_normal_f3d                   *normal_f3d;
+    Xgl_pt_color_normal_f3d             *color_normal_f3d;
+    Xgl_pt_flag_f3d                     *flag_f3d;
+    Xgl_pt_color_flag_f3d               *color_flag_f3d;
+    Xgl_pt_normal_flag_f3d              *normal_flag_f3d;
+    Xgl_pt_color_normal_flag_f3d        *color_normal_flag_f3d;
+    Xgl_pt_f3h                          *f3h;
+
+.\"    Xgl_pt_data_f3d                     *data_f3d;
+.\"    Xgl_pt_color_data_f3d               *color_data_f3d;
+.\"    Xgl_pt_normal_data_f3d              *normal_data_f3d;
+.\"    Xgl_pt_color_normal_data_f3d        *color_normal_data_f3d;
+.\"    Xgl_pt_flag_data_f3d                *flag_data_f3d;
+.\"    Xgl_pt_color_flag_data_f3d          *color_flag_data_f3d;
+.\"    Xgl_pt_normal_flag_data_f3d         *normal_flag_data_f3d;
+.\"    Xgl_pt_color_normal_flag_data_f3d   *color_normal_flag_data_f3d;
+    Xgl_pt_d2d                          *d2d;
+    Xgl_pt_color_d2d                    *color_d2d;
+    Xgl_pt_flag_d2d                     *flag_d2d;
+    Xgl_pt_d2h                          *d2h;
+    Xgl_pt_d3d                          *d3d;
+    Xgl_pt_color_d3d                    *color_d3d;
+    Xgl_pt_normal_d3d                   *normal_d3d;
+    Xgl_pt_color_normal_d3d             *color_normal_d3d;
+    Xgl_pt_flag_d3d                     *flag_d3d;
+    Xgl_pt_color_flag_d3d               *color_flag_d3d;
+    Xgl_pt_normal_flag_d3d              *normal_flag_d3d;
+    Xgl_pt_color_normal_flag_d3d        *color_normal_flag_d3d;
+    Xgl_pt_d3h                          *d3h;
+
+.\"    Xgl_pt_data_d3d                     *data_d3d;
+.\"    Xgl_pt_color_data_d3d               *color_data_d3d;
+.\"    Xgl_pt_normal_data_d3d              *normal_data_d3d;
+.\"    Xgl_pt_color_normal_data_d3d        *color_normal_data_d3d;
+.\"    Xgl_pt_flag_data_d3d                *flag_data_d3d;
+.\"    Xgl_pt_color_flag_data_d3d          *color_flag_data_d3d;
+.\"    Xgl_pt_normal_flag_data_d3d         *normal_flag_data_d3d;
+.\"    Xgl_pt_color_normal_flag_data_d3d   *color_normal_flag_data_d3d;
+.br
+} Xgl_pt_ptr_union;
+.Le
+.in -0.5i
+.\" .sp 1v
+.LP
+The tables below show how to use the \fIpts\fP member
+of the \s-1XGL\s0 point list structure:
+.LP
+For a \s-12D\s0 Context, the valid point types are:
+.LP
+.so man3/xgl_pts_2d.so
+.LP
+.sp 1v
+For a \s-13D\s0 Context, the valid point types are:
+.LP
+.so man3/xgl_pts_3d.so
+.SH "SEE ALSO"
+.nf
+.BR xgl_\%multi_\%simple_\%polygon (3)
+.BR xgl_\%multimarker (3)
+.BR xgl_\%multipolyline (3)
+.BR xgl_\%polygon (3)
+.BR xgl_\%quadrilateral_\%mesh (3)
+.BR xgl_\%triangle_\%list (3)
+.BR xgl_\%triangle_\%strip (3)
+.BR xgl_\%nurbs_\%curve (3)
+.BR xgl_\%struct (3)
+.fi
+.\" .if o .pn +2
+.if o .bp

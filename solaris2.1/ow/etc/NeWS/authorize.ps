@@ -1,0 +1,231 @@
+% Copyright (c) 1990, Sun Microsystems, Inc.  RESTRICTED RIGHTS LEGEND:
+% Use, duplication, or disclosure by the Government is subject to
+% restrictions as set forth in subparagraph (c)(1)(ii) of the Rights in
+% Technical Data and Computer Software clause at DFARS 52.227-7013 and
+% in similar clauses in the FAR and NASA FAR Supplement.
+%	@(#)authorize.ps	1.16 92/05/06 SMI
+
+%	authorize.ps: X and NeWS connection authorization
+
+/ClassAuthorization ClassObject []
+classbegin
+
+% Defaults:
+
+% Class variables:
+    %
+    % These will be updated by initauthorization
+    % when it reads /etc/X?.hosts.
+    %
+    /NetuserRegistry	    	growabledict	def
+    /HostRegistry		growabledict	def
+
+    %
+    % Will be updated by initauthorization
+    % when it reads the -auth option file records.
+    %
+    /EnableMITMagicCookie?	false		def
+    /EnableSunSecureRPC?	false		def
+    /ServerMagicCookie		nullstring	def
+    /NetSecurityWanted		true		def
+
+    %
+    % AuthorizationMethod is a dictionary of authorization
+    % mechanisms which are supported. The keys are strings or names.
+    % The values are procedures that take a string argument
+    % and based on the string data either return true
+    % (meaning the client is authorized) or false.
+    %
+    /AuthorizationMethod dictbegin
+	%
+	% MIT-MAGIC-COOKIE-1
+	% authorization_data => boolean
+	%
+	/MIT-MAGIC-COOKIE-1 {
+	    EnableMITMagicCookie? {
+		ServerMagicCookie eq
+	    } { 
+		pop		% get rid of authorization_data
+		false
+	    } ifelse
+	} def
+
+	%
+	% SUN-DES-1
+	%   encrypted_crendential => boolean
+	%
+	/SUN-DES-1 {
+	    EnableSunSecureRPC? {
+		sunsecurerpcdecrypt
+		{
+		    NetuserRegistry exch known
+		} {
+		    pop		% get rid of authorization_data
+		    false
+		} ifelse
+	    } {
+		false
+	    } ifelse
+	} def
+
+    dictend def
+
+
+% Methods:
+
+    /classinit {
+	%
+	% Initialize the authorization mechanism.
+	% Read /etc/X?.hosts and server -auth files.
+	%
+	initauthorization
+    } def
+
+    %
+    % authorization_name authorization_data => boolean
+    %
+    /clientauthorized? {
+	exch dup null ne {AuthorizationMethod 1 index known} {false} ifelse {
+	    %
+	    % Call the authorization method procedure
+	    % with the authorization data on the stack.
+	    %
+	    AuthorizationMethod exch get exec
+	} {
+	    pop pop false
+	} ifelse
+
+	{
+	    true		% Our credit line has been approved!
+	} {
+	    % The authorization data failed to authorize us.
+	    % See if host-based access is allowed.
+	    %
+	    NetSecurityWanted {
+	        % See if OriginatingHost is in the host registry.
+	        HostRegistry OriginatingHost known
+	        {
+		    true	% They're in HostRegistry.
+	        } {
+		    console (%\n	% % (%)\n% %\n)
+		    [   (X11/NeWS Network security violation)
+		        (Rejected connection from:)
+		        OriginatingHost dup getnamefromaddr exch
+			(For more information, see the xhost\(1\))
+			(and xauth\(1\) man pages\n)
+		    ] fprintf
+		    console flushfile
+		    false
+	        } ifelse
+	    } {
+	        true	% NetSecurityWanted is false, so let 'em in for free.
+	    } ifelse
+	} ifelse
+    } def
+
+    %
+    % 
+    %
+    /cnvrt2addr { % hostname => inetaddr	
+	40 string cvs getaddrfromname
+    } def
+
+    /cnvrt2name { % inetaddr => hostname	
+	64 string cvs getnamefromaddr
+    } def
+
+    % Adds a host to the HostRegistry.
+    %
+    % hostname => boolean
+    /addhost {
+	{cnvrt2addr} stopped 
+	{pop false}
+	{cvlit HostRegistry exch true put true} ifelse
+    } def
+
+
+    % Removes a host from the HostRegistry.
+    %
+    % hostname => boolean
+    /removehost {
+	{cnvrt2addr} stopped 
+	{pop false}
+	{cvlit HostRegistry exch undef true} ifelse
+    } def
+
+    % Add and Remove  a netuser to NetuserRegistry
+    %
+    % netname => --
+    /addnetuser {
+	NetuserRegistry exch true put
+    } def
+
+    /removenetuser {
+	NetuserRegistry exch undef
+    } def
+
+    % Sets host-based access control
+    %
+    % boolean => --
+    /sethostaccesscontrol {
+        /NetSecurityWanted exch def
+    } def
+
+
+    % Gets host-based access control
+    %
+    % -- => boolean
+    /hostaccesscontrol {
+	NetSecurityWanted
+    } def
+
+
+    % Return array of hosts that can connect.
+    %
+    % -- => hosts
+    /listhosts {
+    [
+        HostRegistry {
+            pop cnvrt2name cvn
+        } forall
+    ]
+    } def
+
+    % Return array of netusers that can connect
+    %
+    % -- => users
+    /listnetusers {
+	[
+	    NetuserRegistry {
+		pop
+	    } forall
+	]
+    } def
+
+    % Return info for XListHosts
+    %
+    % -- => securitywanted [hosts netusers]
+    /xlisthosts {
+	NetSecurityWanted
+        [
+            HostRegistry {
+                pop
+            } forall
+	    NetuserRegistry {
+		pop
+	    } forall
+        ]
+    } def
+
+
+    % Return whether any authentication data checking will
+    % actually take place. This is used by the NeWS listener
+    % to provide backward compatibility with old clients that
+    % don't send any authorization data. To run the server this
+    % way, don't enable MIT-MAGIC-COOKIE-1 or SUN-SECURE-RPC
+    %
+    /authdatachecked? {
+	EnableMITMagicCookie? EnableSunSecureRPC? or
+    } def
+
+classend def % ClassAuthorization

@@ -1,0 +1,146 @@
+.\" @(#)brk.2 1.21 92/05/21 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.nr X
+.TH brk 2 "29 Jul 1991"
+.SH NAME
+brk, sbrk \- change the amount of space allocated for the calling process's data segment
+.SH SYNOPSIS
+.LP
+.B
+#include <unistd.h>
+.LP
+.BI "int brk(void *" "endds" );
+.LP
+.BI "void *sbrk(int " "incr" );
+.SH DESCRIPTION
+.IX "brk" "" "\fLbrk\fP \(em change the amount of space allocated for the calling process's data segment"
+.IX "sbrk" "" "\fLbrk\fP \(em change the amount of space allocated for the calling process's data segment"
+.IX "memory management" "change the amount of space allocated for the calling process's data segment" "" "change the amount of space allocated for the calling process's data segment \(em \fLbrk, sbrk\fP"
+.B brk(\|)
+and
+.B sbrk(\|)
+are used to change dynamically the amount of space allocated
+for the calling process's data segment (see
+.BR exec (2)).
+The change is made by resetting the process's break value and allocating
+the appropriate amount of space.
+The break value
+is the address of the first location beyond the end of the data segment.
+The amount of allocated space increases as the break value increases.
+Newly allocated space is set to zero.
+If, however, the same memory space 
+is reallocated to the same process
+its contents are undefined.
+.LP
+When a program begins execution using
+.B execve(\|)
+the break is set at the
+highest location defined by the program
+and data storage areas.
+.LP
+The
+.BR getrlimit (2)
+function may be used to determine
+the maximum permissible size of the
+.I data
+segment; it will not be possible to set the break beyond the
+.B rlim_max
+value returned from a call to
+.BR getrlimit(\|) ,
+that is to say, \*(lq\f3etext + rlim.rlim_max\f1.\*(rq
+(See
+.BR end (3C)
+for the definition of
+.BR etext(\|) .)
+.PP
+.B brk(\|)
+sets the break value to
+.I endds\^
+and changes the allocated space accordingly.
+.PP
+.B sbrk(\|)
+adds 
+.I incr\^
+bytes to the break value and changes the allocated space accordingly.
+.I incr\^
+can be negative, in which case the amount of allocated space is decreased.
+.SH "RETURN VALUES"
+Upon successful completion,
+.B brk(\|)
+returns a value of 0 and
+.B sbrk(\|)
+returns the old break value.
+Otherwise, a value of \-1 is returned and
+\f3errno\fP
+is set to indicate the error.
+.SH ERRORS
+.B brk(\|)
+and
+.B sbrk(\|)
+will fail and no additional memory will be allocated if
+one of the following occurs:
+.TP 15
+\f3ENOMEM\fP
+The data segment size limit, as set by
+.B setrlimit(\|)
+(see
+.BR getrlimit (2)),
+would be exceeded.
+.TP 15
+\f3ENOMEM\fP
+The maximum possible size of a data segment (compiled into the
+system) would be exceeded.
+.TP 15
+\f3ENOMEM\fP
+Insufficient space exists in the swap area
+to support the expansion.
+.TP 15
+\f3ENOMEM\fP
+Out of address space;
+the new break value would extend into an area of the address
+space defined by some previously established
+mapping (see
+.BR mmap (2)).
+.TP
+\f3EAGAIN\fP
+Total amount of system memory available for private pages
+is temporarily insufficient.
+This may occur even though the space requested was less than
+the maximum data segment size (see 
+.BR ulimit (2)).
+.SH "SEE ALSO"
+.BR exec (2),
+.BR getrlimit (2),
+.BR mmap (2),
+.BR shmop (2),
+.BR ulimit (2),
+.BR end (3C),
+.BR malloc (3C)
+.SH WARNINGS
+Programs combining the
+.B brk(\|)
+and
+.B sbrk(\|)
+functions and
+.B malloc(\|)
+will not work.
+Many library routines use 
+.B malloc(\|)
+internally, so use
+.B brk(\|)
+and
+.B sbrk(\|) 
+only when you know that
+.B malloc(\|)
+definitely will not be used by any library routine.
+.SH BUGS
+.LP
+Setting the break may fail due to a temporary lack of
+swap space.
+It is not possible to distinguish this
+from a failure caused by exceeding the maximum size of
+the data segment without consulting
+.BR getrlimit (\|) .
+.\"	@(#)brk.2	6.2 of 9/6/83
+.\"	.Ee

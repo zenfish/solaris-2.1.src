@@ -1,0 +1,145 @@
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.nr X
+.TH put 9E "11 Apr 1991"
+.SH NAME
+put \- receive messages from the preceding queue
+.SH "SYNOPSIS"
+.nf
+.na
+.ft 3
+#include <sys/types.h>
+#include <sys/stream.h>
+#include <sys/stropts.h>
+#include <sys/ddi.h>
+#include <sys/sunddi.h>
+.ft 1
+.sp 0.5
+.ta 2.0i
+.BI "void " prefix  "rput(queue_t *" q ", mblk_t " *mp\c
+.B ");   /* read side */ "
+.sp 0.5
+.BI "void " prefix  "wput(queue_t *" q ", mblk_t " *mp\c
+.B ");  /* write side */ "
+.ad
+.fi
+.SH ARGUMENTS
+.TP
+.I "q"
+Pointer to the 
+.BR queue (9S)
+structure.
+.TP
+.I "mp"
+Pointer to the message block.
+.SH "INTERFACE LEVEL"
+.LP
+Architecture independent level 1 (DDI/DKI).
+This entry point is
+.BR Required " for " STREAMS .
+.SH "DESCRIPTION"
+.IX "Driver entry point routines" "put" "" "\(em \fLput\fP"
+.IX "STREAMS message queues" "receive messages from the preceding queue" "" "receive messages from the preceding queue \(em \fLput\fP"
+.IX "put" "" "\fLput\fP \(em receive messages from the preceding queue"
+The primary task of the 
+.BR "put" (\|)
+routine is to coordinate the 
+passing of messages from one queue to the next in a stream.  
+The 
+.BR "put" (\|)
+routine is called by the preceding stream component (stream module,
+driver, or stream head).
+.BR "put" (\|)
+routines are designated ``write'' or ``read'' depending on
+the direction of message flow.
+.LP
+With few exceptions, a streams module or driver must
+have a 
+.BR "put" (\|)
+routine.
+One exception is the read side of a driver, which does not need a
+.BR "put" (\|)
+routine because there is no component downstream to call it.
+The 
+.BR "put" (\|)
+routine is always called before the component's corresponding
+.BR srv (9E)
+(service) routine, and so
+.BR "put" (\|)
+should be used for the  immediate
+processing of messages.
+.LP
+A 
+.BR "put" (\|)
+routine must do at least one of the following
+when it receives a message:
+.TP
+\(bu 
+pass the message to the next component on the stream by calling
+the 
+.BR putnext (9F)
+function
+.TP
+\(bu 
+process the message, if immediate processing is required (for
+example, to handle high priority messages)
+.TP
+\(bu 
+enqueue the message (with the 
+.BR putq (9F)
+function)
+for deferred processing by the service 
+.BR srv (9E)
+routine
+.LP
+Typically, a 
+.BR "put" (\|)
+routine will switch on message type, which
+is contained in the 
+.B "db_type"
+member of the 
+.B "datab"
+structure pointed to by 
+.IR "mp" .
+The action taken by the 
+.BR "put" (\|)
+routine depends on the message type.
+For example, a 
+.BR "put" (\|)
+routine might process high priority messages,
+enqueue normal messages, and handle an unrecognized
+.B M_IOCTL
+message by changing its type to 
+.B "M_IOCNAK"
+(negative acknowledgement)
+and sending it back to the stream head using the 
+.BR qreply (9F)
+function.
+.LP
+.br
+.ne 5
+The 
+.BR putq (9F)
+function can be used as a
+module's 
+.BR "put" (\|)
+routine when no special processing is required and all
+messages are to be enqueued for the 
+.BR "srv" (\|)
+routine.
+.LP
+.B "put"
+routines do not have user context and so may not call
+.BR sleep (\|).
+.SH "SEE ALSO"
+.BR srv (9E),
+.BR putctl (9F),
+.BR putctl1 (9F),
+.BR putnext (9F),
+.BR putq (9F),
+.BR qreply (9F),
+.BR streamtab (9S)
+.LP
+.TZ DRIVER
+.LP
+.TZ STREAMS

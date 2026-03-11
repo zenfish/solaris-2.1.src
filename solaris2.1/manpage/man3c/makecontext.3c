@@ -1,0 +1,81 @@
+.\" @(#)makecontext.3c 1.18 92/05/21 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.nr X
+.TH makecontext 3C "13 Jul 1990"
+.SH NAME
+makecontext, swapcontext \- manipulate user contexts
+.SH SYNOPSIS
+.LP
+.B
+#include <ucontext.h>
+.LP
+.BI "void makecontext(ucontext_t *" "ucp" ", (void(*)(\|))func,"
+.if n .ti +5n
+.BI "int " "argc" ", \|.\|.\|.);"
+.LP
+.BI "int swapcontext(ucontext_t *" "oucp" ,
+.BI "ucontext_t *" "ucp" );
+.SH DESCRIPTION
+.IX "makecontext" "" "\fLmakecontext\fP \(em manipulate user contexts"
+.IX "swapcontext" "" "\fLswapcontext\fP \(em manipulate user contexts"
+.IX "user contexts" "manipulate" "" "manipulate \(em \fLmakecontext\fP"
+.IX "user contexts" "manipulate" "" "manipulate \(em \fLswapcontext\fP"
+.IX "processes" "manipulate user contexts" "" "manipulate user contexts \(em \fLmakecontext, swapcontext\fP"
+.PP
+These functions are useful for implementing user-level context switching
+between multiple threads of control within a process.
+.PP
+.B makecontext(\|)
+modifies the context specified by \f2ucp\fP,
+which has been initialized using
+.BR getcontext(\|) ;
+when this context is resumed using
+.B swapcontext(\|)
+or
+.B setcontext(\|) 
+(see
+.BR getcontext (2)),
+program execution continues by calling the function \f2func\fP, passing it the arguments
+that follow \f2argc\fP in the 
+.B makecontext(\|)
+call.
+The integer value of \f2argc\f1 must match
+the number of arguments that follow \f2argc\f1.
+\%Otherwise the behavior is undefined.
+.PP
+.B swapcontext(\|)
+saves the current context in the context structure pointed to by
+.IR oucp\^
+and sets the context to the context structure pointed to by
+.IR ucp .
+.SH "RETURN VALUES"
+On successful completion, \f4swapcontext\f1 return a value of zero.
+Otherwise, a value of \-1 is returned and \f4errno\f1 is set to
+indicate the error.
+.SH ERRORS
+.PP
+These functions will fail if either of the following is true:
+.TP 15
+.SB EFAULT
+\f2ucp\f1 or \f2oucp\f1 points to an invalid address.
+.TP
+.SB ENOMEM
+\f2ucp\f1 does not have enough stack left to complete the operation.
+.SH "SEE ALSO"
+.BR exit (2),
+.BR getcontext (2),
+.BR sigaction (2),
+.BR sigprocmask (2),
+.BR ucontext (5)
+.SH NOTES
+The size of the 
+.B ucontext_t
+structure may change in future releases.  To remain binary compatible, 
+users of these features must always use
+.B makecontext(\|)
+or
+.B getcontext(\|)
+to create new instances of them.
+.\"	@(#)makecontext.3c	40.6 of 9/27/88
+.\".Ee

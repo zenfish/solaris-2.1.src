@@ -1,0 +1,622 @@
+.\" @(#)cpio.1 1.31 92/09/18 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.nr X
+.TH cpio 1 "14 Sep 1992"
+.SH NAME
+cpio \- copy file archives in and out
+.SH SYNOPSIS
+.B cpio
+.B \-i
+[
+.B bBcdfkmrsStuvV6
+] [
+.BI \-C " bufsize"
+] [
+.BI \-E " filename"
+]
+.if n .ti +5n
+[
+.BI \-H " header"
+]
+.if t .ti +5n
+[
+.BI \-I " filename"
+[
+.BI \-M " message"
+] ]
+[
+.BI \-R " id"
+]
+.if n .ti +5n
+[
+.IR pattern " .\|.\|."
+]
+.br
+.B cpio
+.B \-o
+[
+.B aABcLvV
+] [
+.BI \-C " bufsize"
+] [
+.BI \-H " header"
+]
+.if n .ti +5n
+[
+.BI \-O " filename"
+[
+.BI \-M " message"
+] ]
+.br
+.B cpio
+.B \-p
+[
+.B adlLmuvV
+] [
+.BI \-R " id"
+]
+.I directory
+.SH AVAILABILITY
+.LP
+SUNWcsu
+.SH DESCRIPTION
+.IX "cpio" "" "\fLcpio\fP \(em copy archives"
+.IX "copy" "archives" "" "archives \(em \fLcpio\fP"
+.IX "files" "copy archives" "" "copy archives \(em \fLcpio\fP"
+The \f4\-i\f1, \f4\-o\f1, and \f4\-p\f1 options
+select the action to be performed.
+The following list describes each of the actions
+(which are mutually exclusive).
+.PP
+\f4cpio \-i\f1
+(copy in) extracts files from the standard input,
+which is assumed to be the product of a previous
+\f4cpio \-o\f1.
+Only files with names that match
+.I patterns\^
+are selected.
+.I patterns\^
+are regular expressions given in the filename-generating notation of
+.BR sh (1).
+In
+.IR patterns ,
+meta-characters
+\f4?\f1,
+\f4\(**\f1,
+and
+\f4[\f1\|.\|.\|.\f4]\f1
+match the slash (\f4/\fP)
+character, and backslash (\f4\e\fP)
+is an escape character.
+A \f4!\f1 meta-character means \f2not\f1.
+(For example, the \f4!abc*\f1 pattern would exclude all files that
+begin with \f4abc\f1.)
+Multiple
+.I patterns\^
+may be specified and if no
+.I patterns\^
+are specified, the default for
+.I patterns\^
+is
+\f4\(**\f1
+(that is, select all files).
+Each pattern must be enclosed in double quotes;
+otherwise, the name of a file in the current directory might be used.
+Extracted files are conditionally created and copied 
+into the current directory tree based on the options described below.
+The permissions of the files will be those of the previous \f4cpio \-o\f1.
+Owner and group will be the same as the current user
+unless the current user is super-user.  If this is true, owner
+and group will be the same as those resulting
+from the previous \f4cpio \-o\f1.
+Note:  If \f4cpio \-i\f1 tries to create
+a file that already exists
+and the existing file
+is the same age or younger (\f3newer\f1),
+\f4cpio\f1 will output a warning message
+and not replace the file.
+(The \f4\-u\f1 option can be used to overwrite, unconditionally,
+the existing file.)
+.ig IG
+When \f4cpio\fP is invoked from the shell,
+each \f2pattern\f1 should be quoted; 
+otherwise the pattern may be expanded.
+Extracted files are conditionally created 
+based upon the options described below.
+The permissions of the files will be those of the previous
+\f4cpio \-o\f1.
+The owner and group of the files
+will be that of the current user
+unless the user is super-user, 
+which causes \f4cpio\fP 
+to retain the owner and group of the files of the previous \f4cpio \-o\f1.
+Note:  If \f4cpio \-i\f1 tries to create 
+a file that already exists 
+and the existing file 
+is the same age or newer,
+\f4cpio\fP will output a warning message 
+and not replace the file.
+(The \f4\-u\f1 option can be used to unconditionally
+overwrite the existing file.)
+.IG
+.PP
+\f4cpio \-o\f1 (copy out)
+reads the standard input to obtain a list of path names
+and copies those files onto the standard output
+together with path name and status information.
+Output is padded to a 512-byte boundary by default
+or to the user specified block size
+(with the \f4\-B\f1 or \f4\-C\f1 options) 
+or to some device-dependent block size 
+where necessary (as with the CTC tape).
+.PP
+\f4cpio \-p\f1 (pass)
+reads the standard input to obtain a list of path names
+of files that are conditionally created and copied into the destination
+\f2directory\fP
+tree based on the options described below.
+.PP
+Note: 
+\f4cpio\fP assumes four-byte words.
+.br
+.ne5
+.PP
+If, when writing to a character device
+\f1(\f4\-o\f1)
+or reading from a character device
+\f1(\f4\-i\f1),
+\f4cpio\fP reaches the end of a medium 
+(such as the end of a diskette),
+and the \f4\-O\f1 and \f4\-I\f1 options are not used,
+\f4cpio\fP prints the following message:
+.PP
+.RS
+.ft 4
+If you want to go on, type device/file name when ready.
+.ft 1
+.RE
+.PP
+To continue, you must replace the medium and type the character
+special device name (\f4/dev/rdiskette\f1 for example) and
+press \s-1RETURN\s+1.
+You may want to continue by directing \f4cpio\fP to
+use a different device.
+For example, if you have two floppy drives 
+you may want to switch between them 
+so \f4cpio\fP can proceed while you are changing the floppies.
+(Simply pressing \s-1RETURN\s+1
+causes the \f4cpio\fP process to exit.)
+.SH OPTIONS
+.TP 15
+.B \-i
+.B cpio \-i
+(copy in) extracts files from the standard input.
+.TP
+\-o
+.B cpio \-o
+(copy out) reads the standard input to obtain a list
+of path names and copies those files onto the standard
+output.
+.TP
+.B \-p
+.B cpio \-p
+(pass) reads the standard input to obtain a list of path
+names of files.
+.TP 15
+.B \-a
+Reset access times of input files after they have been copied.
+Access times are not reset for linked files when
+.B cpio \-pla
+is specified (mutually exclusive with
+.BR \-m ).
+.br
+.ne 3
+.TP
+.B \-A
+Append files to an archive.
+The \f4\-A\f1 option requires 
+the \f4\-O\f1 option.
+Valid only with archives that are files,
+or that are on floppy diskettes or hard disk partitions.
+.br
+.ne 2
+.TP
+.B \-b
+Reverse the order of the bytes within each word.
+(Use only with the \f4\-i\f1 option.)
+.br
+.ne 5
+.TP
+.B \-B
+Block input/output 5120 bytes to the record.
+The default buffer size is 512 bytes when this
+and the
+.B \-C
+options are not used.
+(
+.B \-B
+does not apply to the
+.I pass\^
+option;
+.B \-B
+is meaningful only with data directed to or from
+a character special device, for example,
+.B /dev/rmt/0m .)
+.br
+.ne 5
+.TP
+.B \-c
+Read or write header information in
+.SM ASCII
+character
+form for portability.
+Always use this option 
+(or the \f4\-H \f1 option)
+when the origin and the destination machines are different types
+(mutually exclusive with \f4\-H\f1 and \f4\-6\f1).
+(The \f4\-c\f1 option implies expanded device numbers.)
+.br
+.ne 6
+.TP
+.BI \-C " bufsize"
+Block input/output \f2bufsize\f1 bytes to the record,
+where \f2bufsize\f1 is replaced by a positive integer.
+The default buffer size is 512 bytes when this and \f4\-B\f1 options are not used.
+(\f4\-C\f1 does not apply to the
+.I pass\^
+option; \f4\-C\f1 is meaningful only with data directed to or from
+a character special device, for example, \f4/dev/rmt/0m\f1.)
+.TP
+.B \-d
+Create directories as needed.
+.TP
+.BI \-E " filename"
+Specify an input file (\f2file\f1)
+that contains a list of filenames
+to be extracted from the archive (one filename per line).
+.TP
+.B \-f
+Copy in all files
+except those in
+.I patterns.\^
+(See the paragraph on \f4cpio \-i\f1 for a description of \f2patterns\f1.)
+.TP
+.BI \-H " header"
+Read or write header information in \f2header\f1 format.
+Always use this option or the \f4\-c\f1 option 
+when the origin and the destination machines
+are different types
+(mutually exclusive with \f4\-c\f1 and \f4\-6\f1).
+Valid values for \f2header\f1 are:
+.RS
+.TP 15
+.PD 0
+\f4bar\f1
+.B bar
+head and format
+.TP
+.BR crc \||\| CRC
+.SM ASCII
+header with expanded device numbers and
+an additional per-file checksum
+.TP
+.B odc
+.SM ASCII
+header with small device numbers
+.br
+.ne 8
+.TP
+.BR tar \||\| TAR
+.B tar
+header and format
+.TP
+.BR ustar \||\| USTAR
+IEEE/P1003 Data Interchange Standard header and format
+.PD
+.RE
+.IP
+This option is used only with the \f4\-i\f1 option.
+.TP
+.BI \-I " filename"
+Read the contents of
+.I filename
+as an input archive.
+If
+.I filename
+is a character special device, and the current
+medium has been completely read, replace the medium and press
+.SM RETURN
+to continue to the next medium.
+This option is used only with the \f4\-i\f1 option.
+.TP
+.B \-k
+Attempt to skip corrupted file headers and I/O errors that may be encountered.
+If you want to copy files from a medium that is corrupted or out of
+sequence, this option lets you read only those files with good headers.
+(For \f4cpio\fP archives that contain other \f4cpio\f1 archives, if an
+error is encountered \f4cpio\fP may terminate prematurely.
+\f4cpio\fP will find the next good header, which may be one for
+a smaller archive, and terminate when the smaller archive's trailer is encountered.)
+Used only with the \f4\-i\f1 option.
+.TP
+.B \-l
+Whenever possible,
+link files rather than copying them.
+(Usable only with the \f4\-p\f1 option.)
+.br
+.ne 2
+.TP
+.B \-L
+Follow symbolic links. The default is not to follow symbolic links.
+.br
+.ne 3
+.TP
+.B \-m
+Retain previous file modification time.
+This option is ineffective on directories that are being copied
+(mutually exclusive with \f4\-a\f1).
+.br
+.ne 6
+.TP
+.BI \-M " message"
+Define a
+.I message
+to use when switching media.
+When you use the \f4\-O\f1 or \f4\-I\f1 options and specify
+a character special device, you can use this option to define
+the message that is printed when you reach the end of the medium.
+One \f4%d\f1 can be placed in \f2message\fP to print the sequence
+number of the next medium needed to continue.
+.br
+.ne 4
+.TP
+.BI \-O " filename"
+Direct the output of
+.B cpio
+to
+.IR filename .
+If
+.I filename
+is a character special device and the current medium
+is full, replace the medium and type a carriage return to
+continue to the next medium.
+Use only with the \f4\-o\f1 option.
+.br
+.ne 4
+.TP
+.B \-r
+Interactively rename files.
+If the user types a carriage return alone, the file is skipped.
+If the user types a ``.'' the original pathname will be retained.
+(Not available with \f4cpio \-p\f1.)
+.TP
+.BI \-R " id"
+Reassign ownership and group information for each file 
+to \f2user \s-1ID\s+1\f1 
+(\f2\s-1ID\s+1\f1 must be a valid login \s-1ID\s+1
+from \f4/etc/passwd\f1).
+This option is valid only for the super-user.
+.TP
+.B \-s
+Swap bytes within each half word.
+.TP
+.B \-S
+Swap halfwords within each word.
+.TP
+.B \-t
+Print a table of contents of the input.
+No files are created
+(mutually exclusive with
+\f4\-V\f1).
+.br
+.ne 5
+.TP
+.B \-u
+Copy
+unconditionally
+(normally, an older file will not replace a newer file with the same name).
+.TP
+.B \-v
+Verbose.
+Print a list of file names.
+When used with the
+.B \-t
+option, the table of contents looks like the output of an
+\f4ls \-l\f1
+command (see
+.BR ls (1)).
+.br
+.ne 5
+.TP
+.B \-V
+Special verbose.
+Print a dot for each file read or written.
+Useful to assure the user that
+.B cpio
+is working without
+printing out all file names.
+.TP
+.B \-6
+Process a \s-1UNIX\s+1 System Sixth Edition archive format file.
+Use only with the \f4\-i\f1 option
+(mutually exclusive with \f4\-c\f1 and \f4\-H\f1)). 
+.SH EXAMPLES
+The following examples show three uses of \f4cpio\fP.
+.PP
+When standard input is directed through a pipe to  
+\f4cpio \-o\f1,
+it groups the files so they can be directed (>) to a single file
+(\f4../newfile\f1).
+The \f4\-c\f1 option insures that 
+the file will be portable to other machines
+(as would the \f4\-H\f1 option).
+Instead of
+.BR ls (1),
+you could use
+.BR find (1),
+.BR echo (1),
+.BR cat (1),
+and so on, to pipe a list of names to \f4cpio\fP.
+You could direct the output to a device instead of a file.
+.PP
+.RS
+\f4example% ls \|\(bv \|cpio \|\-oc \|> ../newfile\f1
+.RE
+.PP
+\f4cpio \-i\f1
+uses the output file of 
+\f4cpio \-o\f1
+(directed through a pipe with \f4cat\f1 in the example below), extracts those 
+files that match
+the patterns
+\f1(\f4memo/a1\f1,
+\f4memo/b\(**\f1),
+creates directories below the current directory as needed
+\f1(\f4\-d\f1
+option), and places the files in the appropriate directories.
+The \f4\-c\f1 option is used if the input file was created with
+a portable header.
+If no patterns were given, all files from
+\f4newfile\f1
+would be placed in the directory.
+.PP
+.RS
+\f4example% cat newfile \|\(bv \|cpio \|\-icd "memo/a1" "memo/b\(**"\f1
+.RE
+.PP
+\f4cpio \-p\f1 takes the file names piped to it and copies 
+or links (\f4\-l\f1 option)
+those files to another directory (\f4newdir\f1 in the example below).
+The
+\f4\-d\f1
+option
+says to create directories as needed.
+The
+\f4\-m\f1
+option says retain the
+modification time.
+(It is important to use the
+\f4\-depth \f1
+option of
+.BR find (1)
+to generate path names for
+\f4cpio\fP.
+This eliminates problems 
+\f4cpio\fP could have trying to create files under read-only directories.)
+The destination directory, \f4newdir\f1, must exist.
+.PP
+.RS
+\f4example% find . \-depth \-print \|\(bv \|cpio \|\-pdlmv \|newdir\f1
+.RE
+.PP
+Note:  When you use \f4cpio\fP in conjunction with \f4find\fP,
+if you use the \f4\-L\f1 option with \f4cpio\fP
+then you must use the \f4\-follow\f1 option with \f4find\fP
+and vice versa.
+Otherwise there will be undesirable results.
+.\"	Commented out for 3B 2 manual-->Inapplicable.
+.\".PP
+.\"Note: For multi-reel archives, dismount the old volume, mount the
+.\"new one, and continue to the next tape by typing
+.\"the name of the next device (probably the same as the first reel).
+.\"To stop, simply type a carriage return, and cpio will end.
+.SH ENVIRONMENT
+.LP
+If any of the 
+.SB LC_* 
+variables (
+.SB "LC_CTYPE, LC_MESSAGES, LC_TIME, LC_COLLATE, LC_NUMERIC," 
+and 
+.SB LC_MONETARY
+) (see 
+.BR environ (5))
+are not set in the environment, the operational behavior of
+.B cpio
+for each corresponding locale category is determined by 
+the value of the 
+.SB LANG
+environment variable.  If
+.SB LC_ALL
+is set, its contents are used to override both the 
+.SB LANG
+and the other
+.SB LC_* 
+variables.  If none of the
+above variables is set in the environment, the "C"  (U.S. style)
+locale determines how
+.B cpio
+behaves.
+.br
+.ne 5
+.TP
+.SB LC_CTYPE
+Determines how 
+.B cpio
+handles characters. When 
+.SB LC_CTYPE
+is set to a valid value, 
+.B cpio
+can display and handle text and
+filenames containing valid characters for that locale.  
+.B cpio 
+can display and handle Extended Unix Code (EUC) characters
+where any individual 
+character can be 1, 2, or 3 bytes wide. 
+.B cpio
+can also handle 
+EUC characters of 1, 2, or more column widths. In the 
+"C" locale, only characters from ISO 8859-1 are valid.
+.br
+.ne 5
+.TP
+.SB LC_MESSAGES
+Determines how diagnostic and informative messages
+are presented. This includes the language and style of the messages,
+and the correct form of affirmative and negative responses.  In
+the "C" locale, the messages are presented in the default form
+found in the program itself (in most cases, U.S. English).
+.TP
+.SB LC_TIME
+Determines how 
+.B cpio
+handles date and time formats.  In 
+the "C" locale, date and time handling follows the U.S.
+rules. 
+.SH SEE ALSO
+.BR ar (1),
+.BR cat (1),
+.BR echo (1),
+.BR find (1),
+.BR ls (1),
+.BR tar (1),
+.BR archives (4),
+.BR environ (5)
+.SH NOTES
+.\"An archive created with the \f4\-c\f1 option on a Release 4.0
+.\"system cannot be read on System V Release 3.2 systems, or earlier.
+.\"The \f4\-H odc\f1 header in Release 4.0 is equivalent to the
+.\"\f4\-c\f1 header in earlier System V Releases.
+.\".PP
+.\"System V Releases prior to Release 4.0 do not understand symbolic links.
+.\"The result of copying in a symbolic link on an older release
+.\"will be a regular file that contains the pathname of the
+.\"referenced file.
+.\".PP
+Path names are restricted to 256 characters for the binary (the default)
+and
+.br
+\f4\-H odc\f1
+header formats.
+Otherwise, path names are restricted to 1024 characters.
+.PP
+Only the super-user can copy special files.
+.PP
+Blocks are reported in 512-byte quantities.
+.PP
+If a file has \f4000\fP permissions, 
+contains more than 0 characters of data,
+and the user is not root, 
+the file will not be saved or restored.
+.\"	@(#)cpio.1	6.3 of 9/2/83
+.\".Ee

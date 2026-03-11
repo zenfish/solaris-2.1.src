@@ -1,0 +1,23 @@
+#
+#ident	"@(#)Makefile	1.4	92/07/14 SMI"
+#
+# Copyright (c) 1989 by Sun Microsystems, Inc.
+#
+
+PROG= basename
+
+SRCS= $(PROG:%=%.sh)
+
+include ../Makefile.cmd
+
+.KEEP_STATE:
+
+all: $(PROG) $(PROG).mk
+
+install: all $(ROOTPROG)
+
+clean:
+
+lint:
+
+include ../Makefile.targ

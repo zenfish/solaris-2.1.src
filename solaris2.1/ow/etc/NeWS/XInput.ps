@@ -1,0 +1,121 @@
+% Copyright (c) 1989, Sun Microsystems, Inc.  RESTRICTED RIGHTS LEGEND:
+% Use, duplication, or disclosure by the Government is subject to
+% restrictions as set forth in subparagraph (c)(1)(ii) of the Rights in
+% Technical Data and Computer Software clause at DFARS 52.227-7013 and
+% in similar clauses in the FAR and NASA FAR Supplement.
+
+%       @(#)XInput.ps 23.3 92/05/06
+
+%
+% Xinput.ps
+%
+% 	This file contains the X Input Mgr and auxilliary code.
+
+/ClassXInputMgr Object [
+]
+classbegin
+
+/XKeyNamesDict 400 dict dup begin
+    1 1 248 {
+	dup 16#6f00 add
+	exch 7 add def
+    } for
+end def
+
+/XNoTransDict dictbegin
+    XKeyNamesDict { pop dup def } forall
+dictend def
+
+/XShiftDict 256 dict def
+
+/XButtonsDict 8 dict dup begin
+    /LeftMouseButton    /Button1 def
+    /MiddleMouseButton  /Button2 def
+    /RightMouseButton   /Button3 def
+    /4thMouseButton     /Button4 def
+    /5thMouseButton     /Button5 def
+end def
+
+/XButtonArray [
+    /LeftMouseButton /MiddleMouseButton /RightMouseButton
+    /4thMouseButton /5thMouseButton
+] def
+
+%
+% deterministic forall loop.  Only operates on the contents of the
+% dict at the time of the `forall' statement execution
+%
+/stableforall {         %  dict exec_array  =>  --
+    exch dup length                             %  earr dict len
+    1 index type {
+	/packedarraytype
+        /arraytype      {array}                 %  earr oarray narray
+        /dicttype       {dict}                  %  earr odict ndict
+        /stringtype     {string}                %  earr ostring nstring
+    } case
+    copy                                        %  earr newobj
+    exch forall
+} def
+
+
+%
+% All of this code is here to support ClassKeyboardMgr compatibility and
+% PointerRoot compatibility (ie. running without CKM and the focus mgr).
+%
+
+%
+% Keep the ShiftDict up to date
+%
+% REMIND: is this necessary anymore?
+%
+/FixupShiftDict {               %  sdict => sdict
+    XShiftDict dup dup {                %  sdict sdict key value
+        pop undef dup                   %  sdict sdict
+    } stableforall pop pop              %  --
+    XShiftDict copy
+} def
+
+classend def
+
+
+
+/ClassXInputBackstop ClassDependentInterest [
+]
+classbegin
+
+% Defaults:
+
+% Class variables:
+
+% Methods:
+
+/newinit { % notifyinterest  =>  --
+    null exch					%  any Nint
+    null					%  any Nint canvas
+    dictbegin
+	/UpTransition { pop } def
+	/DownTransition { pop } def
+	dictend					%  any Nint canvas action
+    /XNoTransDict ClassXInputMgr send		%  any Nint canvas action name
+    /newinit super send
+    /Priority -2 def
+    /Exclusivity true def
+    /IsPreChild true def
+    /Process XInputMgr def
+} def
+
+% Ignore activation if Focus is /ReDistribute or an XCanvas (excluding
+% the framebuffer).
+%
+/activate {		%  event => --
+    dup /ClientData get				%  event canvas
+    dup framebuffer ne				%  event canvas bool
+    1 index XCanvas? and			%  event canvas bool
+    exch /ReDistribute eq or {			%  event
+	pop
+    } {						%  event
+        /activate super send
+    } ifelse
+} def
+
+classend def

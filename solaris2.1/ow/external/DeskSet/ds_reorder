@@ -1,0 +1,22 @@
+#!/bin/sh -e
+#
+# ds_reorder:	reorders a binary based on its gprof.list data saved in SCCS
+#
+
+ROBJ1=$1.r1
+ROBJ2=$1.r2
+TMPFILES="pacman.data pacman.nmlist pacman.order"
+
+echo "-- Creating nmlist data from $ROBJ for pacman"
+nm -n $ROBJ1 |
+awk '$2=="T" || $2=="t" {print $0}' | grep -v ".*\.o" > pacman.nmlist
+
+echo "-- Creating order list with pacman"
+../../pacman -p pacman.nmlist -c ../../pacman.cmd
+echo
+
+echo "-- Creating reordered object file $ROBJ2 with reorder"
+../../reorder -e -l pacman.order $ROBJ1 $ROBJ2
+ 
+echo "-- Removing temporary files $TMPFILES"
+rm -f $TMPFILES

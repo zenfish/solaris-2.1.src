@@ -1,0 +1,122 @@
+TEST CASE DESCRIPTION for loadable ddShapes functionality in OWv3.1
+-------------------------------------------------------------------
+Author: Milind Pansare
+Date: Wed Aug 12 10:55:30 PDT 1992
+References: "Writing Loadable ddShapes drivers in OW Version 3.1"
+
+
+1.	Existing ddShapes modules are statically linked in server
+
+	(define existing as: bw2, cg2, cg4, cg3, cg5, cg6, cg12, gp,
+	cg9, cg8, gt). This test should be carried out on the OWv3.1
+	server, and consists of verifying that the server does come up
+	on these devices, without requiring the presence of the
+	"framebuffers" config file. Verifying that the banner is
+	drawn is sufficient.
+
+2. 	Server attempts to load ddShapes driver for new devices.
+
+	This test should be carried out with OWv3.1 server, and
+	a ddShapes module for the SPAM or Leo. The ddShapes module
+	for SPAM is available (contact Paolo.Sabella@Eng), whereas
+	I'm not sure if the ddShapes module for Leo is available yet
+	(contact chidam@Eng). Note that the SPAM ddShapes module should
+	be accompanied by instrauctions/installation script provided by the
+	SPAM group that will update the config file "framebuffers".
+	Verifying that the server attempts to dynamically load the
+	SPAM module, and that the banner is drawn is sufficient.
+
+
+For the following tests, a specially instrumented server will be used.
+This server, called xnews-debug-ddShapes-test, (test-server in this document)
+is identical to the Mars server, except that it does not have 
+the cg12 module statically linked.
+A dynamically loadable ddShapes module for the cg12 will be provided, 
+and will be used for testing the loadable ddShapes code. The tests should,
+of course, be carried out on a cg12.
+For the purpose of these tests, a file called "framebuffers" is to be created
+in the directory /etc/openwin/etc on the test machine. The file should have the
+following contents:
+
+# framebuffers
+# Configuration file for dynamically loaded ddShapes drivers
+# FBTYPE_CODE (see sys/fbio.h)	LIBRARY_NAME	INIT_FUNC
+	99			libShCG99.so.1	sh_init_99
+	101			libShFX.so.1	sh_init_fx
+	13			libShCG13.so.1	sh_init_jx
+	255			libShLS.so.1	sh_init_ls
+#The previous entries are all for hypothetical devices, the next one
+#though, is for the cg12...
+	17			libShCG12.so.1	sh_init_cg12
+
+
+3. 	Test-server dynamically loads cg12 module
+
+	For this test, the cg12 module should be installed in /etc/openwin/lib
+	directory, and the framebuffers file should be installed in the 
+	/etc/openwin/etc directory. Verify that the banner is drawn.
+
+4. 	Framebuffers file doesn't have read permission
+	
+	Verify that error is generated.
+
+5.	Framebuffers file not present
+
+	Verify that error is generated
+
+6.	Framebuffers file search path
+
+	Verfiy that the server searches for the framebuffers file in the
+	follwing directory search order: /etc/openwin/etc; $OPENWINHOME/lib/server
+
+7.	Dynamic module doesn't have read permission.
+
+	Verify that an error is generated.
+
+8.	Dynamic module for cg12 not present in any of the search path directories
+
+	Verfiy that an error is generated.
+
+9. 	Dynamic module search path.
+
+	Verify that the server searches for the libShCG12.so.1 module in the
+	following order: /etc/openwin/lib; $OPENWINHOME/lib/server
+
+10. 	Framebuffers file has bad syntax.
+
+	Change an entry in the config file, for example delete one of the
+	fields, such as the sh_init_cg12 entry. Verify that a syntax error
+	is generated.
+
+11.	libShCG12.so.1 is not really a shared object file
+
+	Create a junk file named libShCG12.so.1, and verify that the
+	server doesn't crash when it attempts to load this junk file.
+	An error should be generated, however it may be possible that
+	the server does come up correctly, by setting the framebuffer
+	into a supported emulation mode, and using one of the statically
+	linked drivers. The results will vary from device to device.
+	Let me know what happens on the cg12 :-)
+
+12.	Double headed config, one head is statically linked, other dynamically loaded
+
+	This test can't really be carried out with the test-server, 
+	since the cg12 occupies all 3 s-bus slots.
+	Try spam, and cg3 when available.
+
+
+13. 	Double headed config, both heads dynamically loaded.
+
+	Again, this test can't be carried out with the test-server.
+	Try  spam & leo, when available.
+
+14.	No siginificant performance penalty for dynamically loaded modules.
+
+	Verify that the startup time for the test-server, and a debug xnews
+	server in OWv3.1 are comparable, within the limits of experimental error.
+
+	Also, run x11perf on a cg12 with the OWv3.1 xnews -debug server, and
+	compare x11perf figures on the test-server with the cg12 module.
+	(This is really a test of the compiler performance, to see if
+	PIC compilation causes an performance penalty).
+

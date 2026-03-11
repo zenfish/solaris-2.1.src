@@ -1,0 +1,589 @@
+Text support for NDE.  Oooooeeee!  Whoa!
+
+What you do is create a text object.  The text object is an editor
+buffer.  With your handle to this text object you can insert/delete
+characters, read files into the buffer, write regions of the buffer to a
+file, etc.  You display the text object with a textview.
+
+A textview is used to display the current contents of a text object.
+The operations associated with a textview are similar to those performed
+on a text object, except the textview operations have an implied
+position, namely the position of the caret.  For instance,
+textview_deletechars() deletes characters at the caret, whereas the
+text_deletechars() takes a position at which to perform the delete.  And
+the textview object has some operations pertaining to the displaying of
+the text.
+
+Typically a user of this package will create a text object, and then pass
+it as an argument to the routine which creates textviews.  Creating a
+textview actually creates a specialized server canvas, but that canvas is
+not mapped or reshaped.  It is activated, however, for complicated
+reasons having to do with obsolesence and circular references (and other
+fancy concepts which I do not have a clue about).  The routine
+textview_canvas() returns the user token (integer) which can be used by
+the application programmer in his or her own cps calls.  For example:
+
+cdef ps_initcanvas(token canvas)
+	/reshapefromuser canvas send
+	/map canvas send
+
+ps_initcanvas(textview_canvas(tv));
+
+Currently the textview only lets you specify one font, and it displays
+that one font in the entire document.  Create a font with
+
+	struct font *
+	font_create(name, pointsize)
+	char	*name;
+	int	pointsize;
+
+Specify that font to be displayed with
+
+	textview_setfont(v, font);
+Here's the actual API for the text and textview objects.
+
+
+TEXT:
+
+	/* Create a text object (something that can be viewed in a
+	   textview) with initial contents of initial_string. */
+	struct text *
+	text_create(initial_string)
+	char	*initial_string;
+
+
+	/* Destroy text object and all its resources. */
+	void
+	text_destroy(text);
+	struct text	*text;
+
+
+	/* Erase the contents of a text object. */
+	void
+	text_clear(text)
+	struct text	*text;
+
+
+	/* This returns the character at position POS of the buffer.  It
+	   returns -1 (EOF) if POS is < 0 or >= the length of the buffer. */
+	int
+	text_getc(text, pos)
+	struct text	*text;
+	int		pos;
+
+	/* This is the same as text_getc() except it is doesn't do bounds
+	   checking in POS.  This is desireable for cases when the
+	   programmer knows that it is not going to specific a pos out
+	   of range.  For instance, when the programmer is writing a
+	   search package, he wants it to be as fast as possible.  This
+	   is also a macro, so text_fastgetc(t, pos++) won't work because
+	   pos will be incremented more than once. */
+	int
+	text_fastgetc(text, pos)
+	struct text	*text;
+	int		pos;
+
+
+	/* Scan's from POS for the N'th occurrence of character C in
+	   text.  If N is > 0 it searches forward, otherwise it searches
+	   backwards.  Returns -1 if didn't find N occurrences; otherwise
+	   returns POS(Nth occurrence). */
+	int
+	text_scanc(text, pos, c, n)
+	struct text	*text;
+	int		pos, n, c;
+
+
+	/* I am not sure what the hell this does.  OK, actually it
+	   counts the number of occurrences of C in TEXT starting
+	   from position POS and moving in direction DIR until either
+	   the end or beginning of the buffer is reached.  Seems
+	   rather specific.  It's useful for figuring out which line
+	   number you're on ...  Dir is positive or negative. */
+	int
+	text_countc(text, pos, c, dir)
+	struct text	*text;
+	int		pos, c, dir;
+
+
+	/* Create and return a span object associated with a text
+	   object.  A span defines a region of text in a text object.  It
+	   is basically two buffer positions.  They have nothing to do
+	   with what's currently visible.  This region will be kept
+	   accurate regardless of any inserts or deletes that take
+	   place.  E.g, if text is deleted within the span, the span will
+	   get smaller. */
+	struct span *
+	text_span_create(text, pos, length)
+	struct text	*text;
+	int		pos, length;
+	
+	
+	/* Destroys the span object with no side-effects to the text. */
+	text_span_destroy(span)
+	struct span	*span;
+	
+	
+	/* Deletes the text defined by the span. */
+	text_delete_span(span)
+	struct span	*span;
+	
+	
+	/* Replaces the contents of the span and with LEN characters
+	   pointed at by textstr. */
+	text_replace_span(span, textstr, len)
+	struct span	*span;
+	char		*textstr;
+	int		len;
+
+
+	/* Delete characters at position POS.  If LENGTH is < 0,
+	   LENGTH characters before POS are deleted.  Otherwise,
+	   LENGTH characters after POS are deleted. */
+	void
+	text_deletechars(text, pos, length)
+	struct text	*text;
+	int		pos, length;
+
+
+	/* Replace characters from POS to POS + LENGTH with STR/STR_LEN.
+	   char_at(pos + length) is the first character left alone, i.e.,
+	   not replaced.  A negative length means replace characters
+	   before POS (pos will be unaffected). */
+	void
+	text_replacechars(text, pos, length, str, str_len)
+	struct text	*text;
+	int		pos, length, str_len;
+	char		*str;
+
+
+	/* Inserts a string of LENGTH characters at position POS. */
+	void
+	text_insertchars(text, pos, str, length)
+	struct text	*text;
+	int		pos, length;
+	char		*str;
+
+
+	/* Inserts character C N times at position POS. */
+	void
+	text_insertC(text, pos, c, n)
+	struct text	*text;
+	int		pos, n, c;
+
+
+	/* Reads LENGTH characters from FILE into TEXT at position POS.
+	   FILE is a stdio FILE * which should be open for reading.
+	   Letting the programmer open the file gives her more control
+	   over things.  Returns false if there's some sort of error,
+	   else returns true. */
+	boolean
+	text_readfile(text, pos, file, length)
+	struct text	*text;
+	FILE		*file;
+	int		pos, length;
+
+
+	/* Write characters in SPAN to FILE.  Returns -1 if there is an
+	   error, the number of bytes if all goes well.  A NULL (0
+	   pointer) span is an error, and -1 is returned.  A span at
+	   -1, with length -1, means the entire text buffer.  There is
+	   a global variable called text_null_span which has these
+	   properties and can be passed when writing the whole buffer
+	   is desired. */
+	int
+	text_writefile(text, span, file)
+	struct text	*text;
+	struct span	*span;
+	FILE		*file;
+
+
+The following operations are macros
+
+	/* Returns the number of characters in the text object.  This
+	   is a macro. */
+
+	int
+	text_length(text)
+	struct text	*text;
+
+
+	/* Returns true if the text object has been modified in any way. */
+	boolean
+	text_modified(text)
+	struct text	*text;
+
+
+	/* Sets the buffer modified flag to true. */
+	text_modify(text)
+	struct text	*text;
+
+
+	/* Clears the modify flag. */
+	text_clearmodify(text)
+	struct text	*text;
+
+
+	/* gets the caret position */
+	int
+	text_caret(text)
+	struct text	*text;
+
+
+	/* sets the caret position */
+	text_setcaret(text, pos)
+	struct text	*text;
+	int		pos;
+
+
+TEXTVIEW:
+
+	/* Create a textview and a canvas on the server which displays
+	   the text object. */
+	struct textview *
+	textview_create(text)
+	struct text	*text;
+	
+
+	/* Destroys the view and the server canvas associated with it. */
+	void
+	textview_destroy(v)
+	struct textview	*v;
+
+
+	/* Returns the user token which is associated with the canvas
+	   on the server. */
+	int
+	textview_canvas(v)
+	struct textview	*v;
+
+
+	/* Returns the textview associated with a given canvas.  A canvas
+	   is just an integer, the user token that represents the canvas
+	   on the server. */
+	struct textview *
+	textview_canvas_to_view(canvas)
+	int	canvas;
+
+
+	/* Set some client data to be associated with the view.  E.g.,
+	   CHED associates a keymap/keystate pair in this slot. */
+	void
+	textview_setdata(v, data)
+	struct textview	*v;
+	caddr_t		data;
+
+	/* Get the client data. */
+	caddr_t
+	textview_data(v)
+	struct 
+
+	/* Applies a style to the specified span.  This is the way
+	   regions of text will have their attributes modified.  For
+	   instance, this is the way to change the font face for a
+	   region.  NOT IMPLEMENTED! */
+	void
+	textview_applystyle(tv, span, style)
+	struct textview	*tv;
+	struct font	*font;
+	struct style	*style;
+
+
+	/* Changes/sets the font displayed in the textview to FONT.
+   	   This is a special case of applystyle which only changes
+	   the font and affects the entire document.  This is very
+	   temporary I hope, and at least a kludge. */
+	void
+	textview_setfont(tv, font)
+	struct textview	*tv;
+	struct font	*font;
+
+
+	/* Sets the linestyle for the entire textview.  This is just
+	   as temporary as setfont.  At this point, possible styles
+	   are:
+		    #define FL_JUSTIFIED 0
+		    #define FL_LEFTFLUSH 1
+		    #define FL_RIGHTFLUSH 2
+		    #define FL_CENTERED 3
+		    #define FL_LEFTRIGHT 4
+		    #define FL_WORDWRAP 5
+		    #define FL_CHARWRAP 6
+		    #define FL_CHARCHOP 7
+	   Experiment with these.  I don't know what the all do off hand. */
+	
+	void
+	textview_setlinestyle(v, style)
+	struct textview	*v;
+	int		style;
+
+	/* Update the textview. */
+	void
+	textview_redisplay(tv)
+	struct textview	*tv;
+
+
+	/* This scrolls up by lines, or down if lines is negative. */
+	textview_scrollbylines(v, lines)
+
+
+	/* This is just like scrollbylines, only it does it by pages.
+	   Will abs(pages) ever be greater than one?  For that matter,
+	   will abs(lines) ever be more than one in scrollbylines?
+	   Should there be a way to specify how many lines are saved
+	   between pages (for context).  I personally like one, but I
+	   think OpenLook says 0 (figures it would say the wrong thing). */
+	textview_scrollbypages(v, pages)
+
+
+	/* Scrollabsolutely arranges to display POS at y position YTARGET
+	   in the view, if possible.  It's not automatically possible,
+	   for instance, if you try to position the beginning of the
+	   buffer half way down the view it won't work (and right now it
+	   goes into an endless loop for some reason).  You can use this
+	   to put the last page in the view by:
+		textview_scroll_absolutely(v, text_length(t), 0); */
+
+	textview_scrollabsolutely(v, pos, ytarget)
+
+	The scrolling routines work regardless of whether or not this
+	"view" is scrollable, that is, it doesn't matter if the view is
+	currently being displayed in a pane.  These routines are for the
+	programmer who wants to handle callbacks from scrollbars himself,
+	or provide keystroke equivalents for these operations (YEAH!
+	RIGHT ON! WAY TO GO! THE HELL WITH THAT MOUSE GARBAGE!).
+
+	Now, most people just want normal every day scrolling.  For them,
+	all they have to do is insert the JotCanvas into a JotPane.
+	That's all, the rest happens automatically.  If the programmer
+	wants to do anything more complicated he or she will just have to
+	do the whole thing him or herself.
+
+	This implies that I will provide a postscript interface for
+	scrolling.  In fact, right now there is one method, /scrollme, of
+	the JotCanvas.  It takes the type of scrolling and a value.  The
+	types are:
+
+		/Absolute
+		/Line
+		/Page
+		/Document
+
+	The value for /Absolute is the buffer position to be displayed at
+	the upper left of the view (usually this is just the value of the
+	scrollbar).  For /Line and /Page the value is the how much to
+	increment in that particular unit.  -1 means scroll one unit
+	backwards, 2 means scroll two units forward.  For document, a
+	negative number means move to the beginning of the document and a
+	positive number means move to the end.
+
+	Currently the plan is for the textview to maintain the scrollbar
+	if it is running in a JotPane.  Because only when it is running
+	in a JotPane does the C client know that there is a scrollbar to
+	control, and how to get its hands on it.  Maybe I will make a
+	JotCanvas method to get a handle to the scrollbar, so it can be
+	stuff into the JotCanvas for quick access.
+
+
+	/* Make sure that after the next redisplay the caret is visible.
+	   The default is for it not to be forced, which makes scrolling
+	   through the document possible. */
+	textview_force_caret_visible(tv)
+	struct textview	*tv;
+
+
+	/* Sets the C routine character callback. */
+	void
+	textview_set_kbd_callback(tv, callback)
+	struct textview	*tv;
+	void		(*callback)();
+
+
+	/* Insert a character at the caret. */
+	void textview_insertC(tv, c)
+	struct textview	*tv;
+	int		c;
+	
+
+	/* Delete characters at point.  Deletes to the left if n is < 0,
+	   to the right otherwise. */
+	void
+	textview_deletechars(tv, n)
+	struct textview	*tv;
+	int		n;
+	
+
+	/* Sets the caret position. */
+	void
+	textview_set_caret(tv, pos)
+	struct textview	*tv;
+	int		pos;
+
+
+	/* Returns the current caret position.  REMIND:  THinking of
+	   renaming this to textview_caret(). */
+	int
+	textview_get_caret(tv)
+	struct tesview	*tv;
+
+
+	/* Returns the text object being displayed in the view. */
+	struct text *
+	textview_text(v)
+	struct textview	*v;
+
+
+	/* Returns width and height in points of the view, as of the
+	   last redisplay. */
+	textview_width(v)
+	textview_height(v)
+	struct textview	*v;
+
+
+	/* SELECTIONS:  Programmatic control over selections is not
+	   yet implemented. */
+	textview_set_selection(v, span, rank, pending_delete);
+		Set the selection of rank RANK to the span.
+		Maybe mark the selection as pending_delete.
+
+	textview_adjust_selection(v, rank, pos);
+		This adjusts the selection of rank RANK to include
+		POS (as though the user adjusted at pos).
+
+	textview_extend_selection(v, rank, level);
+		This expands the selection appropriately for the
+		given level.  Level = 1 is a no-op, level = 2 means
+		expand both ends of the selection to word bounderies,
+		and level = 3 means expand the selection to line
+		bounderies, and level = 4 means expand to include the
+		whole document.
+
+	textview_get_selection(v, rank)
+		Returns the span that is represented by rank.
+		Returns NULL(??) if there isn't one?
+
+	textview_clear_selection(v, rank);
+		Clears the selection.  I don't know whether this
+		should mean clears the highlighting, the contents,
+		or both.
+
+	textview_set_selection_notify(proc)
+		Arranges to call PROC(view, rank) whenever a selection
+		changes, whether it be programmatically or driven by
+		the UI.  It's up to the user to make sure there
+		isn't an infinite loop.
+
+
+	/* Modify the textview so that it will be updated the next time
+	   textview_updateviews() is called. */
+	void
+	textview_modify(v)
+
+	/* This textview will not be modified the next time through the
+	   loop. */
+	void
+	textview_unmodify(v)
+
+	/* Returns the number of views currently pending update. */
+	int
+	textview_pendingupdates()
+
+	/* Updates all the views that need udpating. */
+	void
+	textview_updateviews()
+
+	/* Returns whether or not whether the textview is readonly.
+	   This is probably temporary, or it will offer a different
+	   interface.  In the future I hope to implement arbitrary
+	   readonly regions of text, in which case this will take
+	   a POS as an argument. */
+
+	boolean
+	textview_readonly(v)
+
+	/* This turns on or off readonly mode in a textview. */
+	void
+	textview_setreadonly(v, on)
+	struct textview	*v;
+	boolean		on;
+	
+
+A simple sample usage:
+
+#include "wire.h"
+#include "textsw.h"
+#include "ched_cps.h"
+#include <sys/ioctl.h>
+
+void
+ched_kbd_callback(vw, ch)
+struct textview	*vw;
+int		ch;
+{
+	if (isalnum(ch) || c == '\n')
+		textview_insertC(vw, ch, 1);
+	else if (c == DELETE)
+		textview_deletechars(vw, -1);
+	else if (c == CTL('D'))
+		textview_deletechars(vw, 1);
+	else
+		printf("Unknown command!\n");
+}
+
+process_events()
+{
+    while (wire_Notify(NULL)) {
+	if (wire_WouldNotify())
+	    continue;
+	textview_updateviews();
+    }
+}
+
+main(argc, argv)
+    char      **argv;
+{
+    char       *docname = "TEST";
+    char       *fontname = "lucida";
+    char       *fontsize = "13";
+    register struct text *text;
+    register struct textview *vw;
+
+    while (--argc > 0)
+	if ((++argv)[0][0] == '-')
+	    switch (argv[0][1]) {
+	    case 'f':
+		fontname = &argv[0][2];
+		break;
+	    case 's':
+		fontsize = &argv[0][2];
+		break;
+	    default:
+		fprintf(stderr, "Illegal switch: %s\n", argv[0]);
+		exit(1);
+	    }
+	else
+	    docname = argv[0];
+    text = text_create("");
+    {
+	FILE	*fp = fopen(docname, "r");
+
+	if (fp == NULL) {
+	    fprintf(stderr, "Can't read %s\n", docname);
+	    exit(1);
+	}
+	text_readfile(text, 0, fp, -1);
+	fclose(fp);
+	text_setcaret(text, 0, 0);
+    }
+    if (wire_Open(NULL) == wire_INVALID_WIRE) {
+	wire_Perror();
+	exit(1);
+    }
+    textsw_init();	/* YOU MUST CALL THIS FOR EACH CONNECTION */
+    ps_initialize_ched();
+    vw = textview_create(text);
+    ps_initcanvas(textview_canvas(vw));
+    textview_setfont(vw, ft_create(fontname, atoi(fontsize)));
+    textview_set_kbd_callback(vw, ched_kbd_callback);
+    process_events();
+}

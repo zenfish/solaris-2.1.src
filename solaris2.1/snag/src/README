@@ -1,0 +1,79 @@
+#
+#ident	"@(#)README	1.1	92/10/15 SMI"
+#
+# Copyright (c) 1992 by Sun Microsystems, Inc.
+#
+
+Build instructions for SNAG Source 
+
+-----------------------------------------------------------------------
+Build Dependencies:
+OS: Solaris 2.1
+
+CC: mount install_server:/export/mars/sunpro/2.0.1/SUNWspro /opt/SUNWspro
+
+OW: mount install_server:/export/mars/openwinV3.1/openwin /usr/openwin
+
+ENV: 
+setenv ROOT /{installation area}
+setenv SRC /{path_to_source}/src
+setenv OPENWINHOME /usr/openwin
+setenv LD_LIBRARY_PATH ${ROOT}/usr/lib
+setenv PATH "/usr/bin:/usr/ccs/bin:/usr/sbin:/opt/SUNWspro:/opt/SUNWspro/bin"
+setenv OPTIONS ""
+setenv CH ""
+setenv RELEASE_BUILD ""
+setenv VERSION "mars-beta1.0"
+setenv TMPDIR /tmp
+setenv LM_LICENSE_FILE /{license_server}/export/dist/local/config/sparcworks/license.dat
+
+***********************************************************************
+Currently, you need about 8 megs for the src tree, and about 13 megs for
+the ROOT target area.
+That 13 megs includes room for the spooled pkgs, which is created under
+$ROOT as part of the install process.
+
+The build environment is set with the ENV variables listed above by
+sourcing $SRC/ENV file from this directory; the ROOT and SRC variables 
+MUST be set before starting the build; they are currently null in the ENV file.
+
+The root directories (/usr/bin, /usr/lib, ...) which are not owned by
+SNAG, but which need to be there under $ROOT in order for you to
+install your stuff are created automatically by $SRC/Makefile.  These
+root directories are defined in the file $SRC/Targetdirs.
+
+
+Now you're ready to start the build
+# cd $SRC
+# source ENV
+# sh ./build.proto &
+
+
+The build.proto script exports a few shell variables, and does a
+"make -e install" starting with the Mother-of-all-Makefiles,
+$SRC/Makefile.  Everything is done via Makefiles.
+A build log can be found in the file $SRC/Make.out.
+
+The order of major events is:
+
+	- make root directories under $ROOT.
+
+	- create symbolic links:  $ROOT/usr/include/* -> /usr/include/*
+		`Cause your header file search path is $ROOT/usr/include.
+
+	- install headers from the libraries into $ROOT/usr/include/admin.
+	- make & install libraries
+	- make & install cmds
+	- make & install classes (classes really should go first, but some 
+		classes depend on having cmd/wsh built before they are).
+
+	- make spooled packages
+		Note that the pkgs are automatically spooled to
+		$ROOT/package.  You can override this by setting the
+		environment variable SPOOLDEV to an appropriate path.
+		The contents of the packages are defined by a find filter
+		in the Makefile for each package.  See comments there for
+		further details.
+
+
+Use "tail -f $SRC/Make.out" to follow build progress.

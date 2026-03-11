@@ -1,0 +1,141 @@
+@(#)lookkeys.doc	1.1 90/08/09
+
+OPEN LOOK Function Key Manager
+==============================
+
+Introduction
+------------
+
+OPEN LOOK defines three different focuses for keystrokes: the
+keyboard focus, the mouse focus, and the selection.  The keyboard
+focus is a window, pane, or text item which the user has designated by
+clicking on it.  The mouse focus is the window directly under the
+mouse.  The selection is the currently selected object which may be
+a window, a piece of text, an icon within an application, etc.  The
+selection may be empty.
+
+Keys such as the mouse buttons and the Help key are directed to the
+mouse focus.  Certain function keys such as Open, Expose, and Props
+are directed to the selection (which may or may not interpret them,
+e.g. a text selection probably will ignore Open).  All other keys
+go to the input focus.
+
+The OPEN LOOK key manager handles the keys which must be delivered to
+the selection and to the mouse focus (except for the mouse buttons
+which are correctly distributed by the server).  It functions
+independently of liteUI and ClassKeyboardMgr which are expected to
+deliver any keys the OPEN LOOK key manager does not redirect.
+
+Overview
+--------
+
+The OPEN LOOK key manager consists of a lightweight process which
+expresses a high-priority exclusive global interest in the OPEN LOOK
+function keys.  The priority of its interests is greater than that of
+the keyboard focus manager's interests, but less than that of grabs
+interests.  The process is created during server initialization.
+
+When an event which must be delivered to the selection arrives the key
+manager negotiates with the current selection holder to determine if
+it is interested in the key.  If so, the function key manager
+redistributes the event to the process the selection holder has
+specified.  The function key manager can translate the unencoded event
+to a semantic event if requested by the selection holder.  All of the
+negotiation with the selection holder is done through the existing
+selection service by using additional keys in the request-dict.
+
+Events which should be directed to the mouse focus are simply
+redirected to the canvas under the mouse, bypassing the keyboard focus
+manager.
+
+The code which implements the OPEN LOOK function key manager is in
+.../NeWS/lookkeys.ps, and it is used by the desktop selection manager
+in .../NeWS/deskmgr.ps.
+
+The Selection
+-------------
+
+Negotiation with the selection holder occurs via the selection
+service's request-dict.  The only keys required by the selection
+service in this dict are /Rank and /SelectionRequester; any other keys
+may be added and interpreted in any way the selection service clients
+choose.  The function key manager defines the following new keys:
+
+	Key		Type		Semantics
+	----------------------------------------------------
+	/KeyProps	translation*	how to translate the
+					Props key
+	/KeyFront	translation*	how to translate the
+					Front key
+	/KeyOpen	translation*	how to translate the
+					Open key
+	/Process	process		the process which
+					key events should be
+					sent to
+
+*A "translation" can be any PostScript object.  It is the value of the
+/Name field of the event the application wants to receive.  There are
+three special "translations:"
+
+    -the name /Untranslated causes no translation to occur
+     (the keystroke event is redistributed with its /Name unmodified)
+
+    -the name /Translated causes the event to be translated into
+     the escape sequence associated with the function key
+
+    -the name /UnknownRequest prevents any event from being distributed
+
+These definitions are used as follows.  When the Front key goes down,
+for instance, the function key manager receives an event.  It creates
+a request-dict with the keys /KeyOpen and /Process, and then asks the
+selection service for the current selection.  If the selection holder
+wants Open key events then it replaces the value of the /KeyOpen key
+with the type of translation it wants, and fills in its process in the
+/Process field.  The function key manager then modifies the original
+key event, changing the name and adding the /Process field, and
+redistributes it.  If the selection holder is not interested in the
+Open key it fills in the /KeyOpen field with /UnknownRequest, the
+standard selection service response for an unrecognized field.
+
+The /Process key is necessary so that the event will be distributed to
+the correct process even if several processes, possibly including the
+keyboard focus manager, all have an interest in the event's /Name.
+Only /DownTransitions are redistributed.  /UpTransitions are consumed
+by the function key manager.
+
+The function key manager has no impact on existing code which does not
+recognize the new fields in request-dicts because these applications
+respond with /UnknownRequest.  Clients which use the selection
+service's "buffer-model" also work properly, and in this case the key
+manager can retrieve the required event translation without sending
+any additional events to the selection holder.
+
+Interface to Selection Clients
+------------------------------
+
+An application must be a selection service client in order to receive
+keys directed to the selection.  The only further requirement on the
+application is that it recognize the new keys in the request-dict.
+This responsibility is left entirely to the application (there are no
+library procedures yet).
+
+The desktop selection manager handles this responsibility for all
+windows since it is the selection holder for desktop objects.
+Applications and window classes should not concern themselves with the
+function keys at all other than registering with the desktop selection
+manager.
+
+The Mouse Focus
+---------------
+
+Only one key currently goes to the mouse focus, the Help key, and as a
+consequence this area is not very carefully worked out.
+
+When a Help key event arrives, the function key manager changes its
+/Name to /KeyHelp and places the unencoded key code in the event's
+/ClientData.  It then redistributes the event.  Since the keyboard
+focus manager does not express interest in /KeyHelp, the event falls
+through to the canvases under the mouse.  NeWS applications which are
+prepared to provide help simply express interest in the /KeyHelp
+event.  The PostScript code associated with each X client must send
+the unencoded key event in /ClientData to the X application.

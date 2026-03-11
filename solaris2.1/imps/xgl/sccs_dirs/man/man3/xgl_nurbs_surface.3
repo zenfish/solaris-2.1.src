@@ -1,0 +1,378 @@
+.\" @(#)xgl_nurbs_surface.3 1.15 92/10/22 SMI;
+.so man3/xgl.macs
+.TH xgl_nurbs_surface 3 "7 December 1992" "XGL Release 3.0" "XGL Graphics Library"
+.SH NAME
+xgl_nurbs_surface \- draws a \s-2NURBS\s0 surface
+.SH SYNOPSIS
+.nr F1 \w'Xgl_nurbs_surf_simple_geom     'u
+.nr F2 \w'*data_splines );     'u
+.ta .25i +\n(F1u +\n(F2u
+.B "#include\ <xgl/xgl.h>"
+.LP
+.nf
+.IP \fBvoid\fP 5
+.B xgl_nurbs_surface (
+.B	Xgl_ctx	ctx,
+.B	Xgl_nurbs_surf	*surface,
+.B	Xgl_trim_loop_list	*trimming,
+.B	Xgl_nurbs_surf_simple_geom	*hints,\fP /* optional */
+.B	Xgl_surf_color_spline	*color_spline,\fP /* optional */
+.B	Xgl_surf_data_spline_list	*data_splines );\fP /* optional */
+.fi
+.SH DESCRIPTION
+.\" indexing
+.IX xgl_nurbs_surf
+.IX Operator xgl_nurbs_surface
+.\" also index on other Primary index terms
+.IX Surface xgl_nurbs_surface
+.IX "Nurbs" xgl_nurbs_surface
+.IX Primitive xgl_nurbs_surface
+.LP
+This operator generates a \s-2NURBS\s0 surface of specified order based on
+the list of knots in the parameter space, list of control points, and the
+trimming information.  Either rational or non-rational surface is
+selected, depending on the point type.
+.SS Parameters
+.IP \fIctx\fP
+The \s-1XGL\s0 \s-13D\s0 Context containing the graphics
+state used when processing
+.BR xgl_\%nurbs_\%surface (3) .
+.IP \fIsurface\fP
+A pointer to an \fIXgl_nurbs_surf\fP structure that is defined as follows:
+.so man3/xgl_nurbs_surf.so
+.IP
+\fIsurface\(->order\fP must be a positive integer.
+.IP
+\fIsurface\(->num_knots\fP is the number of knots.  In both \s-1U\s0 and
+\s-1V\s0,
+the number of knots must be equal to the corresponding number of
+control points plus the order of the spline.  For example, the
+number of knots in \s-1U\s0 is calculated as follows:
+.IP
+	\fIctrl_pts_u + order_u\fP
+.IP
+\fIsurface\(->knot_vector\fP is an array of floats.  In both \s-1U\s0 and
+\s-1V\s0,
+the knot vector must form a non-decreasing sequence.
+.IP
+\fIsurface\(->ctrl_pts\fP is an array of points.  The weight of a
+rational control point cannot be less than or equal to zero.
+The number of control points is the product of the number of points
+in \s-1U\s0 and the number of points in \s-1V\s0.
+.IP
+	\fI(num_knots_u - order_u) * (num_knots_v - order_v)\fP
+.bp
+.IP \fItrimming\fP
+The trimming parameters define the trimmed portion of the displayed surface.
+If trimming is \s-2NULL\s0, the whole surface between its \s-1U\s0 and
+\s-1V\s0 parametric ranges is displayed.
+Trimming information consists of a list of trim loops.  Each trim loop consists
+of a list of trim curves, connected to each other in a head to tail fashion.
+.IP
+\fIXgl_trim_loop_list\fP structure is defined as follows:
+.so man3/xgl_trim_loop_list.so
+.IP
+\fIlist\(->num_loops\fP is the number of trim loops.
+.IP
+\fIlist\(->trim_loops\fP is a list of trim curves.  It is a structure
+defined as:
+.so man3/xgl_trim_loop.so
+.IP
+\fIloop\(->num_curves\fP is the number of trim curves in a loop.
+.IP
+\fIloop\(->curves\fP is an array of \s-12D NURBS\s0 curves, defined in the
+parameter space of the surface.
+.IP
+Each trim loop must be closed, continuous and should not intersect itself
+or another trim loop.  Moreover, valid trim loops must satisfy the odd
+winding rule and curve orientation rule.  For more information about trimming,
+please refer to the \fISolaris \s-1XGL\s0 3.0 Programmer's Guide\fP.
+.IP
+\fIXgl_trim_curve\fP structure is defined as follows:
+.so man3/xgl_trim_curve.so
+.IP
+\fIcurve\(->order\fP must be greater than or equal to 2.
+.IP
+\fIcurve\(->num_knots\fP is the number of knots which must be equal to
+the corresponding number of control points plus the order of the trim curve.
+.bp
+.IP
+\fIcurve\(->knot_vector\fP is an array of floats.  The knots must form a
+non-decreasing sequence.
+.IP
+\fIcurve\(->range\fP is the range parameters defining the parametric
+limits of the trim curve.
+.IP
+\fIXgl_bounds_f1d\fP structure is defined as follows:
+.so man3/xgl_bounds_f1d.so
+.IP
+The minimum value should not be greater than the maximum value, and
+both values should lie between \fIcurve\(->knot_vector[order-1]\fP and
+\fIcurve\(->knot_\%vector\%[curve\(->num_\%knots-order]\fP.
+.IP
+\fIcurve\(->ctrl_pts\fP is an array of points.  Trim curve can be rational
+or non-rational, depending on the point type.  The weight of a rational
+control point cannot be less than or equal to zero.
+.IP
+\fIcurve\(->trim_curve_vis\fP controls the highlighting of the trim curve.
+If set, the trim curve will be highlighted using current edge attributes.
+.IP
+\fIcurve\(->trim_curve_approx\fP and \fItrim_curve_approx_value\fP
+controls the quality of smoothness of a trim curve.  The former selects
+the approximation method, and the latter selects the reference measure used
+in the approximation of the curve.  If the Xgl_\%trim_\%curve_\%approx is
+\s-2XGL_\%TRIM_\%CURVE_\%CONST_\%PARAM_\%SUBDIV_\%BETWEEN_\%KNOTS\s0, trim curve
+is rendered with specified (by trim_\%curve_\%approx_\%value) number of
+segments between each adjacent pair of knots.  If the
+Xgl_\%trim_\%curve_\%approx is \s-2XGL_\%TRIM_\%CURVE_\%VIEW_\%DEPENDENT\s0,
+trim curve tessellation is controlled by the tessellation of the surface.
+In this case, a value of \fIcurve\(->trim_\%curve_\%approx_\%value\fP between
+0 and 1 indicates the relative quality of the trim curves compared to
+surface quality.  Higher values mean better relative quality.
+.IP
+\fIXgl_trim_curve_approx\fP structure is defined as:
+.so man3/xgl_trim_curve_approx.so
+.IP \fIhints\fP
+An application may optionally supply hints about the shape of the surface.
+If the surface is planar, spherical, cylindrical, or conical, \s-1XGL\s0 can
+optimize the rendering.  \fIXgl_nurbs_surf_simple_geom\fP structure is
+defined as:
+.so man3/xgl_nurbs_surf_simple_geom.so
+.IP
+The \fIgeom\(->surf_type\fP structure for different nurbs surfaces
+is as follows:
+.so man3/xgl_nurbs_surf_type.so
+.IP
+The \fIgeom\(->geom_desc\fP structure for nurbs surface geometry
+is as follows:
+.so man3/xgl_nurbs_surf_geom_desc.so
+.IP
+A planar surface is defined by a point on it and the normal.
+A cylindrical surface is defined by an axis, a point on the
+axis, and a radius.  A conical surface is defined by its apex,
+axis, and an angle between the axis and the side.  Finally,
+a spherical surface is defined by its center and a radius.
+The norm_flag for cylindrical, conical, and spherical surfaces
+indicates whether normals to the surface point outwards \s-2(TRUE)\s0
+or inwards \s-2(FALSE)\s0.
+.IP
+All the \s-2NURBS\s0 parameters to xgl_nurbs_surface operator must always
+be provided even though simple geometry hints is specified.  It is the
+application's responsibility to ensure that provided hint does not
+conflict with the geometry defined by the \s-2NURBS\s0 parameters.  If this
+is not the case, lighting may be incorrect.
+.bp
+.IP \fIcolor_spline\fP
+The color_spline is a nurbs surface which describes the color
+distribution over the primitive's geometry.  It is a pointer to
+an \fIXgl_surf_color_spline\fP structure that is defined as follows:
+.so man3/xgl_surf_color_spline.so
+.IP
+The order, num_knots, and knot_vector elements should meet the same requirement
+as structure \fIXgl_nurbs_surface\fP above.  Color splines need not have the
+same order, rationality or knot sequence as the geometry spline.
+.IP
+\fIspline\(->colors\fP is an array of control points of the color spline.
+The number of control points is calculated in the same way as the number
+of control points (\fIsurface\(->ctrl_pts\fP) discussed above.
+.IP
+The control points of the color spline are color coordinates.  The color
+coordinates could be in \s-13D\s0 (non-rational) or \s-13D\s0+w (rational).
+The values of the color spline control point coordinates may be outside
+the range normally associated with the color value.  The vertex color
+for any point on the mapped geometry of the surface can be determined by
+evaluating the color spline at the corresponding parameter value.
+.IP
+\fIXgl_color_homogeneous\fP union is defined as follows:
+.so man3/xgl_color_homogeneous.so
+.IP
+It is a union of all color types (except index) with w coordinate.
+.IP
+\fIXgl_color_rgbw\fP structure is defined as follows:
+.so man3/xgl_color_rgbw.so
+.IP
+If the non-rational color is used, w should be set to 1.
+The color type has to be consistent with the device color
+type and should not be indexed.
+.bp
+.IP \fIdata_spline\fP
+A pointer to an \fIXgl_surf_data_spline_list\fP structure that is defined
+as follows:
+.so man3/xgl_surf_data_spline_list.so
+.IP
+\fIlist\(->num_data_splines\fP is the number of data splines in the list.
+.IP
+\fIlist\(->data_splines\fP is a list of data spline record.  It is a
+structure defined as:
+.so man3/xgl_surf_data_spline.so
+.IP
+The order, num_knots, and knot_vector elements should meet the same requirement
+as structure \fIXgl_nurbs_surface\fP above.  Data splines need not have the same
+order, rationality or knot sequence as the geometry spline.
+.\" .IP
+.\" \fIspline\(->num_data_values\fP indicates the data dimension in
+.\" \fIspline_data\(->data[1]\fP.
+.IP
+\fIspline\(->data\fP is an array of control points of the data spline.
+The number of control points is calculated in the same way as the number
+of control points (\fIsurface\(->ctrl_pts\fP) discussed above.
+.IP
+The list of data splines corresponds to the list of real values associated
+with each vertex or facet for other primitives.  There is only one list per
+primitive for \s-2NURBS\s0 surface.  This list could be a number of
+associated nurbs surfaces that when referenced to data mapping, it will
+indicate the intrinsic color of the surface.  The control points of these
+associated surfaces are data that describe the data distribution over the
+primitive's geometry.  The vertex data for the facets on the mapped geometry
+of the surface can be determined by evaluating the data splines at the
+corresponding parameter value.
+.IP
+\fIXgl_spline_data\fP structure is defined as follows:
+.so man3/xgl_spline_data.so
+.IP
+\fIspline_data\(->data[1]\fP is a list of data values (non-rational)
+or a list of data values+w (rational).  Data splines could be single or
+multi-dimensional.  Each data mapping method indicates how it uses the
+data values in multi-dimensional data splines.  If the non-rational data
+is used, w should be set to 1.
+.IP
+If both color_spline and data_splines are supplied, color mapping takes
+priority, and data_splines argument is ignored.  No surface is displayed if
+the orders of any of the geometry spline, color spline, data splines or
+trimming curves is not supported.
+.IP
+All attributes that affect surface-rendering primitives also apply
+to this primitive.
+.SS Attributes
+The quality of smoothness of the surface can be controlled with the
+.BR \s-2XGL_\%CTX_\%NURBS_\%SURF_\%APPROX (3)\s0,
+.BR \s-2XGL_\%CTX_\%NURBS_\%SURF_\%APPROX_\%VAL_\%U (3)\s0
+and
+.BR \s-2XGL_\%CTX_\%NURBS_\%SURF_\%APPROX_\%VAL_\%V (3)\s0
+attributes.  The first selects the approximation method, and the
+remaining two selects the reference measures used in the approximation of
+the surface.  The minimum and the maximum number of segments used
+to display the surface can be controlled with
+.BR \s-2XGL_\%CTX_\%MIN_\%TESSELLATION (3)\s0
+and
+.BR \s-2XGL_\%CTX_\%MAX_\%TESSELLATION (3)\s0
+attributes.
+.LP
+The trim loops constitute the edges of the \s-1B\s0-spline.  If the
+\s-1B\s0-spline
+is untrimmed, the parametric boundaries constitute the edges.  Edges are
+rendered using current edge attributes.  Individual trim curves may be
+turned on or off by using the \fIcurve\(->trim_curve_vis\fP flag.
+.LP
+The
+.BR \s-2XGL_\%3D_\%CTX_\%SURF_\%FRONT_\%FILL_\%STYLE (3)\s0
+and the
+.BR \s-2XGL_\%3D_\%CTX_\%SURF_\%BACK_\%FILL_\%STYLE (3)\s0
+attributes control the appearance of the interior surface.  If it is
+\s-2XGL_\%SURF_\%FILL_\%SOLID\s0, the interior is filled entirely.  If it is
+\s-2XGL_\%SURF_\%FILL_\%HOLLOW\s0, the surface is rendered as lines along the
+edges.  These lines have the surface color and may be shaded.  If it is
+\s-2XGL_\%SURF_\%FILL_\%EMPTY\s0, then the interior is not drawn.
+.LP
+Optionally, iso-parametric curves and level curves (currently not
+implemented) may be rendered on top of the surface.  Curves are
+rendered using current line attributes.  Also, edges of
+approximating facets may be displayed using current edge attributes.
+The
+.BR \s-2XGL_\%CTX_\%NURBS_\%SURF_\%PARAM_\%STYLE (3)\s0
+attribute controls the appearance of the surface.
+.LP
+.SH "RETURN VALUE"
+.LP 
+Nothing is returned.
+.SH "SEE ALSO"
+.nf
+.BR \s-2XGL_\%CTX_\%NURBS_\%SURF_\%APPROX (3)\s0
+.BR \s-2XGL_\%CTX_\%NURBS_\%SURF_\%APPROX_\%VAL_\%U (3)\s0
+.BR \s-2XGL_\%CTX_\%NURBS_\%SURF_\%APPROX_\%VAL_\%V (3)\s0
+.BR \s-2XGL_\%CTX_\%NURBS_\%SURF_\%PARAM_\%STYLE (3)\s0
+.BR \s-2XGL_\%CTX_\%NURBS_\%SURF_\%ISO_\%CURVE_\%PLACEMENT (3)\s0
+.BR \s-2XGL_\%CTX_\%NURBS_\%SURF_\%ISO_\%CURVE_\%U_\%NUM (3)\s0
+.BR \s-2XGL_\%CTX_\%NURBS_\%SURF_\%ISO_\%CURVE_\%V_\%NUM (3)\s0
+.\" .BR \s-2XGL_CTX_NURBS_SURF_LEVEL_PLANES (3)\s0
+.\" .BR \s-2XGL_CTX_NURBS_SURF_LEVEL_PLANE_NUM (3)\s0
+.BR \s-2XGL_\%CTX_\%MAX_\%TESSELLATION (3)\s0
+.BR \s-2XGL_\%CTX_\%MIN_\%TESSELLATION (3)\s0
+.BR \s-2XGL_\%CTX_\%EDGE_\%AA_\%BLEND_\%EQ (3)\s0
+.BR \s-2XGL_\%CTX_\%EDGE_\%AA_\%FILTER_\%SHAPE (3)\s0
+.BR \s-2XGL_\%CTX_\%EDGE_\%AA_\%FILTER_\%WIDTH (3)\s0
+.BR \s-2XGL_\%CTX_\%EDGE_\%ALT_\%COLOR (3)\s0
+.BR \s-2XGL_\%CTX_\%EDGE_\%CAP (3)\s0
+.BR \s-2XGL_\%CTX_\%EDGE_\%COLOR (3)\s0
+.BR \s-2XGL_\%CTX_\%EDGE_\%JOIN (3)\s0
+.BR \s-2XGL_\%CTX_\%EDGE_\%MITER_\%LIMIT (3)\s0
+.BR \s-2XGL_\%CTX_\%EDGE_\%PATTERN (3)\s0
+.BR \s-2XGL_\%CTX_\%EDGE_\%STYLE (3)\s0
+.BR \s-2XGL_\%CTX_\%EDGE_\%WIDTH_\%SCALE_\%FACTOR (3)\s0
+.so man3/xgl_att_line.so
+.so man3/xgl_att_line_3d.so
+.so man3/xgl_att_surf.so
+.fi
+.SH "NOTES"
+.LP
+The relationship between supported orders and surface approximation
+methods for non-rational surfaces is as follows:
+.sp .5
+.nf
+.Ts
+.B "Order	Supported Approximation Method"
+.sp .5
+1-10	All methods supported
+11-25	\s-2XGL_SURF_CONST_PARAM_SUBDIV_BETWEEN_KNOTS\s0 only
+.Tr
+.fi
+.LP
+Non-rational surfaces of order greater than 25 are not supported.
+.LP
+The relationship between supported orders and surface approximation
+methods for rational surfaces is as follows:
+.sp .5
+.nf
+.Ts
+.B "Order	Supported Approximation Method"
+.sp .5
+1-6	All methods supported
+7-10	\s-2XGL_SURF_CONST_PARAM_SUBDIV_BETWEEN_KNOTS\s0 only
+.Tr
+.fi
+.LP
+Rational surfaces of order greater than 10 are not supported.
+.LP
+The relationship between supported orders and trim curve approximation
+methods for non-rational trim curves is as follows:
+.sp .5
+.nf
+.Ts
+.B "Order	Supported Approximation Method"
+.sp .5
+2-10	All methods supported
+11-15	\s-2XGL_TRIM_CURVE_CONST_PARAM_SUBDIV_BETWEEN_KNOTS\s0 only
+.Tr
+.fi
+.LP
+The relationship between supported orders and trim curve approximation
+methods for rational trim curves is as follows:
+.sp .5
+.nf
+.Ts
+.B "Order	Supported Approximation Method"
+.sp .5
+2-6	All methods supported
+7-15	\s-2XGL_TRIM_CURVE_CONST_PARAM_SUBDIV_BETWEEN_KNOTS\s0 only
+.Tr 
+.fi 
+.LP 
+Trim curves of order greater than 15 are not supported.
+.LP
+Rendering of surfaces of high \s-1U\s0, \s-1V\s0, or trim curve orders (greater
+than 6) is likely to be very slow.
+.LP
+\s-2XGL\s0 currently supports the following point types in
+xgl_nurbs_surface operator:
+.IP
+Xgl_pt_f3d, Xgl_pt_f3h.

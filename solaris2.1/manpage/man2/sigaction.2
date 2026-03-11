@@ -1,0 +1,185 @@
+.\" @(#)sigaction.2 1.22 92/05/21 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.nr X
+.TH sigaction 2 "29 Jul 1991"
+.SH NAME 
+sigaction \- detailed signal management
+.SH SYNOPSIS
+.LP
+.B
+#include <signal.h>
+.LP
+.BI "int sigaction(int " "sig" ,
+.BI "const struct sigaction *" "act" ,
+.if n .ti +5n
+.BI "struct sigaction *" "oact" );
+.SH DESCRIPTION
+.IX "sigaction" "" "\fLsigaction\fP \(em detailed signal management"
+.IX "signal management" "detailed" "" "detailed \(em \fLsigaction\fP"
+.B sigaction(\|)
+allows the calling process to examine or
+specify the action to be taken on delivery of a specific signal.
+(See 
+.BR signal (5)
+for an explanation of general signal concepts.)
+.PP
+\f2sig\f1
+specifies the signal and can be assigned any of the signals specified
+in 
+.BR signal (5)
+except \f4SIGKILL\fP and \f4SIGSTOP\fP.
+.PP
+If the argument \f2act\f1 is not \f4NULL\fP, it points to a structure 
+specifying the new action to be taken when delivering
+\f2sig\f1.
+If the argument \f2oact\f1
+is not \f4NULL\fP, it points to a structure where the action previously associated
+with \f2sig\f1 is to be stored on return from
+.BR sigaction(\|) .
+.PP
+The \f4sigaction\fP structure includes the following members:
+.PP
+.RS
+.nf
+.ta 12n
+.ft 3
+void	(*sa_handler)(\|);
+sigset_t	sa_mask;
+int	sa_flags;
+.ft 1
+.fi
+.RE
+.PP
+\f4sa_handler\f1
+identifies the action to be associated with the specified signal.
+It may take any of the values specified in
+.BR signal (5)
+or that of a user specified signal handler.
+.PP
+\f4sa_mask\f1
+specifies a set of signals to be blocked while the signal handler is
+active.
+On entry to the signal handler, that set of signals is added to
+the set of signals already being blocked when the signal is delivered.
+In addition, the signal that caused the handler to be executed
+will also be blocked, unless the \f4SA_NODEFER\fP flag has been specified.
+\f4SIGSTOP\fP and \f4SIGKILL\fP cannot be blocked
+(the system silently enforces this restriction).
+.PP
+\f4sa_flags\f1
+specifies a set of flags used to modify the delivery of the signal.
+It is formed by a logical
+.SM OR
+of any of the following values:
+.RS
+.TP 20
+\f4SA_ONSTACK\fP
+If set and the signal is caught and an alternate signal stack has been declared with
+.BR sigaltstack (2),
+the signal is delivered to the calling process
+on that stack.
+Otherwise, the signal is delivered on the same stack as the
+main program.
+.TP 20
+\f4SA_RESETHAND\fP
+If set and the signal is caught, the disposition of the signal is reset to
+\f4SIG_DFL\fP
+and the signal will not be blocked on entry to the signal handler
+(\f4SIGILL\fP, \f4SIGTRAP\fP, and \f4SIGPWR\fP cannot be 
+automatically reset when delivered;
+the system silently enforces this restriction).
+.TP 20
+\f4SA_NODEFER\fP
+If set and the signal is caught, the signal will not be automatically blocked by the
+kernel while it is being caught.
+.br
+.ne 5
+.TP 20
+\f4SA_RESTART\fP
+If set and the signal is caught, a function that is interrupted by the
+execution of this signal's handler is transparently
+restarted by the system.
+Otherwise, that function returns an \f4EINTR\fP error.
+.TP 20
+\f4SA_SIGINFO\fP
+If cleared and the signal is caught,
+\f2sig\f1
+is passed as the only argument to the signal-catching function.
+If set and the signal is caught, 
+pending signals of type \f2sig\f1 are 
+reliably queued to the calling process and
+two additional arguments
+are passed to the signal-catching
+function.  If the second argument is not equal to
+\f4NULL\fP, it points to a \f4siginfo_t\f1 structure containing
+the reason why the signal was generated (see
+.BR siginfo (5));
+the third argument points to a \f4ucontext_t\f1 structure
+containing the receiving process's context when
+the signal was delivered (see
+.BR ucontext (5)).
+.TP 20
+\f4SA_NOCLDWAIT\fP
+If set and \f2sig\f1 equals \f4SIGCHLD\fP,
+the system will not create zombie processes when children of the
+calling process exit.
+If the calling process subsequently issues a
+.BR wait (2),
+it blocks until all of the calling process's child processes terminate,
+and then returns a value of \-1 with
+\f4errno\^\f1
+set to
+\f4ECHILD\fP.
+.TP 20
+\f4SA_NOCLDSTOP\fP
+If set and
+\f2sig\^\f1
+equals
+\f4SIGCHLD\fP,
+\f2sig\^\f1
+will not be sent to the calling process when its child processes stop or continue.
+.RE
+.SH "RETURN VALUES"
+On success,
+.B sigaction(\|)
+returns zero.
+On failure, it returns \-1 and sets \f4errno\f1 to indicate the error.
+If
+.B sigaction(\|)
+fails, no new signal handler is installed.
+.SH ERRORS
+.PP
+.B sigaction(\|)
+fails if any of the following is true:
+.TP 15
+\f4EINVAL\fP
+The value of the \f2sig\f1 argument is not a valid signal number or
+is equal to \f4SIGKILL\fP or \f4SIGSTOP\fP.
+.TP
+\f4EFAULT\fP
+\f2act\f1 or \f2oact\f1
+points to an illegal address.
+.SH SEE ALSO
+.BR kill (1),
+.BR intro (2),
+.BR exit (2),
+.BR kill (2),
+.BR pause (2), 
+.BR sigaltstack (2),
+.BR signal (2), 
+.BR sigprocmask (2),
+.BR sigsend (2),
+.BR sigsuspend (2),
+.BR wait (2),
+.BR sigsetops (3C), 
+.BR siginfo (5),
+.BR signal (5),
+.BR ucontext (5)
+.\".SH NOTES
+.\"If the function is reading from or writing to a terminal and the 
+.\"terminal's \f4NOFLSH\fP bit is cleared, data may be flushed
+.\"(see
+.\".BR termio (7)).
+.\"	@(#)sigaction.2	1 of 8/25/88
+.\"	.Ee

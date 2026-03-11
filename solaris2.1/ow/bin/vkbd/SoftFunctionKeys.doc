@@ -1,0 +1,246 @@
+=======================================================================
+	Technical Notes on Soft Function Keys and Virtual Keyboards
+	-----------------------------------------------------------
+
+
+Soft Function Key/Virtual Keyboard Manager Protocol
+---------------------------------------------------
+
+   Atoms:
+
+   _OL_SOFT_KEYS_PROCESS
+   _OL_ENTER_LANG_MODE      
+   _OL_EXIT_LANG_MODE
+   _OL_SHOW_SFK_WIN
+   _OL_SOFTKEY_LABELS
+   _OL_LABEL_HOLDER  
+   _OL_TRANSLATE_KEY
+   _OL_TRANSLATED_KEY
+
+-------------------------------------------------------------------------------
+
+_OL_SOFT_KEYS_PROCESS
+		
+    At server startup time, a copy of the soft key process is fired up.
+This process at startup sets its Window to be the owner of the
+atom _OL_SOFT_KEYS_PROCESS. This selection atom gets used in
+two different instances.
+
+	(1) When the user invokes the "Show Soft Function Keys" another copy of 
+	the soft keys process is fired up , which merely checks if someone owns 
+	the selection atom _OL_SOFT_KEYS_PROCESS. 
+	If someone owns it, 
+		it gets the owners windowid and sends that window a 
+		Client Message of type _OL_SHOW_SFK_WIN and exits. 
+  	If no one owns it,
+		It sets its window to be the owner of the selection atom
+		_OL_SOFT_KEYS_PROCESS and continues on..
+
+	(2) For the application to send other messages like _OL_ENTER_LANG_MODE
+	to the soft keys process window , it needs to have a way of getting the
+	window_id associated with the soft keys process. Since the selection
+ 	atom _OL_SOFT_KEYS_PROCESS is owned by the soft keys process window,
+	the application can request the owner of the selection
+	_OL_SOFT_KEYS_PROCESS and get the window_id associated with the 
+	soft keys process.
+ 	
+
+	Selection Atom 	: 	_OL_SOFT_KEYS_PROCESS
+	Owner		:   	Soft keys process window
+	
+-----------------------------------------------------------------------------
+_OL_ENTER_LANG_MODE :
+
+    It is the duty of the application to inform the soft key process to
+start displaying languages and instruct it to get into the languages
+mode whenever the LANG key is pressed. This is done by sending a client
+message of type _OL_ENTER_LANG_MODE from the application to the soft
+keys process window.  To get the soft keys process window,refer
+to_OL_SOFT_KEYS_PROCESS.
+
+
+   sent as a ClientMessage
+
+ 	AtomType: 	_OL_ENTER_LANG_MODE
+ 	From    : 	Application Window
+ 	To  	:	Soft Keys Window
+ 	When 	: 	When the LANG key is pressed
+ 	Format 	: 	32
+ 	Data 	:       NULL
+  	length  : 	4
+
+-------------------------------------------------------------------------------
+
+_OL_EXIT_LANG_MODE
+
+    Again it is the duty of the application to inform the soft key process
+to get out of the languages mode and start displaying the regular soft
+key labels depending on which application has got the input focus. This
+happens when the application detects that the LANG key has been
+released.  This is done by sending a client message of type
+_OL_EXIT_LANG_MODE from the application to the soft keys process
+window. To get the soft keys process window,refer to the section on
+_OL_SOFT_KEYS_PROCESS.
+
+    sent as a ClientMessage
+
+	AtomType: 	_OL_EXIT_LANG_MODE
+	From	:	Application Window
+	To	:	Soft Keys Window
+	When	: 	When the LANG key is released
+	Format	: 	8
+	Data 	: 	NULL
+	Length	: 	0
+
+
+-----------------------------------------------------------------------------
+
+_OL_SHOW_SFK_WIN:
+
+    This is really a private atom used by the Soft keys process. As
+mentioned in the above _OL_SOFT_KEYS_PROCESS explanation, a Client
+Message of the type _OL_SHOW_SFK_WIN is sent by the second instance of
+the soft keys process to the already existing legitimate soft keys
+process.
+
+  ...sent as Client Message (Private to soft keys process)
+	
+	AtomType:	_OL_SHOW_SFK_WIN
+	From	: 	second instance of soft keys process
+	To	:	first legitimate soft key process window
+	When	: 	When the user invokes "Show Soft Keys " from
+			the window mgr root menu.
+	Format	:	8
+	Data	: 	NULL
+	Length	: 	0
+
+-------------------------------------------------------------------------------
+
+_OL_SOFTKEY_LABELS:
+
+    When an application gets the InputFocus, it is its responsibility to
+notify the soft keys process to change the function key labels.It sends
+a Client Message of type _OL_SOFTKEY_LABELS with its window_id as data
+to the soft keys process window. The window_id of the application is
+passed as data to allow the soft keys process to get the strings the
+application wants to display as function key labels. Refer to
+_OL_SOFT_KEYS_PROCESS to get the window_id of the soft keys process.
+Refer to _OL_LABEL_HOLDER to get the function key labels from the
+application window.
+
+    Similarly, it's the application's obligation to send a Client Message
+of the type _OL_SOFTKEY_LABELS with NULL data when it loses the
+InputFocus.When the soft key process gets this message with NULL data,
+it blanks out this data
+
+
+   sent as Client Message 
+
+	Atomtype: 	_OL_SOFTKEY_LABELS
+	From	: 	Application Window
+	To	: 	Soft Keys Window
+	When	: 	When the application loses or gains InputFocus
+	Format	: 	32
+	Data	: 	window_id of the Application (OR) NULL
+	length	: 	4
+
+-----------------------------------------------------------------------------------
+_OL_LABEL_HOLDER
+
+    This is the name of the Text Property in which the application hangs
+the function key labels  for the soft keys process to read it. This
+property is set on the application window.
+	
+    When the soft keys process receives the _OL_SOFTKEY_LABELS message from
+the application window, it retrieves the application window_id from the
+data associated with the message . The Soft keys process now tries to
+get the string attached to the property _OL_LABEL_HOLDER set on this
+window_id. It is the application's duty to attach the current function
+keylabels on the Textproperty _OL_LABEL_HOLDER in its window. Refer to
+XSetTextProperty() for more details.
+
+
+    Text Property Name
+
+	PropertyName:	_OL_LABEL_HOLDER
+	Owner	    : 	Each application which wants to play the soft keys game
+			needs to have this Text Property set on its window.
+	Data	    :	soft function key labels (Each Function key label is 
+			separated by \n). There should be a minimum of
+		 	12 labels. Function key labels can be blanked  by
+			interfusing empty chars within the string.In the
+			following example, all but the first three function 
+                       	keys will be blanked out.
+			Ex: "Help\nClear\nUnderLine\n\n\n\n\n\n\n\n\n\n"
+
+	Encoding    : 	XA_STRING
+	Format	    : 	8
+	length      : 	Length of the string
+
+-------------------------------------------------------------------------------
+
+_OL_TRANSLATE_KEY :
+
+    When the application receives a keyPress event for the LANG key, it
+sends a Client Message of the type _OL_ENTER_LANG_MODE to the soft key
+window and then redirects all subsequent key board events to the soft
+key window by sending a ClientMessage of type _OL_TRANSLATE_KEY with
+data that includes the xevent->keycode,xevent->type and event->state for 
+each keyboard event.This redirection by the application continues until it
+ receives a KeyRelease on the LANG key.To get the
+soft keys process window, refer to the section on _OL_SOFTKEY_PROCESS
+
+
+	sent as Client Message
+
+	AtomType:	_OL_TRANSLATE_KEY
+	From	:    	Application Window
+	To	: 	Soft Keys Window
+	Format	: 	16
+	Data	:       3 longs.
+		        long[0] = xevent->keycode;        
+			long[1] = xevent->type;
+			long[2] = xevent->state;
+
+
+
+-------------------------------------------------------------------------------
+			
+_OL_TRANSLATED_KEY :
+	
+    A keyboard event is sent back from the soft keys window, for every
+keyboard event sent to it from the application window, after the
+appropriate translation with respect to the current language setting is
+done. This keyboard event is sent as data in a ClientMessage event of
+type _OL_TRANSLATED_KEY. The application should be capable of detecting
+thisClientMessage and deciphering the data associated with the event.
+The data contains the event->ie_code, event->ie_flags, event->ie_flags
+as an array of shorts. The application should fabricate a new event
+with the above initialized in it and pass it on to its event_proc.
+
+
+	Sent as Client Message
+
+	AtomType:	_OL_TRANSLATED_KEY
+	From	: 	Soft Keys Window
+	To	: 	Application Window
+	Format	: 	16
+	Data	: 	3 longs
+			long[0] = xevent->keysym;
+			long[1] = xevent->type;
+			long[2] = xevent->state;
+
+
+
+------------------------------------------------------------------------------
+
+			 Implementation Notes
+			 ====================
+
+In this implementation, X11 ClientMessage events are used to deliver
+messages between client and the Soft Function Key/Virtual Keyboard
+Manager.  
+
+For Documentation on Properties,Atoms and Selections refer to the Inter-Client Communications portion of any X book.
+
+=======================================================================

@@ -1,0 +1,455 @@
+.\" @(#)sort.1 1.25 92/09/14 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.nr X
+.TH sort 1 "14 Sep 1992"
+.SH NAME
+sort \- sort and/or merge files
+.SH SYNOPSIS
+.B sort
+[
+.B \-cmu
+] [
+.BI \-o output
+] [
+.BI \-T " directory"
+] [
+.BI \-y kmem
+]
+.if n .ti +5n
+[
+.BI \-z recsz
+] [
+.B \-dfiMnr
+] [
+.BI \-bt x
+]
+.if t .ti +5n
+[
+.BI + pos1
+[
+.BI \- pos2
+]\|]
+.if n .ti +5n
+[
+.IR filename \|.\|.\|.\|]
+.SH AVAILABILITY
+.LP
+SUNWdoc
+.SH DESCRIPTION
+.IX "sort command" "" "\fLsort\fP \(em sort and/or merge files"
+.IX "files" "sort or merge" "" "sort or merge \(em \fLsort\fP"
+.IX "text processing utilities" "sort and/or merge files" "" "sort and/or merge files \(em \fLsort\fP
+.LP
+The \f3sort\fP command
+sorts
+lines of all the named files together
+and writes the result on
+the standard output.
+The standard input is read if
+.RB ' \- '
+is used as a file name
+or no input-files are named.
+.LP
+Comparisons are based on one or more sort keys extracted
+from each line of input.
+By default, there is one sort key, the entire input line,
+and ordering is lexicographic by bytes in machine
+collating sequence.
+.SH OPTIONS
+.LP
+The following options alter the default behavior:
+.TP 12
+.B \-c
+Check that the input-file is sorted according to the ordering rules;
+give no output unless the file is out of sort.
+.TP
+.B \-m
+Merge only, the input-files are already sorted.
+.TP
+.B \-u
+Unique: suppress all but one in each
+set of lines having equal keys.
+.TP
+.BI \-o output
+The argument given is the name of an output-file
+to use instead of the standard output.
+This file may be the same as one of the inputs.
+There may be optional blanks between
+.B \-o
+and
+.IR output.
+.TP
+.BI \-T " directory"
+The
+.I directory
+argument is the name of a directory in which to place temporary files.
+.TP
+.BI \-y kmem
+The amount of main memory used by
+.B sort
+has a large impact on its performance.
+Sorting a small file in a large amount
+of memory is a waste.
+If this option is omitted,
+.B sort
+begins using a system default memory size,
+and continues to use more space as needed.
+If this option is presented with a value
+.IR kmem ,
+.B sort
+will start using that number of kilobytes of memory,
+unless the administrative minimum or maximum is violated,
+in which case the corresponding extremum will be used.
+Thus,
+.BR \-y 0
+is guaranteed to start with minimum memory.
+By convention,
+.B \-y
+(with no argument) starts with maximum memory.
+.TP
+.BI \-z recsz
+The size of the longest line read is recorded
+in the sort phase so buffers can be allocated
+during the merge phase.
+If the sort phase is omitted via the
+.B \-c
+or
+.B \-m
+options, a popular system default size will be used.
+Lines longer than the buffer size will cause
+.B sort
+to terminate abnormally.
+Supplying the actual number of bytes in the longest line
+to be merged (or some larger value)
+will prevent abnormal termination.
+.LP
+The following options override the default ordering rules.
+.TP 12
+.B \-d
+``Dictionary'' order: only letters, digits, and blanks (spaces and tabs)
+are significant in comparisons.
+.TP
+.B \-f
+Fold lower-case
+letters into upper case.
+.TP
+.B \-i
+Ignore non-printable characters.
+.br
+.ne 5
+.TP
+.B \-M
+Compare as months.
+The first three non-blank characters
+of the field are folded to upper case
+and compared.
+For example, in English the sorting order
+is "\s-1JAN\s0" < "\s-1FEB\s0" < .\|.\|. < "\s-1DEC\s0".
+Invalid fields compare low to "\s-1JAN\s0".
+The
+.B \-M
+option implies the
+.B \-b
+option (see below).
+.TP
+.B \-n
+An initial numeric string,
+consisting of optional blanks, optional minus sign,
+and zero or more digits with optional decimal point,
+is sorted by arithmetic value.
+The
+.B \-n
+option implies the
+.B \-b
+option (see below).
+Note:  The
+.B \-b
+option is only effective when restricted sort key
+specifications are in effect.
+.TP
+.B \-r
+Reverse the sense of comparisons.
+.LP
+When ordering options appear before restricted
+sort key specifications, the requested ordering rules are
+applied globally to all sort keys.
+When attached to a specific sort key (described below),
+the specified ordering options override all global ordering options
+for that key.
+.LP
+The notation
+.BI + pos1
+.BI \- pos2
+restricts a sort key to one beginning at
+.I pos1
+and ending just before
+.IR pos2 .
+The characters at position
+.I pos1
+and just before
+.I pos2
+are included in the sort key (provided that
+.I pos2
+does not precede
+.IR pos1 ).
+A missing
+.BI \- pos2
+means the end of the line.
+.LP
+Specifying
+.I pos1
+and
+.I pos2
+involves the notion of a field,
+a minimal sequence of characters followed
+by a field separator or a new-line.
+By default, the first blank (space or tab) of a sequence of
+blanks acts as the field separator.
+All blanks in a sequence of blanks are considered to be
+part of the next field; for example,
+all blanks at the beginning of a line are considered to be part of
+the first field.
+The treatment of field separators can be altered using the options:
+.TP 12
+.B \-b
+Ignore leading blanks when determining the starting and ending
+positions of a restricted sort key.
+If the
+.B \-b
+option is specified before the first
+.BI + pos1
+argument, it will be applied to all
+.BI + pos1
+arguments.
+Otherwise, the
+.B b
+flag may be attached independently to each
+.BI + pos1
+or
+.BI \- pos2
+argument (see below).
+.TP 12
+.BI \-t x
+Use
+.I x
+as the field separator character;
+.I x
+is not considered to be part of a field
+(although it may be included in a sort key).
+Each occurrence of
+.I x
+is significant
+(for example,
+.I xx
+delimits an empty field).
+.LP
+.I pos1
+and
+.I pos2
+each have the form
+.IB m . n
+optionally followed by one or more of the flags
+.BR bdfinr .
+A starting position specified by
+.BI + m . n
+is interpreted to mean the
+.IR n +1st
+character in the
+.IR m  +1st
+field.
+A missing
+.BI \&. n
+means
+.BR \&. 0,
+indicating the first character of the
+.IR m +1st
+field.
+If the
+.B b
+flag is in effect
+.I n
+is counted from the first non-blank in the
+.IR m +1st
+field;
+\f3+\f2m\f3.\f2\f10\f3b\f1
+refers to the first non-blank character in the
+.IR m +1st
+field.
+.LP
+A last position specified by
+\f3\-\f2m\f3.\f2n\f1
+is interpreted to mean the
+.IR n th
+character (including separators) after the last character of the
+.I m th
+field.
+A missing
+.BI \&. n
+means
+.BR \&. 0,
+indicating the last character of the
+.IR m th
+field.
+If the
+.B b
+flag is in effect
+.I n
+is counted from the last leading blank in the
+.IR m +1st
+field;
+\f3\-\f2m\f3.\f2\f11\f3b\f1
+refers to the first non-blank in the
+.IR m +1st
+field.
+.br
+.ne 5
+.LP
+When there are multiple sort keys, later keys
+are compared only after all earlier keys
+compare equal.
+Lines that otherwise compare equal are ordered
+with all bytes significant.
+.LP
+.SH EXAMPLES
+Sort the contents of
+.I input-file
+with the second field as the sort key:
+.LP
+.RS
+.BI "example% sort +1 \-2 " input-file
+.RE
+.LP
+Sort, in reverse order, the contents of
+.I input-file1
+and
+.IR input-file2 ,
+placing the output in
+.I output-file
+and using the first character of the second field 
+as the sort key:
+.LP
+.RS
+.BI "example% sort \-r \-o " output-file " +1.0 \-1.2 " "input-file1 input-file2"
+.RE
+.LP
+Sort, in reverse order, the contents of
+.I input-file1
+and
+.I input-file2
+using the first non-blank character of the second field 
+as the sort key:
+.LP
+.RS
+.BI "example% sort \-r +1.0b \-1.1b " "input-file1 input-file2"
+.RE
+.LP
+Print the password file,
+.BR passwd (4),
+sorted by the numeric user
+.SM ID
+(the third colon-separated field):
+.LP
+.RS
+.B example% sort \-t: +2n \-3 /etc/passwd
+.RE
+.LP
+Print the lines of the already sorted file
+.IR input-file ,
+suppressing all but the first occurrence of lines
+having the same third field
+(the options
+.B \-um
+with just one input-file make the choice of a unique
+representative from a set of equal lines predictable):
+.LP
+.RS
+.BI "example% sort \-um +2 \-3 " input-file
+.RE
+.SH ENVIRONMENT
+.LP
+If any of the 
+.SB LC_* 
+variables (
+.SB "LC_CTYPE, LC_MESSAGES, LC_TIME, LC_COLLATE, LC_NUMERIC," 
+and 
+.SB LC_MONETARY
+) (see 
+.BR environ (5))
+are not set in the environment, the operational behavior of
+.B sort
+for each corresponding locale category is determined by 
+the value of the 
+.SB LANG
+environment variable.  If
+.SB LC_ALL
+is set, its contents are used to override both the 
+.SB LANG
+and the other
+.SB LC_* 
+variables.  If none of the
+above variables is set in the environment, the "C"  (U.S. style)
+locale determines how
+.B sort
+behaves.
+.TP
+.SB LC_CTYPE
+Determines how 
+.B sort
+handles characters. When 
+.SB LC_CTYPE
+is set to a valid value, 
+.B sort
+can display and handle text and
+filenames containing valid characters for that locale.  
+.B sort 
+can display and handle Extended Unix Code (EUC)
+characters where any individual 
+character can be 1, 2, or 3 bytes wide. 
+.B sort
+can also handle 
+EUC characters of 1, 2, or more column widths. In the 
+"C" locale, only characters from ISO 8859-1 are valid.
+.TP
+.SB LC_MESSAGES
+Determines how diagnostic and informative messages
+are presented. This includes the language and style of the messages,
+and the correct form of affirmative and negative responses.  In
+the "C" locale, the messages are presented in the default form
+found in the program itself (in most cases, U.S. English).
+.TP
+.SB LC_TIME
+Determines how 
+.B sort
+handles date and time formats.  In 
+the "C" locale, date and time handling follows the U.S.
+rules. 
+.SH FILES
+.TP 20
+.B /var/tmp/stm???
+.SH SEE ALSO
+.BR comm (1),
+.BR join (1),
+.BR uniq (1),
+.BR environ (5)
+.SH DIAGNOSTICS
+.LP
+Comments and exits with non-zero status for various
+trouble conditions
+(for example, when input lines are too long),
+and for disorders discovered under the
+.B \-c
+option.
+.SH NOTES
+.LP
+When the last line of an input-file is missing a
+.B new-line
+character,
+.B sort
+appends one, prints a warning message, and continues.
+.LP
+.B sort
+does not guarantee preservation of relative line
+ordering on equal keys.
+.\"	@(#)sort.1	6.3 of 9/2/83
+.\"	.Ee

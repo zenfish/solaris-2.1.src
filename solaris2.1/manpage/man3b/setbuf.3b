@@ -1,0 +1,179 @@
+.\" @(#)setbuf.3b 1.21 92/05/21 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright (c) 1988 Sun Microsystems, Inc. - All Rights Reserved.
+.\"
+.nr X
+.TH setbuf 3B "6 Jun 1991"
+.SH NAME
+setbuf, setbuffer, setlinebuf, setvbuf \- assign buffering to a stream
+.SH SYNOPSIS
+.LP
+.B /usr/ucb/cc
+.RI "[ " "flag" " \|.\|.\|. ] " "file" " \|.\|.\|."
+.LP
+.B
+#include <stdio.h>
+.LP
+.BI "void setbuf(\s-1FILE\s+1 *" "stream" ,
+.BI "char *" "buf" );
+.LP
+.BI "void setbuffer(\s-1FILE\s+1 *" "stream" ,
+.BI "char *" "buf" ,
+.BI "int " "size" );
+.LP
+.BI "int setlinebuf(\s-1FILE\s+1 *" "stream" );
+.LP
+.BI "int setvbuf(\s-1FILE\s+1 *" "stream" ,
+.BI "char *" "buf" ,
+.BI "int " "type" ,
+.BI "int " "size" );
+.SH DESCRIPTION
+setbuf, setbuffer, setlinebuf, setvbuf \- assign buffering to a stream
+.IX "buffering, assign to stream" "setbuf" "" "\(em \fLsetbuf\fP"
+.IX "buffering, assign to stream" "setbuffer" "" "\(em \fLsetbuffer\fP"
+.IX "buffering, assign to stream" "setlinebuf" "" "\(em \fLsetlinebuf\fP"
+.IX "buffering, assign to stream" "setvbuf" "" "\(em \fLsetvbuf\fP"
+The three types of buffering available are unbuffered, block buffered,
+and line buffered.
+When an output stream is unbuffered, information appears on the
+destination file or terminal as soon as written;
+when it is block buffered many characters are saved up and written as a block;
+when it is line buffered characters are saved up until a
+.SM NEWLINE
+is encountered or input is read from
+.BR stdin .
+.B fflush(\|)
+(see
+.BR fclose (3S))
+may be used to force the block out early.
+Normally all files are block buffered.
+A buffer is obtained from
+.BR malloc (3C)
+upon the first
+.B getc(\|)
+or
+.BR putc (3S)
+on the file.
+If the standard stream
+.B stdout
+refers to a terminal it is line buffered.
+The standard stream
+.B stderr
+is unbuffered by default.
+.LP
+.B setbuf(\|)
+can be used after a stream has been opened but before it is read or written.
+It causes the array pointed to by
+.I buf
+to be used instead of an automatically allocated buffer.  If
+.I buf
+is the
+.SB NULL
+pointer, input/output will be completely unbuffered.
+A manifest constant
+.BR \s-1BUFSIZ\s+1 ,
+defined in the
+\f4<stdio.h>\f1
+header,
+tells how big an array is needed:
+.IP
+\f4char\f1
+\f4buf[\s-1BUFSIZ\s0];\f1
+.LP
+.BR setbuffer(\|) ,
+an alternate form of
+.BR setbuf(\|) ,
+can be used after a stream has been opened but before it is read or written.
+It uses the character array
+.I buf
+whose size is determined by the
+.I size
+argument instead of an automatically allocated buffer.  If
+.I buf
+is the
+.SB NULL
+pointer, input/output will be completely unbuffered.
+.br
+.ne 10
+.LP
+.B setvbuf(\|)
+can be used after a stream has been opened
+but before it is read or written.
+.I type
+determines how
+stream
+will be buffered.  Legal values for
+.I type
+(defined in
+\f4<stdio.h>\f1)
+are:
+.RS
+.TP .85i
+.SB _IOFBF
+fully buffers the input/output.
+.TP
+.SB _IOLBF
+line buffers the output;
+the buffer will be flushed when a
+.SM NEWLINE
+is written, the buffer is full, or input is requested.
+.TP
+.SB _IONBF\fP
+completely unbuffers the input/output.
+.RE
+.LP
+If
+.I buf
+is not the
+.SB NULL
+pointer, the array it points to
+will be used for buffering, instead of an automatically allocated
+buffer.
+.I size
+specifies the size of the buffer to be used.
+.LP
+.B setlinebuf(\|)
+is used to change the buffering on a stream
+from block buffered or unbuffered to line buffered.
+Unlike
+.BR setbuf\(\|) ,
+.BR setbuffer(\|) ,
+and
+.BR setvbuf(\|) ,
+it can be used at any time that the stream is active.
+.LP
+A stream can be changed from unbuffered or line buffered to block buffered
+by using
+.B freopen(\|)
+(see
+.BR fopen (3S)).
+A stream can be changed from block buffered or line buffered to unbuffered
+by using
+.B freopen(\|)
+followed by
+.B setbuf(\|)
+with a buffer argument of
+.BR \s-1NULL\s+1 .
+.SH NOTES
+A common source of error is allocating buffer space
+as an \*(lqautomatic\*(rq variable in a code block, and then
+failing to close the stream in the same block.
+.SH "RETURN VALUES"
+If an illegal value for
+.I type
+or
+.I size
+is provided,
+.B setvbuf(\|)
+returns a non-zero value.
+Otherwise, the value returned will be zero.
+.SH "SEE ALSO"
+.BR fclose (3S),
+.BR fopen (3S),
+.BR fread (3S),
+.BR getc (3S),
+.BR malloc (3C),
+.BR printf (3S),
+.BR putc (3S),
+.BR puts (3S),
+.BR setbuf (3S)

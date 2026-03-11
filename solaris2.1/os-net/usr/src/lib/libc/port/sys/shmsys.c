@@ -1,0 +1,81 @@
+/*	Copyright (c) 1988 AT&T	*/
+/*	  All Rights Reserved  	*/
+
+/*	THIS IS UNPUBLISHED PROPRIETARY SOURCE CODE OF AT&T	*/
+/*	The copyright notice above does not evidence any   	*/
+/*	actual or intended publication of such source code.	*/
+
+#ident	"@(#)shmsys.c	1.8	92/07/14 SMI"	/* SVr4.0 1.7.1.5	*/
+
+#ifdef __STDC__
+	#pragma weak shmat = _shmat
+	#pragma weak shmctl = _shmctl
+	#pragma weak shmdt = _shmdt
+	#pragma weak shmget = _shmget
+#endif
+#include	"synonyms.h"
+#include	<sys/types.h>
+#include	<sys/ipc.h>
+#include	<sys/shm.h>
+#include	<sys/syscall.h>
+
+
+#define	SHMAT	0
+#define	SHMCTL	1
+#define	SHMDT	2
+#define	SHMGET	3
+
+extern long syscall();
+
+VOID *
+shmat(shmid, shmaddr, shmflg)
+int shmid;
+VOID *shmaddr;
+int shmflg;
+{
+	return((char *)syscall(SYS_shmsys, SHMAT, shmid, shmaddr, shmflg));
+}
+
+#ifdef __STDC__
+
+	#include "stdarg.h"
+
+	int
+	shmctl(int shmid, int cmd, ...)
+	{
+		struct shmid_ds *buf;
+		va_list ap;
+
+		va_start(ap, cmd);
+		buf = va_arg(ap, struct shmid_ds *);
+		va_end(ap);
+
+		return(syscall(SYS_shmsys, SHMCTL, shmid, cmd, buf));
+	}
+
+#else	/* pre-ANSI version */
+
+	int
+	shmctl(shmid, cmd, buf)
+	int shmid, cmd;
+	struct shmid_ds *buf;
+	{
+		return(syscall(SYS_shmsys, SHMCTL, shmid, cmd, buf));
+	}
+
+#endif	/* __STDC__ */
+
+int
+shmdt(shmaddr)
+char *shmaddr;
+{
+	return(syscall(SYS_shmsys, SHMDT, shmaddr));
+}
+
+int
+shmget(key, size, shmflg)
+key_t key;
+int size, shmflg;
+{
+	return(syscall(SYS_shmsys, SHMGET, key, size, shmflg));
+}

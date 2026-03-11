@@ -1,0 +1,151 @@
+.\" @(#)scsi_dmaget.9f 1.19 92/09/17 SMI; from _source_
+.TH scsi_dmaget 9F "17 Sep 1992"
+.SH NAME
+scsi_dmaget, scsi_dmafree \- SCSI dma utility routines
+.SH SYNOPSIS
+.B #include <sys/scsi/scsi.h>
+.LP
+.BI "struct scsi_pkt \0*scsi_dmaget(struct scsi_pkt *" pkt ,
+.BI "opaque_t\0" dmatoken ,
+.if t .ti +5n
+.BI "int\0 (*" callback ")(void));"
+.\".LP
+.\".BI "struct scsi_pkt\0*scsi_std_dmaget(struct scsi_pkt *" pkt\c
+.\".BI ", opaque_t " dmatoken ",
+.\".BI "\tint (*" callback ")());"
+.LP
+.BI "void\0scsi_dmafree(struct scsi_pkt *" pkt ");"
+.\".LP
+.\".BI "void\0scsi_std_dmafree(struct scsi_pkt *" pkt ");"
+.SH ARGUMENTS 
+.TP 10
+.I "pkt" 
+A pointer to a
+.BR scsi_pkt (9S)
+structure. 
+.TP 
+.I "dmatoken"
+Pointer to an implementation dependent object 
+.TP 
+.I "callback"
+Pointer to a callback function, or 
+.SB NULL_FUNC 
+or 
+.SB SLEEP_FUNC.
+.SH "INTERFACE LEVEL"
+.LP
+SPARC architecture specific (SPARC DDI).
+.SH DESCRIPTION
+.IX "SCSI dma utility routines" "scsi_dmaget" "" "\(em \fLscsi_dmaget\fP"
+.\".IX "SCSI dma utility routines" "scsi_std_dmaget" "" "\(em \fLscsi_std_dmaget\fP"
+.IX "SCSI dma utility routines" "scsi_dmafree" "" "\(em \fLscsi_dmafree\fP"
+.\".IX "SCSI dma utility routines" "scsi_dma_std_dmafree" "" "\(em \fLscsi_std_dmafree\fP"
+.LP
+.B scsi_dmaget(\|)
+allocates
+.SM DMA
+resources for an already allocated
+.SM SCSI
+packet.
+.I pkt
+is a pointer to the previously allocated
+.SM SCSI
+packet (see
+.BR scsi_pktalloc (9F)).
+.LP
+.I dmatoken
+is a pointer to an implementation dependent object which defines the length, direction,
+and address of the data transfer associated with this
+.SM SCSI
+packet (command). The
+.I dmatoken
+must be a pointer to a 
+.BR buf (9S)
+structure.
+If
+.I dmatoken
+is
+.SB NULL\c
+, no resources are allocated.
+.LP
+.I callback
+indicates what
+.B scsi_dmaget(\|)
+should do when
+.SM DMA
+resources are not available:
+.RS 3
+.TP 15
+.SB NULL_FUNC
+Do not wait for resources. Return a
+null pointer.
+.TP
+.SB SLEEP_FUNC
+Wait indefinitely for resources.
+.TP
+Other Values
+.I callback
+points to a function which is called when resources may become available.
+.I callback
+.B must
+return either
+.B 0
+(indicating that it attempted to allocate
+a
+.SM DMA
+mapping but failed to do so again), in which case
+it is put back on a list to be called again later, or
+.B 1
+indicating either success
+in allocating
+.SM DMA
+resources or indicating that it no longer
+cares for a retry.
+.RE
+.LP
+.B scsi_dmafree(\|)
+frees the
+.SM DMA
+resources associated with the
+.SM SCSI
+packet. The 
+packet itself remains allocated.
+.\".LP
+.\".B scsi_std_dmaget(\|)
+.\"and
+.\".B scsi_std_dmafree(\|)
+.\"are default dma resource allocator and deallocator routines
+.\"for host adapter drivers
+.\"that have no need to provide their own routines.
+.SH "RETURN VALUES"
+.LP
+.B scsi_dmaget(\|)
+returns a pointer to a
+.B scsi_pkt
+on success.
+It returns 
+.SB NULL
+if resources are not available.
+.SH "CONTEXT"
+.LP
+.B scsi_dmaget(\|)
+.\"and
+.\".B scsi_std_dmaget(\|)
+can be called from user or interrupt context except when
+.I callback
+is set to a value other than
+.SB NULL_FUNC,
+in which case it can be called from user context only.
+.LP
+.B scsi_dmafree(\|)
+.\"and
+.\".B scsi_std_dmafree(\|)
+can be called from user or interrupt context.
+.SH SEE ALSO
+.BR scsi_pktalloc (9F),
+.BR scsi_pktfree (9F),
+.BR scsi_resalloc (9F),
+.BR scsi_resfree (9F),
+.BR scsi_pkt (9S)
+.LP
+.TZ DRIVER

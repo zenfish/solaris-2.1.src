@@ -1,0 +1,153 @@
+.\" @(#)kill.2 1.23 92/09/18 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.nr X
+.TH kill 2 "17 Dec 1991"
+.SH NAME
+kill \- send a signal to a process or a group of processes
+.SH SYNOPSIS
+.LP
+.nf
+.ft 3
+#include <sys/types.h>
+#include <signal.h>
+.ft
+.fi
+.LP
+.BI "int kill(pid_t " "pid" ,
+.BI "int " "sig" );
+.SH DESCRIPTION
+.IX "kill" "" "\fLkill\fP \(em send a signal to a process or a group of processes"
+.IX "processes" "send a signal to a process or a group of processes" "" "send a signal to a process or a group of processes \(em \fLkill\fP"
+.B kill(\|)
+sends a signal
+to a process or a group of processes.
+The process or group of
+processes to which the signal is to be sent is specified by
+.IR pid .
+The signal that is to be sent is specified by
+.I sig\^
+and is either one from the list given in
+.BR signal
+(see
+.BR signal (5)),
+or 0.
+If
+.I sig\^
+is 0 (the null signal), error checking is performed but no signal is
+actually sent.
+This can be used to check the validity of
+.IR pid .
+.PP
+The real or effective user
+.SM ID
+of the sending process must match the real or saved
+(from
+.BR exec (2))
+user
+.SM ID
+of the receiving process unless the effective user
+.SM ID
+of the sending process is super-user, (see
+.BR intro (2)),
+or 
+\f2sig\f1 is \f4SIGCONT\fP and the sending process has the same session
+.SM ID
+as the receiving process.
+.PP
+If
+.I pid\^
+is greater than 0,
+.I sig\^
+will be sent to the process whose process
+.SM ID
+is equal to 
+.IR pid .
+.PP
+If
+.I pid\^
+is negative but not \f4(pid_t)\-1\fP,
+.I sig\^
+will be sent to all processes whose process group
+.SM ID
+is equal to the absolute value of
+.I pid
+and for which the process has permission to send a signal.
+.PP
+If
+.I pid\^
+is \f40\fP,
+.I sig\^
+will be sent to all processes excluding
+special processes (see
+.BR intro (2))
+whose process group
+.SM ID
+is equal to the process group
+.SM ID
+of the sender.
+.PP
+If
+.I pid\^
+is \f4(pid_t)\-1\fP and the effective user
+.SM ID
+of the sender is not super-user,
+.I sig\^
+will be sent to all processes excluding
+special processes whose real user
+.SM ID
+is equal to the effective user
+.SM ID
+of the sender.
+.PP
+If
+.I pid\^
+is \f4(pid_t)\-1\fP and the effective user
+.SM ID
+of the sender is super-user,
+.I sig\^
+will be sent to all processes excluding
+special processes.
+.SH "RETURN VALUES"
+Upon successful completion, a value of 0 is returned.
+Otherwise, a value of \-1 is returned and
+\f4errno\fP
+is set to indicate the error.
+.SH ERRORS
+.PP
+.B kill(\|)
+will fail and no signal will be sent if one or more of the following are true:
+.TP 15
+\f4EINVAL\fP
+.I sig\^
+is not a valid signal number.
+.TP
+\f4EPERM\fP
+\f2sig\f1 is \f4SIGKILL\fP and \f2pid\f1 is \f4(pid_t)1\fP
+(that is, the calling process does not have permission to send
+the signal to any of the processes specified by \f2pid\fP).
+.TP
+\f4EPERM\fP
+The effective user of the calling process
+does not match the real or saved user and is not super-user,
+and the calling process is not sending \f4SIGCONT\fP to
+a process that shares the same session \s-1ID\s0.
+.TP
+\f4ESRCH\fP
+No process or process group can be found corresponding to that specified by
+.IR pid .
+.SH SEE ALSO
+.BR kill (1),
+.BR intro (2),
+.BR getpid (2),
+.BR getsid (2),
+.BR setpgrp (2),
+.BR sigaction (2),
+.BR signal (2),
+.BR signal (5),
+.BR sigsend (2)
+.SH NOTES
+.BR sigsend (2)
+is a more versatile way to send signals to processes.
+.\"	@(#)kill.2	6.2 of 9/6/83
+.\"	.Ee

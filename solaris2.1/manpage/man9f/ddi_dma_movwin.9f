@@ -1,0 +1,146 @@
+.\" @(#)ddi_dma_movwin.9f 1.1	91/11/07
+.TH ddi_dma_movwin 9F "13 Sep 1992"
+.SH NAME
+ddi_dma_movwin \- shift current DMA window
+.SH SYNOPSIS
+.LP
+.nf
+.ft 3
+#include <sys/ddi.h>
+.br
+#include <sys/sunddi.h>
+.sp .5v
+.BI "int\0ddi_dma_movwin(ddi_dma_handle_t " handle ", off_t " *offp ", u_int " *lenp\c
+.BI ","
+.BI "\tddi_dma_cookie_t " *cookiep );
+.ft 1
+.fi
+.LP
+.SH ARGUMENTS
+.TP 15
+.I handle
+The
+.SM DMA
+handle
+filled in by a call to
+.BR ddi_dma_setup (9F).
+.TP 15
+.I offp
+A pointer to an offset to set the
+.SM DMA
+window to.
+Upon a successful return, it will be filled in with the new
+offset from the beginning of the object resources are allocated for.
+.TP 15
+.I lenp
+A pointer to a value which must either be the current size of the
+.SM DMA
+window (as known from a call to
+.BR ddi_dma_curwin (9F)
+or from a previous call to
+.BR ddi_dma_movwin(\) ).
+Upon a successful return, it will be filled in with the
+size, in bytes, of the current window.
+.TP 15
+.I cookiep
+A pointer to a
+.SM DMA
+cookie
+(see
+.BR ddi_dma_cookie (9S)).
+Upon a successful return,
+cookiep
+is filled in just as if an implicit
+.BR ddi_dma_htoc (9F)
+had been made.
+.SH "INTERFACE LEVEL"
+.LP
+SPARC architecture specific (SPARC DDI).
+.SH DESCRIPTION
+.IX "DDI direct memory access services" "shift current DMA window" "" "shift current DMA window \(em \fLddi_dma_movwin\fP"
+.LP
+.BR ddi_dma_movwin (\|)
+shifts the current
+.SM DMA
+window. If a
+.SM DMA
+request allows the sytem to allocate resources for less than the entire object by
+setting the
+.SB DDI_DMA_PARTIAL
+flag in the
+.BR ddi_dma_req (9S)
+structure, the current
+.SM DMA
+window can be shifted by a call to
+.BR ddi_dma_movwin (\|).
+.LP
+The caller must first determine the current
+.SM DMA
+window size by
+a call to
+.BR ddi_dma_curwin (9F).
+Using the current offset and size of the window thus retrieved, the caller of
+.B ddi_dma_movwin(\|)
+may change the window onto the
+object by changing the
+offset by a value which is some multiple of the size of the
+.SM DMA
+window.
+.LP
+.B ddi_dma_movwin(\|)
+takes care of underlying resource synchronizations required to 
+.I shift
+the
+window. However if you want to
+.I access
+the data prior or after 
+moving the window, further synchronizations using
+.BR ddi_dma_sync (9F)
+are required,
+.LP
+This function is normally called from an interrupt routine.
+The first invocation of the
+.SM DMA
+engine is done from the driver. All subsequent invocations of the
+.SM DMA
+engine are done from the interrupt routine.  The interrupt routine
+checks to see if the request has been completed. If it has, it returns
+without invoking another
+.SM DMA
+transfer. Otherwise it calls
+.B ddi_dma_movwin(\|)
+to shift the current window
+and starts another
+.SM DMA
+transfer.
+.SH "RETURN VALUES"
+.LP
+.BR ddi_dma_movwin (\|)
+returns:
+.LP
+.RS
+.TP 15
+.SB DDI_SUCCESS
+The current length and offset are legal and have been set.
+.TP
+.SB DDI_FAILURE
+Otherwise.
+.RE
+.SH "CONTEXT"
+.LP
+.BR ddi_dma_movwin (\|)
+can be called from user or interrupt context.
+.SH "SEE ALSO"
+.BR ddi_dma_curwin (9F),
+.BR ddi_dma_htoc (9F),
+.BR ddi_dma_setup (9F),
+.BR ddi_dma_sync (9F),
+.BR ddi_dma_cookie (9S),
+.BR ddi_dma_req (9S)
+.LP
+.TZ DRIVER
+.SH WARNINGS
+.LP
+The caller must guarantee, that the resources used by the object,
+are inactive prior
+to calling this function.

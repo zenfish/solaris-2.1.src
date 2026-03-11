@@ -1,0 +1,193 @@
+#!/bin/sh
+psh "$@" << '%EOF'
+% Start the TNT package:
+{
+    /NeWS 3 0 findpackage beginpackage
+    /TNTCore 3 0 findpackage beginpackage
+    /TNT 3 0 findpackage beginpackage
+} stopped {
+    (The TNT package could not be opened correctly.\n) print
+    (Check with your local administrator.\n) print
+    quit
+} if
+
+% First see whether there will be any joy in Mudville:
+IncludeDemos? not {
+    (/demo methods have been removed from your TNT classes to save space.\n) print
+    (\tTo get them back add the line "systemdict /IncludeDemos? true put"\n) print
+    (\tto your ~/.startup.ps file, and restart OpenWindows.\n) print
+    quit
+} if
+
+% List all the classes that have /demo methods
+/Classes [
+
+    % Infrastructure demos
+    (Region)
+    (BorderBag)
+
+    % OPEN LOOK component demos -- roughly ordered most complex -> most simple
+    % This way the simple ones will obscure the complex ones, and be played
+    % with first. 
+
+    (CheckBoxes)
+    (Settings)
+    (ScrollList)
+    (Notice)
+    (VScrollbar)
+    (HScrollbar)
+    (VGauge)
+    (HGauge)
+    (VSlider)
+    (HSlider)
+    (NumericField)
+    (TextField)
+    (Menu)
+    (Label)
+    (MenuButtons)
+    (Buttons)
+    (BaseWindow)
+    (PopupWindow)
+] def
+
+growabledict 
+begin
+% Now show the demo methods.
+% Keep a reference to each window in the RefDict, so I can undef them to make 
+% them go away and clean up when destroy is called
+
+% Build the panel for the controls to use:
+
+    /panel /Spaced framebuffer /new ClassPanel send def
+
+    /Demos /Grid framebuffer /new ClassSettings send def
+    Classes /setitemlist Demos send
+    [true 5 4 ] /setlayoutparameters Demos send
+    /NonExclusive /setchoicemode Demos send
+    /RefDict growabledict /promote Demos send
+
+    /DEMOS Demos /addclient panel send
+
+% Set up the notifier for all the settings to convert the item in the setting
+% to the class, call the demo method and keep a reference to it.  If the
+% setting is notifying and it is not chosen then remove the reference to
+% the instance of ClassBaseWindow that contains the demo and it goes away
+
+    { % [item-index boolean]
+	exch aload pop
+	{	 % instance(class(ClassSettings)) item-index
+	    dup /item 3 index send  % instance(class(ClassSettings))
+	    % item-index item
+	    (Class) exch append
+	    cvx exec		    % ii instance(class(Class"item"))
+	    /demo exch send pop     % instance(class(ClassSettings)) item-index
+	    	    	    	    %instance (ClassSetting))
+    	    	    		    % instance(ClassWindow))
+
+% Keep a refence to the Demo setting and the item index of the setting that
+% corresponds to me.  This way when the demo quits it can tell the correct
+% setting to unchoose itself.
+
+	    /DemoItem 2 index /promote 3 index send
+	    /DemoRef 3 index /promote 3 index send
+	    dup /ClassName exch send /ClassPopupWindow eq {
+		/close {
+		    /value DemoRef send
+		    dup
+		    /DemoItem self send dup 4 1 roll arrayindex
+		    {
+			arraydelete
+		    } if
+		    /setvalue DemoRef send
+		    /RefDict DemoRef send
+		    exch undef
+		    /close super send
+		} 
+	    } {
+		/QuitFromUser {
+		    /value DemoRef send
+		    dup
+		    /DemoItem self send dup 4 1 roll arrayindex
+		    {
+			arraydelete
+		    } if
+		    /setvalue DemoRef send
+		    /RefDict DemoRef send
+		    exch undef
+		    /QuitFromUser super send
+		}
+	    } ifelse
+	    /installmethod 3 index send
+	    /RefDict 4 -1 roll send 3 -2 roll put
+	} {
+	    exch /RefDict exch send exch % dict n
+	    % always do the following before destroying a window
+	    % from an event manager other than it's own:
+	    2 copy get /deactivate exch send pause
+	    % now that it is done...
+	    undef
+	} ifelse
+    } /setnotifier Demos send
+
+
+
+
+% Build the window and put the settings in the middle
+
+    /win panel framebuffer /new ClassBaseWindow send def
+
+    {
+	/size eq {
+	    64 64
+	} {
+	    gsave
+		/Times-Bold findfont 28 scalefont setfont
+		2 40 moveto 1 setgray (TNT) show
+		4 38 moveto 0 setgray (TNT) show
+		3 39 moveto BG setcolor (TNT) show
+		3 15 57 15 rectpath 1 0 0 rgbcolor setcolor fill
+		3 15 moveto
+		0 15 rlineto 57 0 rlineto 1 setgray stroke
+		3 15 moveto 57 0 rlineto 0 15 rlineto 0 setgray stroke
+		3 17 moveto
+		1 1 1 rgbcolor setcolor
+		/Hershey-Script-Narrow findfont 18 scalefont setfont
+		(Sampler) show
+		1 2 rmoveto 
+		0 -10 rlineto
+		-40 0 rlineto
+		currentpoint
+		stroke
+		moveto
+		1 1 0 rgbcolor setcolor
+		currentpoint
+		2 copy
+		-3 0 rlineto
+		moveto
+		-3 2 rlineto
+		moveto
+		-3 -2 rlineto
+		stroke
+	    grestore
+	} ifelse
+    } /seticonimage win send
+
+
+    (TNT Sampler) /setlabel win send
+
+    /destroy {
+	RefDict cleanoutdict
+	/destroy super send
+    } /installmethod Demos send
+
+    /place win send
+    /new ClassEventMgr send
+    /activate win send
+    /map win send
+    win
+end 
+/win exch def
+newprocessgroup currentfile closefile
+%EOF
+
+

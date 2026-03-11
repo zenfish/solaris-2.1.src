@@ -1,0 +1,172 @@
+.\" @(#)xgl_inquire.3 2.17 92/10/22 SMI;
+.so man3/xgl.macs
+.TH xgl_inquire 3 "7 December 1992" "XGL Release 3.0" "XGL Graphics Library"
+.SH NAME
+xgl_inquire \- inquires the acceleration features underlying a window
+.SH SYNOPSIS
+.nr F1 \w'Xgl_obj_desc     'u
+.nr F2 \w'*desc );      'u
+.ta .25i +\n(F1u +\n(F2u
+.B "#include\ <xgl/xgl.h>"
+.LP
+.nf
+.IP \fBXgl_inquire*\fP 13
+.B xgl_inquire (
+.B	Xgl_sys_state	sys_state,
+.B	Xgl_obj_desc	*desc );
+.fi
+.SH DESCRIPTION
+.\" indexing
+.IX xgl_inquire
+.IX Operator xgl_inquire
+.IX Object xgl_inquire
+.\" also index on other Primary index terms
+.LP
+.SS Purpose
+.LP
+This operator inquires into the acceleration features underlying a
+particular window.
+\s-1XGL\s0 accelerates a primitive if some portion of the geometry
+that defines the primitive is processed by accelerating hardware. 
+Acceleration includes geometric transformations and clipping
+as well as actual rendering.
+The
+.BR xgl_open (3)
+operator must be called prior to calling this operator.
+.LP
+.SS Parameters
+.IP \fIsys_state\fP
+The handle to system state information for this \s-1XGL\s0
+session.
+Use the value returned by the call to
+.BR xgl_\%open (3) .
+.IP
+For more detailed information about this value, see
+.BR \s-2XGL_\%SYS_\%STATE (3)\s0
+and its corresponding man pages.
+.IP \fIdesc\fP
+The application must fill in this parameter with the appropriate
+window information before calling this function.
+.LP
+.SS Returned Information
+The function returns a pointer to a structure of type Xgl_inquire,
+allocated by \s-1XGL\s0.
+It is the responsibility of the application
+program to free the memory allocated by this function call when the 
+returned information is no longer needed.
+The structure returned contains,
+in the following fields, information about the
+frame buffer underlying the window:
+.RS
+.TP
+\fIname\fP
+The \s-1XGL\s0 name of the frame buffer underlying the window. 
+.\" The currently defined names are:
+.\" .in +.25i
+.\" .nf
+.\" Sun:color-8 \(em  an 8-bit unaccelerated frame buffer
+.\" Sun:color-24 \(em a 24-bit unaccelerated frame buffer
+.\" Sun:GX \(em the GX/cgsix
+.\" Sun:GS \(em a 24-bit accelerated frame buffer (the GS/cgtwelve)
+.\" Sun:GT \(em a 24-bit high-performance accelerated frame buffer (the GT/dlx)
+.\" .fi
+.\" .in -.25i
+.TP
+\fIdga_flag (direct graphics access)\fP
+If this field is \s-2TRUE\s0, \s-1XGL\s0 does direct graphics access to
+render pixels into the frame buffer underlying the window. 
+If it is \s-2FALSE\s0, \s-1XGL\s0 uses either the \s-1PEX\s0 or Xlib
+protocol to render pixels.
+.TP
+\fIcolor_type\fP
+A structure with 2 bit fields that specify the color type accelerated by the
+frame buffer underlying the window.
+If \fIindex\fP is \s-2TRUE\s0, the frame
+buffer accelerates the \s-2XGL_COLOR_INDEX\s0 color model.  
+If \fIrgb\fP is \s-2TRUE\s0, the frame buffer accelerates
+the \s-2XGL_COLOR_RGB\s0 color model.  
+.TP
+\fIdepth\fP
+The depth of the frame buffer underlying the window.
+.TP
+\fIwidth and height\fP
+The width and height of the frame buffer in pixel coordinates.
+.TP
+\fImaximum_buffer\fP
+The maximum number of buffers available from the frame
+buffer underlying the window. 
+A value of 2 means the application might be able to do double buffering.
+.TP
+\fIdb_buffer_is_copy\fP
+If this field is \s-2TRUE\s0, the underlying hardware device performs
+double buffering by copying pixels from the draw (hidden) buffer
+to the display buffer.
+.TP
+\fIpt_type\fP
+A structure of bit fields whose values are the pt_types supported by the
+frame buffer. 
+The bit fields are:
+.in +.05i
+.nf
+\fIpt_dim_2d\fP, if \s-2TRUE\s0 means the frame buffer can accelerate \s-12D\s0 coordinates
+\fIpt_dim_3d\fP, if \s-2TRUE\s0 means the frame buffer can accelerate \s-13D\s0 coordinates
+\fIpt_type_int\fP, if \s-2TRUE\s0 means the frame buffer can accelerate integer coordinates
+\fIpt_type_float\fP, if \s-2TRUE\s0 means the frame buffer can accelerate float coordinates
+.\" \fIpt_type_binary\fP, if \s-2TRUE\s0 means the frame buffer can accelerate binary or fract
+point types.
+.fi
+.in -.05i
+.TP
+\fIhlhsr_mode\fP
+Indicates whether the frame buffer underlying the window
+directly supports a \fIz\fP-buffer and \fIz\fP-buffer rendering. 
+If this value is \s-2XGL_\%HLHSR_\%Z_\%BUFFER\s0, the frame buffer
+accelerates \fIz\fP-buffer rendering. 
+If this value is \s-2XGL_HLHSR_NONE\s0, the frame buffer
+does not support accelerated \fIz\fP-buffer rendering,
+and the \fIz\fP-buffer is supported in the host.
+.LP
+\fIpicking\fP
+.br
+\fIdouble_buffer\fP
+.br
+\fIindexed_color\fP
+.br
+\fItrue_color\fP
+.br
+\fIdepth_cueing\fP
+.br
+\fIlighting\fP
+.br
+\fIshading\fP
+.br
+\fIhlhsr\fP
+.br
+\fIantialiasing\fP
+.IP
+Depending on the underlying hardware accelerator, if any, these fields
+will be set to \s-2XGL_\%INQ_\%NOT_\%SUPPORTED\s0 if the functionality is not
+supported, \s-2XGL_\%INQ_\%SOFTWARE\s0 if the support is done through software
+emulation, and \s-2XGL_\%INQ_\%HARDWARE\s0 if hardware acceleration is provided.
+.TP
+\fIstereo\fP
+This boolean indicates whether or not the device underlying the window 
+has hardware support for stereo.
+Please refer to
+.BR \s-2XGL_\%WIN_\%RAS_\%STEREO_\%MODE (3)\s0
+for more information on hardware stereo support.
+.RE
+.LP
+.SH "SEE ALSO"
+.nf
+.BR xgl_\%object_\%create (3)
+.BR xgl_\%open (3)
+.fi
+.LP
+.nf
+.BR \s-2XGL_\%3D_\%CTX_\%HLHSR_\%MODE (3)\s0
+.BR \s-2XGL_\%SYS_\%STATE (3)\s0
+.BR \s-2XGL_\%WIN_\%RAS_\%BUFFERS_\%ALLOCATED (3)\s0
+.BR \s-2XGL_\%WIN_\%RAS_\%BUFFERS_\%REQUESTED (3)\s0
+.BR \s-2XGL_\%WIN_\%RAS_\%STEREO_\%MODE (3)\s0
+.fi

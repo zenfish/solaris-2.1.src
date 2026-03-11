@@ -1,0 +1,247 @@
+.\" @(#)XGL_WIN_RAS.3 2.16 92/10/22 SMI;
+.so man3/xgl.macs
+.TH XGL_WIN_RAS 3  "7 December 1992" "XGL Release 3.0" "XGL Graphics Library"
+.SH NAME
+XGL_WIN_RAS \- a Window Raster Device object
+.LP
+.SH OVERVIEW
+.\" indexing
+.IX xgl_object_create
+.IX Operator xgl_object_create
+.IX XGL_WIN_RAS
+.IX Object XGL_WIN_RAS
+.IX Raster XGL_WIN_RAS
+.IX Device XGL_WIN_RAS
+.LP
+\s-2XGL_WIN_RAS\s0 is the type of an object representing
+a Window Raster Device.
+It is used as the \fItype\fP parameter value for
+.BR xgl_\%object_\%create (3) .
+.LP
+A specific Device object is the Window Raster Device,
+which draws into \fIpixels\fP that are stored in a 
+\fIwindow\fP on a graphics frame buffer managed by
+a window system. 
+These pixels are visible to the operator.
+In contrast, the Memory Raster Device object
+(see
+.BR xgl_\%object_\%create (3)
+and
+.BR \s-2XGL_\%MEM_\%RAS (3)\s0
+)
+stores images in memory where they are not visible.
+The application must create the window before creating
+an \s-1XGL\s0 Window Raster Device on it.
+.LP
+\fBA window can have only one Window Raster Device associated with it.\fP 
+.LP
+A Window Raster Device object is created using the
+.BR xgl_\%object_\%create (3)
+operator.
+The application must specify \s-2XGL_WIN_RAS\s0 as the 
+value of the \fItype\fP parameter to
+.BR xgl_\%object_\%create (3) .
+In addition, the application must also supply the
+\fIdesc\fP parameter, which is a pointer to an
+\fIXgl_obj_desc\fP structure.
+The application needs to supply the information
+in the \fIwin_ras\fP field of the \fIXgl_obj_desc\fP structure.
+The \fIwin_ras\fP structure consists of two fields:
+\fItype\fP, which is the window type, and \fIdesc\fP,
+which is a pointer to descriptor information that
+identifies the window of the given type.
+The possible values for the window type are
+(currently, there is only one value):
+.TP
+\s-2XGL_WIN_X\s0
+The Window Raster Device is associated with an X11 window
+that may have been obtained from an XView Canvas or
+created by other means.
+The value of \fIdesc\fP is a pointer to an \fIXgl_X_window\fP structure.
+This example shows how to create an \s-2XGL_WIN_RAS\s0 on an X window:
+.sp .5v
+.RS
+.ft L
+.ps 8
+#include <xgl/xgl.h>
+.nf
+.ta +0.5i  +1.0i  +1.0i
+Xgl_X_window        xgl_x;	    /* X window descriptor */
+Xgl_obj_desc        obj_desc;	    /* XGL object descriptor */
+Xgl_win_ras         ras;	    /* newly created window raster */
+Xgl_sys_state       sys_state;	    /* XGL system state */
+.fi
+.sp
+xgl_x.X_display = /* the X display identifier */
+.br
+xgl_x.X_screen = /* the X screen identifier */
+.br
+xgl_x.X_window = /* the X window identifier */
+.sp
+obj_desc.win_ras.type = \s-1XGL_WIN_X\s0;
+.br
+obj_desc.win_ras.desc = &xgl_x;
+.sp
+ras = xgl_object_create(sys_state, \s-1XGL_WIN_RAS\s0, &obj_desc, 0);
+.ft
+.ps
+.RE
+.sp .5v
+.IP
+The window system type can be modified to indicate which protocol
+\s-1XGL\s0 uses to communicate with the graphics device.
+\s-1XGL\s0 supports three protocols for the X window system:
+Xlib, \s-1PEX\s0, and \s-1DGA\s0 (Direct Graphics Access).
+The protocol is selected by OR'ing in the name of the
+protocol with the constant \fLXGL_WIN_X\fP.
+The constants for the names of the protocol are:
+.sp .5v
+.RS
+.nf
+.ps 8
+\fL/* WIN_X protocols */\fP
+\fL#define XGL_WIN_X_PROTO_DEFAULT         (0x000)\fP
+\fL#define XGL_WIN_X_PROTO_XLIB            (0x100)\fP
+\fL#define XGL_WIN_X_PROTO_PEX             (0x200)\fP
+\fL#define XGL_WIN_X_PROTO_DGA             (0x400)\fP
+.ps
+.fi
+.RE
+.sp .5v
+.IP
+Only one protocol can be specified.
+If a protocol is specified, \s-1XGL\s0 tries to use
+that protocol to communicate with the graphics device.
+If it is not available, an error is issued and
+the Window Raster is not created.
+If no protocol is specified
+(or \s-2XGL_WIN_X_PROTO_DEFAULT\s0 is used),
+\s-1XGL\s0 tries to use the \fIbest\fP protocol for
+the particular device.
+If that is not available, \s-1XGL\s0 will try
+a backup protocol.
+In practical terms, \s-1XGL\s0 tries to use \s-1DGA\s0,
+but if that is not available, it will attempt to use \s-1PEX\s0,
+and if that fails, then it will use Xlib.
+.IP
+In most cases, an \s-1XGL\s0 application does not need
+to be concerned with selecting a protocol.
+However, this facility is available to aid applications
+that want to make the best use of the graphics resources,
+and this usually means part of the application that is device-dependent.
+.LP
+After creating the Window Raster Device,
+using
+.BR xgl_\%object_\%create (3) ,
+the application can inquire
+about the values of its attributes by using the
+.BR xgl_\%object_\%get (3)
+operator.
+.LP
+A Window Raster Device object shares many attributes
+with a Memory Raster Device object.
+These attributes have the common prefix \s-2XGL_RAS_\s0.
+The attributes that are specific to the Window Raster Device
+have the prefix \s-2XGL_WIN_RAS_\s0.
+.LP
+A brief overview of all of the attributes follows.
+For more information, see the man page for each attribute.
+.TP
+.BR \s-2XGL_\%DEV_\%COLOR_\%MAP (3)\s0
+Specifies the Color Map Object used by the Window Raster Device object.
+.TP
+.BR \s-2XGL_\%DEV_\%COLOR_\%TYPE (3)\s0
+Specifies the color type (that is, the color model) of the Raster.
+It can be set only once, when the Window Raster Device object is created.
+The two alternatives are: \s-2XGL_\%COLOR_\%INDEX\s0 and
+\s-2XGL_\%COLOR_\%RGB\s0.
+.LP
+.BR \s-2XGL_\%DEV_\%CONTEXTS (3)\s0
+.br
+.BR \s-2XGL_\%DEV_\%CONTEXTS_\%NUM (3)\s0
+.IP
+These attributes return the Context object handles used by the Window
+Raster Device object.
+.TP
+.BR \s-2XGL_\%DEV_\%MAXIMUM_\%COORDINATES (3)\s0
+Returns the maximum coordinate values for the Window Raster Device object.
+.TP
+.BR \s-2XGL_\%DEV_\%PICK_\%BUFFER_\%SIZE (3)\s0
+Returns the maximum pick buffer size that a Window Raster Device object
+can support efficiently.
+.TP
+.BR \s-2XGL_\%DEV_\%REAL_\%COLOR_\%TYPE (3)\s0
+Specifies the real color space used by the Window Raster Device object.
+.bp
+.LP
+.BR \s-2XGL_\%RAS_\%DEPTH (3)\s0
+.br
+.BR \s-2XGL_\%RAS_\%HEIGHT (3)\s0
+.br
+.BR \s-2XGL_\%RAS_\%WIDTH (3)\s0
+.IP
+These attributes give the size of the Window Raster Device.
+They are read-only and cannot be set for a Window Raster Device. 
+The width and height may change, however, if the operator
+changes the size of the window using the window system.
+.LP
+.BR \s-2XGL_\%RAS_\%RECT_\%LIST (3)\s0
+.br
+.BR \s-2XGL_\%RAS_\%RECT_\%NUM (3)\s0
+.IP
+These attributes define the number and list of clip rectangles in the
+application-specified clip list.
+.TP
+.BR \s-2XGL_\%RAS_\%SOURCE_\%BUFFER (3)\s0
+This attribute specifies the buffer to be used as source during raster
+operations.
+.TP
+.BR \s-2XGL_\%WIN_\%RAS_\%BACKING_\%STORE (3)\s0
+This attribute provides backing store support for a Window Raster.
+.LP
+.BR \s-2XGL_\%WIN_\%RAS_\%BUF_\%DISPLAY (3)\s0
+.br
+.BR \s-2XGL_\%WIN_\%RAS_\%BUF_\%DRAW (3)\s0
+.br
+.BR \s-2XGL_\%WIN_\%RAS_\%BUF_\%MIN_\%DELAY (3)\s0
+.br
+.BR \s-2XGL_\%WIN_\%RAS_\%BUFFERS_\%ALLOCATED (3)\s0 
+.br
+.BR \s-2XGL_\%WIN_\%RAS_\%BUFFERS_\%REQUESTED (3)\s0 
+.IX "Double Buffering" XGL_WIN_RAS
+.IP
+These attributes control double buffering.
+\s-2XGL_WIN_RAS_BUF_DISPLAY\s0 specifies the current display buffer.
+\s-2XGL_\%WIN_\%RAS_\%BUF_\%DRAW\s0 specifies the current read/write buffer.
+\s-2XGL_\%WIN_\%RAS_\%BUF_\%MIN_\%DELAY\s0 specifies the minimum time delay
+between buffer switches.
+\s-2XGL_\%WIN_\%RAS_\%BUFFERS_\%ALLOCATED\s0 reflects the number
+of buffers that are available to the application for use.
+\s-2XGL_\%WIN_\%RAS_\%BUFFERS_\%REQUESTED\s0 specifies the
+number of hardware buffers requested by the application.
+.TP
+.BR \s-2XGL_\%WIN_\%RAS_\%DESCRIPTOR (3)\s0
+Returns the window descriptor associated with the
+Window Raster Device. 
+This is the value of the \fIwin_ras_desc\fP field in
+the \fIXgl_obj_desc\fP structure.
+.TP
+.BR \s-2XGL_\%WIN_\%RAS_\%PIXEL_\%MAPPING (3)\s0
+The \fIpixel mapping array\fP that maps the application's
+color indices to hardware color indices.
+.TP
+.BR \s-2XGL_\%WIN_\%RAS_\%POSITION (3)\s0
+Specifies the position of the Window Raster object.
+.TP
+.BR \s-2XGL_\%WIN_\%RAS_\%TYPE (3)\s0
+Returns the window type set via the \fItype\fP
+parameter to the create call.
+.TP
+.BR \s-2XGL_\%WIN_\%RAS_\%STEREO_\%MODE (3)\s0
+Specifies whether the window being rendered into is a
+stereo window or a mono window.
+.SH "NOTE"
+The current implementation of \s-1XGL\s0, using Direct
+Graphics Access (\s-1DGA\s0), does not support using
+fork() or vfork() if there is an active \s-1XGL\s0
+Window Raster. 

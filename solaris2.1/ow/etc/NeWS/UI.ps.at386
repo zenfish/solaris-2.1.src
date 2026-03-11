@@ -1,0 +1,700 @@
+%  @(#)UI.ps.at386 23.3 92/05/06
+%
+%  Low level of mouse & keyboard user interface for AT386 keyboard.
+%
+%  Copyright (C) 1987 Sun Microsystems, Inc.
+%
+
+systemdict /Selections known not {
+    (NeWS/selection.ps) run
+} if
+
+
+systemdict begin
+
+/userdefault {		%  key value  => -
+    UserProfile 2 index known {
+	pop pop
+    } {
+	UserProfile 3 1 roll put
+    } ifelse
+} def
+
+    /UI_private			256 dict 	def
+
+    /ascii_keymap		256 dict	def
+    /edits_keymap		 32 dict	def
+    /function_names_keymap	 80 dict	def
+    /function_strings_keymap	 80 dict	def
+
+    /keyboard_positions		172 dict	def
+
+/makeinterest {	%  can act name  => event
+    createevent begin
+	/Name	exch 	def
+	/Action	exch	def
+	/Canvas	exch	def
+    currentdict end dup expressinterest
+} def
+
+/makepriorinterest {	%  priority can act name  => event
+    createevent begin
+	/Exclusivity true def
+	/Name	exch 	def
+	/Action	exch	def
+	/Canvas	exch	def
+	/Priority exch 	def
+    currentdict end dup expressinterest
+} def
+
+/addasciiinterest {		%  priority canvas  =>  event
+    /DownTransition ascii_keymap makepriorinterest
+} def
+
+/addeditkeysinterest {	%  canvas  =>  event
+    0 exch /DownTransition edits_keymap makepriorinterest
+} def
+
+/addfunctionnamesinterest {	%  can  =>  event
+    0 exch null function_names_keymap makepriorinterest
+} def
+
+/addfunctionstringsinterest {	%  can  =>  event
+    0 exch /DownTransition function_strings_keymap makepriorinterest
+} def
+
+/bindkey {			%  key proc | str  =>  --
+    dup xcheck {
+	true
+    } {
+	dup type /stringtype eq {
+	    /forkunix cvx 2 array astore cvx
+	    true
+	} {
+	    false
+	} ifelse 
+    } ifelse {	
+	UI_private begin
+	    exch keyfromchar exch
+	    bound_keys 3 1 roll put
+	    bound_keys_proc null eq {
+		true
+	    } {
+		bound_keys_proc /State get
+		dup /dead eq exch /zombie eq or
+		{ true } { false } ifelse
+	    } ifelse {
+		/bound_keys_proc {
+		    newprocessgroup
+		    createevent dup begin
+			/Name bound_keys def
+			/Action /DownTransition def
+			/Exclusivity true def
+			/Priority 3 def
+		    end expressinterest
+		    { awaitevent } loop
+		} fork def
+	    } if
+	end
+    } if
+} def
+
+/unbindkey {			% key => --
+    UI_private begin
+	bound_keys exch keyfromchar undef
+	bound_keys length 0 eq {
+	    bound_keys_proc killprocess
+	    /bound_keys_proc null def
+	} if
+    end
+} def
+
+/restartinputhandler {
+    UI_private begin
+	/bound_keys	     256 dict	def
+	/global_focus_dict   256 dict	def
+	/global_shifts_dict   64 dict	def
+	build_global_key_dicts
+	build_per_canvas_keymaps
+	build_edits_keymap
+
+	input_handler null ne {
+	    input_handler killprocess
+	} if
+	/input_handler {
+	    {	/global_input_proc load stopped {
+		    ExecutiveErrorHandler } if } loop
+	} fork def
+    end % UI_private
+} def
+
+/restorekeyboard {
+    UI_private begin
+	input_handler null ne {
+	    input_handler killprocess
+	    /input_handler null def
+	} if
+	true setkeyboardtranslation
+    end % UI_private
+} def
+
+end 	%  systemdict
+
+
+UI_private begin
+
+(NeWS/focus.ps) run
+
+%		utilities
+
+
+/keyStation	{ 16#6F00 add }	def
+/toChar		{ 0 get }	def
+/toControl	{ 64 sub }	def
+/toControlChar	{ toChar toControl } def
+/toLower	{ 32 add }	def
+
+/keyfromchar {		% char  =>  key-stn
+    keyboard_positions exch get 0 get
+} def
+
+/ismember {	%  obj array  =>  bool
+   false exch {
+	2 index eq {
+	    pop true exit
+	} if
+    } forall exch pop
+} def
+
+%		global data & definitions
+
+
+/KB_KLUNK	0	def
+/KB_VT100	1	def
+/KB_SUN2	2	def
+/KB_SUN3	3	def
+/KB_ASCII	15	def
+/KB_AT386	129     def
+
+/TR_NONE	0	def
+/TR_ASCII	1	def
+/TR_EVENT	2	def
+/TR_UNTRANS_EVENT  3	def
+
+
+/special_key_strings 32 dict dup begin
+
+    /BELkey	(G) toControlChar	def	%  bell
+    /BSkey	(H) toControlChar	def	%  backspace
+    /HTkey	(I) toControlChar	def	%  horizontal tab
+    /LFkey	(J) toControlChar	def	%  line feed
+    /CRkey	(M) toControlChar	def	%  carriage return
+    /VTkey	(K) toControlChar	def	%  vertical tab
+    /FFkey	(L) toControlChar	def	%  form feed
+    /ESCkey	([) toControlChar	def	%  escape
+    /SPkey	( ) toChar		def	%  space
+    /DELkey	127			def	%  DEL
+end def
+
+/function_strings	64 dict dup begin
+    /UpArrow		(\033[A)	def
+    /DownArrow		(\033[B)	def
+    /LeftArrow		(\033[C)	def
+    /RightArrow		(\033[D)	def
+    /Home		(\033[H)	def
+    /FunctionL1		(\033[192z)     def     % Left 1
+    /FunctionL2		(\033[193z)     def
+    /FunctionL3		(\033[194z)     def
+    /FunctionL4		(\033[195z)     def
+    /FunctionL5		(\033[196z)     def
+    /FunctionL6		(\033[197z)     def
+    /FunctionL7		(\033[198z)     def
+    /FunctionL8		(\033[199z)     def
+    /FunctionL9		(\033[200z)     def
+    /FunctionL10	(\033[201z)     def
+
+    /ScrollLock		(\033[202z)     def     % Right 1
+    /SysReq		(\033[203z)     def
+    /PageUp		(\033[204z)     def
+    /Five		(\033[205z)     def
+    /Minus		(\033[206z)     def
+    /End		(\033[207z)     def
+    /PageDown		(\033[208z)     def
+    /Plus		(\033[209z)     def
+    /Insert		(\033[210z)     def
+
+end def
+
+/bound_keys_proc null def
+
+%	First the global section:
+%	    a dictionary that does global key-station recognition,
+%	    pulling off keys that get global processing
+%	    & distributing the rest
+
+/build_global_key_dicts {	%  - => -
+    keyboard_positions {		% Name [key class], or [[k c] [k c]...]
+	dup 0 get type /arraytype eq {
+	    /keymap_item_name 3 -1 roll def
+	    { keymap_item_name exch def_global_key } forall 
+	} {
+	    def_global_key
+	} ifelse
+    } forall
+} def
+
+/def_global_key {			% Name [ key class ]
+    aload pop {				% Name key
+	/anydown
+	/controlled
+	/letter
+	/shifted
+	/unshifted {
+	    exch pop set_global_focus_entry
+	}
+	/function {
+	    exch pop set_function_entry
+	}
+	/shift_key {
+	    exch /do_shift_key cvx		% key Name procname
+	    2 array astore cvx		% key proc
+	    set_global_shifts_entry
+	}
+	/Default {
+	    pop pop
+	}
+    } case
+} def
+
+/set_global_focus_entry {	%  key =>
+    global_focus_dict exch /deliver_to_focus cvx put
+} def
+
+/deliver_to_focus {		% event  =>
+    InputFocus dup null eq {			% ev null
+	pop pop
+    } {
+	dup /ReDistribute eq {			% ev /kwd
+	    pop
+	} {
+	    exch begin aload pop		% cv pr
+		/Process exch def
+		/Canvas exch def
+	    currentdict end
+	} ifelse redistributeevent
+    } ifelse
+} def
+
+/set_function_entry {		% key =>
+    global_shifts_dict exch /deliver_to_focus cvx put
+} def
+
+/set_global_shifts_entry {	% key proc  =>
+    global_shifts_dict 3 1 roll put
+} def
+
+/do_add_break {} def
+/add_focus_client {		%  ev(AddFocusClient, [process, canvas])  =>  -
+    do_add_break
+    dup begin
+	Action aload pop				% ev pr cv
+	focus_clients 2 index dup put
+	/Canvas exch def				% ev pr
+	/ClientData exch def				% ev
+    end
+    UI_private FocusMode get
+      /AddClient get exec				% ev
+    focus_interests exch dup /Canvas get exch put	%
+} def
+
+/do_rem_break {} def
+/remove_focus_client {		%  ev(RemoveFocusClient, Canvas)  =>  -
+    do_rem_break
+    begin
+	focus_interests Action get		% Interest
+	focus_interests Action undef
+    end
+    focus_clients 1 index /ClientData get undef
+    UI_private FocusMode get
+      /RemoveClient get exec			%
+} def
+
+/reap_focus_client {		%  ev(ProcDied, process)  =>  -
+    /Action get focus_clients exch undef
+    gc_clients  
+} def
+
+/do_set_break {} def
+/set_focus_policy {	%  ev(ChangeFocusPolicy, name, ... dict)  =>  -
+    do_set_break
+    begin
+	FocusMode dup Action ne {			% /Old
+	    UI_private exch get /RemoveClient get 	% {rem}
+	    focus_interests {				% {rem} cv int
+		exch pop dup 2 index exec
+		ClientData /AddClient get exec pop
+	    } forall pop
+	    UI_private Action ClientData put
+	    UI_private /FocusMode Action put
+	} {
+	    pop
+	}ifelse
+    end
+} def
+
+/global_input_proc {
+    countdictstack 1 sub {end} repeat 100 dict begin	% separate user dict
+    UI_private begin
+    /focus_interests	1024 dict def
+    /focus_clients	1024 dict def
+    createevent dup begin
+	/Name		global_focus_dict	def
+	/Priority	1			def
+	/Exclusivity    true			def
+    end expressinterest
+    createevent dup begin
+	/Name		global_shifts_dict	def
+	/Priority	3			def
+	/Exclusivity    true			def
+    end expressinterest
+    createevent dup begin
+	/Name	10 dict dup begin
+	    /AddFocusClient	/add_focus_client load		def
+	    /RemoveFocusClient	/remove_focus_client load	def
+	    /SetFocusPolicy	/set_focus_policy load		def
+			end			def
+	/Priority	1			def
+	/Exclusivity    true			def
+    end expressinterest
+    createevent dup begin
+	/Name		10 dict dup begin
+	    /ProcessDied	/reap_focus_client load		def
+			end			def
+	/Action		focus_clients		def
+    end expressinterest
+    UserProfile /FocusStyle get setfocusmode
+    {	awaitevent  } loop
+} def
+
+/input_handler	null	def	% this holds the handler process
+				% when there is one
+
+%		next, shift-key processing
+/reset_shift_state {
+    UI_private begin
+	/letter_shift_state	2 def
+	/other_shift_state	2 def
+
+	/caps_keys_down		0 def
+	/control_keys_down	0 def
+	/shift_keys_down	0 def
+	/numlock_keys_down	0 def
+	/alt_keys_down		0 def
+    end
+} def
+reset_shift_state				%  initialize to unshifted
+
+/do_shift_key {		% event Name
+%/bk1 dbgbreak
+    dup 3 1 roll {			%  nm ev
+	/LeftShift
+	/RightShift {
+		/Shift /shift_keys_down do_any_shift
+	}
+	/Control {
+	    /Control /control_keys_down do_any_shift
+	}
+	/Caps {
+	    dup /Action get /UpTransition eq {
+		caps_keys_down 0 le {
+		    dup /Action /DownTransition put
+		} if
+		/Caps /caps_keys_down do_any_shift
+	    } {
+		pop pop
+	    } ifelse
+	}
+	/NumLock {
+	    /NumLock /numlock_keys_down do_any_shift
+	}
+	/Alt {
+	    /Alt /alt_keys_down do_any_shift
+	}
+	/Default {pop pop}
+    } case
+} def
+
+/do_any_shift {		% Name event statename countername => 
+    2 index /Action get {			% nm ev /st /ctr act
+	/DownTransition {			% nm ev /st /ctr
+	    dup dup load 1 add store		% nm ev /st /ctr
+	    load 1 eq				% nm ev /st bool
+	    { change_a_shift } { pop } ifelse	% nm ev
+	}
+	/UpTransition {
+	    dup dup load 1 sub store
+	    load 0 eq
+	    { change_a_shift } { pop } ifelse	% nm ev
+	}
+	/Default {
+	    (Changing shift state on neither a down nor an up?\n) print
+	    stack breakpoint
+	}
+    } case
+    begin
+	/Name exch def
+	/TimeStamp 0 def
+    currentdict end sendevent
+} def
+
+/change_a_shift {	% Name event statename  =>  Name event
+    1 index createevent copy dup begin	% nm ev /st e'
+	/Name 3 -1 roll def		% nm ev e'
+	/Process null def
+	/TimeStamp minim def
+    end sendevent			% nm ev
+    compute_shift_states
+} def
+
+/compute_shift_states {		% -  => - 
+    /letter_shift_state
+    control_keys_down 0 gt { 0 } {
+	caps_keys_down 0 gt shift_keys_down 0 gt or
+	{ 1 } { 2 } ifelse
+    } ifelse store
+    /other_shift_state
+    control_keys_down 0 gt { 0 } {
+	shift_keys_down 0 gt { 1 } { 2 } ifelse
+    } ifelse store
+} def
+
+
+%	Next batch gets used on a per-canvas basis (although hopefully
+%	the same stuff gets shared for multiple canvases).
+
+/build_per_canvas_keymaps {
+    keyboard_positions {		% Name [key class], or [[k c] [k c]...]
+	dup 0 get type /arraytype eq {
+	    /keymap_item_name 3 -1 roll def
+	    { keymap_item_name exch def_keymap_item } forall 
+	} {
+	    def_keymap_item
+	} ifelse
+    } forall
+} def
+
+/def_keymap_item {			% Name [ key class ]
+    aload pop {
+	/anydown	{ def_anydown }
+	/controlled	{ 0 def_shiftable }
+	/function	{ def_function }
+	/letter	{ def_letter }
+	/shifted	{ 1 def_shiftable }
+	/unshifted	{ 2 def_shiftable }
+	/Default	{ pop pop }
+    } case
+} def
+
+%	called from build_per_canvas_keymaps
+%	    generally, each defines a key to be a constant value or
+%	    a proc which will be the translation of an event's name.
+%	    When a proc executes, the event will be on the top of the
+%	    stack.  The proc puts an appropriate value in the event
+%	    Name & leaves the event on the stack for the client.
+
+/def_anydown {		% Name key  =>  -
+    ascii_keymap exch 3 -1 roll		% dict key Name
+    special_key_strings exch get put	% no proc needed
+} def
+
+/def_function {		% Name key  =>
+    function_names_keymap 1 index 3 index put		% Name key
+    exch function_strings_keymap def_function_string
+} def
+
+%	create a run-time proc to make the event
+%	be InsertValue(escape-sequence)
+
+/function_string_template {	% event  =>  event(InsertValue,escape-sequence)
+    dup begin
+	/Action /STRING	def
+	/Name /InsertValue def
+    end
+} def
+
+/def_function_string {		% key Name dict  =>  
+    3 1 roll function_strings exch get			% d k str
+    /function_string_template load			% d k str proc
+    dup length array copy cvx
+    dup 3 4 -1 roll put put
+} def
+
+
+%	the following is a template for the proc that goes in ascii_keymap
+%	for letters and other characters whose values depend on shift keys;
+%	it gets used in the def_xxx routines farther down.  Those clobber
+%	/INDEX to be either letter_shift_state or other_shift_state.
+
+/shiftable_template {	%  event  =>  event  
+    UI_private /INDEX get get 	% ev c
+    1 index exch /Name exch put				% ev
+} def
+
+/get_shiftable_entry {	% key index  =>  [^C C c] (defines proc if need be)
+    ascii_keymap 3 -1 roll 2 copy known {	% i dict k
+	get exch pop				% proc
+    } {						% i dict k
+	[ [ 0 0 0 ] /shiftable_template load	% i dict k [ ar proc
+	dup 1 8 -1 roll put aload pop		% dict k [ ar proc-elements
+	] cvx dup 4 1 roll put			% proc
+    } ifelse
+    0 get					% ar
+} def
+
+/def_letter {		% char key  =>
+    /letter_shift_state get_shiftable_entry	% c [^C C c] 
+    dup 2 3 index toLower put
+    dup 1 3 index put
+    0 3 -1 roll toControl put
+} def
+
+/def_shiftable {	%  char key index  =>
+    3 1 roll /other_shift_state get_shiftable_entry	%  i c [^C C c]
+    3 1 roll put 
+} def
+
+
+%	fill a dictionary with entries for the keyboard editing
+%	& motion keywords
+
+/build_edits_keymap {
+    UserProfile begin
+	[ /Char	/Column	/Word /Line /Field ] {
+	    dup load define_edits_class
+	} forall
+    end % UserProfile
+} def
+
+%	as above, we start with a template procedure; uppercase indicates
+%	a placeholder that will get clobbered before the copy goes into
+%	edits_keymap.
+
+/user_edit_template {	% ev  
+    UI_private begin
+	/PRE_CONDITIONS test_preconditions {
+	    /NAMES_ARRAY				% ev ar
+	    1 index /KeyState get /SCANNER exec get
+	    1 index /Name 3 -1 roll put
+	} { dup redistributeevent
+	    dup /Name /Ignore put
+	} ifelse
+    end
+} def
+
+/define_edits_class {	%  class [key-name modifiers]  =>
+    aload length 1 sub array astore			% cl key [mods]
+    /user_edit_template load dup length array copy cvx	% copy sub-arrays, too
+    dup dup 4 get dup length array copy cvx 4 exch put
+    dup dup 5 get dup length array copy cvx 5 exch put	% cl key [mods] proc
+    dup 2 4 -1 roll put					% cl key proc
+    3 -1 roll 1 index 4 get				% key proc cl sub-proc
+    dup set_names					% key proc cl sub-proc
+    exch /Field eq {					% key proc sub-proc
+	/field_scanner
+    } {
+	/non_field_scanner
+    } ifelse load 5 exch put				% key proc
+    exch keyfromchar					% proc stn
+    exch edits_keymap 3 1 roll put
+} def
+
+/test_preconditions {	% ev [mods]  => ev bool
+    dup length 0 eq {
+	pop true
+    } {
+	true exch {
+	    2 index /KeyState get ismember not { pop false exit } if
+	} forall
+    } ifelse
+} def
+
+/set_names {		%  class proc proc =>  class proc
+    0 3 index (             ) cvs 4 array	% class proc proc 0 str ar
+    dup 0 (EditBack) 4 index append cvn put	
+    dup 1 (EditFwd) 4 index append cvn put
+    dup 2 (MoveBack) 4 index append cvn put
+    dup 3 (MoveFwd) 4 index append cvn put
+    exch pop put				% class proc
+} def
+
+/field_scanner {	% KeyState  => i
+    dup /Shift exch ismember { 0 } { 1 } ifelse
+    /Meta 3 -1 roll ismember { 2 } { 0 } ifelse add
+} def
+
+/non_field_scanner {	% KeyState  => i
+    dup /Shift exch ismember { 1 } { 0 } ifelse
+    /Meta 3 -1 roll ismember { 2 } { 0 } ifelse add
+} def
+
+
+%	end of definitions in UI_private;
+%	now comes initialization code
+
+
+UserProfile begin
+    /Char		[ /FunctionL9 ]		userdefault
+    /Column		[ (K) toChar /Control ]	userdefault
+    /Word		[ (W) toChar /Control ]	userdefault
+    /Line		[ (U) toChar /Control ]	userdefault
+    /Field		[ /FunctionL10 ]	userdefault
+end
+
+true		% assume keymap available until it fails;
+		%  interrogated by final ifelse below
+
+keyboard_positions begin
+    keyboardtype [
+	KB_KLUNK {
+		(NeWS/sun0_keys.ps) run
+	}
+	KB_SUN2 {
+		(NeWS/sun2_keys.ps) run
+	}
+	KB_VT100 {
+		(NeWS/sun1_keys.ps) run
+	}
+	KB_SUN3 {
+		(NeWS/sun3_keys.ps) run
+	}
+	KB_AT386 {
+		(NeWS/at386keys.ps) run
+	}
+	/Default {
+		pop false
+	}
+    ] case
+end	%  keyboard_positions
+end  %  UI_private
+
+{
+    UserProfile /KeyRepeatThresh known {
+	UserProfile /KeyRepeatThresh get 1 lt
+    } {
+	true
+    } ifelse {
+	(NeWS/repeat.ps) run
+    } if
+    restartinputhandler
+    false setkeyboardtranslation
+    verbose? {(Keyboard translation started.\n) print} if
+} {
+    systemdict /restart_input_handler	undef
+    systemdict /keyboard_positions	undef
+    UI_private dup { pop 1 index exch undef } forall
+    systemdict /UI_private		undef
+    verbose? {(Sorry, no translation available for this keyboard.\n) print} if
+} ifelse
+
+
+

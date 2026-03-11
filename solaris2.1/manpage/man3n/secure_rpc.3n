@@ -1,0 +1,399 @@
+.\" @(#)secure_rpc.3n 1.25 92/05/21 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.nr X
+.TH secure_rpc 3N "3 Jul 1990"
+.SH NAME
+secure_rpc, authdes_getucred, authdes_seccreate, getnetname, host2netname, key_decryptsession, key_encryptsession, key_gendes, key_setsecret, netname2host, netname2user, user2netname \- library routines for secure remote procedure calls
+.SH DESCRIPTION
+.IX "secure, RPC" "See RPC,secure"
+.IX "RPC, secure library routines" "secure_rpc" "" "\(em \fLsecure_rpc\fP"
+.IX "RPC, secure library routines" "authdes_getucred" "" "\(em \fLauthdes_getucred\fP"
+.IX "RPC, secure library routines" "authdes_seccreate" "" "\(em \fLauthdes_seccreate\fP"
+.IX "RPC, secure library routines" "getnetname" "" "\(em \fLgetnetname\fP"
+.IX "RPC, secure library routines" "host2netname" "" "\(em \fLhost2netname\fP"
+.IX "RPC, secure library routines" "key_decryptsession" "" "\(em \fLkey_decryptsession\fP"
+.IX "RPC, secure library routines" "key_encryptsession" "" "\(em \fLkey_encryptsession\fP"
+.IX "RPC, secure library routines" "key_gendes" "" "\(em \fLkey_gendes\fP"
+.IX "RPC, secure library routines" "key_setsecret" "" "\(em \fLkey_setsecret\fP"
+.IX "RPC, secure library routines" "netname2host" "" "\(em \fLnetname2host\fP"
+.IX "RPC, secure library routines" "netname2user" "" "\(em \fLnetname2user\fP"
+.IX "RPC, secure library routines" "user2netname" "" "\(em \fLuser2netname\fP"
+.SM RPC
+library routines allow C programs to make procedure
+calls on other machines across the network.
+.PP
+.SM RPC
+supports various authentication flavors.
+Among them are:
+.RS
+.TP 15
+.SB AUTH_NONE
+(none)  no authentication.
+.TP
+.SB AUTH_SYS
+Traditional
+.SM UNIX\s0-style
+authentication.
+.TP
+.SB AUTH_DES
+.SM DES
+encryption-based authentication.
+.TP
+.SB AUTH_KERB
+Kerberos
+encryption-based authentication.
+.RE
+.PP
+The
+.B authdes_getucred(\|)
+and
+.B authdes_seccreate(\|)
+routines implement the
+.SB AUTH_DES
+authentication flavor.
+The keyserver daemon
+.B keyserv
+(see
+.BR keyserv (1M))
+must be running for the
+.SB AUTH_DES
+authentication system to work,
+and
+.BR keylogin (1)
+must have been run.
+Only the
+.SB AUTH_DES
+style of authentication is discussed here.
+For information about the
+.SB AUTH_NONE
+and
+.SB AUTH_SYS
+styles of authentication, refer to
+.BR rpc_clnt_auth (3N).
+For information about the
+.SB AUTH_KERB
+style of authentication, refer to
+.BR kerberos_rpc (3N).
+.SS Routines
+See
+.BR rpc (3N)
+for the definition of the
+.SB AUTH
+data structure.
+.sp
+.LP
+.\".B cc
+.\".RI "[ " "flag" " \|.\|.\|. ] " "file" " \|.\|.\|."
+.\".B \-lnsl
+.\".RI "[ " "library" " \|.\|.\|. ]"
+.LP
+.B
+#include <rpc/rpc.h>
+#include <sys/types.h>
+.PP
+.BI "int authdes_getucred(const struct authdes_cred *" "adc" ,
+.BI "uid_t *" "uidp" ,
+.if n .ti +5n
+.BI "gid_t *" "gidp" ,
+.if t .ti +5n
+.BI "short *" "gidlenp" ,
+.BI "gid_t *" "gidlist" );
+.IP
+.B authdes_getucred(\|)
+is the first of the two routines which interface to the
+.SM RPC
+secure authentication system known as
+.BR \s-1AUTH_DES\s+1 .
+The second is
+.BR authdes_seccreate(\|) ,
+below.
+.B authdes_getucred(\|)
+is used on the server side for converting an
+.SB AUTH_DES
+credential, which is operating system independent,
+into an
+.SB AUTH_SYS
+credential.
+This routine returns \f41\f1 if it succeeds, \f40\f1 if it fails.
+.IP
+.BI * uidp
+is set to the user's numerical
+.SM ID
+associated with
+.IR adc .
+.BI * gidp
+is set to the numerical
+.SM ID
+of the user's group.
+.BI * gidlist
+contains the numerical
+.SM ID\s0s
+of the other groups to which the user belongs.
+.BI * gidlenp
+is set to the number of valid group ID entries in
+.BI * gidlist
+(see
+.BR netname2user(\|) ,
+below).
+.IP
+Warning : 
+.B authdes_getucred(\|)
+will fail if the  authdes_cred structure was
+created with the netname of a host. In such a case, 
+.BR netname2host(\|)
+should be used on the host netname in the authdes_cred structure to get
+the host name. 
+.sp
+.PP
+.br
+.ne 11
+.BI "\s-1AUTH\s+1 *authdes_seccreate(const char *" "name" ,
+.if n .ti +5n
+.BI "const unsigned int " "window" ,
+.if t .ti +5n
+.BI "const char *" "timehost" ,
+.if n .ti +5n
+.BI "const des_block *" "ckey" );
+.IP
+.BR authdes_seccreate(\|) ,
+the second of two 
+.SB AUTH_DES
+authentication routines, is used on the client side to 
+return an authentication handle that will enable the use
+of the secure authentication system.  The first parameter
+.I name
+is the network name, or
+.IR netname ,
+of the owner of the server process. 
+This field usually represents a hostname
+derived from the utility routine
+.BR host2netname(\|) ,
+but could also represent a user name using
+.BR user2netname(\|) ,
+described below.
+.IP
+The second field is
+.I window
+on the validity of
+the client credential, given in seconds.  
+If the difference in time between the client's clock and the
+server's clock exceeds
+.IR window ,
+the server will reject the client's credentials, and the clock will
+have to be resynchronized.
+A small window is more secure than a large one, 
+but choosing too small of a window will increase the frequency of
+resynchronizations because of clock drift. 
+.IP
+The third parameter,
+.IR timehost ,
+the host's name, is optional.  
+If it is
+.BR \s-1NULL\s+1 ,
+then the authentication system will assume
+that the local clock is always in sync with the
+.I timehost
+clock, and will not attempt resynchronizations.
+If a timehost is supplied, however, then the system will consult
+with the remote time service whenever resynchronization is required. 
+This parameter is usually the name of the host on which the server is
+running.
+.IP
+The final parameter
+.I ckey
+is also optional.
+If it is
+.BR \s-1NULL\s+1 ,
+then the authentication system will generate a random
+.SM DES
+key to be used for the encryption of credentials.
+If 
+.I ckey
+is supplied, then it will be used instead.
+.IP
+If
+.B authdes_seccreate(\|)
+fails, it returns NULL.
+.sp
+.PP
+.BI "int getnetname(char " "name" "[\s-1MAXNETNAMELEN\s+1+1]);"
+.IP
+.B getnetname(\|)
+returns the unique, operating-system independent netname of the
+caller in the fixed-length array
+.IR name .
+Returns \f41\f1 if it succeeds, and
+\f40\f1 if it fails.
+.sp
+.PP
+.BI "int host2netname(char " "name" [\s-1MAXNETNAMELEN\s+1+1],
+.BI "const char *" "host" ,
+.ti +5n
+.BI "const char *" "domain" );
+.IP
+Convert from a domain-specific hostname 
+.I host
+to an operating-system independent netname.
+Return \f41\f1 if it succeeds, and \f40\f1 if it fails.
+Inverse of
+.BR netname2host(\|) .
+If
+.I domain
+is
+.BR \s-1NULL\s+1 ,
+.B host2netname(\|)
+uses the default domain name of the machine.  
+If
+.I host
+is
+.BR \s-1NULL\s+1 ,
+it defaults to that machine itself.
+.sp
+.PP
+.BI "int key_decryptsession(const char *" "remotename" ,
+.if n .ti +5n
+.BI "des_block *" "deskey" );
+.IP
+.B key_decryptsession(\|)
+is an interface to the keyserver daemon, which is associated with
+.SM RPC\s0's
+secure authentication system
+.RB ( \s-1AUTH_DES\s+1
+authentication).
+User programs rarely need to call it, or its associated routines
+.BR key_encryptsession(\|) ,
+.BR key_gendes(\|) ,
+and
+.BR key_setsecret(\|) .
+.br
+.ne 7
+.IP
+.BR key_decryptsession(\|)
+takes a server netname
+.I remotename
+and a
+.SM DES
+key
+.IR deskey , 
+and decrypts the key by using the the public key of the the server
+and the secret key associated with the effective
+.SM UID
+of the calling process.  It is the inverse of
+.BR key_encryptsession(\|) .
+.sp
+.br
+.ne 8
+.PP
+.BI "int key_encryptsession(const char *" "remotename" ,
+.if n .ti +5n
+.BI "des_block *" "deskey" );
+.IP
+.B key_encryptsession(\|)
+is a keyserver interface routine. It takes a server netname 
+.I remotename
+and a
+.SM DES
+key
+.IR deskey , 
+and encrypts it using the public key of the the server and the secret key
+associated with the effective
+.SM UID
+of the calling process.  
+It is the inverse of
+.BR key_decryptsession(\|) .
+This routine returns \f40\f1 if it succeeds, \f4\-1\f1 if it fails.
+.sp
+.PP
+.BI "int key_gendes(des_block *" "deskey" );
+.IP
+.B key_gendes(\|)
+is a keyserver interface routine. 
+It is used to ask the keyserver for a secure conversation key.
+Choosing one at \(lqrandom\(rq is usually not good enough,
+because the common ways of choosing random numbers, 
+such as using the current time, are very easy to guess.
+.sp
+.PP
+.BI "int key_setsecret(const char *" "key" );
+.IP
+.B key_setsecret(\|)
+is a keyserver interface routine. 
+It is used to set the key for the effective
+.SM UID
+of the calling process.
+This routine returns \f40\f1 if it succeeds,
+\f4\-1\f1 if it fails.
+.sp
+.PP
+.BI "int netname2host(const char *" "name" ,
+.BI "char *" "host" ,
+.if n .ti +5n
+.BI "const int " "hostlen" );
+.IP
+Convert from an operating-system independent netname
+.I name
+to a domain-specific hostname
+.IR host .
+.I hostlen
+is the maximum size of
+.IR host .
+Returns \f41\f1 if it succeeds, and \f40\f1 if it fails.
+Inverse of
+.BR host2netname(\|) .
+.sp
+.PP
+.BI "int netname2user(const char *" "name" ,
+.BI "uid_t *" "uidp" ,
+.if n .ti +5n
+.BI "gid_t *" "gidp" ,
+.if t .ti +5n
+.BI "int *" "gidlenp" ,
+.BI "gid_t " "gidlist" "[\s-1NGROUPS\s+1]);"
+.IP
+Convert from an operating-system independent netname to a
+domain-specific user
+.SM ID\s0.
+Returns \f41\f1 if it succeeds, and \f40\f1 if it fails.
+Inverse of
+.BR user2netname(\|) .
+.IP
+.BI * uidp
+is set to the user's numerical
+.SM ID
+associated with
+.IR name .
+.BI * gidp
+is set to the numerical
+.SM ID
+of the user's group.
+.I gidlist
+contains the numerical
+.SM ID\s0s
+of the other groups to which the user belongs.
+.BI * gidlenp
+is set to the number of valid group
+.SM ID
+entries in
+.IR gidlist .
+.br
+.ne 7
+.sp
+.PP
+.BI "int user2netname(char " "name" "[\s-1MAXNETNAMELEN\s+1+1],"
+.BI "const uid_t " "uid" ,
+.ti +5n
+.BI "const char *" "domain" );
+.IP
+Convert from a domain-specific username to an operating-system
+independent netname.
+Returns \f41\f1 if it succeeds, and \f40\f1 if it fails.
+Inverse of
+.BR netname2user(\|) .
+.SH SEE ALSO
+.BR chkey (1),
+.BR kerberos_rpc (3N),
+.BR keyserv (1M),
+.BR newkey (1M),
+.BR rpc (3N),
+.BR rpc_clnt_auth (3N)

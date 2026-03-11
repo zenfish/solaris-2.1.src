@@ -1,0 +1,123 @@
+
+/*
+ * Copyright (c) 1992 by Sun Microsystems, Inc.
+ */
+
+#ifndef _XGLI_NUERRORENUM_H
+#define _XGLI_NUERRORENUM_H
+
+#ident	"@(#)NuErrorEnum.h 1.1	92/08/04 SMI"	/* SOURCE	*/
+//
+//taken from:	"@(#)NuErrorEnum.h	1.4	92/07/15 SMI"
+//
+
+
+/************************************************************************
+ *
+ * File: NuErrorEnum.h
+ *
+ * Copyright (c) 1992 by Sun Microsystems, Inc.
+ *
+ * Created:       Thu Jun 11 18:19:18 1992 by Srikanth Subramaniam
+ * Last Modified: Thu Jun 11 18:19:18 1992 by Srikanth Subramaniam
+ *
+ * This file enumerates types of NURBS errors, warnings and recovery
+ * messages. The sub-class of XglNuError will use the enumerated value
+ * to index into an appropriate table of message strings
+ *
+ * NuErrorMsgs.h contains sample lists of message strings corresponding to
+ * these enumerated types
+ *
+ ************************************************************************/
+
+#pragma ident "@(#)NuErrorEnum.h	1.4 92/07/15 SMI"
+
+
+// Error types
+
+enum Xgl_nu_error_enum {
+
+XGL_NE_INTERNAL_ERROR,
+   
+XGL_NE_SURF_ORDER_LT_1,
+XGL_NE_SURF_NCTRL,
+XGL_NE_SURF_ORDER_INCONSISTENT,
+XGL_NE_SURF_KNOT_DEC,
+XGL_NE_SURF_SIGN_WEIGHTS,
+
+XGL_NE_CURV_ORDER_LT_1,
+XGL_NE_CURV_NCTRL,
+XGL_NE_CURV_ORDER_INCONSISTENT,
+XGL_NE_CURV_KNOT_DEC,
+XGL_NE_CURV_PARAM_INCONSISTENT,
+XGL_NE_CURV_SIGN_WEIGHTS,
+
+XGL_NE_CURV_MAX_RAT_ORDER_EXCEEDED,
+XGL_NE_CURV_MAX_POLY_ORDER_EXCEEDED,
+XGL_NE_SURF_MAX_RAT_ORDER_EXCEEDED,
+XGL_NE_SURF_MAX_POLY_ORDER_EXCEEDED,
+
+XGL_NE_SURF_INVALID_FLAT_SURF,
+XGL_NE_SURF_INVALID_SPHERE_SURF,
+XGL_NE_SURF_INVALID_CYL_SURF,
+XGL_NE_SURF_INVALID_CONE_SURF,
+
+XGL_NE_CURV_ORDER_HIGH_FOR_DYNAM_CRIT,
+XGL_NE_SURF_ORDER_HIGH_FOR_DYNAM_CRIT,
+
+XGL_NE_TRIMCURVE_ORDER_LT_2,
+XGL_NE_TRIMCURVE_NCTRL,
+XGL_NE_TRIMCURVE_ORDER_INCONSISTENT,
+XGL_NE_TRIMCURVE_KNOT_DEC,
+XGL_NE_TRIMCURVE_PARAM_INCONSISTENT,
+XGL_NE_TRIMCURVE_SIGN_WEIGHTS,
+
+XGL_NE_TRIMCURVE_MAX_RAT_ORDER_EXCEEDED,
+XGL_NE_TRIMCURVE_MAX_POLY_ORDER_EXCEEDED,
+
+XGL_NE_TRIMCURVE_OUT_OF_01,
+XGL_NE_TRIMCURVE_LOOP_NOT_CONT,
+XGL_NE_TRIMCURVE_LOOP_DEGEN,
+XGL_NE_TRIMCURVE_INTERSECT,
+XGL_NE_TRIMCURVE_INVALID,
+
+XGL_NE_TRIMCURVE_ORDER_HIGH_FOR_DYNAM_CRIT,
+
+XGL_NE_DUMMY_ERROR
+};
+
+
+
+// Warning types
+
+enum Xgl_nu_warning_enum {
+
+XGL_NE_CURV_USE_CONST_CRIT,
+XGL_NE_SURF_USE_CONST_CRIT,
+XGL_NE_TRIMCURVE_USE_CONST_CRIT,
+
+XGL_NE_IGNORE_SPEC_SURF,
+
+XGL_NE_WARN_WEIGHTS,
+XGL_NE_TRIMCURVE_CLAMP_01,
+XGL_NE_IGNORE_TRIMLOOP,
+XGL_NE_IGNORE_TRIMMING_PATCH,
+XGL_NE_IGNORE_TRIMMING,
+XGL_NE_ADJUST_TRIM_CURVE,
+
+XGL_NE_DUMMY_WARNING
+};
+
+
+
+enum Xgl_nu_panic_enum {
+
+   XGL_NE_PANIC_MEMORY,
+   XGL_NE_PANIC_INTERNAL_ERROR,
+   XGL_NE_PANIC_DUMMY
+};
+
+
+
+#endif /* _XGLI_NUERRORENUM_H */
+

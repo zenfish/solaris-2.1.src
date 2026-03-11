@@ -1,0 +1,87 @@
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.nr X
+.TH copyin 9F "29 Sep 1992"
+.SH NAME
+copyin \- copy data from a user program to a driver buffer
+.SH SYNOPSIS
+.nf
+.ft 4
+#include <sys/types.h>
+#include <sys/ddi.h>
+.ft 1
+.sp 0.5
+.BI "int copyin(caddr_t " userbuf ", caddr_t " driverbuf ", size_t " cn\c
+.BI ");"
+.fi
+.SH ARGUMENTS
+.TP 10
+.I "userbuf"
+User program source address from which data is
+transferred.
+.TP
+.I "driverbuf"
+Driver destination address to which data is transferred.
+.TP
+.I "cn"
+Number of bytes transferred.
+.SH "INTERFACE LEVEL"
+.LP
+Architecture independent level 1 (DDI/DKI).
+.SH DESCRIPTION
+.IX "driver buffers" "copy data from user program" "" "copy data from user program \(em \fLcopyin\fP"
+.BR copyin (\|)
+copies data from a user program source address to a
+driver buffer.  The driver developer must ensure that adequate space is
+allocated for the destination address.
+.LP
+Addresses that are word-aligned are moved most efficiently.  However,
+the driver developer is not obligated to ensure alignment.  This
+function automatically finds the most efficient move according to
+address alignment.
+.SH "RETURN VALUES"
+Under normal conditions a
+.B "0"
+is returned indicating
+a successful copy.  A
+.B "-1"
+is returned if one of the following occurs:
+.LP
+.RS
+.TP 5
+\(bu
+paging fault; the driver tried to access a page of memory for which it
+did not have read or write access
+.TP
+\(bu
+invalid user area or stack area
+.TP
+\(bu
+invalid address that would have resulted in data being copied into the user
+block
+.RE
+.LP
+If a
+.B "-1"
+is returned to the caller,
+driver entry point routines should return
+.BR EFAULT .
+.SH "CONTEXT"
+.LP
+.BR copyin (\|)
+can be called from user context only.
+.SH SEE ALSO
+.BR bcopy (9F),
+.BR copyout (9F),
+.BR ddi_copyin (9F),
+.BR ddi_copyout (9F),
+.BR uiomove (9F).
+.LP
+.TZ DRIVER
+.SH NOTES
+.LP
+Driver writers who intend to support layered ioctls in their
+.BR ioctl (9E)
+routines should use
+.BR ddi_copyin (9F)
+instead.

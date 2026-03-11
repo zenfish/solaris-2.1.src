@@ -1,0 +1,55 @@
+/*
+ * @(#)pm.types	1.1 17 Apr 1991
+ *
+ * ToolTalk definition for the Process Manager.
+ */
+
+ptype Sun_Process_Manager {
+    per_session		1;
+    start		"pm -iconic";
+	
+    handle:
+	session Sun_PM_Register(in string_list attrs,
+				out int status) => start;
+	session Sun_PM_Unregister();
+	session Sun_PM_Register_Task(in int task_id,
+				     in string_list attrs,
+				     out int status);
+	session Sun_PM_Unregister_Task(in int task_id);
+
+    observe:
+	session Sun_PM_Set_Task_Attrs(in int task_id,
+				      in string_list attrs);
+	session Sun_PM_Log(in int task_id, in int time_seconds,
+		           in int priority, in string message);
+};
+
+/*
+ * Manage Unix processes.  Start a manager if none is running.
+ */
+
+ptype Sun_Unix_Task_Manager {
+    per_session		1;
+    start		"$OPENWINHOME/demo/psm";
+
+    observe:
+	session Sun_PM_Please_Register(void);
+	session Sun_PM_Please_Update(void);
+	session Sun_PM_Good_Bye(void);
+
+    handle:
+	session Sun_Unix_PM_Manage_Unix_Processes(in string_list attrs,
+						  out int status) => start;
+};
+
+
+/*
+ * A generic background activity.
+ */
+
+ptype Sun_Background_Task_Manager {
+    observe:
+	session Sun_PM_Please_Register();
+	session Sun_PM_Please_Update();
+	session Sun_PM_Good_Bye();
+};

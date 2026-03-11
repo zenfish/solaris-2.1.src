@@ -1,0 +1,384 @@
+#! /bin/sh
+#
+# @(#)answerbook.sh.SVR4	1.4 8/23/91 Copyright 1990-1991 Sun Microsystems, Inc.
+#
+
+#
+# This is the script that starts up the *SVR4* version of AnswerBook
+#
+
+#
+# Name of this program
+#
+prog=`echo $0 | sed -e 's,.*/,,g'`
+
+#
+# Set up variables that this shell script needs
+#
+# Conventions:
+#
+# Non-exported variables start with lower case characters, and are mixed case
+# Exported variables are all upper case characters
+# Function names start with upper case characters, and are mixed case
+#
+
+#
+# The following variables (abhome, dvbin, dvhelpdir, bookinfodir) must
+# be initialized at install time
+#
+abhome=ABHOME_DIR
+dvbin=BIN_DIR
+dvhelpdir=HELP_DIR
+bookinfodir=$abhome
+
+#
+# Set BOOKINFO conditionally
+#
+if [ "${BOOKINFO:-NotSet}" = "NotSet" ]; then
+	BOOKINFO="$bookinfodir/bookinfo"
+fi
+
+#
+# Set HELPPATH conditionally
+#
+echo $HELPPATH | fgrep "$dvhelpdir" > /dev/null 2>&1 ||
+{
+	HELPPATH="$dvhelpdir:$HELPPATH"
+}
+
+#
+# Include $dvbin in the PATH conditionally
+#
+echo $PATH | fgrep  "$dvbin" > /dev/null 2>&1 ||
+{
+	PATH="$dvbin:$PATH"
+}
+
+#
+# Save the current $PATH and use a standard $PATH
+#
+savedPath=$PATH
+PATH=$dvbin:/usr/bin:/bin:/usr/ccs/bin:/usr/sbin:/sbin
+
+export BOOKINFO HELPPATH PATH
+
+#
+# Define functions that are used (in alphabetical order)
+#
+
+#
+# Check that the operating system version is SunOS and SVR4
+#
+#
+CheckOS() {
+	osStr=$1
+	val=0
+
+	if [ "x`uname`" = 'xSunOS' ]; then
+		if [ "`uname -r|sed -e 's,.*/\(.*\)$,\1,'`" != "$osStr" ]; then
+			val=1
+		fi
+	else
+		val=2
+	fi
+
+	return $val
+}
+
+#
+# Check for variables that *MUST* be initialized
+#
+CheckVars() {
+
+	val=0
+
+	if [ "$dvbin" = "NotSet" ]; then
+		echo "$prog: error:	\$dvbin is not set"
+		val=1
+	fi
+	if [ "$dvhelpdir" = "NotSet" ]; then
+		echo "$prog: warning:	\$dvhelpdir is not set"
+	fi
+	if [ "$bookinfodir" = "NotSet" ]; then
+		if [ "X$BOOKINFO" = "X" -o \
+				"$BOOKINFO" = "NotSet/bookinfo" ]; then
+			echo	"$prog: error:	\$bookinfodir and \c"
+			echo	"\$BOOKINFO are not set"
+			val=1
+		fi
+	fi
+
+	return $val
+}
+
+#
+# Start up the navigator and docviewer in "expert" mode
+#
+ExpertStart() {
+	startNavigator=$1
+	startViewer=$2
+	vArgs="-Wp 403 1 +Wi"
+	nArgs="-Wp 3 82 +Wi"
+
+#
+# If there are more args, add them to the list
+#
+# Note: if there is a "-Wp" in the list the initial values (above)
+# will be over-ridden by the users choice
+#
+	if [ $# -gt 2 ]; then
+		shift 2
+		vArgs="$vArgs $*"
+		nArgs="$nArgs $*"
+	fi
+
+	if [ "X$startViewer" = "Xtrue" ]; then
+		docviewer $vArgs '<syssoft_ab>ABlogo' &
+		sleep 2
+	fi
+
+	if [ "X$startNavigator" = "Xtrue" ]; then
+#
+#	This code touches .bookmarks file and makes sure that it has the
+#	correct permissions.
+#
+#	There is a bug in the SVR4 C++ package that creates files with
+#	permission 000.
+#
+		touch $HOME/.bookmarks; chmod 644 $HOME/.bookmarks
+		navigator $nArgs 'syssoft_ab' &
+	fi
+
+	return 0
+}
+
+#
+# Returns a 0 if the user is an expert (the file $HOME/.abexpert exists)
+#
+IsExpert() {
+	if [ -f $HOME/.abexpert ]; then
+		return 0
+	fi
+
+	return 1
+}
+
+#
+# Returns a 0 if the process is running, otherwise it returns 1
+#
+# $1	- process name
+#
+IsRunning() {
+	running=1
+	if ps -f | fgrep -v 'fgrep' | fgrep $1 > /dev/null 2>&1; then
+		running=0
+	fi
+	return $running
+}
+
+#
+# Send a process SIGINT
+#
+# Will return a 0 if the process died, otherwise it returns 1
+#
+# $1	- process name
+#
+KillProcess() {
+	proc="$1"
+	pid=`ps -f | fgrep -v 'fgrep' | fgrep "$proc" | awk '{ print $2 }'`
+
+	kill -TERM $pid
+	sleep 1
+
+	if IsRunning "$proc"; then
+		echo "$prog: couldn't kill \"$proc\""
+# Return success even if it is not killed yet (better to have two then none)
+		return 0
+	fi
+
+	return 0
+}
+
+#
+#
+# Sets a flag to indicate that this user has used this script before
+# (creates $HOME/.abexpert)
+#
+MakeExpert() {
+	cat /dev/null > $HOME/.abexpert
+	chmod 600 $HOME/.abexpert
+
+	return 0
+}
+
+#
+# Start up the viewer for novices
+#
+NoviceStart() {
+	vArgs="-Wp 18 62 +Wi"
+#
+# If there are more args, add them to the list
+#
+# Note: if there is a "-Wp" in the list the initial values (above)
+# will be over-ridden by the users choice
+#
+	if [ $# -gt 2 ]; then
+		shift 2
+		vArgs="$vArgs $*"
+	fi
+
+	docviewer $vArgs '<syssoft_ab>InitialPage' &
+	return 0
+}
+
+SaysYes() {
+	YesOrNo y "$@"
+}
+
+SaysNo() {
+	YesOrNo n "$@"
+}
+
+#
+# Functions for asking yes or no questions #
+#
+# $1	- is a response that causes us to return 0
+# $2, $3, ... is the question to ask
+YesOrNo() {
+	gudAnzer="$1"; shift
+#
+# Concatnate $2, $3, $4 etc. with a newline separating them
+#
+	question=
+	while [ $# -ge 1 ]; do
+		question="$question
+$1"
+		shift
+	done
+#
+# Get the answer, and check to make sure the read succeeded. This is
+# in case this program is called in a non-tty environment
+#
+	answer=""
+	while [ "X$answer" = "X" ]; do
+		echo "$question [y|n]? \c"
+		if read answer; then
+			case "$answer" in
+			"$gudAnzer"*)
+				return 0
+				;;
+			[yn]*)
+				return 1
+				;;
+			*)
+				echo
+				echo "Enter \"y\" or \"n\""
+				answer=""
+				;;
+			esac
+		else
+			exit 1
+		fi
+	done
+}
+#
+# End of function definitions
+#
+
+
+echo "Verifying environment ... \c"
+
+#
+# Confirm that we are running on SunOS/SVR4
+#
+CheckOS SVR4 ||
+{
+	echo
+	echo	"This doesn't seem to be a SunOS/SVR4 machine. \c"
+	SaysYes "Continue anyway" ||
+	{
+		exit 0
+	}
+}
+
+#
+# These two variables (start*) are used further down in the script
+#
+startNavigator="true"
+startViewer="true"
+
+if IsRunning "navigator"; then
+	echo
+	echo "The navigator process is already running."
+	if SaysYes "Do you want to kill it and start a new process"; then
+		KillProcess "navigator"
+		startNavigator="true"
+	else
+		startNavigator="false"
+	fi
+else
+	startNavigator="true"
+fi
+
+if IsRunning "docviewer"; then
+	echo
+	echo "The viewer process is already running."
+	if SaysYes "Do you want to kill it and start a new process"; then
+		if KillProcess "docviewer"; then
+			startViewer="true"
+		fi
+	else
+		startViewer="false"
+	fi
+else
+	startViewer="true"
+fi
+
+if [ "X$startViewer" = "Xtrue" -o "X$startNavigator" = "Xtrue" ]; then
+
+#
+# Check the installation variables
+#
+	CheckVars ||
+	{
+		echo
+		echo	"$prog cannot start until these problems have been \c"
+		echo	"fixed"
+		echo	"Please report these error messages to the \c"
+		echo	"system administrator"
+		exit 1
+	}
+
+#
+# Check out the environment and make sure everything is okay
+#
+	bookinfo -c 'syssoft_ab' ||
+	{
+		echo
+		echo	"$prog cannot start until these problems have been "
+		echo	"fixed"
+		echo	"Please report these error messages to the \c"
+		echo	"system administrator"
+		exit 1
+	}
+
+	echo "finished"
+#
+# Reset the $PATH
+#
+	PATH=$savedPath
+
+	if IsExpert; then
+		ExpertStart $startNavigator $startViewer "$*"
+	else
+
+		echo "$prog: starting the docviewer application ... \c"
+		echo "please wait"
+
+		if NoviceStart "$*"; then
+			MakeExpert
+		fi
+	fi
+fi
+
+exit 0

@@ -1,0 +1,554 @@
+.\" @(#)nsswitch.conf.4 1.13 92/05/21 SMI; new for SunOS 5.0
+.TH nsswitch.conf 4 "6 Mar 1992"
+.SH NAME
+nsswitch.conf - configuration file for the name-service switch
+.SH SYNOPSIS
+.B /etc/nsswitch.conf
+.SH DESCRIPTION
+.IX "nsswitch.conf" "" "\fLnsswitch.conf\fP \(em configuration file for the Name-Service switch"
+.IX "Name-Service switch" "configuration file" "" "configuration file \(em \fLnsswitch.conf\fP"
+.LP
+The operating system uses a number of "databases" of information about
+hosts, users
+.RB ( passwd / shadow ),
+groups and so forth.
+Data for these can come from a variety of sources:  host-names
+and -addresses, for example, may be found in
+.BR /etc/hosts ,
+NIS, NIS+ or DNS.
+One or more sources may be used for each database;
+the sources and their lookup order are specified in the 
+.B /etc/nsswitch.conf
+file.
+.LP
+The following databases use the switch:
+.RS
+.TP 16
+.PD 0
+.I Database
+.I Used by
+.TP
+.B aliases
+.BR sendmail (1M)
+.TP
+.B automount
+.BR automount (1M)
+.TP
+.B bootparams
+.BR bootparamd (1M)
+.TP
+.B ethers
+.BR ethers (3N)
+.TP
+.B group
+.BR getgrnam (3C)
+.TP
+.B hosts
+.BR gethostbyname (3N)
+.TP
+.IP
+.I (See \&"Interaction with netconfig\&" below)
+.TP
+.B netmasks
+.BR ifconfig (1M)
+.TP
+.B networks
+.BR getnetbyname (3N)
+.TP
+.B passwd
+.BR getpwnam (3C),
+.BR getspnam (3C)
+.TP
+.B protocols
+.BR getprotobyname (3N)
+.TP
+.B publickey
+.BR getpublickey (3N) ,
+.BR secure_rpc (3N)
+.TP
+.B rpc
+.BR getrpcbyname (3N)
+.TP
+.B services
+.BR getservbyname (3N)
+.TP
+.IP
+.I (See \&"Interaction with netconfig\&" below)
+.RE
+.LP
+The following sources may be used:
+.RS
+.TP 16
+.PD 0
+.I Source
+.I Uses
+.TP
+.B files
+.BR /etc/hosts ,
+.BR /etc/passwd ,
+.BR /etc/shadow
+and so forth
+.TP
+.B nis
+NIS (YP)
+.TP
+.B nisplus
+NIS+
+.TP
+.B dns
+Valid only for
+.B hosts;
+uses the Internet Domain Name Service.
+.TP
+.B compat
+Valid only for
+.B passwd
+and
+.B group;  
+implements "+" and "-".
+.TP
+.IP
+.I (See \&"Interaction with +/- syntax\&" below)
+.PD
+.RE
+.LP
+There is an entry in
+.B /etc/nsswitch.conf
+for each database.
+Typically these entries will be simple, like "protocols: files" or
+"networks: files nisplus".
+However, when multiple sources are specified it is sometimes
+necessary to define precisely the circumstances
+under which each source will be tried.
+A source can return one of the following codes:
+.RS
+.TP 16
+.PD 0
+.I Status
+.I Meaning
+.TP
+.SB SUCCESS
+Requested database entry was found
+.TP
+.SB UNAVAIL
+Source is not responding or corrupted
+.TP
+.SB NOTFOUND
+Source responded "no such entry"
+.TP
+.SB TRYAGAIN
+Source is busy, might respond to retries
+.PD
+.RE
+.LP
+For each status code, two actions are possible:
+.RS
+.TP 16
+.PD 0
+.I Action
+.I Meaning
+.TP
+.SB continue
+Try the next source in the list
+.TP
+.SB return
+Return now
+.PD
+.RE
+.LP
+The complete syntax of an entry is
+.LP
+.RS
+.nf
+<entry>     ::= <database> ":" [<source> [<criteria>]]* <source>
+<criteria>  ::= "[" <criterion>+ "]"
+<criterion> ::= <status> "=" <action>
+<status>    ::= "success" | "notfound" | "unavail" | "tryagain"
+<action>    ::= "return"  | "continue"
+.fi
+.RE
+.LP
+Each entry occupies a single line in the file.  Lines that are blank,
+or that start with "#" or with white space, are ignored.  
+The <database> and <source> names are case-sensitive, but <action> and
+<status> names are case-insensitive.
+.LP
+The library routines contain compiled-in default entries that are used
+if the appropriate entry in nsswitch.conf is absent or syntactically
+incorrect.
+.LP
+The default criteria are to continue on anything except SUCCESS;
+in other words,
+[SUCCESS=return NOTFOUND=continue UNAVAIL=continue TRYAGAIN=continue].
+.LP
+.SS "Interaction with netconfig"
+.LP
+The
+.BR gethostbyname (3N)
+and
+.BR getservbyname (3N)
+routines are implemented in terms of the
+.BR netdir (3N)
+routines.
+Thus they consult
+.BR netconfig (4),
+and will only use the switch if the netconfig entries
+include "switch.so".  See the
+.B NOTES
+section in
+.BR gethostbyname (3N)
+and
+.BR getservbyname (3N)
+for details.
+.br
+.ne 5
+.SS "Interaction with NIS+ YP-compatibility Mode"
+.LP
+The NIS+ server can be run in "YP-compatibility mode", where it
+handles NIS (YP) requests as well as NIS+ requests.  
+In this case one can get much the same results (except for 
+.BR getspnam (3C))
+from the "nis" source as from "nisplus";  however, "nisplus" is
+recommended instead of "nis".
+.br
+.ne 5
+.SS "Interaction with +/- syntax"
+.LP
+Previous versions of SunOS did not have the name-service switch but
+did allow the user some policy control.  In
+.B /etc/passwd
+one could have
+entries of the form 
+.I +user
+(include the specified user from NIS passwd.byname),
+.I -user
+(exclude the specified user) and
+.I +
+(include everything, except excluded users, from NIS
+passwd.byname).  The desired behavior was often "everything in the
+file followed by everything in NIS", expressed by a solitary
+.I +
+at the end of
+.BR /etc/passwd .
+The switch provides an alternative for this
+case ("passwd: files nis") that does not require 
+.I +
+entries in
+.B /etc/passwd
+and
+.B /etc/shadow
+(the latter is a new addition to
+SunOS, see 
+.BR shadow (4)).
+.LP
+If this is not sufficient, the
+.B compat
+source provides full +/- semantics.  It reads
+.B /etc/passwd
+for
+.BR getpwnam (3C)
+routines and
+.B /etc/shadow
+for
+.BR getspnam (3C)
+routines and, if it
+finds +/- entries, invokes an appropriate source.  By default the
+source is
+.B nis,
+but this may be overridden by specifying
+.B nisplus
+as the source for the
+pseudo-database
+.B passwd_compat.
+.LP
+The 
+.B compat
+source also provides full +/- semantics for
+.B group;
+the relevant pseudo-database is
+.B group_compat.
+.SS "Useful Configurations"
+.LP
+The compiled-in default entries for all databases
+use NIS (YP) as the enterprise level name-service and are
+identical to those in the default configuration of this file:
+.RS
+.TP 16
+.PD 0
+.I \ 
+.I \ 
+.TP
+passwd:
+files nis
+.TP
+group:
+files nis
+.TP
+hosts:
+nis [NOTFOUND=return] files
+.TP
+networks:
+nis [NOTFOUND=return] files
+.TP
+protocols:
+nis [NOTFOUND=return] files
+.TP
+rpc:
+nis [NOTFOUND=return] files
+.TP
+ethers:
+nis [NOTFOUND=return] files
+.TP
+netmasks:
+nis [NOTFOUND=return] files  
+.TP
+bootparams:
+nis [NOTFOUND=return] files
+.TP
+publickey:
+nis [NOTFOUND=return] files
+.TP
+automount:
+files nis
+.TP
+aliases:
+files nis
+.TP
+services:
+nis [NOTFOUND=return] files
+.PD
+.RE
+.LP
+The policy "nis [NOTFOUND=return] files" implies
+"if
+.B nis
+is UNAVAIL try
+.B files
+and if
+.B nis
+returns NOTFOUND return to the caller; in other
+words, try
+.B files
+only if
+.B nis
+is down". This policy is similar to the one in previous versions of SunOS.
+.LP
+If compatibility with the +/- syntax for passwd and group is required,
+simply modify the entries for
+.B passwd
+and
+.B group
+to:
+.RS
+.TP 16
+.PD 0
+.I \ 
+.I \ 
+.TP
+passwd:
+compat
+.TP
+group:
+compat
+.PD
+.RE
+.LP
+If NIS+
+is the enterprise level name-service, the default configuration should
+be modified to use
+.B nisplus
+instead of
+.B nis
+for every database on client machines.
+The file
+.B /etc/nsswitch.nisplus
+contains a sample configuration that can be copied to
+.B /etc/nsswitch.conf
+to set this policy.
+.LP
+If the use of
++/- syntax is desired in conjunction with
+.B nisplus,
+use the following four entries: 
+.RS
+.TP 16
+.PD 0
+.I \ 
+.I \ 
+.TP
+passwd:
+compat
+.TP
+passwd_compat:
+nisplus
+.TP
+group:
+compat
+.TP
+group_compat:
+nisplus
+.PD
+.RE
+.LP
+In order to get information
+from the Internet Domain Name Service for hosts that
+are not listed in the enterprise level name-service, NIS+, 
+use the following configuration:
+.RS
+.TP 16
+.PD 0
+.I \ 
+.I \ 
+.TP
+hosts:
+nisplus dns [NOTFOUND=return] files
+.PD
+.RE
+.LP
+.SS "Enumeration -- getXXXent(\|)"
+Many of the databases have enumeration functions:
+.B passwd
+has
+.B getpwent(\|),
+.B hosts
+has
+.B gethostent(\|),
+and so on.  These were reasonable when the only source was
+.B files
+but often make little sense for hierarchically structured sources that
+contain large numbers of entries, much less for multiple sources.  The
+interfaces are still provided and the implementations strive to 
+provide reasonable results, but the data returned may be incomplete
+(enumeration for 
+.B hosts
+is simply not supported by the
+.B dns
+source), inconsistent (if multiple sources are used), formatted in
+an unexpected fashion (for a host with a canonical name and three
+aliases, the
+.B nisplus
+source will return four hostents, and they may not be consecutive), or
+very expensive (enumerating a
+.B passwd
+database of 5000 users is probably a bad idea).
+.LP
+In general the use of these functions is deprecated.  
+In the case of
+.B passwd,
+.B shadow
+and
+.B group,
+it may sometimes be appropriate to use
+.BR fgetgrent(\|) , 
+.BR fgetpwent(\|)
+and
+.B fgetspent(\|)
+(see
+.BR getgrnam (3C),
+.BR getpwnam (3C),
+and
+.BR getspnam (3C),
+respectively),
+which use only the
+.B files
+source.
+.SH FILES
+.LP
+A source named SSS is implemented by a shared object named nswSSS.so
+that resides in
+.BR /usr/lib .
+.TP 25
+.PD 0
+.B /etc/nsswitch.conf
+configuration file
+.TP
+.B /usr/lib/nswcompat.so
+implements "compat" source
+.TP
+.B /usr/lib/nswdns.so
+implements "dns" source
+.TP
+.B /usr/lib/nswfiles.so
+implements "files" source
+.TP
+.B /usr/lib/nswnis.so
+implements "nis" source
+.TP
+.B /usr/lib/nswnisplus.so
+implements "nisplus" source
+.TP
+.B /usr/lib/switch.so
+makes 
+.BR netdir (3N)
+routines use the switch
+.TP
+.B /etc/netconfig
+configuration file for 
+.BR netdir (3N)
+routines that refers to "switch.so"
+.TP
+.B /etc/nsswitch.files
+sample configuration file that uses "files" only
+.TP
+.B /etc/nsswitch.nis
+sample configuration file that uses "files" and "nis"
+.TP
+.B /etc/nsswitch.nisplus
+sample configuration file that uses "files" and "nisplus"
+.PD
+.SH SEE ALSO
+.BR automount (1M),
+.BR bootparamd (1M),
+.BR ifconfig (1M),
+.BR sendmail (1M),
+.BR ethers (3N),
+.BR getgrnam (3C),
+.BR gethostbyname (3N), 
+.BR getnetbyname (3N), 
+.BR getprotobyname (3N),
+.BR getpublickey (3N),
+.BR getpwnam (3C),
+.BR getrpcbyname (3N), 
+.BR getservbyname (3N), 
+.BR getspnam (3C), 
+.BR netdir (3N),
+.BR secure_rpc (3N),
+.BR netconfig (4)
+.SH NOTES
+.LP
+The use of both
+.B nis
+and
+.B nisplus
+as sources for the same database is strongly discouraged since both
+the name-services are expected to store similar information and
+the lookups on the database may yield different results depending
+on which name-service is operational at the time of the request.
+.LP
+Misspelled names of sources and databases will be treated as
+legitimate names of (most likely nonexistent) sources and databases.
+.LP
+The following routines do 
+.I not
+use the switch:
+.\".BR fgetgrent (3C), 
+.\".BR fgetpwent (3C),
+.\".BR fgetspent (3C),
+.BR getpw (3C),
+.BR putpwent (3C).
+.SH BUGS
+.LP
+Within each process that uses
+.BR nsswitch.conf ,
+the entire file is read only once;
+if the file is later changed,
+the process will continue using
+the old configuration.
+.LP
+Programs that use the
+.B getXXbyYY()
+routines cannot be linked statically since the implementation
+of these routines requires dynamic linker functionality to
+access the shared objects
+.B /usr/lib/nswSSS.so
+at run time.

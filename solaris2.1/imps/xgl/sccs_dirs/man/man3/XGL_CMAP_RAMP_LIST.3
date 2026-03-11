@@ -1,0 +1,123 @@
+.\" @(#)XGL_CMAP_RAMP_LIST.3 2.12 92/10/22 SMI;
+.so man3/xgl.macs
+.TH XGL_CMAP_RAMP_LIST 3 "7 December 1992" "XGL Release 3.0" "XGL Graphics Library"
+.SH NAME
+XGL_CMAP_RAMP_LIST,
+.br
+XGL_CMAP_RAMP_NUM \- list and number of ramps in a Color Map object
+.SH SYNOPSIS
+.nf
+.B "#include\ <xgl/xgl.h>"
+.LP
+.B "Xgl_cmap		cmap;"
+.LP
+.Bs "xgl_object_set(cmap, " XGL_CMAP_RAMP_LIST ", Xgl_segment *, 0);"
+.Bs "xgl_object_set(cmap, " XGL_CMAP_RAMP_NUM ", Xgl_usgn32, 0);"
+.LP
+.Bs "xgl_object_get(cmap, " XGL_CMAP_RAMP_LIST ", Xgl_segment *);"
+.Bs "xgl_object_get(cmap, " XGL_CMAP_RAMP_NUM ", Xgl_usgn32 *);"
+.br
+.fi
+.SH DESCRIPTION
+.\" indexing
+.IX XGL_CMAP_RAMP_LIST
+.IX XGL_CMAP_RAMP_NUM
+.IX Attribute XGL_CMAP_RAMP_LIST
+.IX Attribute XGL_CMAP_RAMP_NUM
+.\" also index on other Primary index terms
+.IX Color XGL_CMAP_RAMP_LIST
+.IX Color XGL_CMAP_RAMP_NUM
+.IX "Color Map" XGL_CMAP_RAMP_LIST
+.IX "Color Map" XGL_CMAP_RAMP_NUM
+.LP
+The color table associated with an \s-1XGL\s0
+Color Map object can contain one or more \fIcolor ramps\fP.
+A color ramp is a section of the color table,
+of specific length, that is frequently used to store
+color values that change only by intensity.
+For instance, a gray ramp could have 32 color values
+from dark gray to light gray, in a monotonically
+increasing fashion.
+.LP
+Color ramps are important when using vertex shading (see
+.BR \s-2XGL_\%3D_\%CTX_\%SURF_\%FRONT_\%ILLUMINATION (3)\s0
+)
+on data whose color type is \s-2XGL_COLOR_INDEX\s0.
+The colors that result from \s-1XGL\s0's lighting and
+shading calculations are interpolated along color ramps
+within the color table to produce smooth shading effects.
+Therefore, if the application programmer sets the illumination
+model to \s-2XGL_\%ILLUM_\%PER_\%VERTEX\s0, and the Device
+color type (see
+.BR \s-2XGL_\%DEV_\%COLOR_\%TYPE (3)\s0
+) is
+\s-2XGL_\%COLOR_\%INDEX\s0, then at least one color ramp
+should be defined within the color table associated with
+the Raster Color Map object (see
+.BR \s-2XGL_\%DEV_\%COLOR_\%MAP (3)\s0
+).
+In the typical case, where each ramp contains one color hue
+with varying intensity values, \s-1XGL\s0 expects that the
+intensities will increase with increasing indices in the color table. 
+If the ramp is not initialized in this way,
+unexpected shading effects can occur.
+.LP
+Similarly, color ramps are necessary for depth-cueing 
+(see
+.BR \s-2XGL_\%3D_\%CTX_\%DEPTH_\%CUE_\%MODE (3)\s0
+) when the
+data's color type is \s-2XGL_\%COLOR_\%INDEX\s0.
+.LP
+\s-1XGL\s0 color ramps are specified by an array of
+\fIXgl_segment\fP structures, with one member of the
+array defining each ramp.
+\fIXgl_segment\fP is defined as:
+.so man3/xgl_segment.so
+.LP
+It contains an offset into the color table where the ramp begins,
+and a length for the ramp.
+.LP
+To make use of ramps, the application should first create
+a color table (see
+.BR \s-2XGL_\%CMAP_\%COLOR_\%TABLE (3)\s0
+) containing one or more ramps. 
+Then, the application should declare and initialize an array of
+\fIXgl_segment\fPs.
+Each member of the array defines the offset and length of a ramp
+in the color table. 
+The attribute
+.BR \s-2XGL_\%CMAP_\%RAMP_\%LIST (3)\s0
+defines a
+pointer to the beginning of this \fIXgl_segment\fP array.
+.LP
+Next, the application should attach both the
+color table and the \fIXgl_segment\fP
+array to a Color Map object, via either the
+.BR xgl_\%object_\%set (3)
+or
+.BR xgl_\%object_\%create (3)
+operator, using the attributes
+\s-2XGL_\%CMAP_\%COLOR_\%TABLE\s0 and
+\s-2XGL_\%CMAP_\%RAMP_\%LIST\s0, respectively.
+Finally, the number of color ramps within the color
+table must be specified by setting the
+.BR \s-2XGL_\%CMAP_\%RAMP_\%NUM (3)\s0
+attribute.
+.LP
+The default value of \s-2XGL_CMAP_RAMP_LIST\s0 is \s-2NULL\s0.
+.LP
+The default value of \s-2XGL_CMAP_RAMP_NUM\s0 is 0.
+.SH "SEE ALSO"
+.nf
+.BR xgl_\%object_\%set (3)
+.BR xgl_\%object_\%get (3)
+.BR xgl_\%object_\%create (3)
+.fi
+.LP
+.nf
+.BR \s-2XGL_\%3D_\%CTX_\%DEPTH_\%CUE_\%MODE (3)\s0
+.BR \s-2XGL_\%3D_\%CTX_\%SURF_\%FRONT_\%ILLUMINATION (3)\s0
+.BR \s-2XGL_\%DEV_\%COLOR_\%TYPE (3)\s0
+.BR \s-2XGL_\%DEV_\%COLOR_\%MAP (3)\s0
+.BR \s-2XGL_\%CMAP_\%COLOR_\%TABLE (3)\s0
+.fi

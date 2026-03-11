@@ -1,0 +1,412 @@
+Here is the space-cadet tiger team's plan of attack as of 8/5.
+This file can be found in
+	crossbar:/windows/xnews/doc/internals/refcount/space_war
+
+No piece of the memory management problem can be understood in
+isolation.  The only way to solve it is to understand the entire
+system with respect to managment of each memory type.  Therefore,
+a moving target is much too difficult to understand.  We must
+snapshot the entire SCCS hierarchy including Shapes.  Only one
+person on the tiger team should modify the snapped source at one
+time.  When we're done, changes to the original SCCS hierarchy
+should be merged into ours, one at a time.  Each one must be
+checked over for memory management problems.
+
+This task must happen before we can really begin.
+
+> 7/15
+> Micky completed the fork.
+> Responsibility for the freeze is turned over to the SV2 tiger team.
+
+> 8/9
+> All fixes so far have been made in the original version, making the
+> original in better shape than the forked version.  Therefore, we are
+> merging the fork back into the original.
+
+> Jim has merged the process primitives back into the original, and
+> checked them in.
+
+> Geoff has converted to the original, and has begun testing his tools
+> in the original.  He has not checked them in yet.
+
+Below is a task break-down, with names attached to the tasks.
+There are two categories of tasks: refcounting and non-refcounting.
+
+The refcounting problems will be addressed in the forked SCCS
+hierarchy.  The refcounting area is high risk.  We estimate 6-8 weeks
+to complete it.  It is risky because it will be very unstable until it
+is complete.
+
+> 7/15
+> Nobody on the space tiger team is done until we're all done due
+> to the interdependent nature of the problem.
+
+The non-refcounting problems will be addressed in the same SCCS
+hierarchy that the other tiger teams are working on.  These problems
+are simpler, lower risk, and should enable SV2 and NDE to at least
+proceed.  We estimate 3-4 weeks to reach a point that point.  Some of
+the solutions may involve gross hacks that will be obsoleted by the
+refcounting work in the forked hierarchy.
+
+> 7/15
+> Fixed KillClient, saved 4 bytes per X client.
+
+> 7/27
+> Rearranged priorities, removing and adding tasks, changing responsibilities.
+
+BC -
+	As of 7/28, expect to be done working on pre-forked server.
+	After that, fulltime on refcounting.
+	Start with defining correct initialization for canvases.
+	Will fix known uninitialized variables.
+
+> 7/28
+>	checked in pixmap creation hack.
+>	if that enables sv2, done with pre-forked server.
+>	only one uninitialized variable; jag fixed it;
+>	it wasn't the problem causing the assertion failures.
+>	talked to jag, revamped ideas about initialization for canvases.
+>	will write up results of talk with jag.
+
+> 8/1
+>	checked in refcount fix to currentcanvas processing in both sides
+>	of the code;
+>	has synopsis of refcounting almost ready for review
+
+> 8/4
+>	has fixes in for extraneous canvas refcounts in the forked code -
+>	in the process of debugging
+
+> 8/9
+>	Bonnie & Robin participated in a meeting with Stuart, Bruce,
+>	Lemke, and Tom to design a solution to the problem of back pointers
+>	from CScript to nucleus which affect reference counting.
+>	Bonnie will write up how we will solve the problem,
+>	Robin will write up the justification for our solution.
+>	Bonnie will also propose an implementation plan and schedule.
+
+MC -
+	Will stop playing with instrumentation.
+	Will concentrate on developing some test cases to run
+	with Geoff's instrumentation.
+	Will develop a test plan and send to group.
+
+GW -
+	Micky and Robin will review instrumentation work so far.
+	If it passes, Geoff will check it in, even though it is
+	incomplete, so Micky can start running his test cases
+	with the instrumentation we have so far.
+
+JG -
+	Will try to fix 2 refcount problems reported on the 1.1 server
+	before siggraph:
+	Growth of operand stack on every fork,
+	"(string) cvx exec" leaves psfile around.
+
+> 7/27
+>	looked thru lint output, didn't find any serious problems.
+>	sent mail to dave zitten to ask jag about fork and instance dict.
+>	both 1.1 problems still there.
+>	still looking at operand stack problem.
+>	exec leaves psfile around only for strings.
+>	not a refcnt leak, still need to track down all the places
+>	where psio_close needs to happen.
+=============== Refcounting Tasks ===============================
+1.  RS: Decide the referencing rules and document them.
+	Bruce started a document on which references should 
+	counted, which ones should not be.  It needs to be updated.
+
+	We need to start an analogous document on PostScript
+	and X-specific references.
+
+> 7/15 - started looking at doc, thinking about doc structure.
+
+> 7/22
+>	checked in KillClient fix.  Stuart used it; it works.
+>	added 6 new chapters to refcount doc.
+
+> 7/27 - working on making document clearer.
+
+> 7/28
+>	reviewed getprocesses and instrumentation changes;
+>	found one bug.
+
+> 8/1 - 8/5 - SIGGRAPH
+
+2.  MC: Solve our C reference counting problems.
+	That is, ensure that the number of references to a
+	chunk of memory equals the refcount at all times.
+
+	To do this, we need to find all C references to
+	important memory types, eg. cscript CANVAS,
+	canvas_type bodies, event_type bodies.
+
+> 7/15 - Micky has started work on coming up to speed.
+
+> 7/22
+>	macroized one-liners
+>	added some instrumentation; it produced too much output.
+>	we could use mprof if it did not rely on 3.x execution stack style.
+
+> 7/25
+>	running into assertion failure which occaisionally happens
+>	to Bonnie in pre-fork server.
+
+> 7/27
+>	assertion failure must be due to uninitialized variable.
+>	Bonnie will fix use-before-set lint complaints.
+
+> 8/1
+>	has merge running with pared-down init processing: redbook.ps,
+>	basics.ps and his own init.ps; running PS program to start
+>	tracing canvas refcounts
+
+> 8/2
+>	tracked and fixed install problems in the forked code;
+>	will continue with tracing canvas references
+
+> 8/4
+>	traced simple canvas hierarchy using Jim's refcnt operators -
+>	counts and malloc/free pairs look ok;
+>	going to look at menus next (we know there are problems with
+>	pixmaps, X windows and colormaps that Bonnie's working on)
+
+> 8/5
+>	traced the canvas hierarchy when a parent canvas is freed;
+>	unsure whether the results are as they should be or not -
+>	will research and decide
+
+> 8/9
+>	analysing menu leaks; then going back to performance work.
+
+3.  JG: Solve our PostScript referencing problems.
+	That is, some PostScript references need to serve
+	to keep an object around, whereas others should not
+	prevent the object from being freed.  A design is needed
+	to ensure that references of the latter variety do not
+	prevent memory reclamation.
+
+	To do this, we need to find all PostScript references
+	to important objects, eg. canvases, events, processes.
+
+	The original design for cleaning up inconsequential references
+	depended on making those reference soft, and expressing
+	interest in obsolescence which cleans up those references.  Jim
+	will investigate the possibility of eliminating those
+	references entirely.
+
+> 7/15
+>	Jim is starting to learn about our PostScript code,
+>	looking at window creation & subsequent refs.
+> 	created debugging primitives for examining refcounts.
+> 	nuked a refcount bug
+
+> 7/22
+>	proposed refcounting keywords.  will discuss with James.
+>	fixed printf bug.
+>	added canvas refcount operator and tested it on framebuffer.
+>	wrote getprocesses operator. still debugging.
+
+> 7/25
+>	getprocesses operator works. 2.5 Kb of code, imperceptible time.
+>	.ps files create 9 processes: 3 reading, 6 in awaitevent.
+>	kruft: struct ee *process_readers[32] <= should be #fds
+>	will put names on all 9 processes.
+
+> 7/27
+>	getprocesses is ready to check in, pending review.
+>	fork isn't copying the instance dict - a bug for dave zitten.
+>	process_set points at the end of a circular list of
+>	processes (counter intuitive).
+
+> 7/28
+>	successful review of getprocesses, getprocessgroup,
+>	changes to .ps files to give processes names.
+
+> 8/1 - 8/5 - SIGGRAPH
+
+> 8/9
+>	working on fix for bug where the last element in the operand
+>	stack cannot be used.
+
+4.  RS: Fix the softref/obsolescence code.
+	Whether or not this gets done depends on the outcome of Jim's
+	investigation for task 3.  If it needs doing, we'll pick
+	someone.
+	
+	Presently the duality between canvase bodies and cscript
+	CANVASes will prevent the softref mechanism from working
+	properly.  I have a fix; it hasn't been implemented.  Until 1 &
+	2 are working, the fix cannot be properly tested.
+
+> 7/15 - assigned RS
+
+> 8/9 - fixed by back-pointer design.
+
+5.  GW: Macro-ize cliches, general cleanup.
+	There are several cliches that are programmed again
+	and again, or forgotten in critical places (resulting
+	in memory bugs).  An example is counting the reference
+	from body to CANVAS when the body has a non-zero count,
+	but not counting it when the body has a zero count.
+
+	We also need to condense redundant macros, comment
+	needed macros, and comment code where use of macros is
+	less than clear.
+
+6.  GW: Instrumentation to help debug 1 & 2.
+	Bruce wrote a canvas consistency checker which needs
+	to be updated.  It can help with 1.
+	Bruce wrote qalloc/qfree instrumentation which can
+	also help with 1.
+	Bruce's checker and instrumentation only help with
+	canvases.  We need similar help with interests and
+	processes.
+
+	We need analogous Shapes tools.
+
+	We need to brainstorm tools to help with 2.  One thought
+	is to tag each qalloc'ed hunk with the process that
+	created it and its type.  We could then watch a chart of
+	memory type vs. process where each cell tells how many
+	are presently allocated.
+
+> 7/15 - Geoff built a server but has insufficient swap space to run.
+
+> 7/22
+>	wrote up debugging instrumentation goals.
+>	user2 signal now toggles instrumentation output.
+>	reading code.
+>	will look into stack dump, measuring hash table size and collisions.
+
+> 7/25
+>	can turn qalloc instrumentation on & off.
+>	can set env. variables to route output.
+>	can trace 68020 stack.
+
+> 7/27
+>	still reading code, talking to Bruce.
+>	PostScript.h badly needs comments.
+>	understands ndebug now.
+
+> 7/28
+>	successful review by Robin and Micky.
+>	incorporated qalloc comments.
+>	almost ready to check in code, and get Micky using it.
+>	need to write user guide.
+>	next need to check for gc references to canvases.
+
+>	saw ecd memory displayer.  changed since Geoff last saw at ecd.
+>	very useful, but does it run on sun3?  will check.
+>	server does not grow gradually.
+>	user action occaisionally causes dramatic leaps.
+>	leaps between ^C in psterm and psterm exit.
+
+> 8/1
+>	has ECD page tool (memory displayer) running on his Sun3 and 386i;
+>	using kernel mods; 
+>	talked to Steve about a general tool to assess the state of the 
+>	server at a given time (# canvases, queue states, etc.); 
+>	has operators checked in to the forked code to turn QALLOC tracing 
+>	on/off.
+
+> 8/2
+>	tracked install problems in the forked code with Micky;
+>	will check in more tracing primitives
+
+> 8/5
+>	checked in bug fix in instrumentation code;
+>	started on Steve's suggestion for tool to assess state of the server
+
+7.  JG: Test case development.
+	We need small PostScript test cases that bypass init.ps
+	to help with 1.
+	We need journal scripts to help with 2.
+
+> 7/15 - Jim has
+> 	begun creating simple leak tests.
+> 	taken over the area, tho others will surely contribute.
+
+> 7/25 - Micky has
+>	started using ps2bits.  reduced output to manageable size.
+
+> 7/28
+>	reviewed instrumentation code.
+>	started test case plan.
+>	helped performance group, who cannot build a runnable server.
+
+>	Micky intends to create test cases of systematically
+>	increasing complexity in order to reveal problems in the basic
+>	operation of the system, or verify that the basic operation
+>	is correct.  To do this, hie will use Jim's and Geoff's tools,
+>	coming back to Jim and Geoff when the tools do not answer
+>	the right questions.
+
+=============== Non-Refcounting Tasks ===========================
+8.  BC: Non-refcount problems
+	Canvas field reordering to optimize memory per canvas.
+	Font caching bugs and strategies.
+	Allocs and frees unrelated to reference counting.
+
+> 7/15 - Bonnie
+> 	fixed the font cache bug and checked in the fix.
+> 	started work on Canvas field reordering.
+> 	took over SV2 micro-benchmark problem.
+>	compacted structures in server/include/cscript headers.
+>	see rev 1.4 for amount saved.
+
+> 7/22
+> 	finished work on Canvas field reordering.
+>	building a CreatePixmap refcount bug fix.
+>	macroized, commented, and asserted.
+
+> 7/25
+>	ready to check in CreatePixmap fix.
+>	still working on CreateWindow.
+
+> 7/27 - DONE.
+
+9.  BC: SV2 micro-benchmark problem
+	Categorize the contributing problems.
+	Those that fall into task 8 will rise in BC's priorities.
+	For those that fall into the refcounting task, attempt
+	gross hacks to get around the problem until the refcounting
+	problem is truly solved.
+
+> 7/15
+>	Started looking at X documentation and David's test program
+
+> 7/22
+>	the problem seems to be the CreatePixmap refcount bug.
+>	if Bonnie's fix enables SV2 micro-benchmark, we can
+>	mark this item done.
+
+> 7/27
+>	have a gross hack to pixmap creation to check in.
+>	once checked in, should be DONE.
+
+> 7/28 - DONE.
+
+> 8/1
+>	started debugging journalling bug reported by SV2 via Bruce;
+>	has suspicions but no fix yet.
+
+> 8/2
+>	found and fixed journalling bug with Bruce - it *was* sort
+>	of a reference count bug, although not really - the wrong
+>	argument was sent to object_decref() which caused the stack
+>	to get trashed
+
+> 8/4
+>	going to work on SV2 leak that Lemke started looking at re:
+>	copyarea - it looks like it might be a problem with refcounts
+>	and the resource database - this is part of what the refcount
+>	changes mentioned in BC 8/4 above affect.
+
+> 8/5
+>	since JErskine has found the copyarea problem in shapes path code,
+>	it's off my list;
+>	put refcounting changes mentioned yesterday in the non-forked code 
+>	to help Bruce;
+>	ended up with a patch to get around a problem found while testing,
+>	so the next task is to design a real fix.

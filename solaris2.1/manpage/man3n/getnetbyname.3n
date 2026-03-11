@@ -1,0 +1,163 @@
+.\" @(#)getnetbyname.3n 1.24 92/05/21 SMI; from SVr4
+.\" @(#)getnetbyname.3n 1.24 92/05/21 SMI; from UCB 4.3
+.\" Copyright 1989 AT&T
+.\" Copyright (c) 1988 Sun Microsystems, Inc. - All Rights Reserved.
+.\" Copyright (c) 1983 Regents of the University of California.
+.\" All rights reserved.  The Berkeley software License Agreement
+.\" specifies the terms and conditions for redistribution.
+.nr X
+.TH getnetbyname 3N "24 Feb 1992"
+.SH NAME
+getnetbyname, getnetbyaddr, setnetent, getnetent, endnetent \- get network entry
+.SH SYNOPSIS
+.LP
+.B cc
+.RI "[ " "flag" " \|.\|.\|. ] " "file" " \|.\|.\|."
+.B \-lsocket -lnsl
+.RI "[ " "library" " \|.\|.\|. ]"
+.LP
+.B #include <netdb.h>
+.LP
+.BI "struct netent *getnetbyname(const char *" "name" );
+.LP
+.BI "struct netent *getnetbyaddr(const long " "net" );
+.LP
+.BI "int setnetent(const int " "stayopen" );
+.LP
+.B "struct netent *getnetent(void);"
+.SH DESCRIPTION
+.IX "network entry" "getnetbyname" "" "\(em \fLgetnetbyname\fP"
+.IX "network entry" "getnetbyaddr" "" "\(em \fLgetnetbyaddr\fP"
+.IX "network entry" "setnetent" "" "\(em \fLsetnetent\fP"
+.IX "network entry" "getnetent" "" "\(em \fLgetnetent\fP"
+.IX "network entry" "endnetent" "" "\(em \fLendnetent\fP"
+.P
+.BR getnetent(\|) ,
+.BR getnetbyname(\|) ,
+and
+.B getnetbyaddr(\|)
+each return a network entry.
+.LP
+The entry may come from one of the following sources: the networks file
+(see
+.BR networks (4)),
+the
+.SM NIS
+maps ``network.byname'' and ``network.byaddr'', and the
+.SM NIS\s0+ table ``network''.
+The sources and their lookup order are
+specified in the
+.B /etc/nsswitch.conf
+file (see
+.BR nsswitch.conf (4)
+for details).
+.LP 
+.B getnetbyname(\|)
+searches for a network entry with the given network name.
+.LP 
+.B getnetbyaddr(\|)
+searches for a network entry with the given network number.
+.LP 
+.B setnetent(\|)
+``rewinds'' to the beginning of the enumeration of network
+entries.
+If the 
+.I stayopen
+flag is non-zero, resources such as open file descriptors are not deallocated
+after each call to
+.B getnetbyaddr(\|)
+and
+.BR getnetbyname(\|) .
+Calls to
+.B getnetbyname(\|)
+and
+.B getnetbyaddr(\|)
+may leave the enumeration in an indeterminate state, so
+.B setnetent(\|)
+should be called before the first
+.BR getnetent(\|) .
+.LP 
+.B getnetent(\|)
+enumerates network entries:  successive calls to
+.B getnetent(\|)
+will return either successive network entries or
+.SM NULL\s0.
+Enumeration may not be supported by some sources.
+.B setnetent(\|)
+should be called before the first
+.BR getnetent(\|) .
+.LP
+.B endnetent(\|)
+may be called to indicate that network processing is
+complete; the system may then close any open networks file, deallocate
+storage, and so forth.
+It is legitimate, but possibly less efficient,
+to call more network routines after
+.BR endnetent(\|) .
+.LP
+The representation of a network entry is a 
+.B netent
+structure defined in the header
+.B <netdb.h>
+with the following entries:
+.LP
+.nf
+.ft 4
+.\"struct	netent {
+	char	*n_name;
+	char	**n_aliases;
+	int	n_addrtype;
+	long	n_net;
+.\"};
+.ft 1
+.SH "RETURN VALUES"
+.LP
+.B getnetbyname(\|)
+and
+.B getnetbyaddr(\|)
+return a pointer to a
+.B "struct netent"
+if they successfully locate the requested entry; otherwise they return
+.SM NULL\s0.
+.LP 
+.B getnetent(\|)
+returns a pointer to a
+.B "struct netent"
+if it successfully enumerates an entry; otherwise it returns
+.SM NULL\s0,
+indicating the end of the enumeration.
+.SH FILES
+.PD 0
+.TP 20
+.B /etc/networks
+.TP
+.B /etc/nsswitch.conf
+.PD
+.SH "SEE ALSO"
+.BR networks (4)
+.SH NOTES
+.P
+All information is contained in a static area so it must be copied if it is
+to be saved.
+.P
+Only Internet network numbers are currently understood.
+.LP
+Use of
+.B getnetent()
+is deprecated; enumeration is well-defined for the networks file and
+is supported (albeit inefficiently) for
+.SM NIS
+and
+.SM NIS\s0+,
+but in general may not be well-defined.  The semantics
+of enumeration are discussed in
+.BR nsswitch.conf (4).
+.SH BUGS
+.LP
+Programs that call 
+.B getnetbyname(\|)
+or
+.B getnetbyaddr(\|)
+routines cannot be linked statically since the implementation
+of these routines requires dynamic linker functionality to
+access shared objects at run time.

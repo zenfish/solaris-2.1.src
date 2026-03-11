@@ -1,0 +1,88 @@
+.\" @(#)dlsym.3x 1.19 92/05/21 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.nr X
+.TH dlsym 3X "3 Jul 1990"
+.SH NAME
+dlsym \- get the address of a symbol in a shared object
+.SH SYNOPSIS
+.LP
+.B cc
+.RI "[ " "flag" " \|.\|.\|. ] " "file" " \|.\|.\|."
+.B \-ldl
+.RI "[ " "library" " \|.\|.\|. ]"
+.LP
+.B
+#include <dlfcn.h>
+.LP
+.BI "void *dlsym(void *" "handle" ,
+.BI "const char *" "name" );
+.SH DESCRIPTION
+.IX "dlsym" "" "\fLdlsym\fP \(em get address of symbol in shared object"
+.IX "shared object" "get address of symbol" "" "get address of symbol \(em \fLdlsym\fP"
+.IX "dynamic linking" "get address of symbol in shared object" "" "get address of symbol in shared object \(em \fLdlsym\fP"
+.IX "C Compilation" "get address of symbol in shared object" "" "get address of symbol in shared object \(em \fLdlsym\fP"
+.B dlsym(\|)
+allows a process to obtain the address of a symbol defined
+within a shared object previously opened by
+.BR dlopen(\|) .
+.I handle\^
+is a value returned by a call to
+.BR dlopen(\|) ;
+the corresponding shared object must not have been
+closed using 
+.BR dlclose(\|) .
+.I name\^
+is the symbol's name as a character string.
+.B dlsym(\|)
+will search for the named symbol in all shared
+objects loaded automatically as a result of loading the
+object referenced by
+.I handle\^
+(see
+.BR dlopen (3X)).
+.SH "RETURN VALUES"
+If 
+.I handle\^
+does not refer to a valid object opened by
+.BR dlopen(\|) ,
+or if the named symbol cannot be found within any of the
+objects associated with
+.IR handle ,
+.B dlsym(\|)
+will return
+.BR \s-1NULL\s+1 .
+More detailed diagnostic information will be
+available through
+.BR dlerror(\|) .
+.SH EXAMPLES
+The following example shows how one can use 
+.B dlopen(\|)
+and
+.B dlsym(\|)
+to access either function or data objects.  For simplicity,
+error checking has been omitted.
+.nf
+.ft 4
+
+     void *handle;
+     int i, *iptr;
+     int (*fptr)(int);
+
+     /* open the needed object */
+     handle = dlopen("/usr/mydir/libx.so", RTLD_LAZY);
+
+     /* find address of function and data objects */
+     fptr = (int (*)(int))dlsym(handle, "some_function");
+
+     iptr = (int *)dlsym(handle, "int_object");
+
+     /* invoke function, passing value of integer as a parameter */
+
+     i = (*fptr)(*iptr);
+.ft 1
+.fi
+.SH SEE ALSO
+.BR dlerror (3X),
+.BR dlopen (3X),
+.BR dlsym (3X)

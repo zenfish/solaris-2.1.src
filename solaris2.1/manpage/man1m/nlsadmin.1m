@@ -1,0 +1,421 @@
+.\" @(#)nlsadmin.1m 1.25 92/09/14 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.nr X
+.TH nlsadmin 1M "14 Sep 1992"
+.SH NAME
+nlsadmin \- network listener service administration
+.SH SYNOPSIS
+.B /usr/sbin/nlsadmin \-x
+.LP
+.B /usr/sbin/nlsadmin
+[
+.I options
+]
+.I net_spec
+.LP
+.B /usr/sbin/nlsadmin
+[
+.I options
+]
+.BI \-N " port_monitor_tag"
+.LP
+.B /usr/sbin/nlsadmin \-V
+.LP
+.B /usr/sbin/nlsadmin \-c
+.I cmd
+|
+.B \-o
+.I streamname
+[
+.BI \-p " modules
+] [
+.BI \-A " address
+|
+.B \-D
+] 
+.br
+.if n .ti +5n
+.if t .ti +5n
+[
+.BI \-R " prognum" : " versnum"
+]
+.SH AVAILABILITY
+.LP
+SUNWcsu
+.SH DESCRIPTION
+.IX "network listener service" "administration" "" "administration \(em \fLnlsadmin\fP" "" PAGE START
+\f4nlsadmin\f1 is the administrative command
+for the network listener process(es) on a
+machine.
+Each network has at least one instance of the network listener process
+associated with it; each instance (and thus, each network) is configured
+separately.
+The listener process ``listens'' to the network for service requests,
+accepts requests when they arrive, and invokes servers in response to
+those service requests.
+The network listener process may be used with any network (more precisely,
+with any connection-oriented transport provider) that conforms to the
+transport provider specification.
+.LP
+\f4nlsadmin\f1 can establish a listener process for a given network,
+configure the specific attributes of that listener, and start and kill
+the listener process for that network.
+\f4nlsadmin\f1 can also report on the listener processes on a
+machine, either individually (per network) or collectively.
+.LP
+\f2net_spec\f1 represents a particular listener
+process.
+Specifically, \f2net_spec\f1 is the relative path name of the entry
+under \f4/dev\f1 for a given network (that is, a transport provider).
+\f2address\f1 is a transport address on which to listen and is
+interpreted using a syntax that allows for a variety of address formats.
+By default, \f2address\f1 is interpreted as the symbolic ASCII
+representation of the transport address.
+An \f2address\f1 preceded by \f4\ex\f1 will let you enter an address
+in hexadecimal notation.
+Note that \f2address\f1 must appear as a single word to the shell,
+thus it must be quoted if it contains any blanks.
+.LP
+Changes to the list of services provided by the listener or the
+addresses of those services are put into effect immediately.
+.SH OPTIONS
+.B nlsadmin
+may be used with
+the following combinations of options and arguments:
+.TP 10
+.B \-x
+Report the status of all of the listener processes installed on this
+machine.
+.TP
+.I  net_spec
+Print the status of the listener process for
+.I net_spec .
+.br
+.ne 10
+.TP
+.BI \-q " net_spec
+Query the status of the listener process for the specified
+network, and reflects the result of that query in its exit code.
+If a listener process is active,
+.B nlsadmin
+will exit with a status
+of 0; if no process is active, the exit code will be 1;
+the exit code will be greater than 1 in case of error.
+.TP
+.BI \-v " net_spec
+Print a verbose report on the servers associated with
+.I net_spec,
+giving the service code, status, command, and comment
+for each.
+It also specifies the
+.B uid
+the server will run as and the list of
+modules to be pushed, if any, before the server is started.
+.TP
+.BI \-z " service_code net_spec"
+Print a report on the server associated with
+.I net_spec
+that has service code
+.I service_code,
+giving the same information as in the
+.B \-v
+option.
+.TP
+.BI "\-q \-z " "service_code net_spec"
+Query the status of the service with service code
+.I service_code
+on network
+.I net_spec,
+and exits with a status of 0 if that
+service is enabled, 1 if that service is disabled, and greater
+than 1 in case of error.
+.TP
+.BI "\-l " "address net_spec"
+Change or set the transport address on which the listener listens
+(the general listener service).
+This address can be used by remote processes to access the servers
+available through this listener (see the
+.B \-a
+option, below).
+.IP
+If
+.I address
+is just a dash
+.RB "("" \- ""),"
+.B nlsadmin
+reports
+the address currently configured, instead of changing it.
+.IP
+A change of address takes effect immediately.
+.TP
+.BI \-t " address net_spec"
+Change or set the address on which the listener listens for
+requests for terminal service but is otherwise similar to the
+.B \-l
+option above.
+A terminal service address should not be defined unless the appropriate
+remote login software is available; if such software is available, it
+must be configured as service code 1 (see the \f4\-a\f1 option,
+below).
+.TP
+.BI \-i " net_spec
+Initialize an instance of the listener for the network specified by
+.I net_spec;
+that is, create and initialize the files
+required by the listener as well as starting that instance of the listener.
+Note that a particular instance of the listener should be
+initialized only once.
+The listener must be initialized before assigning addresses or services.
+.br
+.ne 5
+.HP
+.BI \-a " service_code" 
+[
+.BI \-p " modules"
+] [ 
+.BI \-w " name"
+]
+.BI \-c " cmd"
+.BI \-y " comment net_spec"
+.br
+.IP
+Add a new service to the list of services available through the
+indicated listener.
+.I service_code
+is the code for the service,
+.I cmd
+is
+the command to be invoked in response to that service code, comprised of
+the full path name of the server and its arguments, and
+.I comment
+is
+a brief (free-form) description of the service for use in various
+reports.
+Note that
+.I cmd
+must appear as a single word to the shell;
+if arguments are required, the
+.I cmd
+and its arguments must be
+enclosed in quotation marks.
+The
+.I comment
+must also appear as a single word to the shell.
+When a service is added, it is initially enabled (see the
+.B \-e
+and
+.B \-d
+options, below).
+.br
+.ne 7
+.IP
+Service codes are alphanumeric strings, and are administered by AT&T.
+The numeric service codes 0 through 100 are reserved for internal use
+by the listener.
+Service code 0 is assigned to the nlps server,
+which is the service invoked on the general listening address.
+In particular, code 1 is assigned to the remote login service,
+which is the service automatically invoked for connections to the
+terminal login address.
+.IP
+If the
+.B \-p
+option is specified, then
+.I modules
+will be interpreted as a list of
+.SM STREAMS
+modules for the listener to push
+before starting the service being added.
+The modules are pushed in the order they are specified.
+.I modules
+should be a comma-separated list of modules, with no white
+space included.
+.IP
+If the
+.B \-w
+option is specified, then
+.I name
+is interpreted as
+the user name from
+.B /etc/passwd
+that the listener should look up.
+From the user name, the listener obtains the user ID, the group ID(s),
+and the home directory for use by the server.
+If
+.B \-w
+is not specified, the default is to use the user name
+.B listen.
+.IP
+A service must explicitly be added to the listener for each network on
+which that service is to be available.
+This operation will normally be performed only when the service is
+installed on a machine, or when populating the list of services for a
+new network.
+.TP
+.BI "\-r " "service_code net_spec"
+Remove the entry for the
+.I service_code
+from that listener's
+list of services.
+This is normally done only in conjunction with the
+de-installation of a service from a machine.
+.br
+.ne 5
+.TP
+.BI "\-e " "service_code net_spec"
+.PD 0
+.TP
+.BI "\-d " "service_code net_spec"
+.PD
+Enable or disable (respectively) the service indicated by
+.I service_code
+for the specified network.
+The service must previously have been added to the listener for that
+network (see the
+.B \-a
+option, above).
+Disabling a service will cause subsequent service requests for that
+service to be denied, but the processes from any prior service requests
+that are still running will continue unaffected.
+.TP
+.BI "\-s " net_spec
+.PD 0
+.TP
+.BI "\-k " net_spec
+.PD
+Start and kill (respectively) the listener process for the
+indicated network.
+These operations are normally performed as part of the system
+startup and shutdown procedures.
+Before a listener can be started for a particular network, it must first
+have been initialized (see the
+.B \-i
+option, above).
+When a listener is killed, processes that are still running as a result
+of prior service requests will continue unaffected.
+.LP
+Under the Service Access Facility, it is possible to have multiple 
+instances of the listener on a single \f2net_spec\fP.
+In any of the above commands, the option \f4\-N \f2port_monitor_tag\f1
+may be used in place of the \f2net_spec\fP argument.
+This argument specifies the tag by which 
+an instance of the listener is identified
+by the Service Access Facility.
+If the \f4\-N\fP option is not specified (that is, the \f2net_spec\fP is
+specified in the invocation), then it will be assumed that the last
+component of the \f2net_spec\fP represents the tag of the listener for
+which the operation is destined.
+In other words, it is assumed that there is at least one listener on
+a designated \f2net_spec\fP, and that its tag is identical to the last
+component of the \f2net_spec\fP.
+This listener may be thought of as the primary, or default, listener for
+a particular \f2net_spec\fP.
+.LP
+\f4nlsadmin\f1 is also used in conjunction with the Service Access
+Facility commands.
+In that capacity, the following combinations of options can be used:
+.TP
+.B \-V
+Write the current version number of the listener's administrative
+file to the standard
+output.
+It is used as part of the \f4sacadm\fP command line when
+.B sacadm
+adds a 
+port monitor to the system.
+.HP
+.B \-c
+.I cmd
+|
+.BI \-o " streamname"
+[
+.BI \-p " modules
+] [
+.BI \-A " address"
+|
+.B \-D
+]
+[
+.BI \-R " prognum"
+:
+.I versnum
+]
+.br
+.PD 0
+.IP
+Format the port monitor-specific information to be used as an
+argument to
+.BR pmadm (1M) .
+.PD
+.IP
+The \f4\-c\f1 option specifies the full path name of the server
+and its arguments.
+\f2cmd\f1 must appear as a single word to the shell,
+and its arguments must therefore be
+surrounded by quotes.
+.IP
+The \f4\-o\f1 option specifies the full path name of a FIFO or
+named
+.SM STREAM
+through which a standing server is actually
+receiving the connection.
+.IP
+If the \f4\-p\f1 option is specified, then \f2modules\f1 will be
+interpreted as a list of
+.SM STREAMS
+modules for the listener to push
+before starting the service being added.
+The modules are pushed in the order in which they are specified.
+\f2modules\f1 must be a comma-separated list, with no white
+space included.
+.IP
+If the \f4\-A\f1 option is specified, then \f2address\f1 will be
+interpreted as the server's private address.
+The listener will monitor this address on behalf of the service and will
+dispatch all calls arriving on this address directly to the designated
+service.
+This option may not be used in conjunction with the \f4\-D\fP option.
+.IP
+If the \f4\-D\fP option is specified, then the service is assigned a
+private address dynamically, that is,
+the listener will have the transport provider select the
+address each time the listener begins listening on behalf of this
+service.
+For RPC services, this option will be often be used
+in conjunction with the \f4\-R\fP option to register the
+dynamically assigned address with the rpcbinder.
+This option may not be used in conjunction with the \f4\-A\fP option.
+.br
+.ne 5
+.IP
+When the \f4\-R\fP option is specified, the service is an RPC service
+whose address, program number, and version number should be registered
+with the rpcbinder for this transport provider.
+This registration is performed each time the listener begins listening
+on behalf of the service.
+\f2prognum\fP and \f2versnum\fP are the program number and version
+number, respectively, of the RPC service.
+.LP
+\f4nlsadmin\f1 may be invoked by any user to generate reports; all
+operations that affect a listener's status or configuration may only be
+run by a super-user. 
+.LP
+The options specific to the Service Access Facility may not be
+used together with any other options.
+.ig
+.SH ERRORS
+If the command is not run under the proper ID, an error message will be sent
+to standard error and the command will terminate.
+..
+.SH "SEE ALSO"
+.BR listen (1M),
+.BR pmadm (1M),
+.BR rpcbind (1M),
+.BR sacadm (1M)
+.LP
+.TZ NETP
+.SH NOTES
+Dynamically assigned addresses are not displayed in 
+reports as statically assigned addresses are.
+.IX "network listener service" "administration" "" "administration \(em \fLnlsadmin\fP" "" PAGE END

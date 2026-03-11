@@ -1,0 +1,133 @@
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.nr X
+.TH bcopy 9F "11 Apr 1991"
+.SH NAME
+bcopy \- copy data between address locations in the kernel
+.SH SYNOPSIS
+.nf
+.na
+.ft 4
+#include <sys/types.h>
+.ft 1
+.sp 0.5
+.BI "void bcopy(caddr_t " from ", caddr_t " to ", size_t " bcount\c
+.BI ");"
+.ad
+.fi
+.SH ARGUMENTS
+.TP 10
+.I "from"
+Source address from which the copy is made.
+.TP
+.I "to"
+Destination address to which copy is made.
+.TP
+.I "bcount"
+The number of bytes moved.
+.SH "INTERFACE LEVEL"
+.LP
+Architecture independent level 1 (DDI/DKI).
+.SH DESCRIPTION
+.IX "bcopy" "" "\fLbcopy\fP \(em copy data between address locations in kernel" ""
+.IX "kernel address locations" "between locations" "" "between locations \(em \fLbcopy\fP"
+.BR bcopy (\|)
+copies
+.I "bcount
+bytes from one kernel address to
+another.  If the input and output addresses overlap, the command
+executes, but the results may not be as expected.
+.LP
+Note that
+.BR bcopy (\|)
+should never be used
+to move data in or out of a user buffer,
+because it has no provision for handling page faults.
+The user address space can be swapped out at any time,
+and
+.BR bcopy (\|)
+always assumes that there will be no paging faults.
+If
+.BR bcopy (\|)
+attempts to access the user buffer
+when it is swapped out, the system will panic.
+It is safe to use
+.BR bcopy (\|)
+to move data
+within kernel space, since kernel space is never swapped out.
+.SH "RETURN VALUES"
+Under all conditions,
+.B "0"
+is returned.
+.SH "CONTEXT"
+.LP
+.BR bcopy (\|)
+can be called from user or interrupt context.
+.SH EXAMPLE
+.LP
+An I/O request is made for data stored in a RAM disk.
+If the I/O operation is a read request, the data is copied from the RAM disk
+to a buffer (line 7).  If it is a write request, the data is copied from a
+buffer to the RAM disk (line 11).
+.BR bcopy (\|)
+is used since both
+the RAM disk and the buffer are part of the kernel address space.
+.ne 4
+.LP
+.RS
+.ft 4
+.\" ========== begin nroff version
+.if t .ig IG
+.nf
+ 1  #define RAMDNBLK    1000           /* blocks in the RAM disk      */
+ 2  #define RAMDBSIZ     512           /* bytes per block             */
+ 3  char ramdblks[RAMDNBLK][RAMDBSIZ]; /* blocks forming RAM disk     */
+       ...
+ 4
+ 5  if  (bp->b_flags & B_READ) /* if read request, copy data from RAM  */
+ 6                             /* disk data block to system buffer     */
+ 7       bcopy(&ramdblks[bp->b_blkno][0], bp->b_un.b_addr, bp->b_bcount);
+ 8
+ 9  else                       /* else write request, copy data from a */
+10                             /* system buffer to RAM disk data block */
+11       bcopy(bp->b_un.b_addr, &ramdblks[bp->b_blkno][0], bp->b_bcount);
+.fi
+.IG
+.\" ========= begin troff version
+.if n .ig IG
+.ta 35n
+.nf
+ 1  #define RAMDNBLK    1000	/* blocks in the RAM disk */
+ 2  #define RAMDBSIZ     512	/* bytes per block */
+ 3  char ramdblks[RAMDNBLK][RAMDBSIZ];
+	/* blocks forming RAM disk */
+       ...
+ 4
+ 5  if  (bp->b_flags & B_READ)	/* if read request, copy data from RAM */
+ 6	/* disk data block to system buffer */
+ 7       bcopy(&ramdblks[bp->b_blkno][0], bp->b_un.b_addr, bp->b_bcount);
+ 8
+ 9  else	/* else write request, copy data from a */
+10	/* system buffer to RAM disk data block */
+11       bcopy(bp->b_un.b_addr, &ramdblks[bp->b_blkno][0], bp->b_bcount);
+.fi
+.IG
+.ft 1
+.RE
+.br
+.ne 5
+.SH WARNINGS
+.LP
+The 
+.I "from"
+and 
+.I "to"
+addresses must be within the
+kernel space.  No range checking is done.  If an address outside of the
+kernel space is selected, the driver may corrupt the system in an
+unpredictable way.
+.SH "SEE ALSO"
+.BR copyin (9F),
+.BR copyout (9F)
+.LP
+.TZ DRIVER

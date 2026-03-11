@@ -1,0 +1,40 @@
+#
+#
+#	Makefile
+#
+#	Copyright (c) 1990 by Sun Microsystems, Inc.
+#
+
+SOURCE_FILES =  $(NOTEMGR_SOURCE_FILES) \
+		$(GUIDE_SOURCE_FILES:.G=.cc) \
+		$(GUIDE_SOURCE_FILES:.G=_ui.cc)
+
+HEADERS = $(GUIDE_SOURCE_FILES:%.G=%_ui.H)
+
+OBJECT_FILES = $(SOURCE_FILES:.cc=.o)
+
+CCC = CC
+
+CPPFLAGS += -I$(OPENWINHOME)/include -I$(OPENWINHOME)/include/xview
+
+LDFLAGS += -L$(OPENWINHOME)/lib -L$(GUIDEHOME)/lib
+LDLIBS += -ltt -lguide -lguidexv -lxview -lolgx -lX
+
+LINK.cc = $(CCC) $(CCFLAGS) $(CPPFLAGS) $(LDFLAGS) $(TARGET_ARCH)
+
+# Standard targets.
+
+all: $(HEADERS) notemgr
+
+notemgr: $(OBJECT_FILES)
+	$(LINK.cc) -o $@ $(OBJECT_FILES) $(LDLIBS)
+
+note_ui.cc + note_ui.H + note_stubs.cc + note.info: note.G
+	$(GUIDEHOME)/bin/gxv++ note; \
+	mv note_ui.C note_ui.cc; \
+	mv note_stubs.C note_stubs.cc
+
+notemgr_ui.cc + notemgr_ui.H + notemgr_stubs.cc + notemgr.info: notemgr.G
+	$(GUIDEHOME)/bin/gxv++ notemgr; \
+	mv notemgr_ui.C notemgr_ui.cc; \
+	mv notemgr_stubs.C notemgr_stubs.cc

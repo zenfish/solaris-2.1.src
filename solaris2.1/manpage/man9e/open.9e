@@ -1,0 +1,235 @@
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.nr X
+.TH open 9E "1 May 1992"
+.SH NAME
+open \- gain access to a device
+.SH "SYNOPSIS"
+.SS Block and Character
+.nf
+.na
+.ft 3
+#include <sys/types.h>
+#include <sys/file.h>
+#include <sys/errno.h>
+#include <sys/open.h>
+#include <sys/cred.h>
+#include <sys/ddi.h>
+#include <sys/sunddi.h>
+.ft 1
+.sp 0.5
+.BI "int\0" prefix "open(dev_t *" devp ", int " flag\c
+.BI   ", int " otyp ", cred_t *" cred_p ");"
+.ad
+.fi
+.SS STREAMS
+.nf
+.na
+.ft 3
+#include <sys/file.h>
+#include <sys/stream.h>
+#include <sys/ddi.h>
+#include <sys/sunddi.h>
+.ft 1
+.sp 0.5
+.BI "int\0" prefix "open(queue_t *" q ", dev_t *" devp\c
+.BI ", int " oflag  ", int " sflag ", cred_t *" cred_p\c
+.BI  ");"
+.ad
+.fi
+.SH ARGUMENTS 
+.SS Block and Character
+.TP
+.I "devp"
+Pointer to a device number.
+.TP
+.I "flag"
+Information passed from the user program 
+.BR open (2)
+.\"or
+.\".BR create (2)
+system call that instruct the driver on
+how to open the file.  The bit settings for the flag are found in
+.B "file.h"
+associated with the 
+.B "f_flag"
+member of the
+.B "file"
+structure.  Valid settings are:
+.RS 18
+.TP
+.B "FEXCL"
+Open the device with exclusive access; fail all other attempts
+to open the device.
+.TP
+.B "FNDELAY"
+Open the device and return immediately without sleeping (do not block
+the open) 
+.TP
+.B "FREAD"
+Open the device with read-only permission
+(if \s-1OR\s0ed with 
+.BR "FWRITE" ,
+then allow both read and write access)
+.TP
+.B "FWRITE"
+Open a device with write-only permission
+(if \s-1OR\s0ed with 
+.BR "FREAD" ,
+then allow both read and write access)
+.RE
+.TP
+.I "otyp"
+Parameter supplied so that the driver can determine how many
+times a device was opened and for what reasons.  The flags assume
+the 
+.BR "open" (\|)
+routine may be called many times, but the 
+.BR "close" (\|)
+routine is called only on the last 
+.BR "close" (9E)
+of a device.  
+All flags are defined in 
+.BR "open.h" .
+.RS 18
+.TP
+.B "OTYP_BLK"
+Open occurred through block interface for the device 
+.br
+.ne 3
+.TP
+.B "OTYP_CHR"
+Open occurred through the raw/character interface for the device
+.br
+.ne 10
+.TP
+.B "OTYP_LYR"
+Open a layered process.
+This flag is used when one driver
+calls another driver's 
+.BR "open" (\|)
+or 
+.BR "close" (9E)
+routine.
+In this case,
+there is exactly one 
+.BR "close" (9E)
+for each 
+.BR "open" (\|)
+called.
+This permits software drivers to exist above hardware drivers
+and removes any ambiguity from the hardware driver
+regarding how a device is used.
+This flag applies to both block and character devices.
+.RE
+.TP
+.I "cred_p"
+Pointer to the 
+.BR cred (9S)
+user credential structure.
+.RE
+.\" This section disappears when I move it here. The orginal
+.\" on plummet had three unmatched .RS and .RE macros.
+.\" I don't have time to fix the source too. You will have
+.\" to determine what is wrong, Massoud.     (-deborah)
+.SS STREAMS
+.TP
+.I "q"
+A pointer to the read 
+.BR "queue" .
+.TP
+.I "devp"
+Pointer to a device number.  For
+.SM STREAMS
+modules, 
+.I "devp"
+always points to the
+device number associated with the driver at the end (tail) of the stream.
+.TP
+.I "oflag"
+Valid 
+.I "oflag"
+values are the same as those listed above, with the
+exception that 
+.BR "FAPPEND, FCREAT" ,
+and 
+.B "FTRUNC"
+have no meaning to a STREAMS
+device.
+For
+.SM STREAMS
+modules, 
+.I "oflag"
+is always set to 
+.BR "0" .
+.TP
+.I "sflag"
+Valid values are as follows:
+.RS 18
+.TP
+.B "CLONEOPEN"
+Indicates that the
+.B open
+routine is called through the clone driver.
+The driver should return a unique device number.
+.TP
+.B "MODOPEN"
+Modules should be called with
+.I sflag
+set to this value. Modules should return an error
+if they are called with
+.I sflag
+set to a different value. Drivers should return
+an error if they are called with
+.I sflag
+set to this value.
+.TP
+.B "0"
+Indicates a driver is opened directly, without
+calling the clone driver.
+.RE 
+.TP
+.I "cred_p"
+Pointer to the 
+.BR cred (9S)
+user credential structure.
+.RE
+.SH "INTERFACE LEVEL"
+.LP
+Architecture independent level 1 (DDI/DKI).
+This entry point is
+.BR Required ,
+but it can be
+.BR nulldev .
+.SH "DESCRIPTION"
+.IX "Driver entry point routines" "open" "" "\(em \fLopen\fP"
+.IX "device access" "open" "" "\(em \fLopen\fP"
+The driver's 
+.BR "open" (\|)
+routine is called by
+the kernel through the 
+.BR cb_ops (9S)
+entry for the
+device during an 
+.BR open (2)
+or a 
+.BR mount (2)
+on the special file
+for the device.  The routine should verify that the minor number component of
+.I "dev"
+is valid, that the type of access requested by 
+.I "otyp"
+and 
+.I "flag"
+is appropriate for the device, and, if required,
+check permissions using the user credentials pointed to by 
+.IR "cred_p" .
+.SH "RETURN VALUES"
+The 
+.BR "open" (\|)
+routine should return  0 for success,
+or the appropriate error number.
+.SH "SEE ALSO"
+.BR close (9E)
+.LP
+.TZ STREAMS

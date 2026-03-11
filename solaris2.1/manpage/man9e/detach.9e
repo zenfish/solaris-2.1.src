@@ -1,0 +1,113 @@
+.\" @(#)detach.9e 1.10 92/06/16 SMI; new for 5.0
+.TH detach 9E "11 Mar 1992"
+.SH NAME
+detach \- detach a device
+.SH SYNOPSIS
+.LP
+.nf
+.B #include <sys/ddi.h>
+.B #include <sys/sunddi.h>
+.LP
+.BI "int\0" prefix "detach(dev_info_t " *dip ","\c
+.BI " ddi_detach_cmd_t " cmd ")"
+.fi
+.SH "ARGUMENTS"
+.TP 15
+.I dip
+A pointer to the device's
+.B dev_info
+structure.
+.TP
+.I cmd
+Type of detach; the driver should return
+.SB DDI_FAILURE
+if any value other than
+.SB DDI_DETACH
+is passed to it.
+.SH "INTERFACE LEVEL"
+.LP
+SPARC architecture specific (SPARC DDI).
+This entry point is required. It can be
+.BR nodev .
+.SH DESCRIPTION
+.IX "Driver entry point routines" "detach" "" "\(em \fLdetach\fP"
+.IX "devices" "detach from system" "" "detach from system \(em \fLdetach\fP"
+.LP
+.B detach(\|)
+is the complement of the
+.BR attach (9E)
+routine.
+It is used to remove all the states associated with a given
+instance of a device
+node prior to the removal of that instance from the system.
+The
+.B dev_info
+nodes that belong to a driver are removed as part of the
+process of unloading a device driver from the system.
+.LP
+Depending on what was created in the drivers'
+.BR attach (9E)
+routine, this might mean calling
+.B ddi_unmap_regs(\|)
+(see
+.BR ddi_map_regs (9F))
+to remove mappings, calling
+.B ddi_remove_intr(\|)
+(see
+.BR ddi_add_intr (9F))
+to unregister interrupt handlers, calling
+.BR kmem_free (9F)
+to free any heap allocations, and so forth. 
+This should also include
+putting the underlying device into a quiescent state so that it will
+not generate interrupts.
+.LP
+If
+.B detach(\|)
+determines that the particular instance of
+the device cannot be removed when requested, for example, because of some
+exceptional condition, 
+.B detach(\|)
+returns
+.BR \s-1DDI_FAILURE\s0 ,
+which prevents the particular device instance from being removed.
+This will also prevent the driver from being unloaded.
+.LP
+Drivers that set up
+.BR timeout (9F)
+routines should ensure that they are cancelled
+before returning
+.SB DDI_SUCCESS
+from 
+.BR detach(\|) .
+.LP
+The system guarantees
+that the function will only be called for a particular
+.B dev_info
+node after (and not concurrently with) a successful
+.BR attach (9E)
+of that device.
+The system also guarantees that 
+.B detach(\|)
+will only be called when there are no outstanding
+.BR open (9E)
+calls on the device.
+.SH "RETURN VALUES"
+.TP 15
+.SB DDI_SUCCESS
+The state associated with the given device was successfully removed.
+.TP 15
+.SB DDI_FAILURE
+The operation failed or the request was not understood.
+The associated state is unchanged.
+.SH CONTEXT
+.LP
+This function is called from user context only.
+.SH "SEE ALSO"
+.BR attach (9E),
+.BR ddi_add_intr (9F),
+.BR ddi_map_regs (9F),
+.BR kmem_free (9F),
+.BR timeout (9F)
+.LP
+.TZ DRIVER

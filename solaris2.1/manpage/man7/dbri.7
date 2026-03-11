@@ -1,0 +1,421 @@
+'\" t
+.pi /usr/bin/col
+.\" @(#)dbri.7 1.6 92/09/18 SMI;
+.\" If running under nroff, translate greek letter mu to 'u', the normal
+.\" translation is 'M'.
+.if n .tr \(*mu
+.TH dbri 7 "25 Aug 1992"
+.SH NAME
+dbri \- Dual Basic Rate ISDN and audio Interface
+.IX "dbri" "" "\fLdbri\fP \(em ISDN and audio interface"
+.SH AVAILABILITY
+.LP
+The
+.SM DBRI
+Multimedia codec, and Speakerbox are available on
+.SM SPARC\s0station
+10 and LCX systems.
+.LP
+This hardware may or may not be available on future systems from Sun
+Microsystems Computer Corporation.
+.LP
+This hardware may become available on an SBus card at some future date
+allowing other systems access to these features as well as multiple
+instances of the devices on a single system.
+.SS Audio Interfaces
+.LP
+The SpeakerBox audio peripheral
+.\" (Sun part number #X491A)
+is available for connection to the
+Speakerbox Interface
+.SM (SBI)
+port of most
+.B dbri
+equipped systems and provides an integral monaural speaker as well as
+stereo line out, stereo line in, stereo headphone, and monaural
+microphone connections.
+The headset output level is adequate to power most headphones,
+but may be too low for some external speakers. Powered
+speakers or an external amplifier may be used with both the
+headphone and line out ports.
+.LP
+SPARCstation LCX systems have the Multimedia Codec integrated onto the 
+CPU board of the machine thus giving users the option of using it 
+or using a Speakerbox plugged into the AUI/Audio port on the back panel.
+When using the "onboard" Codec, the microphone and headphone ports
+are located on the system back panel - there are no Line In or Line Out
+ports available for this configuration. In addition, the headphone and
+microphone ports do not have the input detection circuitry to determine
+whether or not there is currently headphones or a microphone plugged in.
+If a Speakerbox is plugged
+in when the machine is first rebooted and reconfigured, or upon the first
+access of the audio device, it will be used, otherwise the onboard Codec
+will be used.
+.LP
+The Sun Microphone
+.\" (Sun part number #370-1414)
+is recommended
+for normal desktop audio recording.
+When the Sun Microphone is used in conjunction with the
+SpeakerBox, the microphone battery is bypassed.
+Other audio sources may be recorded by
+connecting their line output to the SpeakerBox line input
+(audio sources may also be connected from their headphone
+output if the volume is adjusted properly).
+.SS ISDN Interfaces
+.LP
+The DBRI controller offers two Basic Rate
+.SM ISDN (BRI)
+interfaces. One is a
+BRI Terminal Equipment (TE) interface and the other is a
+BRI Network Termination (NT) interface.
+.LP
+The NT connector is switched by a relay
+so that when system power is not available or when software is not accessing
+the NT port, the TE and NT connectors are electrically connected and
+devices plugged into the NT port will be on the same BRI passive bus.
+.SH DESCRIPTION
+The
+.B dbri
+device uses the
+.SM T5900FC
+Dual Basic Rate
+.SM ISDN
+Interface
+(\s-1DBRI\s0)
+and Multimedia Codec chips to implement the
+audio device interface.
+This interface is described fully in the
+.BR audio (7)
+manual page.
+.LP
+Applications that open
+.B /dev/audio
+may use the
+.SB AUDIO_GETDEV
+ioctl to determine which audio device is being used.
+The dbri driver will return the string
+.\" the following inlines are necessary to get the quotes
+\f3\s-1"SUNW,dbri"\s0\f1
+in the
+.I name
+field of the
+.B audio_device
+structure. The
+.I version
+field will contain 
+\f3\s-1"e"\s0\f1
+and the
+.I config
+field will contain one of the following values:
+\f3\s-1"isdn_b"\s0\f1
+on an ISDN B channel stream,
+\f3\s-1"speakerbox"\s0\f1
+on a
+.B /dev/audio
+stream associated with a Speakerbox, and lastly
+\f3\s-1"onboard1"\s0\f1
+on a
+.B /dev/audio
+stream associated with the onboard Multimedia Codec.
+.LP
+The
+.SB AUDIO_SETINFO
+.B ioctl
+controls device configuration parameters. When an application
+modifies the
+.I input_size
+field using the
+.SB AUDIO_SETINFO
+ioctl, the driver will constrain it to be non-zero and a multiple of 16
+bytes, up to a maximum of 8188 bytes.
+.SS "Audio Data Formats for the Multimedia Codec/Speakerbox"
+.LP
+The
+.B dbri
+device supports the audio formats listed in the following table.
+When the device is open for simultaneous play and record,
+the input and output data formats must match.
+.LP
+.ps -1
+.vs -1
+.TS
+center ;
+c s s s
+c c c c
+c c c c .
+Supported Audio Data Formats
+Sample Rate	Encoding	Precision	Channels
+8000 Hz	\(*m-law or A-law	8	1
+9600 Hz	\(*m-law or A-law	8	1
+11025 Hz	\(*m-law or A-law	8	1
+16000 Hz	\(*m-law or A-law	8	1
+18900 Hz	\(*m-law or A-law	8	1
+22050 Hz	\(*m-law or A-law	8	1
+32000 Hz	\(*m-law or A-law	8	1
+37800 Hz	\(*m-law or A-law	8	1
+44100 Hz	\(*m-law or A-law	8	1
+48000 Hz	\(*m-law or A-law	8	1
+8000 Hz	linear	16	1 or 2
+9600 Hz	linear	16	1 or 2
+11025 Hz	linear	16	1 or 2
+16000 Hz	linear	16	1 or 2
+18900 Hz	linear	16	1 or 2
+22050 Hz	linear	16	1 or 2
+32000 Hz	linear	16	1 or 2
+37800 Hz	linear	16	1 or 2
+44100 Hz	linear	16	1 or 2
+48000 Hz	linear	16	1 or 2
+.TE
+.br
+.ps +1
+.vs +1
+.DT
+.SS "Audio Data Formats for BRI Interfeces"
+.LP
+ISDN channels implement a subset of audio semantics. The preferred
+ioctls for querying or setting the format of a BRI channel are
+.SM ISDN_GET_FORMAT\s0,
+.SM ISDN_SET_FORMAT\s0,
+and
+.SM ISDN_SET_CHANNEL\s0.
+In particular, there is no audio format described in
+.BR audio (7)
+that covers
+.SM HDLC
+or transparent data.
+The
+.B dbri
+driver maps
+.SM HDLC
+and transparent data to
+.SM AUDIO_ENCODING_NONE\s0.
+.SM ISDN 
+D-channels are always configured for
+.SM HDLC
+encoding of data. The programmer should interpret an
+.I encoding
+value of
+.SM AUDIO_ENCODING_NONE
+as an indication that the
+.I fd
+is not being used to transfer audio data.
+.LP
+B-channels can be configured for \(*m-law, A-law, or HDLC encoding of
+data. The \(*m-law and A-law formats are always at 8000 Hz, 8-bit, mono.
+Although a BRI H-channel is actually 16 bits wide at the physical
+layer and the 16-bit sample occurs at 8 kHz, the
+.SM HDLC
+encoding always presents the data in 8-bit quantities. Therefore,
+56 bit-per-second (bps), 64 bps, and 128 bps formats are all presented
+to the programmer as 8-bit wide, mono,
+.SM AUDIO_ENCODING_NONE
+format streams at different sample rates.
+A line rate of 56kbps results in a 8-bit sample rate of 7000 Hz.
+If the bit stuffing and un-stuffing of HDLC were taken into account,
+the data rate would be slightly less.
+.LP
+For the sake of compatibility,
+.SM AUDIO_GETINFO 
+will return one of the following on a
+.SM ISDN
+channel:
+.ps -1
+.vs -1
+.TS
+center ;
+c s s s
+c c c c
+c c c c .
+BRI Audio Data Formats
+Sample Rate	Encoding	Precision	Channels
+8000 Hz	\(*m-law or A-law	8	1
+-	AUDIO_ENCODING_NONE	-	-
+.TE
+.br
+.ps +1
+.vs +1
+.DT
+.LP
+.SM ISDN_GET_FORMAT
+will return one of the following for an
+.SM ISDN
+channel:
+.ps -1
+.vs -1
+.TS
+center tab (/) ;
+c s s s s s
+c c c c c c
+c c c c c c .
+BRI Audio Data Formats
+Mode/Sample Rate/Encoding/Precision/# Ch/Available on
+HDLC/2000 Hz/NONE/8/1/D
+HDLC/7000 Hz/NONE/8/1/B1,B2
+HDLC/8000 Hz/NONE/8/1/B1,B2
+HDLC/16000 Hz/NONE/8/1/B1,B2
+TRANS/8000 Hz/\(*m-law/8/1/B1,B2
+TRANS/8000 Hz/A-law/8/1/B1,B2
+TRANS/8000 Hz/NONE/8/1/B1,B2
+TRANS/8000 Hz/NONE/16/1/B1 only
+.TE
+.br
+.ps +1
+.vs +1
+.DT
+.LP
+In the previous table,
+.SM HDLC
+=
+.SM ISDN_MODE_HDLC\s0,
+.SM TRANS
+=
+.SM ISDN_MODE_TRANSPARENT\s0.
+.SS "Audio Ports"
+.LP
+Audio ports are not relevant to ISDN D or B channels.
+.LP
+The
+.I record.avail_ports
+and
+.I play.avail_ports
+fields of the
+.B audio_info
+structure report the available input and output ports. The
+.B dbri
+device supports two input ports, selected by setting the
+.I record.port
+field to either
+.SB AUDIO_MICROPHONE
+or
+.BR \s-1AUDIO_LINE_IN\s0 .
+The
+.I play.port
+field may be set to any combination of
+.BR \s-1AUDIO_SPEAKER\s0 ,
+.BR \s-1AUDIO_HEADPHONE\s0 ,
+and
+.SB AUDIO_LINE_OUT
+by
+.SM OR\s0'ing
+the desired port names together. As noted above, when using the
+onboard Multimedia Codec on the SPARCstation LCX, the Line In and Line Out
+ports are not available.
+.SS "Sample Granularity"
+.LP
+Since the
+.B dbri
+device manipulates buffers of audio data, at any given time
+the reported input and output
+sample counts will vary from the actual sample count by no more than
+the size of the buffers it is transferring.
+Programs should, in general, not rely on absolute accuracy
+of the
+.I play.samples
+and
+.I record.samples
+fields of the
+.B audio_info
+structure.
+.SM AUDIO_GETINFO
+ioctl is processed.
+.SH ERRORS
+.LP
+In addition to the errors described in
+.BR audio (7),
+an
+.B open(\|)
+will fail if:
+.TP 15
+.SM ENODEV
+The driver is unable to communicate with the SpeakerBox, possibly because it
+is currently not plugged in.
+.SH FILES
+.\" XXX Greg Onufer needs to check device name list.
+.PD 0
+.LP
+The physical device names are very system dependent and are rarely used by
+programmers. For example:
+.IP
+.B /devices/sbus@1,f8000000/SUNW,DBRIe@1,10000:teb2,0.
+.LP
+The programmer should instead use the generic device names listed below:
+.LP
+.TP 22
+.B /dev/audio
+- symlink to the system's primary audio device, not necessarily a
+.B dbri
+based audio device
+.TP
+.B /dev/audioctl
+- control device for the above audio device.
+.TP
+.B /dev/sound/0*
+- represents the first audio
+device on the system and
+is not necessarily based on
+.B dbri
+or Speakerbox.
+.TP 22
+.B /dev/sound/0
+- first audio device in the system.
+.TP
+.B /dev/sound/0ctl
+- audio control for above device 
+.TP
+.B /dev/isdn/0/*
+- represents the first
+.SM ISDN
+device on the system and any associated interfaces.
+This device is not necessarily
+based on
+.B dbri.
+.TP 22
+.B /dev/isdn/0/te/mgt
+- TE management device
+.TP
+.B /dev/isdn/0/te/d
+- TE D-channel
+.TP
+.B /dev/isdn/0/te/b1
+- TE B1-channel
+.TP
+.B /dev/isdn/0/te/b2
+- TE B2-channel
+.TP
+.B /dev/isdn/0/nt/mgt
+- NT management device
+.TP
+.B /dev/isdn/0/nt/d
+- NT D-channel
+.TP
+.B /dev/isdn/0/nt/b1
+- NT B1-channel
+.TP
+.B /dev/isdn/0/nt/b2
+- NT B2-channel
+.TP
+.B /dev/isdn/0/aux/0
+- Speakerbox or onboard Multimedia codec
+.TP
+.B /dev/isdn/0/aux/0ctl
+- Control device for Speakerbox or onboard Multimedia codec
+.TP
+.B /usr/demo/SOUND
+- audio demonstration programs and other files.
+.PD
+.SH SEE ALSO
+.BR ioctl (2),
+.BR audio (7),
+.BR isdnio (7),
+.BR streamio (7)
+.\".BR filio (7)
+.LP
+AT&T Microelectronics data sheet for the
+.SM T5900FC
+Sun Dual Basic Rate ISDN Interface.
+.LP
+Crystal Semiconductor, Inc., data sheet for the
+.SM CS4215
+16-Bit, 48 kHz, Multimedia Audio Codec
+Publication number DS76PP5.

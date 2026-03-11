@@ -1,0 +1,76 @@
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.nr X
+.TH drv_usecwait 9F "11 Apr 1991"
+.SH NAME
+drv_usecwait \- busy-wait for specified interval
+.SH SYNOPSIS
+.nf
+.na
+.ft 3
+#include <sys/types.h>
+#include <sys/ddi.h>
+.ft 1
+.sp 0.5
+.BI "void drv_usecwait(clock_t " microsecs ");"
+.ad
+.fi
+.SH ARGUMENTS
+.TP 10
+.I "microsecs"
+The number of microseconds to busy-wait.
+.SH "INTERFACE LEVEL"
+.LP
+Architecture independent level 1 (DDI/DKI).
+.SH DESCRIPTION
+.LP
+.BR drv_usecwait (\|)
+gives drivers a means of busy-waiting for a specified microsecond count. The amount
+of time spent busy-waiting may be greater than the microsecond count
+but will minimally be the number of microseconds specified.
+.LP
+.BR delay (9F)
+can be used by a driver to delay for a
+specified number of system ticks (given by parameter 
+.B HZ
+in
+.BR sys/param.h ,
+which indicates how many system ticks occur
+per second).  There are two limitations: first, the granularity of the
+wait time is limited to 
+.B 1/HZ
+second, which may be more time
+than is needed for the delay; and second, 
+.BR delay (9F)
+may only be
+invoked with user context and hence cannot be used at interrupt time
+or system initialization.
+.LP
+Often, drivers need to delay for only a few microseconds, waiting for
+a write to a device register to be picked up by the device. In this
+case, even with user context, 
+.BR delay (9F)
+produces too long a wait
+period.
+.LP
+Note that the driver wastes processor time by making this call since
+.BR drv_usecwait (\|)
+does not invoke sleep 
+but simply busy-waits. The driver should only
+make calls to 
+.BR drv_usecwait (\|)
+as needed, and only for as much time as needed.  
+.BR drv_usecwait (\|)
+does not mask out interrupts, but the driver may do so on its own 
+when calling 
+.BR drv_usecwait (\|).
+.SH "CONTEXT"
+.LP
+.B drv_usecwait(\|)
+can be called from user or interrupt context.
+.SH SEE ALSO
+.BR delay (9F),
+.BR timeout (9F),
+.BR untimeout (9F)
+
+

@@ -1,0 +1,141 @@
+.\" @(#)XGL_3D_CTX_HLHSR_MODE.3 2.12 92/10/22 SMI;
+.so man3/xgl.macs
+.TH XGL_3D_CTX_HLHSR_MODE 3 "7 December 1992" "XGL Release 3.0" "XGL Graphics Library"
+.SH NAME
+XGL_3D_CTX_HLHSR_MODE \- defines the mode used for hidden line/hidden surface removal
+.SH SYNOPSIS
+.nf
+.B "#include\ <xgl/xgl.h>"
+.LP
+.B "Xgl_ctx		ctx;"
+.LP
+.Bs "xgl_object_set(ctx, " XGL_3D_CTX_HLHSR_MODE ", Xgl_hlhsr_mode, 0);"
+.br
+.Bs "xgl_object_get(ctx, " XGL_3D_CTX_HLHSR_MODE ", Xgl_hlhsr_mode *);"
+.br
+.fi
+.SH DESCRIPTION
+.\" indexing
+.IX XGL_3D_CTX_HLHSR_MODE
+.IX Attribute XGL_3D_CTX_HLHSR_MODE
+.\" also index on other Primary index terms
+.IX "Hidden Line/Hidden Surface Removal" XGL_3D_CTX_HLHSR_MODE
+.IX "Z-Buffer" XGL_3D_CTX_HLHSR_MODE
+.LP
+This attribute specifies whether hidden line and
+hidden surface removal (\s-1HLHSR\s0) will
+be done on primitives rendered using the \s-13D\s0
+Context \fIctx\fP.
+A standard \fIz\fP-buffer technique is used to accomplish
+hidden line and hidden surface removal.
+The \fIz\fP-buffering is useful when rendering \s-13D\s0 images
+because primitives that are obscured by objects closer to
+the viewer are not shown.
+Two options are available for this attribute:
+.TP
+\s-2XGL_HLHSR_NONE\s0
+Primitives are rendered into the frame buffer in the order
+they are received. 
+Primitives that are near the observer
+can be overlapped by those farther away. 
+.TP
+\s-2XGL_HLHSR_Z_BUFFER\s0
+Each pixel in a primitive is rendered into the
+frame buffer only if its device coordinate \fIz\fP-value is
+less than or equal to the \fIz\fP-value of the
+pixel currently stored in the frame buffer.
+.LP
+The \fIz\fP-buffer is cleared by calling
+.BR xgl_\%context_\%new_\%frame (3) ,
+providing the attribute
+.BR \s-2XGL_\%CTX_\%NEW_\%FRAME_\%ACTION (3)\s0
+allows for
+\s-2XGL_\%CTX_\%NEW_\%FRAME_\%HLHSR_\%ACTION\s0
+and that
+.BR \s-2XGL_\%3D_\%CTX_\%HLHSR_\%MODE (3)\s0
+is set to \s-2XGL_\%HLHSR_\%Z_\%BUFFER\s0.
+The \fIz\fP-buffer is cleared to the value specified by
+.BR \s-2XGL_\%3D_\%CTX_\%HLHSR_\%DATA (3)\s0 .
+.LP
+The default value is \s-2XGL_HLHSR_NONE\s0.
+.LP
+This attribute is pushed by
+.BR xgl_\%context_\%push (3) .
+.SH "SEE ALSO"
+.nf
+.BR xgl_\%object_\%set (3)
+.BR xgl_\%object_\%get (3)
+.BR xgl_\%context_\%push (3)
+.BR xgl_\%context_\%new_\%frame (3)
+.fi
+.LP
+.nf
+.BR \s-2XGL_\%3D_\%CTX_\%HLHSR_\%DATA (3)\s0
+.BR \s-2XGL_\%CTX_\%NEW_\%FRAME_\%ACTION (3)\s0
+.fi
+.LP
+.SH "NOTES"
+.LP
+\s-1XGL\s0 does not clear or initialize the contents of the
+\fIz\fP-buffer upon an expose event.  
+For the contents of the \fIz\fP-buffer to be initialized
+or reinitialized, the application must explicitly call
+.BR xgl_\%context_\%new_\%frame (3)
+with the attribute
+.BR \s-2XGL_\%CTX_\%NEW_\%FRAME_\%ACTION (3)\s0
+allowing for
+\s-2XGL_\%CTX_\%NEW_\%FRAME_\%HLHSR_\%ACTION\s0.
+.LP
+Such an exposure occurs upon, but may not be limited to,
+the following:
+.RS
+.nf
+\(bu  The creation of the raster.
+\(bu  A resize event.
+\(bu  ``Popping'' the raster above others.
+.RE
+.fi
+.LP
+On devices that implement a software \fIz\fP-buffer, 
+the first Context attached to a given Raster that has
+the setting \s-2XGL_\%HLHSR_\%Z_\%BUFFER\s0 causes the
+allocation of the software \fIz\fP-buffer.
+This \fIz\fP-buffer remains allocated until the
+Raster is destroyed.
+To determine whether your device uses a software
+\fIz\fP-buffer, check the \fIhlhsr_mode\fP field returned
+by the operator
+.BR xgl_\%inquire (3) .
+.LP
+When an application requests a \s-1VDC\s0 mapping
+(see
+.BR \s-2XGL_\%CTX_\%VDC_\%MAP (3)\s0
+)
+of
+\s-2XGL_\%VDC_\%MAP_\%DEVICE\s0
+and \fIz\fP-buffering is enabled,
+the range of the \fIz\fP-values in the application's data
+should be greater than the range of the \fIx\fP-values. 
+Otherwise, incorrect values may be written
+into the \fIz\fP-buffer.
+.LP
+The results of picking are affected by this mode.
+If \s-2XGL_3D_\%CTX_\%HLHSR_\%MODE\s0 is
+\s-2XGL_\%HLHSR_\%NONE\s0, all objects in a pick 
+aperture can be picked.  
+If it is on, only the visible (that is, not obscured by
+other primitives) can be picked.
+.LP
+.\" Every time an application changes the
+.\" \s-2XGL_\%3D_\%CTX_\%HLHSR_\%MODE\s0
+.\" from \s-2XGL_\%HLHSR_\%NONE\s0 to
+.\" \s-2XGL_\%HLHSR_\%Z_\%BUFFER\s0,
+.\" within a particular Context, the block of memory containing
+.\" the \s-1Z\s0-buffer is allocated or reallocated.
+.\" \s-1XGL\s0 does not clear the contents of the
+.\" \s-1Z\s0-buffer at that time. 
+.\" For the contents of the \s-1Z\s0-buffer to be initialized
+.\" or reinitialized, the application must explicitly call
+.\" xgl_\%context_\%new_\%frame with the attribute
+.\" \s-2XGL_\%CTX_\%NEW_\%FRAME_\%ACTION\s0 allowing for
+.\" \s-2XGL_\%CTX_\%NEW_\%FRAME_\%HLHSR_\%ACTION\s0.

@@ -1,0 +1,253 @@
+.\" @(#)strftime.3c 1.20 92/05/21 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.nr X
+.TH strftime 3C "13 Jul 1990"
+.SH NAME
+strftime, cftime, ascftime \- convert date and time to string
+.SH SYNOPSIS
+.LP
+.B
+#include <time.h>
+.LP
+.BI "size_t *strftime(const char *" "s" ,
+.BI "size_t " "maxsize" ,
+.BI "const char *" "format" ,
+.if n .ti +5n
+.BI "const struct tm *" "timeptr" );
+.LP
+.BI "int cftime(char *" "s" ,
+.BI "char *" "format" ,
+.BI "const time_t *" "clock" );
+.LP
+.BI "int ascftime(char *" "s" ,
+.BI "const char *" "format" ,
+.if n .ti +5n
+.BI "const struct tm *" "timeptr" );
+.SH DESCRIPTION
+.BR strftime(\|) ,
+.BR ascftime(\|) ,
+and
+.B cftime(\|)
+place characters into the array pointed to by 
+.I s
+as controlled by the string pointed to by \f2format\f1.
+The \f2format\f1
+string consists of zero or more directives and ordinary characters.
+All ordinary characters (including the terminating null character) are copied
+unchanged into the array.
+For
+.BR strftime(\|) ,
+no more than \f2maxsize\f1 characters are placed into the array.
+.PP
+If 
+\f2format\f1
+is (char \(**)0, 
+then the locale's default format is used.
+For
+.B strftime(\|)
+the default format is the same as ``%c'',
+for
+.B cftime(\|)
+and
+.B ascftime(\|)
+the default format is the same as
+.BR %C .
+.B cftime(\|)
+and
+.B ascftime(\|)
+first try to use the value of the environment
+variable
+.BR \s-1CFTIME\s+1 ,
+and if that is undefined or empty, the default format is used.
+.PP
+Each directive is replaced by appropriate characters
+as described in the following list.
+The appropriate characters are determined by 
+the
+.SB LC_TIME
+category of the program's locale and by the values 
+contained in the structure pointed to 
+by \f2timeptr\f1 for
+.B strftime(\|)
+and
+.BR ascftime(\|) ,
+and by the time represented by \f2clock\fP for
+.BR cftime(\|) .
+.TP 10n
+.PD 0
+.B %%
+same as the ``percent'' character (%)
+.TP
+.B %a
+locale's abbreviated weekday name
+.TP
+.B %A
+locale's full weekday name
+.TP
+.B %b
+locale's abbreviated month name
+.TP
+.B %B
+locale's full month name
+.TP
+.B %c
+locale's appropriate date and time representation
+.TP
+.B %C
+locale's date and time representation as produced by 
+.BR date (1)
+.TP
+.B %d
+day of month ( 01 - 31 )
+.TP
+.B %D
+date as %m/%d/%y
+.TP
+.B %e
+day of month (1-31; single digits are preceded by a space)
+.TP
+.B %h
+locale's abbreviated month name.
+.TP
+.B %H
+hour ( 00 - 23 )
+.TP
+.B %I
+hour ( 01 - 12 )
+.TP
+.B %j
+day number of year ( 001 - 366 )
+.TP
+.B %m
+month number ( 01 - 12 )
+.TP
+.B %M
+minute ( 00 - 59 )
+.TP
+.B %n
+same as \\n
+.TP
+.B %p
+locale's equivalent of either AM or PM
+.TP
+.B %r
+time as %I:%M:%S [AM|PM]
+.TP
+.B %R
+time as %H:%M
+.TP
+.B %S
+seconds ( 00 - 61 ), allows for leap seconds
+.TP
+.B %t
+insert a tab
+.TP
+.B %T
+time as %H:%M:%S
+.TP
+.B %U
+week number of year ( 00 - 53 ),
+Sunday is the first day of week 1
+.TP
+.B %w
+weekday number ( 0 - 6 ), Sunday = 0
+.TP
+.B %W
+week number of year ( 00 - 53 ),
+Monday is the first day of week 1
+.TP
+.B %x
+locale's appropriate date representation
+.TP
+.B %X
+locale's appropriate time representation
+.TP
+.B %y
+year within century ( 00 - 99 )
+.TP
+.B %Y
+year as ccyy ( for example 1986)
+.TP
+.B %Z
+time zone name or no characters if no time zone exists
+.PD
+.PP
+The difference between \f4%U\f1 and \f4%W\f1 lies in which day
+is counted as the first of the week.
+Week number 01 is
+the first week in January starting with a 
+Sunday for \f4%U\f1 or a Monday for \f4%W\f1.
+Week number 00 contains
+those days before the first Sunday or Monday in January for \f4%U\f1 and \f4%W\f1,
+respectively.
+.PP
+If the total number of resulting characters including the terminating null
+character is not more than \f2maxsize\f1,
+.BR strftime(\|) ,
+.B cftime(\|)
+and
+.B ascftime(\|)
+return the number of characters placed into the array pointed to by
+\f2s\f1 not including the terminating null character.
+Otherwise, zero is returned and the contents of the 
+array are indeterminate.
+.SS Selecting the Output's Language
+By default, the output of
+.BR strftime(\|) ,
+.BR cftime(\|) ,
+and
+.B ascftime(\|)
+appear in US English.
+The user can request that the output of
+.BR strftime(\|) ,
+.B cftime(\|)
+or
+.B ascftime(\|)
+be in a specific language by
+setting the \f2locale\f1 for \f2category\f1
+.SB LC_TIME
+in
+.BR setlocale(\|) .
+.PP
+.SS Timezone 
+The timezone is taken from the environment variable
+.SB TZ
+(see
+.BR ctime (3C)
+for a description of
+.BR \s-1TZ\s+1 ).
+.SH EXAMPLES 
+.PP
+The example illustrates the use of
+.BR strftime(\|) .
+It
+shows what the string in \f4str\fP would look
+like if the structure pointed to by \f2tmptr\f1
+contains the values corresponding to Thursday, August 28, 1986 at 12:44:36 in
+New Jersey.
+.sp .5
+.RS
+	\f4strftime (str, strsize, "%A %b %d %j", tmptr)\f1
+.RE
+.sp .5
+This results in \f4str\fP containing "Thursday Aug 28 240".
+.SH FILES
+.B /usr/lib/locale/\f2language\f4/LC_TIME\f1 \- file
+containing locale specific date and time information
+.SH "SEE ALSO"
+.BR ctime (3C),
+.BR getenv (3C),
+.BR setlocale (3C),
+.BR strftime (4),
+.BR timezone (4),
+.BR environ (5)
+.SH "NOTE"
+.B cftime(\|)
+and
+.B ascftime(\|)
+are obsolete.
+.B strftime(\|)
+should be used instead.
+.\"	@(#)strftime.3c	
+.\".Ee

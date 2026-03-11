@@ -1,0 +1,167 @@
+.TH LSDBCK 8 "DRAFT-28 Nov 1990"
+.SH NAME
+lsdbck \- display, check, or repair Link Service data bases.
+.SH SYNOPSIS
+.B lsdbck
+[
+.I selection\ opts
+]
+[
+.I diagnosis\ opts
+]
+[
+.I display\ opts
+]
+[
+.I repair\ opts
+]
+[
+.I data-base-directory
+]...
+.SH DESCRIPTION
+.LP
+.B lsdbck
+is the Link Service data base maintenance tool.
+It allows direct inspection of link data, detection of
+inconsistencies, and repair of problems.
+.SH OPTIONS
+.TP
+.I data-base-directory
+Names the directory or directories containing the Link Service data base to
+be inspected or repaired. If no directories are named, the current directory
+is assumed.  If a directory path does not end in ``TT_DB'', ``TT_DB'' is
+appended.
+.IP
+The user running the command must have read access to the files in the
+directory to inspect the data, and write access to repair the data.
+Since Link Service data bases are typically accessible only to root, this
+command is normally run as root.
+.SS Selection options
+The selection options determine which links in the data base are displayed
+or modified.
+If no selection options are given, all links in the data base are
+displayed.
+To prevent massive accidental changes to Link Service data bases, no
+repair options except
+.B -I 
+and
+.B -C
+are allowed unless a selection or diagnosis option is given.
+.TP
+.BI \-f\  filename
+Restricts the set of links to be inspected or modified to those which
+refer to objects in the named file. The file name can contain shell-style
+wildcards, which must be escaped to prevent the shell from expanding them.
+.TP
+.BI \-k\  objidkey
+An object id key, specifying a particular link to be displayed or modified.
+The object id key can be obtained from a previous invocation of lsdbck:
+one might display a set of links, determine the one that needs repair, and
+specify its key here.
+.TP
+.BI \-t\  type
+Restricts the set of links to be inspected or modified to those with
+link type
+.I type.
+The type name can contain shell-style wildcards, which must be escaped
+to prevent the shell from expanding them.
+.SS Diagnosis options
+These options check for and report on inconsistencies in the selected links.
+Only links selected by the selection options are checked.  If a diagnosis
+option is given, any display or repair option is applied only to links which
+fail the diagnostic check.
+.TP
+.B \-b
+Check for badly formed links: those which have no type, no ends, no
+spec for the link, or which have an empty source or destination set
+without having the proper ``half-link'' property.
+.TP
+.B \-x
+Check for links which refer to nodes that no longer exist.
+.TP
+.B \-c
+Send
+.B check
+messages to each selected link and report failures.
+.TP
+.B \-r
+For each link in the data base which is a replicate of a master link
+in another data base, attempt to get the link from the master data
+base and compare them. Report if the master copy differs.
+.SS Display options
+These options determine what data is printed for each selected link.
+.TP
+.B \-i
+Display the link id (including the link id key.)
+.TP
+.B \-m
+Display the mandatory data that must appear in every link: the type
+of the link, the relationship name for the link, and the owner,
+group, and permissions for the link.
+.TP
+.B \-e
+Display the object ids of the ends of the link.
+.TP
+.B \-p
+Display all the properties and values for each selected link.
+.TP
+.B \-a
+Display all data (equivalent to specifying
+.BR \-imep )
+.SS Repair options
+.TP
+.B \-I
+Invoke the NetISAM isrepair() function for all files accessed.
+This action is applied before any other inspection or repair
+action.
+This option should be used when normal operations
+return EBADFILE (error code 105.)
+.TP
+.BI \-T\ ltypeid
+Change the type of the selected master links to the given link type.
+.TP
+.B \-X
+Remove any ends of the master link which refer to nodes that no longer
+exist.
+.TP
+.B \-Z
+Remove the selected links entirely.
+.TP
+.B \-R
+Refresh any selected replicate links with a fresh copy from the
+master. (``Pull'' in changes.)
+.TP
+.B \-C
+Update any replicates of selected master links with a fresh
+copy of the master. (``Push'' out changes.)
+This is performed after any other specified updates, so specifying
+-ZC will delete all replicates of a link.
+.SH EXAMPLES
+.IP
+.B lsdbck -bxi /home
+.LP
+In the /home/TT_DB directory, finds all badly formed links and links that
+refer to nodes in non-existent files and prints their ids.
+.IP
+.B lsdbck -t Sun_Chain_Link -ZC /export/TT_DB
+.LP
+In the /export/TT_DB directory, find all links 
+of type
+.I Sun_Chain_Link
+and delete the links (without updating any associated nodes.)
+Push the deletion out, so all replicates are deleted as well.
+.SH FILES
+.PD 0
+.TP 20
+.B /path/TT_DB
+ToolTalk data base
+.PD
+.SH NOTES
+.LP
+The ttdbck command should be run on the same machine where the TT_DB files
+being inspected and repaired physically exist.  That is, don't try to access
+the TT_DB files via NFS.
+.SH SEE ALSO
+.LP
+.BR ttdbck (8)
+

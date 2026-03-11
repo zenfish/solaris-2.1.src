@@ -1,0 +1,1136 @@
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%
+% @(#)NeWSClock.ps	1.27 92/07/17 SMI
+%
+% Copyright (c) 1991 by Sun Microsystems, Inc.
+%
+% This file is a product of Sun Microsystems, Inc. and is provided for
+% unrestricted use provided that this legend is included on all tape
+% media and as a part of the software program in whole or part.  Users
+% may copy or modify this file without charge, but are not authorized to
+% license or distribute it to anyone else except as part of a product
+% or program developed by the user.
+%
+% THIS FILE IS PROVIDED AS IS WITH NO WARRANTIES OF ANY KIND INCLUDING THE
+% WARRANTIES OF DESIGN, MERCHANTIBILITY AND FITNESS FOR A PARTICULAR
+% PURPOSE, OR ARISING FROM A COURSE OF DEALING, USAGE OR TRADE PRACTICE.
+%
+% This file is provided with no support and without any obligation on the
+% part of Sun Microsystems, Inc. to assist in its use, correction,
+% modification or enhancement.
+%
+% SUN MICROSYSTEMS, INC. SHALL HAVE NO LIABILITY WITH RESPECT TO THE
+% INFRINGEMENT OF COPYRIGHTS, TRADE SECRETS OR ANY PATENTS BY THIS FILE
+% OR ANY PART THEREOF.
+%
+% In no event will Sun Microsystems, Inc. be liable for any lost revenue
+% or profits or other special, indirect and consequential damages, even
+% if Sun has been advised of the possibility of such damages.
+%
+% Sun Microsystems, Inc.
+% 2550 Garcia Avenue
+% Mountain View, California  94043
+%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+currentpacking
+true setpacking
+
+/NeWS 3 0 findpackage beginpackage
+/TNTCore 3 0 findpackage beginpackage
+/TNT 3 0 findpackage beginpackage
+
+/NeWSClock dictbegin
+
+    /PackageType 1 def
+    /PackageName /NeWSClock def
+    /MajorVersion 10 def
+    /MinorVersion 0 def
+
+    /SCCSID (@(#)NeWSClock.ps	1.17 92/01/16 SMI) def
+
+    /ClockCanvas ClassCanvas nullarray
+    classbegin
+	/Retained true def
+	/Mapped false def
+	/Transparent false def
+
+	/month 0 def
+	/day 0 def
+	/dow 0 def
+	/h 0 def
+	/m 0 def
+	/s 0 def
+	/have_date false def
+	/have_seconds false def
+	/12hour false def
+
+	/destroy {
+	    /dest unpromote
+	    /destroy super send
+	} def
+
+	/dest null def
+
+	/setdest { % dest => -
+	    /dest exch soften promote
+	} def
+
+	/setopts { % 12hour seconds date => -
+	    not {
+		/month unpromote
+		/day unpromote
+		/dow unpromote
+		/have_date unpromote
+	    } if
+
+	    not {
+		/s unpromote
+		/have_seconds unpromote
+	    } if
+
+	    dup not {
+		pop
+		/12hour unpromote
+	    } {
+		/12hour exch promote
+	    } ifelse
+
+	    h /setmode self send
+	    /calculatedate self send
+	    /calculatetime self send
+	    /paint self send
+	    /dest self send null ne {/updatedest self send} if
+	} def
+
+	/setdate { % month day dow => -
+	    /dow exch promote
+	    /day exch promote
+	    /month exch promote
+	    /have_date true promote
+	    /calculatedate self send
+	} def
+
+	/setmode { % h => -
+	    12hour {dup 12 gt {12 sub} if} if
+	    /h exch promote
+	    /calculatetime self send
+	} def
+
+	/settime { % h m => -
+	    /s unpromote
+	    /m exch promote
+	    /setmode self send
+	} def
+
+	/changetime { % h m => -
+	    /have_seconds unpromote
+	    /settime self send
+	    /paint self send
+	    /dest self send null ne {/updatedest self send} if
+	} def
+
+	/changesecs { % s => -
+	    /s exch promote
+	    /have_seconds true promote
+	    /calculatetime self send
+	    /paint self send
+	    /dest self send null ne {/updatedest self send} if
+	} def
+
+	/Paint { % - => -
+	    dest null ne {
+		/3D? dest send {
+		    /BackgroundColor /Parent dest send send
+		}{
+		    /BackgroundColor dest send
+		} ifelse
+		/FillCanvas self send
+		size 2 copy
+		2 div round exch 2 div round exch translate
+		min dup scale
+		/ForegroundColor dest send setcolor
+		% draw a unit clock centered at 0 0
+		/drawclock self send
+	    } if
+	} def
+
+	/updatedest { % - => -
+	    gsave dest setcanvas
+	    2 0 0 /size dest send insetrect rectpath clip
+	    self imagecanvas
+	    grestore
+	} def
+
+	/calculatedate {} def
+
+	/calculatetime {} def
+
+	/todowstr { % val => str
+	    dowStrings exch get
+	} def
+
+	/tolzstr { % val => str
+	    dup 9 gt {
+		2 string cvs
+	    } {
+		(0) exch 1 string cvs append
+	    } ifelse
+	} def
+
+	/tolsstr { % val => str
+	    dup 9 gt {
+		2 string cvs
+	    } {
+		( ) exch 1 string cvs append
+	    } ifelse
+	} def
+
+	/drawdate { % y => -
+	    dow /todowstr self send
+	    ( ) append
+	    month 1 add /tolsstr self send append
+	    (-) append
+	    day /tolzstr self send append
+	    dup stringwidth pop 2 div neg
+	    3 -1 roll moveto show
+	} def
+
+	/cf null def
+	/cfsize null def
+
+	/clockfont { % size => font
+	    dup cfsize ne {
+		/cfsize exch promote
+		/TextFont self send cfsize 64 div 12 div scalefont
+		/cf exch promote
+	    } {
+		pop
+	    } ifelse
+	    cf
+	} def
+
+    classend def
+
+    % Add new clock faces here
+
+    /AnalogClock ClockCanvas nullarray
+    classbegin
+	/hh null def
+	/mh null def
+	/sh null def
+
+	/calculatetime {
+	    have_seconds {
+		/calculatehandssecs self send
+	    } {
+		/calculatehands self send
+	    } ifelse
+	} def
+
+	/calculatehands { % - => -
+	    /hh 90 30 h m 60 div add mul sub promote
+	    /mh 90 6 m mul sub promote
+	} def
+
+	/calculatehandssecs { % - => -
+	    /hh 90 30 h m 60 div add s 3600 div add mul sub promote
+	    /mh 90 6 m s 60 div add mul sub promote
+	    /sh 90 6 s mul sub promote
+	} def
+
+	/tmpmat {
+	    /tmpmat matrix promote
+	    tmpmat
+	} def
+
+	/drawhand { % length angle => -
+	    tmpmat currentmatrix 3 1 roll rotate
+	    dup 0 moveto
+	    0 0 .05 90 270 arc
+	    0 lineto
+	    fill setmatrix
+	} def
+
+	/drawshand { % length angle => -
+	    tmpmat currentmatrix 3 1 roll rotate
+	    0 0 moveto 0 lineto
+	    stroke setmatrix
+	} def
+
+	/drawtick { % distance angle => -
+	    tmpmat currentmatrix 3 1 roll rotate		% mat distance
+	    0 transform round exch round exch
+	    3 -1 roll setmatrix itransform
+	    .015625 0 360 arc fill
+	} def
+
+	/drawclock { % - => -
+	    have_date {
+		gsave
+		0 .06 translate
+		10 /clockfont self send setfont
+		0 setlinewidth
+		0 30 359 {.34 exch drawtick} for
+		.24 hh drawhand
+		.34 mh drawhand
+		have_seconds {.34 sh drawshand} if
+		-.5 /drawdate self send
+		grestore
+	    }{
+		0 setlinewidth
+		0 30 359 {.37 exch drawtick} for
+		.27 hh drawhand
+		.37 mh drawhand
+		have_seconds {.37 sh drawshand} if
+	    } ifelse
+	} def
+
+    classend def
+
+    /DigitalClock ClockCanvas nullarray
+    classbegin
+	/drawtimesecs { % y => -
+	    h /tolsstr self send
+	    (:) append
+	    m /tolzstr self send append
+	    (:) append
+	    s /tolzstr self send append
+	    dup stringwidth pop 2 div neg
+	    3 -1 roll moveto show
+	} def
+
+	/drawtime { % y => -
+	    h /tolsstr self send
+	    (:) append
+	    m /tolzstr self send append
+	    dup stringwidth pop 2 div neg
+	    3 -1 roll moveto show
+	} def
+
+	/drawclock {
+	    have_date {
+		have_seconds {
+		    14.5 /clockfont self send setfont
+		    -0.28125 /drawtimesecs self send
+		} {
+		    14.5 /clockfont self send setfont
+		    -0.28125 /drawtime self send
+		} ifelse
+		12 /clockfont self send setfont
+		0.09375 /drawdate self send
+	    } {
+		have_seconds {
+		    14.5 /clockfont self send setfont
+		    -0.078125 /drawtimesecs self send
+		} {
+		    22 /clockfont self send setfont
+		    -0.140625 /drawtime self send
+		} ifelse
+	    } ifelse
+	} def
+    classend def
+
+    % if you add to this list, you must check cf_set layoutparameters, etc.
+    /Faces dictbegin
+    %	/name		[ index	seconds	date	class		] def
+	/analog		[ 0	true	true	AnalogClock	] def
+	/digital	[ 1	true	true	DigitalClock	] def
+    dictend readonly def
+
+    /FaceList [(analog) (digital)] readonly def
+
+    /Settings dictbegin
+	/off 0 def
+	/once 1 def
+	/daily 2 def
+    dictend readonly def
+
+    /SettingList [(off) (once) (daily)] readonly def
+
+    /MyCanvas ClassCanvas nullarray
+    classbegin
+	/minsize {64 64} def
+
+	/preferredsize {128 128} def
+
+	/Menuable? true def
+
+	/Menu { % - => menu
+	    /Menu /Grid framebuffer /new ClassMenu send promote
+
+	    [
+		[About...String /HandleAbout]
+		[Properties...String /HandleProps]
+	    ] /setitemlist Menu send
+
+	    /Parent self send /settarget Menu send
+
+	    Menu
+	} def
+
+	/LocaleChanged {
+	    /LocaleChanged super send
+	    /Menu unpromote
+	} def
+
+	/destroy {
+	    /src unpromote
+	    /destroy super send
+	} def
+
+	/src null def
+
+	/setsrc { % clock => -
+	    /src exch promote
+	} def
+
+	/reshape {
+	    src null ne {4 copy self {setdest reshape paint} src send} if
+	    /reshape super send
+	} def
+
+	/Paint { % - => -
+%	    /BackgroundColor self send FillCanvas
+	    gsave self setcanvas
+	    /dest src send self ne {
+		0 0 size self {setdest reshape paint} src send
+	    } if
+%	    2 0 0 size insetrect rectpath clip
+	    src imagecanvas
+	    grestore
+	} def
+    classend def
+
+    /MyAboutCanvas ClassCanvas nullarray
+    classbegin
+	/minsize {
+	    400
+	    AboutText {stringwidth pop max} forall
+	    350
+	} def
+
+	/firstline {
+	    10 310 moveto
+	} def
+
+	/nextline {
+	    currentpoint 20 sub exch pop 10 exch moveto
+	} def
+
+	/BackgroundColor {
+	    Color {
+		.9 .8 .8 rgbcolor
+	    } {
+		1 1 1 rgbcolor
+	    } ifelse
+	} def
+
+	/ac {
+	    framebuffer /new AnalogClock send /ac exch promote
+	    0 0 64 64 /reshape ac send
+	    11 15 /settime ac send
+	    ac
+	} def
+
+	/Paint {
+	    /BackgroundColor self send /FillCanvas self send
+	    /TextFont self send setfont
+	    /ForegroundColor self send setcolor
+	    firstline
+	    AboutText { show nextline } forall
+	    % place the graphic
+	    firstline
+	    nextline
+	    gsave
+	    currentpoint
+	    AboutText 1 get stringwidth xyadd
+	    52 4 xyadd translate
+	    64 64 scale
+	    /drawclock ac send
+	    grestore
+	} def
+    classend def
+
+    /MyBaseWindow ClassBaseWindow nullarray
+    classbegin
+
+	/LocaleChanged {
+	    /LocaleChanged super send
+	    nullarray /localechanged_tag self wiresend
+	} def
+
+	/updateStrings {
+	    NeWSClockString /setlabel self send
+	    /changeAbout self send
+	    /changeProps_popup self send
+	} def
+
+	/argdict null def
+
+	/setargdict { % dict => -
+	    dup /argdict exch promote begin
+
+		/oldface null def
+		/old12hour null def
+		/oldseconds null def
+		/olddate null def
+		/oldtimezone null def
+		/oldsetting null def
+		/oldhour null def
+		/oldminute null def
+		/oldalarm_command null def
+
+		/oldhour_command null def
+
+		% convert face from a string to an index
+
+		Faces face known not {
+		    face nullstring ne {
+			false FaceList 0 get face
+			(unknown face '%', using '%'.)
+			sprintf /send_msg self send
+		    } if
+		    /face 0 def
+		} {
+		    Faces face get 0 get /face exch def
+		} ifelse
+
+		timezone nullstring eq {/timezone (localtime) def} if
+
+		% convert setting from a string to an index
+
+		Settings setting known not {
+		    setting nullstring ne {
+			false SettingList 0 get setting
+			(unknown alarm setting '%', using '%'.)
+			sprintf /send_msg self send
+		    } if
+		    /setting 0 def
+		} {
+		    Settings setting get /setting exch def
+		} ifelse
+
+		hour 0 lt hour 23 gt or {
+		    false hour
+		    (alarm hour '%' out of range, using 0.)
+		    sprintf /send_msg self send
+		    /hour 0 def
+		} if
+
+		minute 0 lt minute 59 gt or {
+		    false minute
+		    (alarm minute '%' out of range, using 0.)
+		    sprintf /send_msg self send
+		    /minute 0 def
+		} if
+
+		% notify the user interface of the changes
+
+		/argdictchanged self send
+	    end
+	} def
+
+	/argdictchanged { % - => -
+	    % validate changes
+	    /argdict self send begin
+		% make sure this face supports seconds
+		Faces FaceList face get get 1 get not {
+		    /seconds false def
+		} if
+
+		% make sure this face supports date
+		Faces FaceList face get get 2 get not {
+		    /date false def
+		} if
+	    end
+
+	    % notify the client side of the changes
+	    /argdict self send begin
+		seconds oldseconds ne
+		date olddate ne or
+		12hour old12hour ne or
+		timezone oldtimezone ne or {
+		    12hour seconds date timezone /send_props self send
+		} if
+	    end
+
+	    % notify popup of the changes
+	    self /props_popup known {
+		/mapped? /props_popup self send send {
+		    /argdict self send /props_setvalues self send
+		} if
+	    } if
+
+	    % reconstruct the clock face
+	    /argdict self send begin
+		face oldface ne {
+		    /src self send null ne {
+			{s h m month day dow} /src self send send
+		    } {
+			0 0 0 0 0 0
+		    } ifelse
+
+		    framebuffer /new Faces FaceList face get get 3 get send
+		    /setsrc self send
+
+		    12hour seconds date /setopts /src self send send
+
+		    date {
+			/setdate /src self send send
+		    } {
+			pop pop pop
+		    } ifelse
+
+		    seconds {
+			/settime /src self send send
+			/changesecs /src self send send
+		    } {
+			/changetime /src self send send
+			pop
+		    } ifelse
+
+		    /Center /client self send /undefined assert
+		    /paint exch send
+		} {
+		    seconds oldseconds ne date olddate ne
+		    12hour old12hour ne or or {
+			12hour seconds date /setopts /src self send send
+		    } if
+		} ifelse
+	    end
+
+	    % remember current values for next time
+	    /argdict self send begin
+		/oldface face def
+		/old12hour 12hour def
+		/oldseconds seconds def
+		/olddate date def
+		/oldtimezone timezone def
+		/oldsetting setting def
+		/oldhour hour def
+		/oldminute minute def
+		/oldalarm_command alarm_command def
+		/oldhour_command hour_command def
+	    end
+	} def
+
+	/clientargs { % - => str
+	    /argdict self send begin
+		()
+
+		seconds {
+		    ( -seconds) append
+		} if
+
+		date {
+		    ( -date) append
+		} if
+
+		12hour {
+		    ( -12) append
+		} if
+
+		face 0 ne {
+		    FaceList face get ( -face "%") sprintf append
+		} if
+
+		timezone (localtime) ne {
+		    timezone ( -timezone "%") sprintf append
+		} if
+
+		setting 0 ne
+		hour 0 ne or
+		minute 0 ne or
+		alarm_command length 0 gt or {
+		    alarm_command minute hour SettingList setting get
+		    ( -alarm "%" % % "%") sprintf append
+		} if
+
+		hour_command length 0 gt {
+		    hour_command ( -hour "%") sprintf append
+		} if
+	    end
+	} def
+
+	/QuitFromUser { % ctl => -
+	    pop /send_quit self send
+	} def
+
+	/checkalarms { % h m => -
+	    /argdict self send null ne {
+		dup 0 eq {
+		    /argdict self send /hour_command get
+		    /send_cmd self send
+		} if
+		/argdict self send begin hour minute setting end
+		0 ne 5 1 roll 3 -1 roll eq 3 1 roll eq and and {
+		    /argdict self send /alarm_command get length 0 gt {
+			/argdict self send /alarm_command get
+			/send_cmd self send
+		    } {
+			/soundalarm self send
+		    } ifelse
+		    /argdict self send begin
+			setting 1 eq {
+			    /setting 0 def
+			    /argdictchanged self send
+			} if
+		    end
+		} if
+	    } {pop pop} ifelse
+	} def
+
+	/soundalarm { % - => -
+	    /open self send
+	    /totop self send
+	    beep beep beep
+	} def
+
+	/destroy {
+	    /src unpromote
+	    /destroy super send
+	} def
+
+	/src null def
+
+	/setsrc { % clock => -
+	    /src exch promote
+	    src /setsrc /Center /client self send /undefined assert send
+	} def
+
+	/PaintIconImage { % - => -
+	    gsave self setcanvas
+	    /dest src send self ne {
+		0 0 size self {setdest reshape paint} src send
+	    } if
+	    2 0 0 size insetrect rectpath clip
+	    src imagecanvas
+	    grestore
+	} def
+
+	%%%%%%%%%%%%%%%%%%%
+	% About NeWSClock %
+	%%%%%%%%%%%%%%%%%%%
+
+	/HandleAbout { % item menu => -
+	    pop pop
+	    /pin /about_popup self send send
+	    /map /about_popup self send send
+	    /totop /about_popup self send send
+	} def
+
+	/changeAbout {
+	    AboutString /label self send append
+	    /setlabel /about_popup self send send
+	    /paint /about_popup self send send
+	} def
+
+	/about_popup { % - => popup
+	    dictbegin
+		framebuffer /new MyAboutCanvas send /canvas exch def
+		canvas framebuffer /new ClassPopupWindow send
+	    dictend pop
+
+	    /about_popup exch promote
+
+	    0 0 0 0 /setgaps about_popup send
+	    /changeAbout self send
+	    /Reshape? false /setattribute about_popup send
+	    /place about_popup send
+	    about_popup /addsubwindow self send
+
+	    about_popup
+	} def
+
+	%%%%%%%%%%%%%%
+	% Properties %
+	%%%%%%%%%%%%%%
+
+	/HandleProps { % item menu => -
+	    pop pop
+	    /argdict self send /props_setvalues self send
+	    /pin /props_popup self send send
+	    /map /props_popup self send send
+	    /totop /props_popup self send send
+	} def
+
+	/props_setvalues { % dict => -
+	    begin
+		hour_command /setvalue /hc_text /props_item self send send
+		alarm_command /setvalue /ac_text /props_item self send send
+		[ setting ]	/setvalue /rp_set  /props_item self send send
+		minute	/setvalue /min_num /props_item self send send
+		hour	/setvalue /hr_num  /props_item self send send
+		timezone    /setvalue /tz_text /props_item self send send
+		[ seconds {0} if date {1} if ]
+		/setvalue /do_set  /props_item self send send
+		[ face ]    /setvalue /cf_set  /props_item self send send
+		[ 12hour {1 }{0} ifelse ]
+		/setvalue /dd_set  /props_item self send send
+	    end
+	} def
+
+	/props_getvalues { % dict => -
+	    begin
+		/value /hc_text /props_item self send send
+		/hour_command exch def
+
+		/value /ac_text /props_item self send send
+		/alarm_command exch def
+
+		/value /rp_set  /props_item self send send
+		0 get /setting exch def
+
+		/value /min_num /props_item self send send
+		/minute exch def
+
+		/value /hr_num  /props_item self send send
+		/hour exch def
+
+		/value /tz_text /props_item self send send
+		/timezone exch def
+
+		/seconds false def
+		/date false def
+		/value /do_set  /props_item self send send
+		{
+		    {
+			0 { % seconds
+			    /seconds true def
+			}
+
+			1 { % date
+			    /date true def
+			}
+		    } case
+		} forall
+
+		/12hour false def
+		/value /dd_set /props_item self send send
+		0 get 1 eq /12hour exch def
+
+		/value /cf_set  /props_item self send send
+		0 get /face exch def
+
+		% notify the user interface of the changes
+
+		/argdictchanged self send
+	    end
+	} def
+
+	/props_item { % name => item
+	    /client /props_panel self send send /undefined assert
+	} def
+
+	/props_panel { % - => panel
+	    /Center /client /props_popup self send send /undefined assert
+	} def
+
+	/changeProps_popup {
+	    ClockFaceString /setvalue /cf_lab /props_item self send send
+	    [ analogString digitalString ] /setitemlist /cf_set
+	    /props_item self send send
+	    DisplayOptionsString /setvalue /do_lab /props_item self send send
+	    DigitalDisplayString /setvalue /dd_lab /props_item self send send
+	    TimezoneString /setvalue /tz_lab /props_item self send send
+	    AlarmString /setvalue /al_lab /props_item self send send
+	    [ offString onceString dailyString ] /setitemlist /rp_set
+	    /props_item self send send
+	    HrString /setvalue /hr_lab /props_item self send send
+	    MinString /setvalue /min_lab /props_item self send send
+	    [ 24hourString 12hourString ] /setitemlist /dd_set
+	    /props_item self send send
+	    [ SecondsString DateString ] /setitemlist /do_set
+	    /props_item self send send
+	    RepeatString /setvalue /rp_lab /props_item self send send
+	    AlarmCommandString /setvalue /ac_lab /props_item self send send
+	    HourlyCommandString /setvalue /hc_lab /props_item self send send
+	    [ ApplyString ResetString ] /setitemlist /buttons
+	    /props_item self send send
+	    /label self send sPropertiesString append
+	    /setlabel props_popup send
+	    null /adjustclients /props_panel self send send
+	    /adjustsize props_popup send
+	} def
+
+	/props_popup { % - => popup
+	    dictbegin
+		/panel /Calculated framebuffer /new ClassPanel send def
+
+		% Clock Face
+
+		/cf_lab () panel /new ClassLabel send def
+
+		/cf_set /Grid panel /new ClassSettings send def
+		[true 1 2] /setlayoutparameters cf_set send
+
+		% Display Options
+
+		/do_lab () panel /new ClassLabel send def
+
+		/do_set /Grid panel /new ClassSettings send def
+		[true 1 2] /setlayoutparameters do_set send
+		/NonExclusive /setchoicemode do_set send
+
+		% Digital Display
+
+		/dd_lab () panel /new ClassLabel send def
+		/dd_set /Grid panel /new ClassSettings send def
+		[true 1 2] /setlayoutparameters dd_set send
+
+		% Timezone
+
+		/tz_lab () panel /new ClassLabel send def
+
+		/tz_text panel /new ClassTextField send def
+		20 /setminimumvisible tz_text send
+
+		% Alarm
+
+		/al_lab () panel /new ClassLabel send def
+
+		/hr_lab () panel /new ClassLabel send def
+
+		/hr_num panel /new ClassNumericField send def
+		0 23 /setrange hr_num send
+		3 /setminimumvisible hr_num send
+		{floor} /setnormalizer hr_num send
+
+		/min_lab () panel /new ClassLabel send def
+
+		/min_num panel /new ClassNumericField send def
+		0 59 /setrange min_num send
+		3 /setminimumvisible min_num send
+		{floor} /setnormalizer min_num send
+
+		% Repeat
+
+		/rp_lab () panel /new ClassLabel send def
+
+		/rp_set /Grid panel /new ClassSettings send def
+		[true 1 3] /setlayoutparameters rp_set send
+
+		% Alarm Command
+
+		/ac_lab () panel /new ClassLabel send def
+
+		/ac_text panel /new ClassTextField send def
+		20 /setminimumvisible ac_text send
+
+		% Hourly Command
+
+		/hc_lab () panel /new ClassLabel send def
+
+		/hc_text panel /new ClassTextField send def
+		20 /setminimumvisible hc_text send
+
+		% Buttons
+
+		/buttons /Spaced panel /new ClassButtons send def
+		24 0 /setgaps buttons send
+		self /settarget buttons send
+		/props_do_setprops /setnotifier buttons send
+
+		% Place the labels and buttons
+
+		/cf_lab cf_lab [
+		    /NorthEast
+		    {/North PARENT POSITION 40 8 xysub}
+		] /addclient panel send
+
+		/dd_lab dd_lab [
+		    /NorthEast {/SouthEast /cf_lab POSITION 0 24 xysub}
+		] /addclient panel send
+
+		/do_lab do_lab [
+		    /NorthEast {/SouthEast /dd_lab POSITION 0 20 xysub}
+		] /addclient panel send
+
+		/tz_lab tz_lab [
+		    /NorthEast {/SouthEast /do_lab POSITION 0 24 xysub}
+		] /addclient panel send
+
+		/al_lab al_lab [
+		    /NorthEast {/SouthEast /tz_lab POSITION 0 24 xysub}
+		] /addclient panel send
+
+		/ac_lab ac_lab [
+		    /NorthEast {/SouthEast /al_lab POSITION 0 20 xysub}
+		] /addclient panel send
+
+		/rp_lab rp_lab [
+		    /NorthEast {/SouthEast /ac_lab POSITION 0 20 xysub}
+		] /addclient panel send
+
+		/hc_lab hc_lab [
+		    /NorthEast {/SouthEast /rp_lab POSITION 0 24 xysub}
+		] /addclient panel send
+
+		/buttons buttons [
+		    /North {/Center PARENT POSITION pop
+			/South /hc_lab POSITION exch pop 0 24 xysub}
+		] /addclient panel send
+
+		% Place the other stuff
+
+		/cf_set cf_set [
+		    /West {/East /cf_lab POSITION 8 0 xyadd}
+		] /addclient panel send
+
+		/dd_set dd_set [
+		    /West {/East /dd_lab POSITION 8 0 xyadd}
+		] /addclient panel send
+
+		/do_set do_set [
+		    /West {/East /do_lab POSITION 8 0 xyadd}
+		] /addclient panel send
+
+		/tz_text tz_text [
+		    /West {/East /tz_lab POSITION 8 0 xyadd}
+		] /addclient panel send
+
+		/hr_lab hr_lab [
+		    /West {/East /al_lab POSITION 8 0 xyadd}
+		] /addclient panel send
+
+		/hr_num hr_num [
+		    /West {/East /hr_lab POSITION 8 0 xyadd}
+		] /addclient panel send
+
+		/min_lab min_lab [
+		    /West {/East /hr_num POSITION 8 0 xyadd}
+		] /addclient panel send
+
+		/min_num min_num [
+		    /West {/East /min_lab POSITION 8 0 xyadd}
+		] /addclient panel send
+
+		/ac_text ac_text [
+		    /West {/East /ac_lab POSITION 8 0 xyadd}
+		] /addclient panel send
+
+		/rp_set rp_set [
+		    /West {/East /rp_lab POSITION 8 0 xyadd}
+		] /addclient panel send
+
+		/hc_text hc_text [
+		    /West {/East /hc_lab POSITION 8 0 xyadd}
+		] /addclient panel send
+
+		% Define order of text field focus
+
+		hr_num /setnextfocus tz_text send
+		min_num /setnextfocus hr_num send
+		ac_text /setnextfocus min_num send
+		hc_text /setnextfocus ac_text send
+		tz_text /setnextfocus hc_text send
+
+		panel framebuffer /new ClassPopupWindow send
+	    dictend pop
+
+	    /props_popup exch promote
+	    /changeProps_popup self send
+	    0 0 0 0 /setgaps props_popup send
+	    /Reshape? false /setattribute props_popup send
+	    /place props_popup send
+	    props_popup /addsubwindow self send
+
+	    props_popup
+	} def
+
+	/props_do_setprops { % item cntl => -
+	    pop {
+		0 { % apply
+		    /argdict self send /props_getvalues self send
+		    /pinned? /props_popup self send send not {
+			/unmap /props_popup self send send
+		    } if
+		}
+
+		1 { % reset
+		    /argdict self send /props_setvalues self send
+		}
+	    } case
+	} def
+
+	%%%%%%%%%%%%%%%%%%%%%%%%%%
+	% messages to the client %
+	%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+	/send_props { % 12hour_mode want_seconds want_date timezone => -
+	    4 -1 roll {1} {0} ifelse
+	    4 -1 roll {1} {0} ifelse
+	    4 -1 roll {1} {0} ifelse
+	    4 -1 roll
+	    4 array astore /props_tag self wiresend
+	} def
+
+	/send_cmd { % cmd => -
+	    1 array astore /cmd_tag self wiresend
+	} def
+
+	/send_msg { % fatal msg => -
+	    exch {1} {0} ifelse exch
+	    2 array astore /msg_tag self wiresend
+	} def
+
+	/send_quit { % - => -
+	    nullarray /quit_tag self wiresend
+	} def
+
+	%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+	% messages from the client %
+	%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+	/sd { % month day dow => -
+	    /setdate src send
+	} def
+
+	/st { % h m => -
+	    2 copy /checkalarms self send
+	    /settime src send
+	} def
+
+	/ct { % h m => -
+	    2 copy /checkalarms self send
+	    /changetime src send
+	} def
+
+	/cs { % s => -
+	    /changesecs src send
+	} def
+
+	%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+	% shortcut for creating new clock %
+	%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+	/newclock { % args token tags => -
+	    10 dict begin
+		framebuffer /new MyCanvas send /c exch def
+		c framebuffer /new MyBaseWindow send /w exch def
+
+		false /setwiresendtoken w send
+		/Footer? false /setattribute w send
+		0 0 0 0 /setgaps w send
+		NeWSClockString /setlabel w send
+		/new ClassEventMgr send
+		dup /ProcessName (NeWSClock LEM) put
+		/activate w send
+		exch /setwireclient w send
+		/setargdict w send
+		/place w send
+		/map w send
+	    end
+	} def
+
+    classend def
+
+dictend definepackage pop
+
+endpackage % X11
+endpackage % TNT
+endpackage % TNTCore
+endpackage % NeWS
+
+setpacking

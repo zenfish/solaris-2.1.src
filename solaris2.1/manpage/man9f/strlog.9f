@@ -1,0 +1,128 @@
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.nr X
+.TH strlog 9F "11 Apr 1991"
+.SH NAME
+strlog \- submit messages to the log driver
+.SH SYNOPSIS
+.nf
+.na
+.ft 3
+#include <sys/stream.h>
+#include <sys/strlog.h>
+#include <sys/log.h>
+.ft 1
+.sp 0.5
+.BI "int strlog(short " mid ", short " sid ", char " level\c
+.BI  ", unsigned short " flags ", char *" fmt ", unsigned " arg1\c
+.BI  ", . . " . ");"
+.ad
+.fi
+.SH ARGUMENTS
+.TP
+.I "mid"
+Identification number of the module or driver submitting the message (in the case
+of a module, its
+.B mi_idnum
+value from
+.BR module_info (9S)).
+.TP 
+.I "sid"
+Identification number for a particular minor device.
+.TP 
+.I "level"
+Tracing level for selective screening of low priority messages.  Larger values
+imply less important information.
+.TP 
+.I "flags"
+Valid flag values are:
+.RS 10
+.TP 15
+.B "SL_ERROR"
+Message is for error logger.
+.PD 0
+.TP
+.B "SL_TRACE"
+Message is for trace.
+.TP
+.B "SL_NOTIFY"
+Mail copy of message to system administrator.
+.TP
+.B "SL_CONSOLE"
+Log message to console.
+.TP
+.B "SL_FATAL"
+Error is fatal.
+.TP
+.B "SL_WARN"
+Error is a warning.
+.TP
+.B "SL_NOTE"
+Error is a notice.
+.PD
+.RE
+.TP
+.I "fmt" 
+.BR printf (3S)
+style format string.  
+.BR "%s" ,
+.BR "%e" ,
+.BR "%g" ,
+and
+.B "%G"
+formats are not allowed.
+.TP 
+.I "arg1"
+Zero or more arguments to 
+.BR printf .
+.SH "INTERFACE LEVEL"
+.LP
+Architecture independent level 1 (DDI/DKI).
+.SH DESCRIPTION
+.IX "STREAMS messages" "submit messages to the log driver" "" "submit messages to the log driver \(em \fLstrlog\fP"
+.B "strlog(\|)"
+submits formatted messages to the 
+.BR log (7)
+driver.
+The messages can be retrieved with the 
+.BR getmsg (2)
+system call.
+The 
+.I "flags"
+argument specifies the type of the message and where it is to be sent.
+.BR strace (1M)
+receives messages from the 
+.B "log"
+driver and
+sends them to the standard output.
+.BR strerr (1M)
+receives error messages from the 
+.B "log"
+driver
+and appends them to a file called 
+.B "/var/adm/streams/error."
+.IR "mm-dd" ,
+where
+.I "mm-dd"
+identifies the date of the error message.
+.SH "RETURN VALUES"
+.B "strlog(\|)"
+returns 
+.B "0"
+if the message is not seen by all the readers,
+.B "1"
+otherwise.
+.SH "CONTEXT"
+.LP
+.B "strlog(\|)"
+can be called from user or interrupt context.
+.SH SEE ALSO
+.BR strace (1M),
+.BR strerr (1M),
+.BR getmsg (2),
+.BR log (7),
+.BR module_info (9S)
+.LP
+.TZ DRIVER
+.br
+.TZ STREAMS

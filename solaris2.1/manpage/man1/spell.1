@@ -1,0 +1,282 @@
+.\" @(#)spell.1 1.26 92/09/14 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.nr X
+.TH spell 1 "14 Sep 1992"
+.SH NAME
+spell, hashmake, spellin, hashcheck \- find spelling errors
+.SH SYNOPSIS
+.B spell
+[
+.B \-blvx
+] [
+.BI \-d " hlist"
+] [
+.BI \-s " hstop"
+] [
+.BI + local_file
+]
+.if n .ti +5n
+[
+.IR filename ]\|.\|.\|.
+.LP
+.B /usr/lib/spell/hashmake
+.LP
+.B /usr/lib/spell/spellin
+.I n
+.LP
+.B /usr/lib/spell/hashcheck
+.I spelling_list
+.SH AVAILABILITY
+.LP
+SUNWesu
+.SH DESCRIPTION
+.IX  "spell command"  ""  "\fLspell\fP \(em check spelling"
+.IX  "hashmake command"  ""  "\fLhashmake\fP \(em check spelling"
+.IX  "spellin command"  ""  "\fLspellin\fP \(em check spelling"
+.IX  "hashcheck command"  ""  "\fLhashcheck\fP \(em check spelling"
+.IX  "check spelling"  ""  "check spelling \(em \fLspell\fP"
+.IX  "document production" "check spelling" "" "check spelling \(em \fLspell\fP"
+.IX  "text processing utilities" "check spelling" "" "check spelling \(em \fLspell\fP"
+\f3spell\fP
+collects words from the named
+.IR filename s
+and looks them up in a spelling list.
+Words that neither occur among nor are derivable
+(by applying certain inflections,
+prefixes, and/or suffixes) from words in the spelling list
+are printed on the standard output.
+If no
+.IR filename s
+are named,
+words are collected from the standard input.
+.LP
+\f3spell\fP
+ignores most
+.BR troff (1),
+.BR tbl (1),
+and
+.BR eqn (1)
+constructions.
+.LP
+By default,
+.B spell
+(like
+.BR deroff (1))
+follows chains of included files
+.RB ( .so
+and
+.B .nx
+.BR troff (1)
+requests),
+.I unless
+the names of such included files begin with
+.BR /usr/lib .
+(See the
+.B \-l
+option below.)
+Following the chains of included files means that
+.B spell
+is run on all included files within a file.
+.LP
+The spelling list is based on many sources,
+and while more haphazard than an ordinary
+dictionary, is also more effective with respect to
+proper names and popular technical words.
+Coverage of
+the specialized vocabularies of biology,
+medicine, and chemistry is light.
+.LP
+Alternate auxiliary files
+(spelling lists, stop list, history file)
+may be specified on the command line by using environment variables.
+These variables and their default settings are shown in the
+.SM FILES
+section.
+.LP
+There are three routines which help to maintain and check
+the hash lists used by
+.BR spell .
+These three routines are
+.BR hashmake ,
+.BR spellin ,
+and
+.BR hashcheck .
+.LP
+.B hashmake
+reads a list of words from the standard input and
+writes the corresponding nine-digit hash code on
+the standard output.
+This is the first step in creating a new
+spelling list or adding words
+to an existing list; it must be used prior to using
+.BR spellin .
+.LP
+.B spellin
+reads
+.I n
+hash codes (created by
+.BR hashmake )
+from the standard input and writes a compressed
+spelling list on the
+standard output.
+Use
+.B spellin
+to add words to an existing spelling list or
+create a new spelling list.
+.LP
+.B hashcheck
+reads a compressed
+.I spelling_list
+and recreates the nine-digit hash codes for all
+the words in it;
+it writes these codes on the standard output.
+It takes as input an existing spelling list
+.RB ( hlista
+or
+.BR hlistb )
+or a list created or modified by
+.BR spellin .
+By using
+.B hashcheck
+on an existing compressed
+.IR spelling_list
+and
+.B hashmake
+on a file of selected words,
+you can compare the two output files to
+determine if the selected words
+are present in the existing
+.IR spelling_list .
+.SH OPTIONS
+.TP 10
+.B \-b
+British spelling is checked.
+Besides preferring
+\f3centre\fP,
+\f3colour\fP,
+\f3programme\fP,
+\f3speciality\fP,
+\f3travelled\fP,
+and so forth,
+this option insists upon
+.I \-ise
+in words like
+\f3standardise\fP,
+Fowler and the
+.SM OED
+(Oxford English Dictionary)
+to the contrary
+notwithstanding.
+.TP 10
+.B \-l
+Follow the chains of
+.I all
+included files.
+.TP 10
+\f3\-v\f1
+All words not literally in the spelling list are printed,
+and plausible derivations from the words in the spelling list are indicated.
+.TP
+\f3\-x\f1
+Every plausible stem is displayed, one per line, with
+\f3=\f1
+preceding each word.
+.TP 10
+.BI \-d " hlist"
+Use the file
+.I hlist
+as the hashed spelling list.
+.TP
+.BI \-s " hstop"
+Use
+.I hstop
+as the hashed stop list.
+The
+.I stop list
+is a group of words
+that would be spelled correctly
+according to the spell program's suffix
+and prefix algorithms, but in fact
+these words are incorrect.  
+The words accessable, accidently, and admited
+are examples of such words that would be found
+in the stop file.
+.TP
+.BI + local_file
+Words found in
+.I local_file
+are removed from
+.BR spell 's
+output.
+.I local_file
+is the name of a user-provided file that
+contains a sorted list of words,
+one per line.
+The list must be sorted with the ordering used by
+.BR sort (1)
+(for example, upper case preceding lower case).
+If this ordering is not followed, some entries in
+.I local_file
+may be ignored.
+With this option, the user can
+specify a set of words
+that are correct spellings (in addition to
+.BR spell 's
+own spelling list)
+for each job.
+Copies of all output
+are accumulated in the
+.I history
+file.
+The
+.I stop list
+filters out misspellings (for example,
+.BR thier=thy\-y+ier )
+that would otherwise pass.
+.br
+.ne 5
+.br
+.ne 4v
+.SH FILES
+.PD 0
+.TP 38
+.B D_SPELL\*S=/usr/share/lib/spell/hlist[ab]
+hashed spelling lists, American & British
+.TP
+.B S_SPELL\*S=/usr/share/lib/spell/hstop
+hashed stop list
+.TP
+.B H_SPELL\*S=/var/adm/spellhist
+history file
+.TP
+.B /usr/lib/spell/spellprog
+program
+.TP
+.B /usr/ucblib/dict/words
+master dictionary
+.PD
+.SH SEE ALSO
+.BR deroff (1),
+.BR eqn (1),
+.BR sed (1),
+.BR sort (1),
+.BR tbl (1),
+.BR tee (1),
+.BR troff (1)
+.SH NOTES
+The spelling list's coverage is uneven;
+new installations will probably wish to
+monitor the output for several months to gather
+local additions;
+typically, these are kept in a separate local file
+that is added to the hashed
+.I spelling_list
+via
+.B spellin
+or they can be added to a
+.I local_file
+to allow specialization within
+each discipline.
+.\"	@(#)spell.1	5.2 of 5/18/82
+.\"	.Ee

@@ -1,0 +1,178 @@
+.\" @(#)t_accept.3n 1.20 92/05/21 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.nr X
+.TH t_accept 3N "3 Jul 1990"
+.SH NAME
+t_accept \- accept a connect request
+.SH SYNOPSIS
+.LP
+.B cc
+.RI "[ " "flag" " \|.\|.\|. ] " "file" " \|.\|.\|."
+.B \-lnsl
+.RI "[ " "library" " \|.\|.\|. ]"
+.LP
+.B
+#include <tiuser.h>
+.LP
+.BI "int t_accept(int " "fildes" ,
+.BI "int " "resfd" ,
+.BI "struct t_call *" "call" );
+.SH DESCRIPTION
+.IX "t_accept" "" "\fLt_accept\fP \(em accept a connect request"
+.IX "transport functions" "accept a connect request" "" "accept a connect request \(em \fLt_accept\fP"
+.IX "communications" "accept a connect request" "" "accept a connect request \(em \fLt_accept\fP"
+This function is issued by a transport user
+to accept a connect request.
+.I fildes
+identifies the local transport endpoint where the connect
+indication arrived,
+.I resfd
+specifies the local transport endpoint
+where the connection is to be established,
+and
+.I call
+contains information required by the transport provider to complete the connection.
+.I call
+points to a
+.B t_call
+structure that contains the following members:
+.PP
+.ft 4
+.nf
+	struct netbuf	addr;
+	struct netbuf	opt;
+	struct netbuf	udata;
+	int		sequence;
+.ft
+.fi
+.PP
+.B netbuf
+is described in
+.BR intro (3).
+In
+.IR call ,
+.B addr
+is the address of the caller,
+.B opt
+indicates any protocol-specific parameters associated with the connection,
+.B udata
+points to any user data to be returned to the caller, and
+.B sequence
+is the value returned by
+.B t_listen
+that uniquely associates the response with a
+previously received connect indication.
+.PP
+A transport user may accept a connection on either the same,
+or on a different, local transport endpoint from the one
+on which the connect indication arrived.
+If the same endpoint is specified (that is, \f2resfd\f1=\f2fildes\f1),
+the connection can be accepted unless the following condition is true:
+The user has received other indications on that endpoint but
+has not responded to them (with
+.B t_accept(\|)
+or
+.BR t_snddis(\|) ).
+For this condition,
+.B t_accept(\|)
+will fail and set \f4t_errno\f1 to
+.BR \s-1TBADF\s+1 .
+.PP
+If a different transport endpoint is specified (\f2resfd\f1!=\f2fildes\f1),
+the endpoint must be bound to a protocol address and must be
+in the
+.SB T_IDLE
+state (see
+.BR t_getstate (3N))
+before the
+.B t_accept(\|)
+is issued.
+.PP
+For both types of endpoints,
+.B t_accept(\|)
+will fail and set
+\f4t_errno\fP
+to
+.SB TLOOK
+if there are indications (for example, a connect or disconnect) waiting
+to be received on that endpoint.
+.PP
+The values of parameters specified by
+.B opt
+and the syntax of those values are protocol specific.
+The
+.B udata
+argument enables the called transport user to send user data to the
+caller and the amount of user data must not exceed the limits supported by
+the transport provider, as returned in the \f4connect\fP field of the
+\f2info\fP argument of
+.B t_open(\|)
+or
+.BR t_getinfo(\|) .
+If the \f4len\f1 (see
+.B netbuf(\|)
+in
+.BR intro (3))
+field of
+.B udata
+is zero, no data will be sent to the caller.
+.SH "RETURN VALUES"
+Upon successful completion, a value of 0 is returned.
+Otherwise, a value of \-1 is returned,
+\f4t_errno\f1 is set to indicate the error, and
+possibly \f4errno\f1 is set.
+.SH ERRORS
+.PP
+On failure,
+\f4t_errno\fP
+will be set to one of the following:
+.TP 19
+.SB TACCES
+The user does not have permission to accept a connection on the responding
+transport endpoint or to use the specified options.
+.TP
+.SB TBADF
+The specified file descriptor does not refer to a transport endpoint,
+or the user is illegally accepting a connection on the same
+transport endpoint on which the connect indication arrived.
+.TP
+.SB TBADDATA
+The amount of user data specified was not within the bounds allowed by
+the transport provider.
+.TP
+.SB TBADOPT
+The specified options were in an incorrect format or contained illegal
+information.
+.TP
+.SB TBADSEQ
+An invalid sequence number was specified.
+.TP
+.SB TLOOK
+An asynchronous event has occurred on the transport endpoint
+referenced by \f2fildes\f1 and requires immediate attention.
+.TP
+.SB TNOTSUPPORT
+This function is not supported by the underlying transport
+provider.
+.TP
+.SB TOUTSTATE
+The function was issued in the wrong sequence on the transport
+endpoint referenced by \f2fildes\f1, or the transport endpoint referred
+to by \f2resfd\f1 is not in the
+.SB T_IDLE
+state.
+.TP
+.SB TSYSERR
+A system error has occurred during execution of this function,
+\f4errno\fP will be set to the specific error.
+.SH SEE ALSO
+.BR intro (3),
+.BR t_connect (3N),
+.BR t_getstate (3N),
+.BR t_listen (3N),
+.BR t_open (3N),
+.BR t_rcvconnect (3N)
+.LP
+.TZ NETP
+.\".Ee

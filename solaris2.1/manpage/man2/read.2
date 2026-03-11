@@ -1,0 +1,431 @@
+.\" @(#)read.2 1.27 92/05/21 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.nr X
+.TH read 2 "25 Nov 1991"
+.SH NAME
+read \- read from file
+.SH SYNOPSIS
+.LP
+.nf
+.ft 3
+#include <sys/types.h>
+#include <sys/uio.h>
+#include <unistd.h>
+.ft
+.fi
+.LP
+.BI "ssize_t read(int " "fildes" ,
+.BI "void *" "buf" ,
+.BI "size_t " "nbyte" );
+.LP
+.BI "ssize_t readv(int " "fildes" ,
+.BI "struct iovec *" "iov" ,
+.BI "int " "iovcnt" );
+.SH DESCRIPTION
+.IX "read" "" "\fLread\fP \(em read from file"
+.IX "processes" "read from file" "" "read from file \(em \fLread\fP"
+.B read(\|)
+attempts to read
+.I nbyte\^
+bytes from the file associated with
+.I fildes\^
+into the buffer pointed to by
+.IR buf .
+If \f2nbyte\f1 is zero,
+.B read(\|)
+returns zero and has no other results.
+.I fildes\^
+is an open
+file descriptor.
+.PP
+On devices capable of seeking,
+the
+.B read(\|)
+starts at a position in the file given by the file pointer
+associated with
+.IR fildes .
+On return from
+.BR read(\|) ,
+the file pointer is incremented by the number of bytes actually read.
+.PP
+Devices that are incapable of seeking always read from the current
+position.
+The value of a file pointer associated with such a file is undefined.
+.PP
+.B readv(\|)
+performs the same action as
+.BR read(\|) ,
+but places the input data 
+into the \f2iovcnt\f1 buffers specified by the members of the
+\f2iov\f1
+array: \f2iov\f1[0], \f2iov\f1[1], \|.\|.\|.,
+\f2iov\[\f2iovcnt\f1\-\|1].
+.PP
+The
+.B iovec
+structure contains the following members:
+.PP
+.RS
+.ft 3
+.ta 10n
+.nf
+caddr_t	iov_base;
+int	iov_len;
+.fi
+.ft 1
+.RE
+.PP
+Each \f4iovec\f1 entry specifies the base address and length of an area
+in memory where data should be placed.  
+.B readv(\|)
+always fills one buffer completely before proceeding
+to the next.
+.PP
+On success,
+.B read(\|)
+and
+.B readv(\|)
+return the number of bytes actually read and placed in the buffer;
+this number may be less than
+.I nbyte\^
+if the file is associated with a communication line
+(see
+.BR ioctl (2)
+and
+.BR termio (7)),
+or if the number of bytes left in the file is less than
+.IR nbyte\^ ,
+or if the file is a pipe or a special file.
+A value of 0 is returned when an
+end-of-file has been reached.
+.PP
+.B read(\|)
+reads data previously written to a file. 
+If any portion of an ordinary file prior to the end of file has not been written, 
+.B read(\|)
+returns the number of bytes read as \f40\f1. 
+For example, the \f4lseek\f1 routine allows the file pointer to be set beyond 
+the end of existing data in the file. 
+If additional data is written at this point, 
+subsequent reads in the gap between the previous end of data and newly written 
+data return bytes with a value of \f40\f1 until data is written into the gap.
+.PP
+A
+.B read(\|)
+or
+.B readv(\|)
+from a \s-1STREAMS\s0 (see
+.BR intro (2))
+file can 
+operate in three different modes: byte-stream mode,
+message-nondiscard mode, and message-discard mode.
+The default is byte-stream mode.
+This can be changed using the
+.BR I_SRDOPT
+.BR ioctl (2)
+request
+(see
+.BR streamio (7)),
+and can be tested with the
+.BR I_GRDOPT
+.BR ioctl (2)
+request.
+.LP
+In byte-stream mode,
+.B read(\|)
+and
+.B readv(\|)
+retrieve data from the
+stream until they have retrieved \f2nbyte\f1 bytes, or
+until there
+is no more data to be retrieved.
+Byte-stream mode ignores message boundaries.
+.PP
+In \s-1STREAMS\s0 message-nondiscard mode,
+.B read(\|)
+and
+.B readv(\|)
+retrieve 
+data until they have read
+\f2nbyte\f1 bytes, or until they reach a message boundary.
+If
+.B read(\|)
+or
+.B readv(\|)
+does not retrieve all the data in a message,
+the remaining data is replaced on the stream and can be retrieved
+by the next
+.B read(\|)
+or
+.B readv(\|)
+call.
+Message-discard mode also retrieves data until it has retrieved
+\f2nbyte\f1 bytes, or it reaches a message boundary.
+However, unread data remaining in a message after the
+.B read\fP
+or
+.B readv\fP
+returns is discarded, and is not available for a
+subsequent
+.BR read(\|) ,
+.BR readv(\|) ,
+or
+.B getmsg(\|)
+(see
+.BR getmsg (2)).
+.PP
+When attempting to read from a regular file with
+mandatory file/record locking set (see
+.BR chmod (2)),
+and there is a 
+write lock owned by another process on the segment of the file to be read:
+.IP
+If
+\f4O_NDELAY\fP or \f4O_NONBLOCK\fP
+is set,
+.B read(\|)
+returns \-1
+and sets \f4errno\fP to \f4EAGAIN\fP.
+.IP
+If
+\f4O_NDELAY\fP and \f4O_NONBLOCK\fP
+are clear,
+.B read(\|)
+sleeps until the 
+blocking record lock is removed.
+.PP
+When attempting to read from an empty pipe (or \s-1FIFO\s0):
+.IP
+If no process has the pipe open for writing,
+.B read(\|)
+returns 0 to
+indicate end-of-file.
+.IP
+If some process has the pipe open for writing and \f4O_NDELAY\fP is set,
+.B read(\|) 
+returns 0.
+.IP
+If some process has the pipe open for writing and \f4O_NONBLOCK\fP is set,
+.B read(\|)
+returns \-1 and sets \f4errno\f1 to \f4EAGAIN\fP.
+.IP
+If \f4O_NDELAY\fP and \f4O_NONBLOCK\fP are clear,
+.B read(\|)
+blocks until data is 
+written to the pipe or the pipe is closed by all processes that had opened 
+the pipe for writing.
+.PP
+When attempting to read a file associated with a terminal that has no data
+currently available:
+.IP
+If
+\f4O_NDELAY\fP
+is set,
+.B read(\|)
+returns 0.
+.IP
+If
+\f4O_NONBLOCK\fP
+is set,
+.B read(\|)
+returns \-1 and sets \f4errno\f1 to \f4EAGAIN\fP.
+.IP
+If
+\f4O_NDELAY\fP and \f4O_NONBLOCK\fP
+are clear,
+.B read(\|)
+blocks until data become available.
+.PP
+When attempting to read a file associated with a stream that is not a pipe
+or \s-1FIFO\s0, or terminal, and that has no data
+currently available:
+.IP
+If
+\f4O_NDELAY\fP or \f4O_NONBLOCK\fP
+is set,
+.B read(\|)
+returns \-1 and sets \f4errno\fP to \f4EAGAIN\fP.
+.IP
+If
+\f4O_NDELAY\fP and \f4O_NONBLOCK\fP
+are clear,
+.B read(\|)
+blocks until data becomes available.
+.PP
+When reading from a \s-1STREAMS\s0 file, handling of zero-byte messages is
+determined by the current read mode setting.
+In byte-stream mode,
+.B read(\|)
+accepts data until it has read
+\f2nbyte\f1 bytes, or until there is no more data 
+to read, or until a zero-byte message block is encountered.
+.B read(\|)
+then returns the number of bytes read, and places the zero-byte
+message back on the stream to be retrieved by the
+next
+.B read(\|)
+or
+.B getmsg(\|)
+(see
+.BR getmsg (2)).
+In the two other modes,
+a zero-byte message returns a value of 0 and the message 
+is removed from the stream.
+When a zero-byte message is read as the first message on a stream, a value of 0 
+is returned regardless of the
+.B read(\|)
+mode.
+.PP
+A
+.B read(\|)
+or
+.B readv(\|)
+from a \s-1STREAMS\s0 file returns the data in the
+message at the front of the stream head read queue, regardless of the priority
+band of the message.
+.PP
+Normally, a
+.B read(\|)
+from a \s-1STREAMS\s0 file can only process messages with 
+data and without control information.
+The
+.B read(\|)
+fails if a message containing control information
+is encountered at the stream head.
+This default action can be changed by placing the stream in either
+control-data mode or control-discard mode with the
+.BR I_SRDOPT
+.BR ioctl (2).
+In control-data mode, control messages are converted to data messages
+by
+.BR read(\|) .
+In control-discard mode, control messages are
+discarded by
+.BR read(\|) ,
+but any data associated with the control
+messages is returned to the user.
+.SH "RETURN VALUES"
+On success a non-negative integer is returned
+indicating the number of bytes actually read.
+Otherwise, a \-1 is returned and \f4errno\fP
+is set to indicate the error.
+.SH ERRORS
+.PP
+.B read(\|)
+and
+.B readv(\|)
+fail if one or more of the following are true:
+.TP 15
+\f4EAGAIN\fP
+Mandatory file/record locking was set,
+\f4O_NDELAY\fP or \f4O_NONBLOCK\fP was set, and there was a blocking record lock.
+.TP
+\f4EAGAIN\fP
+Total amount of system memory
+available when reading using raw I/O
+is temporarily insufficient.
+.TP
+\f4EAGAIN\fP
+No data is waiting to be read on a file associated
+with a tty device and \f4O_NONBLOCK\fP was set.
+.TP
+\f4EAGAIN\fP
+No message is waiting to be read on a stream and \f4O_NDELAY\fP or \f4O_NONBLOCK\fP was set.
+.TP
+\f4EBADF\fP
+.I fildes\^
+is not a valid file descriptor open for reading.
+.TP 
+\f4EBADMSG\fP
+Message waiting to be read on a stream is not a data message.
+.TP
+\f4EDEADLK\fP
+The
+.B read(\|)
+was going to go to sleep
+and cause a deadlock to occur.
+.TP
+\f4EFAULT\fP
+.I buf\^
+points to an illegal address.
+.TP
+\f4EINTR\fP
+A signal was caught during the
+.B read(\|)
+or
+.B readv(\|)
+function.
+.TP
+\f4EINVAL\fP
+Attempted to read from a stream linked to a multiplexor.
+.TP
+\f4EIO\fP
+A physical I/O error has occurred, or the process is in a background
+process group and is attempting to read from its controlling
+terminal, and either the process is ignoring or blocking the
+\f4SIGTTIN\fP signal or the process group of the process is
+orphaned.
+.br
+.ne 3
+.TP
+\f4ENOLCK\fP
+The system record lock table was full,
+so the
+.B read(\|)
+or
+.B readv(\|)
+could not go to sleep until
+the blocking record lock was removed.
+.TP
+\f4ENOLINK\fP
+\f2fildes\f1 is on a remote machine and the link 
+to that machine is no longer active.
+.TP
+\f4ENXIO\fP
+The device associated with \f2fildes\fP is a block special or
+character special file and the value of the file pointer is
+out of range.
+.PP
+In addition,
+.B readv(\|)
+may return one of the following errors:
+.TP 15
+\f4EFAULT\fP
+\f2iov\f1 points outside the allocated address space.
+.TP
+\f4EINVAL\f1
+\f2iovcnt\f1 was less than or equal to 0, or greater than or equal to {IOV_MAX}.
+(See
+.BR intro (2)
+for a definition of {IOV_MAX}).
+.TP
+\f4EINVAL\f1
+The sum of the \f4iov_len\fP values in the \f2iov\f1 array overflowed
+an int.
+.PP
+A
+.B read(\|)
+from a \s-1STREAMS\s0 file also fails if an error message is received
+at the stream head.
+In this case, \f4errno\f1 is set to the value returned in the
+error message.
+If a hangup occurs on the stream being read,
+.B read(\|)
+continues to operate normally until the stream head read queue 
+is empty.
+Thereafter, it returns 0.
+.SH "SEE ALSO"
+.BR intro (2),
+.BR chmod (2),
+.BR creat (2),
+.BR dup (2),
+.BR fcntl (2),
+.BR getmsg (2),
+.BR ioctl (2),
+.BR open (2),
+.BR pipe (2),
+.BR streamio (7),
+.BR termio (7)
+.\"	@(#)read.2	6.2 of 9/6/83
+.\"	.Ee

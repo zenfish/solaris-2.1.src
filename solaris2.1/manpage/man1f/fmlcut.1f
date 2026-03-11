@@ -1,0 +1,177 @@
+.\" @(#)fmlcut.1f 1.18 92/09/18 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.nr X
+.TH fmlcut 1F "5 Jul 1990"
+.SH NAME
+fmlcut \- cut out selected fields of each line of a file
+.SH SYNOPSIS
+\f3fmlcut\f1 \f3\-c\f2\^list\f1 [\|\f2filename .\|.\|.\f1]
+.br
+\f3fmlcut\f1 \f3\-f\f2\^list\f1 [\f3\-d\f2\|char\|\f1] [\f3\-s\f1] [\|\f2filename .\|.\|.\f1]
+.SH DESCRIPTION
+.IX "fmlcut" "" "\fLfmlcut\fP \(em (FMLI utility) cut out columns from a table or fields from each line of a file"
+.IX "FMLI" "fmlcut" "" "\fLfmlcut\fP \(em cut out columns from a table or fields from each line of a file"
+The \f4fmlcut\f1 function
+cuts out columns from a table or fields from each line in \f2filename\f1;
+in database parlance, it implements the projection of a relation.
+\f4fmlcut\f1
+can be used as a filter;
+if\f2 filename\f1 is not specified or is
+.BR \- ,
+the standard input is read.
+\f2list\f1 specifies the fields to be selected.
+Fields can be fixed length (character positions) or variable length (separated
+by a field delimiter character),
+depending on whether
+.B \-c
+or
+.B \-f
+is specified.
+.PP
+Note:  Either the
+.B \-c
+or the
+.B \-f
+option must be specified.
+.SH OPTIONS
+.TP 1i
+.I list
+A comma-separated list of integer field numbers (in increasing order),
+with optional
+.B \-
+to indicate ranges.  For example:
+.B 1,4,7;
+.B 1\-3,8;
+.B \-5,10
+(short for
+.BR 1\-5,10 );
+or
+.B 3\-
+(short for third through last field).
+.TP
+.BI \-c list
+If
+.B \-c
+is specified,
+.I list
+specifies character positions (for instance,
+.B \-c1\-72
+would pass the first 72 characters of each line).
+Note:  No space intervenes between
+.B \-c
+and
+.I list.
+.TP
+.BI \-f list
+If
+.B \-f
+is specified,
+.I list
+is a list of fields assumed to be separated in the file
+by the default delimiter character,
+.B TAB,
+or by
+.I char
+if the
+.B \-d
+option is specified.
+For example,
+.B \-f1,7
+copies the first and seventh field only.
+Lines with no delimiter characters are passed through intact
+(useful for table subheadings), unless
+.B \-s
+is specified.
+Note:  No space intervenes between
+.B \-f
+and
+.I list.
+The following options can be used if you have specified
+.BR \-f .
+.RS 15
+.TP 10
+.BI \-d char
+If
+.B \-d
+is specified,
+.I char
+is the field delimiter.
+Space or other characters with special meaning to FMLI
+must be quoted.
+Note:  No space intervenes between
+.B \-d
+and
+.I char .
+The default field delimiter is
+.B TAB.
+.TP
+.B \-s
+Suppresses lines with no delimiter characters.
+If
+.B \-s
+is not specified,
+lines with no delimiters will be passed through untouched.
+.RE
+.SH EXAMPLES
+.LP
+The following example gets the login
+IDS and names.
+.LP
+.RS
+.B example% fmlcut \-d: \-f1,5 /etc/passwd
+.RE
+.LP
+The next example gets the current
+login name.
+.LP
+.RS
+.ft 3
+example% \(gawho am i | fmlcut \-f1 \-d" "\(ga
+.ft 1
+.RE
+.SH SEE ALSO
+.BR fmlgrep (1F)
+.br
+.ne 15
+.SH DIAGNOSTICS
+.PP
+\f4fmlcut\f1 returns the following exit values:
+.RS
+.TP
+0
+when the selected field is successfully cut out
+.TP
+2
+on syntax errors
+.RE
+.br
+.ne 5
+.PP
+The following error messages may be displayed on the FMLI message line:
+.TP
+\f4ERROR:  line too long\f1
+A line has more than 1023 characters or fields,
+or there is no new-line character.
+.TP
+\f4ERROR:  bad list for c\|/\|f option\f1
+Missing \f4\-c\f1 or \f4\-f\f1
+option or incorrectly specified \f2list\f1.
+No error occurs if a line has fewer fields than the \f2list\f1
+calls for.
+.TP
+\f4ERROR:  no fields\f1
+The \f2list\f1 is empty.
+.TP
+\f4ERROR:  no delimiter\f1
+Missing
+\f2char\f1
+on
+\f4\-d\f1
+option.
+.SH NOTES
+\f4fmlcut\f1 cannot correctly process
+lines longer than 1023 characters, or lines
+with no newline character.
+.\"	@(#)fmlcut.1	6.3 of 9/2/83
+.\"	.Ee

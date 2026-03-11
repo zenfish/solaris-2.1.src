@@ -1,0 +1,530 @@
+NeWS dynamic colormap operators.
+Tue Feb  7 13:50:09 PST 1989
+
+The starting point for these operators is the X11 spec.
+
+Definitions:
+----------------------------------
+
+	visual - new NeWS type
+		
+		describes possible properties of a framebuffer concerning
+		color.  keeps track of planes, colormap slots, & types 
+		of color support (GrayScale, PseudoColor, StaticColor, 
+		StaticGray).
+
+		ie, for a CG2, we currently have both a StaticColor
+		& PsuedoColor visuals of 256 slots & 8 planes.  BW2 
+		would have a 2 slot StaticGray, and (possibly) a 32
+		slot StaticGray (using bitmap color approximation).
+
+		components:	all are read-only
+			visual /Size get => # of colormap slots
+			visual /Class get => color class (StaticGray, etc)
+			visual /BitsPerPixel get => # of planes
+		
+		decode:
+			(visual, class, size, planes(?))
+
+	colormap (cmap) - new NeWS type
+
+		holds N colormapsegment, where N is the /Size from
+		the colormap's visual.
+
+		components:	all but Installed are read-only
+			/Free		number of free entries
+			/Installed	boolean - installed as hardware map?
+			/Visual		points to visual
+			/Entries	list of colormapsegments
+					these are arranged in a compressed
+					form, only showing allocated segments,
+					arranged by the base index.
+
+		decode:
+			(colormap(size))
+
+	colormapsegment (cmapseg) - new NeWS type
+		
+		contains 1 or more of a group of NeWS color object
+		and slot position in its colormap.
+
+
+		components:	all are read-only
+			/Colormap	colormap this segment belongs to
+			/Mask		mask of bits that can be used
+					with this segment for
+					manipuating its pixels
+			/Slot		this is the base slot for the segment 
+					with no Mask bits applied
+
+
+		decode:
+			(R G B @ slot, [R G B @ slot])
+
+		Notes:
+			the 'one or more' is due to the way color plane
+			allocation works.  createcolorsegment  can return
+			slots that are strongly interconnected if a set
+			of planes was requested, so freeing up slots in 
+			it requires that all the slots in its (possibly 
+			extensive) colormapsegment be freed.
+			this makes for a cleaner internal structure, and
+			also shows the grouping externally as well.
+			the /Mask is 0 in the simple case.  in the
+			complex case, it has P bits set (where P is
+			the same as in createcolorsegment).  ORing any
+			combination of these bits with the /Slot will give
+			a slot contained in this segment.
+
+canvas additions:	colormap is read/write, others are read-only
+	
+		/Colormap
+		/Visual
+		/VisualList
+
+
+Operators:
+----------------------------------
+
+planemask
+	get and set the planemask for the graphics context.  useful
+	for colormap double buffering tricks (see createcolorsegment)
+	
+	mask setplanemask => -
+	currentplanemask => mask
+
+
+visual access
+	cv /VisualList get => [array of visuals]
+		starting point would usually be with the framebuffer
+
+		this is the possible visuals for a canvas
+
+	cv /Visual get	  => visual for this canvas
+		this is the actual visual for this canvas
+
+    setting a canvas' visual
+	parent visual newcanvas => cv
+
+creating a colormap
+	takes a visual, returns a cmap
+
+	visual createcolormap => cmap
+
+	cv /Colormap get => cmap
+		colormap set for this window
+	cv /Colormap cmap put
+		sets colormap for window
+
+	the canvas and colormap must have the same visual.  setting
+	the canvas' colormap doesn't do much except stash the value and send
+	ColormapNotify events when the colormap is changed or
+	(un)installed.  it also will allow intelligent window managers
+	to do the correct installation of colormaps.
+
+    ColormapNotify events
+	these are identical to the X form and are laid out as follows:
+
+	/Name	(ColormapNotify)
+	/Canvas	canvas containing colormap that underwent change
+	/Action	[		array of 3
+		X ID of colormap
+		'true' or 'false' depedning on whether this is a change to
+			the canvas's colormap attribute
+		flag indicating whether the map is installed
+		]
+
+creating a single color
+	createcolorsegment takes an rgb & cmap, returns a read-only 
+	colormapsegment object.  this is the common case segment 
+	containing a single slot.
+
+	if the colormap is a static one, it will return the slot that
+	has the closest match to the give RGB triplet.  if it is a
+	dynamic cmap, it will give the closest match if the cmap is
+	full, otherwise grab a new slot and set it to be the given RGB
+	triplet.
+
+	cmap color createcolorsegment => colormapsegment
+
+	often used as 
+
+	cmap R G B RGBcolor createcolorsegment => colormapsegment
+	-or-
+	cmap H S B HSBcolor createcolorsegment => colormapsegment
+	-or-
+	cmap ColorDict /Aquamarine get createcolorsegment => colormapsegment
+
+
+creating groups of colors
+	takes C (C > 0) cells, P (P >= 0) planes & a cmap.
+	returns an array of C read/write colormapsegments that the user 
+	can set the color of.  with a non-zero number of planes, allows 
+	for neat colormap tricks for double buffering (see fader example).
+
+	cmap C P createcolorsegment => C colormapsegments
+
+	the /Mask attribute of each of the returned colormap segments
+	will have P bits set in it.  all the /Masks in the
+	colormapsegments will be the same.
+
+	(Note that the operator for creating colors is the same for
+	single or groups.  the results are different, as are the args.)
+
+	since this will allocate C * 2^P cells, the arguments must
+	be small enough that this can happen, or else it will return 
+	a VM error.
+
+
+changing a colormapsegment's color
+	stores the color object's values into the colormapsegment.
+	since colormapsegment can have multiple slots, slot specifies
+	the slot to use.  if the colormapsegment was allocated from
+	createcolorsegment with 0 planes (common case), the slot will 
+	be /Slot.  using a slot out of bounds will return an error.
+
+	colormapsegment slot color putcolor
+
+	colormapsegment colormapsegment /Slot get 
+		ColorDict /Aquamarine get putcolor
+
+installing a colormap
+	cmap /Installed true put
+
+	takes a colormap and makes it the existing hardware colormap,
+	resulting in all the used slots in the installed colormap
+	shoing their proper colors.  this often means that windows
+	that don't use this colormap will show incorrect colors.
+	generates ColormapNotify events on all windows that use this
+	map and all windows that used the previous map.
+
+	once correct window managers are produced, this call shouldn't
+	be needed by social applications requiring only a single
+	colormap - the window manager should take care of installing
+	whatever colormap is associated with the client's top-most
+	window when it feels its appropriate  (usually when the window
+	has the input focus).
+
+	if an application requires several colormaps, or has child
+	windows that require their own colormaps, things get far
+	messier.  see the X ICCCM for the details on this
+	(once its available, that is.)
+
+uninstalling a colormap
+	cmap /Installed false put
+
+	sets colormap to default, and sends events as above.
+
+querying colors
+	returns the segments in the colormap
+
+	cmap /Entries get =>  (cmap /Visual get /Size get) colormapsegments
+
+	-or-
+
+	cmapseg slot getcolor => color
+
+setting & getting the current color
+
+	colormapsegment /Slot get [maskbit or] setpixel => -
+	slot setpixel => -
+	currentpixel	=> slot
+
+Other notes:
+-------------------------------------------------------------------------------
+this should work fine for anything up to 32 bits, at which point the fracts
+overflow and lose accuracy.
+
+for 24 bits indices and masks, they will decode to floats, but be stored 
+internally (and used) accurately as 24 bit ints.
+
+
+Relationship between the existing color model and this one:
+------------------------------------------------------------------------------
+The new model is a superset of the old, and uses the color object from
+the old as much as possible externally.  color values are set and
+returned using the NeWS color object.  Internal representation is different.
+
+The old operators will work the same as they always have.  they will use 
+the currentcanvas's colormap, which will be the default static map
+unless set to something else.  they will return the closest match in
+that exists in that colormap - no new allocation if the colormap is
+dynamic and has empty slots.  this means that setting the colormap to
+a new dynamic map and trying an setrgbcolor will be an error - there
+are no colors to play with.  if you want to play with the colormap,
+you have to be careful.
+
+Using the new model cleanly
+------------------------------------------------------------------------------
+The system is set up so that it will use the default static colormap
+whenever possible, to keep colormap flashing to a minimum.  This default
+colormap leaves the first 16 slots empty.  When a colormap is installed,
+the hardware colormap is set by using the slots in the currently installed
+colormap if they are used, and the slots from the static colormap otherwise.
+
+When a dynamic colormap is needed, slots are allocated starting from
+0.  this means that the first 16 cells allocated from createcolor or
+createcolorsegment will not interfere with the static colormap.
+Therefore, if the application needs less than 16 new colors, there
+will be no colormap flashing.
+
+Examples:
+-----------------------------------------------------------------------------
+
+% creates and fills a colormap with random values
+
+(starting from 'vis' a 256 entry dynamic visual) 
+
+/vis framebuffer /VisualList get {
+	dup /Class get
+	3 eq {				% 3 is PsuedoColor
+		exit
+	} {
+		pop
+	} ifelse
+    } forall
+} def
+ 
+% make the cmap 
+/cmap vis createcolormap def 
+ 
+% make 256 individual segments 
+/cmapsegs cmap /Visual get /Size get 0 createcolorsegment def 
+ 
+% fill the colormap with random values 
+0 1 cmap /Visual get /Size get 1 sub
+        { 
+        cmapsegs exch get               % get the Nth segment
+        dup /Slot get                   % get its slot number 
+        random random random rgbcolor   % set it to something random
+        putcolor                        % store it
+	} for
+
+======
+more complex example, using planemasks and other colormap tricks -- fader
+demo:
+
+/ColorMenu DefaultMenu [] classbegin
+    /getmenunumber { /currentkey self send cvr } def
+classend def
+
+/FadeWindow DefaultWindow dictbegin
+    /vis null def
+    /cmap null def
+    /segs null def
+    /pix1 0 def
+    /pix2 0 def
+    /mask1 0 def
+    /mask2 0 def
+    /color1 0 0 0 rgbcolor def
+    /color2 1 1 1 rgbcolor def
+    /bg 1 1 1 rgbcolor def
+    /fg 0.1 0 0 rgbcolor def
+    /stepsize 32 def			% number of steps between White & Black
+    /stepsleep 1 360 div def		% sleep time between steps
+    /up? false def
+    /string1 (Tastes Great) def
+    /string2 (Less Filling) def
+    /x 50 def				% text position
+    /y 50 def				
+    /fadeproc null def
+    /sleepsecs 1 60 div def
+    /wasfading? false def
+    /fadescale 96 def			% text size
+    /fadefont (Times-Roman) def
+
+dictend classbegin
+
+    /PseudoColor 3 def
+
+    /new {	% canvas => win | null
+	getvisual {
+	    exch			% vis cv
+	    /new super send		% vis instance
+	    exch /startup 2 index send	% instance
+	} {
+	    pop				% clear canvas
+	    null
+	} ifelse
+    } def
+
+    /startup {
+	/vis exch def
+	/makecmap self send
+	fadefont findfont fadescale scalefont setfont
+    } def
+
+    /installcmap { % bool => -
+	cmap /Installed 3 -1 roll put
+    } def
+
+    /CreateFrameInterests {
+	/CreateFrameInterests super send
+	FrameInterests begin
+	    /ClientEnterInterest
+		/EnterEvent { pop true /installcmap self send }
+		null ClientCanvas eventmgrinterest def
+	    /ClientExitInterest
+		/ExitEvent { pop false /installcmap self send }
+		null ClientCanvas eventmgrinterest def
+	end
+    } def
+
+    /CreateClientCanvas {
+	/CreateClientCanvas super send
+	ClientCanvas /Colormap cmap put
+    } def
+
+    /getvisual {	% - => vis ture | false
+	false
+	framebuffer /VisualList get {
+	    dup /Class get		% false vis class
+	    PseudoColor eq {
+		exch pop		% wipe the false
+		true exit		% vis true
+	    } {
+		pop
+	    } ifelse
+	} forall
+    } def
+
+    % build the colormap and get the proper pixels & masks
+    /makecmap {
+	/cmap vis createcolormap def
+	/segs cmap 1 2 createcolorsegment 0 get def
+
+	% calculate masks
+	/mask1 segs /Mask get dup neg and def
+	/mask2 segs /Mask get mask1 xor def
+
+	% save the pixels
+	/pix1 segs /Slot get mask1 or def
+	/pix2 segs /Slot get mask2 or def
+
+	% store the fg & bg into the proper places
+	segs segs /Slot get bg putcolor
+	segs segs /Slot get segs /Mask get or fg putcolor
+
+	% init the colors
+	segs pix1 color1 putcolor
+	segs pix2 color2 putcolor
+    } def
+
+    /showtext {
+	% show the first set
+	mask1 setplanemask
+	0 setpixel clippath fill		% clear it out
+	mask1 setpixel
+	x y moveto string1 show
+
+	mask2 setplanemask
+	0 setpixel clippath fill
+	mask2 setpixel
+	x y moveto string2 show
+    } def
+
+    % adjust the colors up or down, sleeping between changs to keep
+    % things smooth
+    /fadetext {
+	up? {
+	    0 1 stepsize {
+		dup
+		/color1 exch stepsize div dup dup rgbcolor def
+		/color2 exch stepsize sub abs stepsize div dup dup rgbcolor def
+		segs pix1 color1 putcolor
+		segs pix2 color2 putcolor
+		stepsleep sleep
+	    } for
+	    /up? false def
+	    sleepsecs sleep
+	} {
+	    0 1 stepsize {
+		dup
+		/color2 exch stepsize div dup dup rgbcolor def
+		/color1 exch stepsize sub abs stepsize div dup dup rgbcolor def
+		segs pix1 color1 putcolor
+		segs pix2 color2 putcolor
+		stepsleep sleep
+	    } for
+	    /up? true def
+	    sleepsecs sleep
+	} ifelse
+    } def
+
+    /PaintClient {
+	    ClientCanvas setcanvas
+	    % clean the slate so we have no garbage interfering
+	    segs /Slot get setpixel
+	    255 setplanemask
+	    clippath fill
+	    showtext		% display the text
+    } def
+
+    % turn the fader off when we go iconic, and restore when we
+    % come back
+    /flipiconic {
+	Iconic? {
+	    wasfading? {
+	        /fadeproc { { fadetext } loop } fork def
+	    } if
+	} {
+	    wasfading? {
+	        fadeproc killprocess
+	        /fadeproc null def
+	    } if
+	} ifelse
+	/flipiconic super send
+    } def
+
+    /destroy {
+	% make sure we return the cmap to normal
+	cmap /Installed false put
+	/destroy super send
+    } def
+
+    /FrameLabel (Fader) def
+    /IconLabel (Fader) def
+
+    % turn the fader proc on & off
+    /fadetoggle {
+	fadeproc null ne {
+	    fadeproc killprocess
+	    /fadeproc null def
+	    /wasfading? false def
+	} {
+	    /fadeproc { { fadetext } loop } fork def
+	    /wasfading? true def
+	} ifelse
+    } def
+
+    /setstepsleep	{
+	/stepsleep exch def
+    } def
+
+    % menu choice for how long to sleep between color changes
+    /stepmenu
+	[ (.01) (.005) (.001) (.0005) (.00001) (.00005) (0) ]
+	[{/getmenunumber self send /setstepsleep ThisWindow send}]
+	/new ColorMenu send def
+
+    /ClientMenu [
+	(Fade)	{ /fadetoggle ThisWindow send }
+	(Steptime =>) stepmenu
+    ] /new ColorMenu send def
+
+classend def
+
+framebuffer /new FadeWindow send
+    dup null ne {
+	/win exch def
+	/reshapefromuser win send
+	/map win send
+    } {
+	pop				% remove null
+	(Sorry, Fader can't run on this display\n) printf
+    } ifelse
+
+=============
+others to look at:
+demo/colorwheel
+demo/colormap

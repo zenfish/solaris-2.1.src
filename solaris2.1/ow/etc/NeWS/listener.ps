@@ -1,0 +1,148 @@
+% Copyright (c) 1989, Sun Microsystems, Inc.  RESTRICTED RIGHTS LEGEND:
+% Use, duplication, or disclosure by the Government is subject to
+% restrictions as set forth in subparagraph (c)(1)(ii) of the Rights in
+% Technical Data and Computer Software clause at DFARS 52.227-7013 and
+% in similar clauses in the FAR and NASA FAR Supplement.
+%
+%       @(#)listener.ps	1.16 92/05/06
+%
+% NeWS Listener
+
+dictbegin
+
+/AcceptNeWSConnection { % filename file => filename file
+
+    (client) vm setvm
+    dup acceptconnection				% filename file file'
+
+    {							% filename file file'
+        currentprocess /Stdout 2 index put		% filename file
+        newprocessgroup
+	clear						% -
+
+	false setpacking
+
+	% errordict
+	currentprocess /errordict dup load dup maxlength dict copy put
+
+	% userdict
+	dictbegin
+
+	% initial framebuffer
+	/framebuffer rootcanvases 0 get def
+
+	% initial canvas
+	framebuffer setcanvas
+
+	% get the socket name and set up the client's process name
+	currentprocess /Stdout get {getsocketpeername} stopped {
+	    console (X11/NeWS: NeWS cannot resolve hostname of connecting client.\n) fprintf
+	    console flushfile
+	    quit
+	} if						% name
+
+	/OriginatingHost exch def
+
+	currentprocess /ProcessName
+            OriginatingHost {getnamefromaddr} stopped pop
+	    ( NeWS client) append
+        put						% -
+
+	%
+	% See if we will even be checking the
+	% authentication data. If not, then don't
+	% bother getting it from the client. This
+	% provides backwards compatibility with old
+	% NeWS clients.
+	%
+	/authdatachecked? ClassAuthorization send {
+	    %
+	    % Get the authorization method name.
+	    %
+	    currentprocess /Stdout get token not {
+		quit
+            } if
+
+	    %
+	    % Get the authorization data.
+	    %
+	    currentprocess /Stdout get token not {
+		quit
+	    } if
+	} {
+	    %
+	    % Phony data for clientauthorized?.
+	    %
+	    null null
+	} ifelse
+
+	% See if this client is authorized to connect.
+	/clientauthorized? ClassAuthorization send not {
+	    quit
+	} if
+
+	% Remove all packages from the stack
+	currentprocess /Stdout get
+	clearpackagestack
+	cvx exec
+        currentprocess killprocessgroup
+    } executeonly fork /Priority UserPriority put	% filename file file'
+    pop							% filename file
+} def
+
+/NeWSListener { % filename file => --
+    count 2 roll
+    count 2 sub { pop } repeat
+    newprocessgroup
+    clearpackagestack
+    cleardictstack end
+    grestoreall
+
+    /NeWS 3 0 findpackage beginpackage
+
+    currentprocess begin
+	/Priority SystemPriority def
+	/ProcessName (NeWS Listener ) 3 index append def
+    end
+
+    {      
+      mark 2 index 2 index                            % filename file [ filename file
+
+      { //AcceptNeWSConnection loop } stopped         % filename file [ ???
+      cleartomark                                             % filename file
+      closefile {
+              dup (r) file                            % filename file
+      } stopped {
+              console exch (X11/NeWS: NeWS listener failed: %\n) fprintf
+              console flushfile
+              quit
+      } if
+    } loop  
+} def
+
+/SpawnNeWSListener { % filename => bool
+    { dup (r) file } stopped {		% str str|file
+        pop pop true
+    } {
+        //NeWSListener fork pop
+        pop pop false
+    } ifelse
+} def
+
+[
+    (%socketl) 2000 ConnectionNumber add 4 string cvs append
+    (%socketl/tmp/.NeWS-unix/N) ConnectionNumber 4 string cvs append
+] {
+    SpawnNeWSListener {
+        ConnectionNumber
+        (X11/NeWS: Attempting to set-up socket /tmp/.NeWS-unix/N%\nExiting\n)
+        sprintf 
+	FatalError
+    } if
+} forall
+
+currentdict /AcceptNeWSConnection undef
+currentdict /NeWSListener undef
+currentdict /SpawnNeWSListener undef
+
+end

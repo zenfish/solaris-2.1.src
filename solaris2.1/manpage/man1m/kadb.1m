@@ -1,0 +1,190 @@
+'\" t
+.\" @(#)kadb.1m 1.39 92/02/04 SMI;
+.TH kadb 1M "14 Feb 1991"
+.SH NAME
+kadb \- a kernel debugger
+.SH SYNOPSIS
+.B ok   boot 
+.I device_specifier 
+.B kadb
+.LP
+.B >  b kadb
+[
+.B \-d
+] [
+.I boot-flags
+]
+.SH DESCRIPTION
+.B kadb 
+is an interactive debugger with a user interface similar to that of 
+.BR adb (1), 
+the assembly language debugger.  
+.B kadb 
+must be loaded prior to the standalone program it is to debug.  It runs in the 
+same address space as the standalone program, thus sharing many resources with 
+that program.  The debugger is cognizant of and able to control multiple 
+processors, should they be present in a system.  
+.LP
+Unlike
+.BR adb ,
+.B kadb
+runs in the same supervisor virtual address space as the program being
+debugged \(em although it maintains a separate context.
+The debugger runs as a
+.I co-process
+that cannot be killed (no
+.RB ` :k ')
+or rerun (no
+.RB ` :r ').
+There is no signal control (no
+.RB ` :i ',
+.RB ` :t ',
+or
+.RB ` $i '),
+although the keyboard facilities
+(\s-1CTRL\-C\s0,
+.SM CTRL\-S,
+and
+.SM CTRL\-Q\s0)
+are simulated.
+.LP
+In the case of the Unix kernel, the keyboard abort sequence 
+.RB ( \s-1L1-A\s0 
+for console, 
+.BR \s-1BREAK\s0 
+for serial line )
+will suspend kernel operations and break into the debugger.  
+.B kadb 
+gives a prompt as: 
+.IP 
+.B kadb[
+.IR # ]  
+.LP
+where 
+.I # 
+is the cpu it is currently executing on.
+.LP
+Since the kernel is composed of the core image file (
+.BR /kernel/unix )
+and the set of loadable modules already in memory, 
+.B kadb 
+has the capability of debugging all of these by traversing special data
+structures.  
+.B kadb 
+makes use of this feature to allow it to reference any kernel data structure, 
+even if it resides in a loadable module.  
+.B kadb
+will set the
+.B '\-d'
+flag by default so the program being debugged can tell it is being watched.
+If this flag is not given,
+.B kadb
+will load and immediately run the default kernel (
+.BR /kernel/unix ).
+.LP
+.I device-specifier
+specifies the device to load from (see
+.BR monitor (1M)).
+.LP
+Most 
+.B adb 
+commands function in 
+.B kadb 
+as expected.  
+As with
+.RB ` "adb \-k" ',
+.B $p
+works when debugging
+kernels.  
+The verbs 
+.B ? 
+and 
+.B / 
+are equivalent in
+.B kadb,
+since there is only one address space in use.
+.SS Additional Commands
+.LP 
+.B kadb
+has the following additional commands.
+.RS 
+.TP 12
+.BI [
+Like
+.B :e
+in
+.BR adb (1),
+but requires only one keystroke and no
+.SM RETURN
+character.
+.TP
+.BI ]
+Like
+.B :s
+in
+.BR adb (1),
+but requires only one keystroke and no
+.SM RETURN
+character.
+.RE
+Note: for the general syntax of
+.B adb
+commands, see
+.BR adb (1).
+.SH OPTIONS 
+.TP
+.B \-d
+Interactive startup.  Promps with
+.B kadb:
+for a file to be loaded.  From here, you can enter 
+the name of a program to debug.  The default program name will
+be given in square brackets (\|[ ]\|).
+.br
+.ne 3
+.TP
+.I boot-flags
+You can specify boot flags as arguments when invoking 
+.BR kadb . 
+Boot flags are passed to the program being debugged.  See 
+the appropriate manual page for relevant boot flags.
+.SH USAGE
+.SS Kernel Macros
+.LP
+As with 
+.B adb, 
+macros can be compiled and used with 
+.B kadb, 
+but they must be linked into 
+.B kadb 
+directly and not read from a file at runtime.  The 
+.B kadb 
+command
+.B $M
+lists macros currently complied into 
+.B kadb.  
+.SH FILES
+.PD 0
+.TP 20
+.B /kadb 
+the debugger itself
+.TP
+.B /kernel/unix 
+the default kernel
+.PD
+.br
+.ne 7
+.SH SEE ALSO
+.BR adb (1),
+.BR boot (1M),
+.BR kernel (1M),
+.BR monitor (1M) 
+.SH DIAGNOSTICS
+.B kadb 
+gives the same cryptic response as
+.B adb.  
+.SH BUGS
+.LP
+.BR kadb 
+cannot reliably single-step over instructions which change the processor
+status register.
+

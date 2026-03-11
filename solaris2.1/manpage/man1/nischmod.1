@@ -1,0 +1,190 @@
+.\" @(#)nischmod.1 1.20 92/09/25 SMI; new for SunOS 5.0
+.TH nischmod 1 "25 Sep 1992"
+.SH NAME
+nischmod \- change access rights on a NIS+ object
+.SH SYNOPSIS
+.B nischmod
+[
+.B \-AfLP
+]
+.I mode
+.IR name \|.\|.\|.
+.SH AVAILABILITY
+.LP
+SUNWnisu
+.SH DESCRIPTION
+.IX "nischmod" "" "\fLnischmod\fP \(em change access rights on a NIS+ object" 
+.IX "NIS+" "change access rights on a NIS+ object" "" "change access rights on a NIS+ object \(em \fLnischmod\fP"
+.LP
+.B nischmod
+changes the access rights (mode)
+of the NIS+ objects or entries specified by 
+.I name
+to
+.IR mode .
+Entries are specified using indexed names (see
+.BR nismatch (1)).
+Only principals with modify access to an object may change its
+mode.
+.LP
+.I mode
+has the following form:
+.IP
+.I rights
+[,
+.IR rights \|] \|.\|.\|.
+.LP
+.I rights
+has the form:
+.IP
+[
+.I who
+]
+.I op permission
+[
+.I op permission
+]\|.\|.\|.
+.LP
+.I who
+is a combination of:
+.RS
+.TP 8
+.PD 0
+.B n
+Nobody's permissions.
+.TP
+.B o
+Owner's permissions.
+.TP
+.B g
+Group's permissions.
+.TP
+.B w
+World's permissions.
+.TP
+.B a
+All, or 
+.BR owg .
+.PD
+.RE
+.IP
+If 
+.I who
+is omitted, the default is 
+.BR a .
+.LP
+.I op
+is one of:
+.RS
+.TP 8
+.PD 0
+.B +
+To grant the 
+.IR permission .
+.TP
+.B \-
+To revoke the 
+.IR permission .
+.TP 
+.B =
+To set the permissions explicitly.
+.PD
+.RE
+.LP
+.I permission
+is any combination of:
+.RS
+.PD 0
+.TP 8
+.B r
+\tRead.
+.TP
+.B m
+\tModify.
+.TP
+.B c
+\tCreate.
+.TP
+.B d
+\tDestroy.
+.PD
+.RE
+.SH OPTIONS
+.TP
+.B \-A
+Modify all entries in all tables in the concatenation
+path that match the search criteria specified in
+.IR name .
+This option implies the
+.B \-P
+switch.
+.TP
+.B \-f
+Force the operation and fail silently
+if it does not succeed.
+.TP
+.B \-L
+Follow links and change
+the permission of the linked object or entries rather than the permission
+of the link itself.
+.TP
+.B \-P
+Follow the concatenation path within a named table.
+This option only makes sense when either
+.I name
+is an indexed name or the
+.B \-L
+switch is also specified and the named object is a link pointing to an entry.
+.br
+.ne 8
+.SH EXAMPLES
+.LP
+This example gives read access for an object to everyone.
+The second denies create and modify privileges to 
+.B group
+and unauthenticated clients
+.RB ( nobody ). 
+.LP
+.RS
+.B "example% nischmod\ a+r\ object"
+.br
+.B "example% nischmod\ gn\-cm\ object"
+.RE
+.LP
+In this example, a complex set of permissions are set for an object.
+.IP
+.B "example% nischmod o=rmcd,g=rm,w=rc,n=r object"
+.LP
+This example sets the permissions of an entry in the password
+table so that the group owner can modify them.
+.IP
+.B "example% nischmod g+m '[uid=55],passwd.org_dir'
+.LP
+The next example shows changing the permissions of a linked object.
+.IP
+.B "example% nischmod \-L w+mr linkname"
+.SH ENVIRONMENT
+.TP 18
+.SB NIS_PATH
+If this variable is set, and the
+.SM NIS+
+name is not fully qualified, each directory specified will be searched until
+the object is found (see 
+.BR nisdefaults (1)).
+.SH EXIT CODES
+.LP
+.B nischmod (1)
+returns 0 on success nad 1 on failure.
+.SH "SEE ALSO"
+.BR chmod (1),
+.BR nis (1),
+.BR nischgrp (1),
+.BR nischown (1),
+.BR nisdefaults (1),
+.BR nis_objects (3N)
+.SH NOTES
+.LP
+Unlike the system
+.BR chmod (1)
+command, this command does not accept an
+octal notation.

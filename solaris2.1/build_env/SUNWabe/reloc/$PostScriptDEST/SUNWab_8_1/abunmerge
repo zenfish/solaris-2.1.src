@@ -1,0 +1,479 @@
+#! /bin/ksh
+
+# @(#)abunmerge.ksh	1.2 28 Feb 1992 Copyright 1991 Sun Microsystems, Inc.
+
+#
+# WARNING:
+#	THIS A /bin/ksh SCRIPT, *NOT* A /bin/sh SCRIPT
+#	THIS SCRIPT ASSUMES SUNOS 5.0
+#
+
+#
+
+# This is a facility to delete an individual AnswerBook from a merged
+# AnswerBook collection
+#
+#
+# abunmerge
+#
+
+#
+# If ENV is set, get rid of it and feed ourselves back to ksh.
+# The aliases etc. in $ENV can cause a lot of trouble
+#
+if [[ -n "$ENV" ]]; then
+	unset ENV
+	exec ksh $0 $@
+	print -u2 "Error execing ksh ... exiting"
+	exit 1
+fi
+
+#
+# Conventions:
+#
+# Non-exported variables start with lower case characters, and are mixed case
+# Exported variables are all upper case characters
+# Function names start with upper case characters, and are mixed case
+# Functions are in alphabetic order of the names
+# Functions have only one entry and exit point (no returns in the middle)
+#
+
+#
+# Set the PATH
+#
+PATH=/usr/bin:/bin:/usr/ucb:/usr/ccs/bin:/usr/sbin:/sbin:$PATH:.
+
+#
+# Global variables used by this script
+#
+integer exitValue=0
+
+typeset	abToDelete	\
+	mergedab_dir	\
+	newTmpFile
+	prog=$(print $0 | sed -e 's,.*/,,g')
+
+#
+# Seed random number generator (used by function CreateTmpFile)
+#
+RANDOM=$(date +%y%m%d\%M\%S)
+
+#
+# Export variables
+#
+
+export PATH
+
+#
+# Function definitions
+#
+
+#
+# Validate the arguments passed to this program
+#
+function CheckArguments
+{
+#
+# No arguments passed to this function
+#
+
+#
+# Local variables used
+#
+	integer retValue=0
+
+	if [[ ! -d "${mergedab_dir}" ]]; then
+		ErrPrint "$prog: ERROR - \"$mergedab_dir\" is not a " \
+			"directory"
+		Usage
+		retValue=1
+	fi
+
+	return $retValue
+}
+
+#
+# Make sure that $1 is a file, is not zeroed, and is readable
+#
+function CheckFileAccess
+{
+#
+# Arguments
+#
+	typeset	file=$1; shift
+#
+# Local variables
+#
+	integer	retValue=0
+
+	if [[ ! -s $file ]]; then
+		ErrPrint "$prog: ERROR - \"$file\" is a " \
+			"zero sized file or does not exist"
+		retValue=1
+	elif [[ ! -f $file ]]; then
+		ErrPrint "$prog: ERROR - \"$file\" is not a " \
+			"regular file"
+		retValue=1
+	elif [[ ! -r $file ]]; then
+		ErrPrint "$prog: ERROR - \"$file\" do not " \
+			"have permission to read"
+		retValue=1
+	fi
+
+	return $retValue
+}
+
+#
+# Clean up
+#
+function CleanUp
+{
+	rm -f /tmp/$prog.$$.*
+	rm /tmp/mergelist 2> /dev/null
+
+	return 0
+}
+
+#
+# Create a temporary file of the form /tmp/$prog.$$.<sequence no> and
+# leave the name in the global variable, newTmpFile
+#
+# Shares newTmpFile with caller
+#
+function CreateTmpFile
+{
+	typeset file=/tmp/$prog.$$.$RANDOM
+
+	if [[ -s $file ]]; then
+		while [[ -s $file ]]; do
+			file=/tmp/$prog.$$.$RANDOM
+		done
+	fi
+
+	cp /dev/null $file
+	newTmpFile="$file"
+
+	return 0
+}
+
+#
+# Print out Error Messages
+#
+function ErrPrint
+{
+	while (($# > 0)); do
+		print -n -u2 "$1"
+		shift
+	done
+	print -u2
+
+	return 0
+}
+
+#
+# Get the AnswerBook that should be deleted
+#
+# This function shares $mergedAB and $abToDelete with its caller
+#
+function GetABToDelete
+{
+#
+# No arguments passed to function
+#
+
+#
+# Local variables
+#
+
+	typeset	ablist=$mergedab_dir/.mergelist	\
+		savedPS3=$PS3
+
+
+	integer	retValue=0
+	cat <<-__EOF__
+
+This merged-AnswerBook references the following AnswerBooks. Please
+specify which one should be removed.
+
+	
+	__EOF__
+
+
+	if CheckFileAccess $ablist; then
+		set -- $(sed -e '/^#/d' -e '/^[	]*$/d' $ablist)
+		PS3="$(print '\012\012Please enter a number: ')"
+
+		select abToDelete; do
+			if [[ -n "$abToDelete" ]]; then
+				break
+			fi
+		done
+#
+# Restore the original PS3
+#
+		PS3="$savedPS3"
+	else
+		ErrPrint "$prog: ERROR - cannot determine the contents of"
+			"the merged AnswerBook"
+		retValue=1
+	fi
+
+	return $retValue
+}
+
+#
+# Get the directory of the merged AnswerBook
+#
+# This function shares $mergedab_dir with caller
+#
+function GetMergedABDir
+{
+#
+# Takes no arguments
+#
+
+#
+# Local variables
+#
+	typeset	dir
+	integer	retValue=0
+
+	cat <<-__EOF__
+
+This will lead you through the process to unmerge or delete an
+AnswerBook from a merged-AnswerBook.
+
+Please enter the fully qualified path to the directory that contains
+the merged AnswerBook - tilde's (~) and exported environment
+variables will be expanded. For example:
+	> ~/AnswerBook
+	or
+	> /opt/AnswerBook/SysSoft2.1
+	etc.
+	
+	__EOF__
+
+	print -n "> "
+
+	if read dir; then
+
+		if [[ -z "$dir" ]]; then
+			ErrPrint "$prog: ERROR - reading path to directory" \
+				"for merged AnswerBook"
+			retValue=1
+		fi
+	else
+		ErrPrint "$prog: ERROR - reading path to directory" \
+			"for merged AnswerBook"
+		retValue=1
+	fi
+#
+# Clean out spaces and tabs
+#
+	((retValue == 0)) && dir="$(print $dir | tr -d ' 	')" && \
+	{
+		if print $dir | grep '[\$|\~]' > /dev/null 2>&1; then
+			eval mergedab_dir="$dir"
+		else
+			mergedab_dir="$dir"
+		fi
+	}
+
+	return $retValue
+}
+
+#
+# Save the old merged AnswerBook, and create a new merged-AnswerBook
+#
+function ReMerge
+{
+#
+# No arguments passed to this function
+#
+
+#
+# Local variables
+#
+	integer	retValue=0
+# mod 6/3/92, eduardo
+    integer list_length
+# end of mod
+	typeset	abName
+	CreateTmpFile; typeset newMergeList=$newTmpFile
+#
+# Edit out comments and the AB that the user wants removed and add
+# /bookinfo to every directory in the newMergeList
+#
+
+	sed	-e '/^#/d'		\
+		-e '/^$/d'		\
+		-e '/^[ 	]*$/d'	\
+		$mergedab_dir/.mergelist | \
+# mod 6/3/92, eduardo
+	#grep -v "$abToDelete" | \
+	#sed	-e 's,$,/bookinfo,' > $newMergeList
+	# must replace or create a list of abs to merge
+	grep -v "$abToDelete"  > /tmp/mergelist
+	sed	-e 's,$,/bookinfo,' /tmp/mergelist > $newMergeList
+# end of mod
+# mod 3/6/92, eduardo
+ 
+        if [[ ! -f /tmp/.abmerge.tmpx ]]
+        then
+                cp $mergedab_dir/.abmerge.tmpx /tmp/.abmerge.tmpx
+        else
+                cp /tmp/.abmerge.tmpx $mergedab_dir/.abmerge.tmpx
+        fi
+# end of mod
+
+	abName="$(print $mergedab_dir/*.cfg|sed -e 's,.*/,,g' -e 's,\.cfg,,')"
+
+# mod 6/3/92, eduardo
+	list_length=$(wc -l /tmp/mergelist | sed 's/[^0-9]//g')
+	if [[ $list_length < 2 ]]
+	then
+		print Less than 2
+		print "You are about to unmerge an AnswerBook that has only"
+		print "two components. This means that the directory $mergedab_dir"
+		print "will be deleted, and the only way to access any of the"
+		print "original components will be through their original installation"
+		print "points."
+		if SaysYes "Do you wish to continue?"
+		 then
+			rm -r $mergedab_dir
+			return $retValue
+		fi
+				
+		exit
+	fi
+
+	# mv fails, for some obscure reason, and there is no need
+	# to keep the directory, in any case
+	#mv $mergedab_dir $mergedab_dir.orig
+	rm -r $mergedab_dir
+# end of mod
+
+
+	domerge -m $mergedab_dir -n  $abName $(< $newMergeList) ||
+	{
+		retValue=1
+		return $retValue
+	}
+# mod 6/3/92, eduardo
+# the following 2 vars are needed for calling make_ab_script
+	file=$(head -1 $newMergeList)
+	collection_id=$(grep -v '^#' $file |head -1 | nawk '{split($0,x,":");print x[1];exit}' )
+
+	print "Creating startup script for the merged Answerbook $abName ... "
+
+	make_ab_script -a $abName -d $mergedab_dir -n $list_length -dvid $collection_id ||
+	{
+		return $retValue
+	}
+	#return $retValue
+# end of mod
+}
+
+#
+# Functions for asking yes or no questions
+#
+function SaysYes
+{
+	YesOrNo y "$@"
+}
+
+function SaysNo
+{
+	YesOrNo n "$@"
+}
+
+#
+# $1	- is a response that causes us to return 0
+# $2, $3, ... is the question to ask
+#
+function YesOrNo
+{
+#
+# Arguments
+#
+	typeset gudAnzer="$1"; shift
+#
+# Local variables
+#
+	typeset answer
+	typeset question
+	integer	retValue=0
+
+#
+# Concatnate $2, $3, $4 etc. with a newline separating them
+#
+
+	while (($# > 0)); do
+		question="$question\012$1"
+		shift
+	done
+#
+# Get the answer, and check to make sure the read succeeded. This is
+# in case this program is called in a non-tty environment
+#
+	while [[ -z "$answer" ]]; do
+		print -n "$question [y|n]? "
+		if read answer; then
+			case "$answer" in
+			"$gudAnzer"*)
+				retValue=0
+				break
+				;;
+			[yn]*|[YN]*)
+				retValue=1
+				break
+				;;
+			*)
+				print
+				print "Please enter \"y\" or \"n\""
+				answer=""
+				;;
+			esac
+		else
+			ErrPrint "ERROR - executing \"read\". Please, run" \
+				"this is in an interactive shell."
+			retValue=2
+			break
+		fi
+	done
+
+	return $retValue		
+}
+
+#
+# Print usage message
+#
+
+function Usage
+{
+	ErrPrint "usage: $prog [ <merged-AnswerBook dir> ]"
+	return 0
+}
+
+trap 'ErrPrint "\012$prog: received a signal ... cleaning up"; \
+		CleanUp; exit 1' HUP INT QUIT TERM
+
+if (($# == 1)); then
+	mergedab_dir=$1
+	CheckArguments ||
+	{
+		exitValue=1
+	}
+else
+	GetMergedABDir
+fi
+
+(($exitValue == 0)) && GetABToDelete && ReMerge ||
+{
+	exitValue=1
+}
+
+
+CleanUp
+
+exit $exitValue

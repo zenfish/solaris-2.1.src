@@ -1,0 +1,49 @@
+#
+# @(#)Makefile.common 1.6 91/12/11 SMI
+#
+
+
+CC	= cc
+CFLAGS	= -O $(DEFLIST)
+DESTDIR =
+HFILES	= $(SRC)/m4.h
+INSTALL	= install
+LINT	= lint
+LINTFLAGS=
+MACHINC = ../../inc/common/sys
+OBJECTS	= m4.o m4ext.o m4macs.o m4y.o
+PRODUCTS= m4
+SRC	= ../src
+SOURCES	= $(SRC)/m4.c $(SRC)/m4ext.c $(SRC)/m4macs.c $(SRC)/m4y.y
+STRIP	= strip
+YACC	= yacc
+
+all:	$(PRODUCTS)
+
+$(PRODUCTS):	$(OBJECTS)	
+	$(CC) $(OBJECTS) -o m4
+
+m4.o:	$(SRC)/m4.c $(SRC)/m4.h $(MACHINC)/rel_common.h \
+	$(MACHINC)/rel_date.h
+	$(CC) $(CFLAGS) -I$(MACHINC) -c $(SRC)/m4.c
+
+m4ext.o:	$(SRC)/m4ext.c $(SRC)/m4.h
+	$(CC) $(CFLAGS) -c $(SRC)/m4ext.c
+
+m4macs.o:	$(SRC)/m4macs.c $(SRC)/m4.h
+	$(CC) $(CFLAGS) -c $(SRC)/m4macs.c
+
+m4y.o:	$(SRC)/m4y.y
+	$(YACC) $(SRC)/m4y.y
+	$(CC) $(CFLAGS) -c y.tab.c
+	mv y.tab.o m4y.o
+
+lintit: $(SOURCES) $(HFILES)
+	$(LINT) $(LINTFLAGS) $(SOURCES) > lint.out
+
+clean:
+	-rm -f $(OBJECTS) core a.out
+	
+clobber:	clean
+	-rm -f y.tab.c
+	-rm -f $(PRODUCTS)	

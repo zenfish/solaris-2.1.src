@@ -1,0 +1,179 @@
+.\" @(#)tmpfs.7 1.10 90/10/06 SMI; new for 4.1
+.TH tmpfs 7 "9 Oct 1990"
+.SH NAME
+tmpfs \- memory based filesystem
+.SH SYNOPSIS
+.ft 3
+.nf
+#include <sys/mount.h>
+mount (special, dir, MS_DATA, "tmpfs", NULL, 0);
+.fi
+.ft
+.SH DESCRIPTION
+.IX "tmpfs" "" "\fLtmpfs\fP \(em memory based filesystem"
+.IX "memory based filesystem" "" "memory based filesystem \(em \fLtmpfs\fP"
+.LP
+.B tmpfs
+is a memory based filesystem which uses kernel resources
+relating to the
+.SM VM
+system and page cache as a filesystem.
+Once mounted, a
+.B tmpfs
+filesystem provides standard file operations and semantics.
+.B tmpfs
+is so named because files and directories are not
+preserved across reboot or unmounts,
+all files residing on a 
+.B tmpfs
+filesystem
+that is unmounted will be lost.
+.LP
+.B tmpfs
+filesystems can be mounted with the command:
+.IP
+.BI "mount \-F tmpfs swap " directory-name
+.LP
+Alternatively,
+to mount a 
+.B tmpfs
+filesystem on
+.B /tmp
+at multi-user startup time
+(and maximizing possible performance improvements),
+add the following line to
+.BR /etc/vfstab :
+.IP
+.B "swap            \-               /tmp    tmpfs     \-       yes     \-"
+.LP
+.B tmpfs
+is designed as a performance enhancement
+which is achieved by caching the writes to files residing on a 
+.B tmpfs
+filesystem.
+Performance improvements are most noticeable when a large number of
+short lived files are written and accessed on a
+.B tmpfs
+filesystem.
+Large compilations with
+.B tmpfs
+mounted on
+.B /tmp
+are a good example of this.
+.LP
+Users of
+.B tmpfs
+should be aware of some tradeoffs
+involved in mounting a 
+.B tmpfs
+filesystem.
+The resources used by
+.B tmpfs
+are the same as those
+used when commands are executed
+(for example, swap space allocation).
+This means that a large sized or number of
+.B tmpfs
+files can affect the
+amount of space left over for programs to execute.
+Likewise, programs requiring large amounts of memory use up
+the space available to
+.BR tmpfs .
+Users running into these constraints
+(for example, running out of space on
+.BR tmpfs )
+can allocate more swap space by using the
+.BR swap (1M)
+command.
+.LP
+Normal filesystem writes are scheduled
+to be written to a permanent storage medium along with
+all control information associated with the file
+(for example, modification time, file permissions).
+.B tmpfs
+control information resides only in memory and
+never needs to be written to permanent storage.
+File data remains in core until memory demands are sufficient to
+cause pages associated with
+.B tmpfs
+to be reused at which time they are copied out to swap.
+.\" I think this needs more explanation. - peter
+.LP
+An additional mount option can be specified to control
+the size of an individual
+.BR tmpfs
+filesystem.
+.SH "SEE ALSO"
+.BR df (1M),
+.BR mount (1M),
+.BR mount_tmpfs (1M),
+.BR swap (1M),
+.BR mmap (2),
+.BR mount (2),
+.BR umount (2),
+.BR vfstab (4)
+.LP
+.TZ RSAG
+.br
+.ne 5
+.br
+.ne 7
+.SH DIAGNOSTICS
+.LP
+If
+.B tmpfs
+runs out of space,
+one of the following messages will be printed to the console.
+.TP
+.PD 0
+.B "\f2directory\fP: File system full, swap space limit exceeded"
+This message is printed because
+a page could not be allocated while writing to a file.
+This can occur if
+.B tmpfs
+is attempting to write more than it is allowed,
+or if currently executing programs
+are using a lot of memory.
+To make more space available,
+remove unnecessary files,
+exit from some programs, or allocate more swap space
+using
+.BR swap (1M).
+.TP
+.B "\f2directory\fP: File system full, memory allocation failed."
+.B tmpfs
+ran out of physical memory while attempting to create
+a new file or directory.
+Remove unnecessary files or directories or install more physical memory.
+.PD
+.SH WARNINGS
+.LP
+Files and directories on a
+.B tmpfs
+filesystem are not preserved across reboots or unmounts.
+Command scripts or programs which count on this will not
+work as expected.
+.SH NOTES
+.LP
+Compilers do not necessarily use
+.B /tmp
+to write intermediate files therefore missing some
+significant performance benefits.
+This can be remedied by setting the environment variable
+.SB TMPDIR
+to
+.BR /tmp .
+Compilers use the value in this environment variable as the name
+of the directory to store intermediate files.
+.LP
+.B swap
+to a
+.B tmpfs
+file is not supported.
+.LP
+.BR df (1M)
+output is of limited accuracy since a
+.B tmpfs
+filesystem size is not static and the space available to
+.B tmpfs
+is dependent on the swap space demands of the entire system.

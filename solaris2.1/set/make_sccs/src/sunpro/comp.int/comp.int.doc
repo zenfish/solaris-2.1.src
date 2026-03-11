@@ -1,0 +1,571 @@
+.ds LF Sun Microsystems
+.ps 12
+.vs 14
+.nr PS 12
+.nr VS 14
+.nr PD 0.4v
+.TL
+Integrating Compilers with the NSE
+.LP
+There are two levels of integration that a compiler can have with
+the NSE.  First, there is information required by the NSE.
+Without this information the NSE will be unable to do its job.  
+Second, there is integration with the automatic dependency 
+gathering feature of \fImake\fP.  
+This level of integration is not required but is highly recommended as it
+ensures that \fImake\fP will correctly rebuild all the necessary files.
+.SH
+NSE Requirements from a Compiler
+.LP
+Compiler integration with the NSE is necessary to support 
+NSE target objects.
+A target object is a compound object that contains references
+to its dependencies.
+These dependencies are files such as .o, .a, .c or .h files.
+When a target object is acquired (reconciled, resynced, preserved, etc.)
+the acquire operation is applied recursively to each of the files the
+target object references.
+Therefore, it is necessary that a target object reference
+ALL its dependencies.
+.LP
+The NSE uses \fImake\fP to report the dependencies that are present in 
+the Makefile.  However, this is generally an incomplete set
+of dependencies as files
+such as include files and libraries are usually not explicitly
+listed in a makefile.
+.SH
+NSE Interaction with Compilers
+.LP
+The NSE interacts with a compiler as follows.
+When a file is compiled, the compiler records in the \fI.nse_depinfo\fP file
+the values of any command line flags that affect where 
+include files are found.
+For C, these are the \fB-I\fP\fIdir\fP flags.
+When processing the files of a target object, the NSE scans
+source files for include statements.
+For C, these are the \fB#include\ <\fP\fIfile\fP\fB>\fP and 
+\fB#include\ "\fP\fIfile\fP\fB"\fP statements.
+With the \fB-I\fP directories and a \fB#include\fP statement,
+the NSE duplicates the include file search algorithm used by
+the C preprocessor to locate a given include file.
+.LP
+Include files are not the only pieces of information the NSE needs
+to know about.
+In general it needs to know about all "hidden dependencies".
+Hidden dependencies are ones that cannot be deduced from a 
+\fIMakefile\fP and include files are one example.
+So are libraries referenced by the \fB-l\fP\fIlib\fP option to \fIld\fP
+and any files that the compiler may automatically add to the
+command lines of programs it executes.
+For example, in C, the compiler driver (\fI/bin/cc\fP) automatically
+adds the file \fI/lib/crt0.o\fP and \fI/usr/lib/crt1.0\fP to the \fIld\fP
+command line.
+These files are all considered "hidden dependencies".
+.LP
+Hidden dependencies are important to the NSE when they appear
+under NSE control points as they are files that need to be
+acquired, reconciled, etc.  However, if you are certain that
+your hidden dependencies will never be under NSE control points
+then it is not necessary to modify your compilers to tell
+the NSE about them.
+.SH
+If You Have Source Code to the Compiler Tools
+.LP
+To integrate a compiler and its tools with the NSE it 
+is easiest to modify the source code of the tools to 
+make a few additional function calls.  
+These calls allow the tools to update the \fI.nse_depinfo\fP and 
+\&\fI.make.state\fP files.
+This section explains that process.  
+If you do not have source code to the compiler tools the next section
+describes how to integrate with the NSE.
+.SH
+Updating the .nse_depinfo File
+.LP
+The NSE Compiler Integration tape contains a set of library
+routines to aid in the integration process.
+There are three sets of routines - for programs like the C 
+preprocessor, for linkers, and for compiler drivers.
+Each set consists of two routines - one for adding a new
+item to a list and one for writing the list to the \fI.nse_depinfo\fP file.
+Both these routines check whether or not the program is running
+under the NSE and, if not, do nothing.
+.SH
+Programs like the C Preprocessor
+.LP
+For programs like the C preprocessor (ones that process command
+line arguments that affect where include files will be found)
+the routines are:
+.DS
+nse_depinfo_cpp_add(dir);
+nse_depinfo_cpp_done();
+.DE
+.LP
+The \fBnse_depinfo_cpp_add\fP() should be called where the command line
+arguments are parsed.  
+It is passed both the option and its value.
+For example, if the argument is \fB-I\fP\fIdir\fP:
+.DS
+switch (argv[0][1]) {
+	...
+case 'I':
+	dir = &argv[0][2];
+	nse_depinfo_cpp_add(argv[0]);
+	break;
+	...
+}
+.DE
+.LP
+The \fInse_depinfo_cpp_done\fP() routine should be called near
+the end of the program after all the real processing has finished
+as it updates the \fI.nse_depinfo\fP file with the new information.
+.SH
+Linkers
+.LP
+For linkers the routines are:
+.DS
+nse_depinfo_ld_add();
+nse_depinfo_ld_done();
+.DE
+.LP
+The call to the \fInse_depinfo_ld_add\fP() routine should be added in 
+the routine that constructs the library name and finds the library.
+For example, the \fI/bin/ld\fP program accepts a \fB-l\fP\fIlib\fP 
+argument where it uses the \fIlib\fP
+portion of the argument to construct a file name that is then
+searched for in several directories.
+For example, 
+.DS
+char	*dirs[] = { "/lib", "/usr/lib" };
+int	ndir = 2;
+
+int
+libopen(name, oflags)
+	char		*name;
+	int		oflags;
+{
+	char		buf[MAXPATHLEN];
+
+	for (i = 0; i < ndir && fd == -1; i++) {
+		sprintf(buf, "%s/lib%s.a", dirs[i], name);
+		fd = open(buf, oflags);
+	}
+	if (fd != -1) {
+		nse_depinfo_ld_add(buf);
+	}
+	return fd;
+}
+.DE
+.LP
+The \fInse_depinfo_ld_done\fP() routine should be called near
+the end of the program after all the real processing has finished
+as it updates the \fI.nse_depinfo\fP file with the new information.
+.SH
+Compiler Drivers
+.LP
+For compiler drivers the routines are:
+.DS
+nse_depinfo_comp_add();
+nse_depinfo_comp_done();
+.DE
+.LP
+The \fInse_depinfo_comp_add\fP() routine should be called whenever 
+a filename argument is added to the command line of a
+program that is about to be executed.
+For example, the \fI/bin/cc\fP program adds files like \fI/lib/crt0.o\fP
+to the \fI/bin/ld\fP command line:
+.DS
+...
+startup = "/lib/crt0.o";
+i = 0;
+argv[i++] = "/bin/ld";
+argv[i++] = "-e";
+argv[i++] = "start";
+argv[i++] = "-X";
+argv[i++] = "-o";
+argv[i++] = outname;
+argv[i++] = startup;
+...
+nse_depinfo_comp_add(startup);
+.DE
+.LP
+The \fInse_depinfo_comp_done\fP() routine should be called near
+the end of the program after all the real processing has finished
+as it updates the \fI.nse_depinfo\fP file with the new information.
+.SH
+Updating the .make.state File
+.LP
+To integrate compilers with the NSE it is not necessary
+to update the \fI.make.state\fP file.
+However it is highly recommended as this provides \fImake\fP with
+more accurate set of dependencies.
+.LP
+The \fI.make.state\fP file is an auxiliary file used by \fImake\fP.
+In it are kept the names of all the "hidden dependencies"
+found by the compilation tools.
+This allows \fImake\fP to automatically and incrementally
+maintain an accurate set of dependencies for a \fImake\fP target.
+For example, the C preprocessor records the names of all
+the include files that it reads, the linker records the
+names of the \fB-l\fP\fIlib\fP files and the compiler driver
+records the names of all the additional files it adds
+to the command lines of programs it invokes.
+.LP
+Updating the \fI.make.state\fP file is very similar to updating
+the \fI.nse_depinfo\fP file.
+In fact, for the linker and compiler driver it is essentially
+the same.
+The major difference is with include files.
+The \fI.nse_depinfo\fP file records the names of directories to
+search when looking for \fB#include\fP files while
+the \fI.make.state\fP file records the names of the actual include
+files that were processed.
+.LP
+The NSE Compiler Integration tape contains a set of library
+routines to aid in updating the \fI.make.state\fP file.
+There are three sets of routines - for programs like the C 
+preprocessor, for linkers, and for compiler drivers.
+Each set consists of two routines - adding something to a list
+and writing the list to a temp file.
+(The \fImake\fP program then takes the temp file and updates 
+the \fI.make.state\fP file.)
+All these routines check whether or not the program is running
+under \fImake\fP's KEEP_STATE feature and, if not, do nothing.
+.SH
+Programs like the C Preprocessor
+.LP
+For programs like the C preprocessor the routines are:
+.DS
+nse_makestate_cpp_add(dir);
+nse_makestate_cpp_done();
+.DE
+.LP
+The \fInse_makestate_cpp_add\fP() should be called when the name of
+an include file is determined.
+For example, in the C preprocessor the code might look like:
+.DS
+/*
+ * `filename' is the name in the #include statement.
+ * `inctype' is 0 for "name" and 1 for <name>.
+ */
+for (dirp = dirs + inctype; *dirp; dirp++) {
+	if (filename[0] == '/') {
+		strcpy(nfile, filename);
+	} else {
+		sprintf(nfile, "%s/%s", *dirp, filename);l
+	}
+	fp = fopen(nfile, "r");
+	if (fp != NULL) {
+		nse_makestate_cpp_add(nfile);
+		/*
+		 * Read and process the include file
+		 */
+		...
+	}
+}
+.DE
+.LP
+The code will look differently for other languages but the
+idea is the same - once the file has been located and
+is about to be processed, its name should be added to the
+\&\fI.make.state\fP list.
+.LP
+The \fInse_makestate_cpp_done\fP() routine should be called near
+the end of the program after all the real processing has finished
+as it writes out the list of include files to a temp file.
+.SH
+Linkers
+.LP
+For linkers the routines are:
+.DS
+nse_makestate_ld_add();
+nse_makestate_ld_done();
+.DE
+.LP
+The call to the \fInse_makestate_ld_add\fP() routine should be added where
+library name is constructed and the library is found.
+This is the same place where the \fInse_depinfo_ld_add\fP() should be added.
+.DS
+char	*dirs[] = { "/lib", "/usr/lib" };
+int	ndir = 2;
+
+/*
+ * Find the library and return a file descriptor for it.
+ */
+int
+libopen(name, oflags)
+	char		*name;
+	int		oflags;
+{
+	char		buf[MAXPATHLEN];
+
+	for (i = 0; i < ndir && fd == -1; i++) {
+		sprintf(buf, "%s/lib%s.a", dirs[i], name);
+		fd = open(buf, oflags);
+	}
+	if (fd != -1) {
+		nse_depinfo_ld_add(buf);
+		nse_depinfo_ld_add(buf);
+	}
+	return fd;
+}
+.DE
+.LP
+The \fInse_makestate_ld_done\fP() routine should be called near
+the end of the program after all the real processing has finished
+as it writes out the list of library files to a temp file.
+.SH
+Compiler Drivers
+.LP
+For compiler drivers the routines are:
+.DS
+nse_makestate_comp_add();
+nse_makestate_comp_done();
+.DE
+.LP
+The \fInse_makestate_comp_add\fP() routine should be called whenever 
+a filename argument is added to the command line of a
+program that is about to be executed.
+This is the same place where the \fInse_makestate_comp_add\fP() should be added.
+.DS
+...
+startup = "/lib/crt0.o";
+...
+argv[i++] = "-e";
+argv[i++] = "start";
+argv[i++] = "-X";
+argv[i++] = "-o";
+argv[i++] = outname;
+argv[i++] = startup;
+...
+nse_depinfo_comp_add(startup);
+nse_makestate_comp_add(startup);
+.DE
+.LP
+The \fInse_makestate_comp_done\fP() routine should be called near
+the end of the program after all the real processing has finished
+as it writes out the list of additional files to a temp file.
+.bp
+.SH
+If You Don't Have Source to Your Compiler Tools
+.LP
+Obviously if you don't have source code to your compiler tools
+you won't be able to add calls to them.
+However, the same functionality can still be achieved.
+The idea is to replace the executables that would
+normally be modified with the new functions with shell scripts 
+that, first, call a program to do the NSE integration functions and, second,
+invoke the original executable.
+.SH
+Updating the .nse_depinfo File
+.LP
+For example, say that \fI/lib/cpp\fP is replaced with a shell script,
+that the program to update the \fI.nse_depinfo\fP file is named
+\fI/lib/cpp_nsedepinfo\fP and that the original \fI/lib/cpp\fP is
+moved to \fI/lib/cpp.orig\fP.  The \fI/lib/cpp\fP shell script would look
+like:
+.DS
+/lib/cpp_nsedepinfo $*
+/lib/cpp.orig $*
+.DE
+.SH
+Programs like the C Preprocessor
+.LP
+A small program must be written that understands
+the command line arguments of the preprocessor.
+This program should parse the arguments and make the 
+\fInse_depinfo_cpp_*\fP() calls.
+.SH
+Linkers
+.LP
+A small program must be written that understands
+the command line arguments of the linker.
+The program should look for hidden dependency
+arguments (like \fB-l\fP\fIlib\fP) and then simulate the linker's
+library location algorithm to find the actual library
+that will be used.
+.SH
+Compiler Drivers
+.LP
+A small program must be written that understands
+enough of the compiler driver's functions to identify
+which files are hidden dependencies.
+In the \fI/bin/cc\fP case, the hidden dependency is /lib/crt0.o
+and is only added when a final executable is built.
+This means either the presence of the -o argument
+or the absence of the the -c argument.
+.SH
+Updating the .make.state File
+.LP
+For linkers and compiler drivers updating the \fI.make.state\fP
+file is virtually identical to updating the .nse.depinfo file.
+In fact, you may wish to have the same small program do both.
+.LP
+However for programs like the C preprocessor updating the 
+\&\fI.make.state\fP file is more difficult
+because the input file must be scanned to find the
+actual include files and some of the semantics
+of the preprocessor must be duplicated.
+.LP
+To do it absolutely correctly almost the entire preprocessor
+must be duplicated as \fB#include\fP statements must be 
+recognized and \fB#ifdefs\fP
+and \fB#ifs\fP statements must be evaluated.
+However, a simple scheme of just scanning the file for \fB#include\fP
+statements is viable.
+Using this method it is possible to record too many include files
+(some which would normally be \fB#ifdef\fP'ed out), but this will error
+on the side of caution.
+In fact, the NSE uses exactly this scheme when it scans source
+files.
+It uses a list of all includes that can possibly be included by
+a source file as opposed to all the include files that are 
+actually included by a source file.
+.LP
+Also this technique will fail if the preprocessor
+reads from standard input as the input file is now
+being scanned twice.
+.LP
+Again the original preprocessor must be replaced with
+a shell script:
+.DS
+/lib/cpp:
+	/lib/cpp_nsedepinfo $*
+	/lib/cpp_makestate $*
+	/lib/cpp.orig $*
+.DE
+.bp
+.SH
+Languages Other than C or FORTRAN
+.LP
+NOTE:  Due to a bug in NSE 1.0 the following section is
+applicable to only NSE 1.1 FCS and later releases.
+.LP
+When a source file that is part of an NSE target is acquired
+it is necessary to also acquire all the files that it "includes".
+Included files are defined to be all the files read by the compiler
+when compiling the source file.
+To find the include files, the source file is scanned
+for include statements and the included files are located.
+For example, a C source file is scanned for \fB#include\fP statements
+and the \fB"\fP\fIfile\fP\fB"\fP or \fB<\fP\fIfile\fP\fB>\fP
+names are located by simulating the
+C preprocessor's lookup algorithm.
+.LP
+Parsers to scan C and FORTRAN source files are built into the
+the NSE.  Parsers for other languages must be supplied when
+that language is integrated into the NSE.  These parsers and
+the suffixes of the files they scan are registered with the NSE.
+.SH
+Reigstering a Parser
+.LP
+The file /usr/nse/lib/nse_targ.sufx contains a list of suffixes
+and parsers.  This is where a suffix and its parser are
+registered with the NSE.  
+This file looks like:
+.DS
+\&.c	/usr/nse/bin/gen_parser
+\&.h	/usr/nse/bin/gen_parser
+\&.f	/usr/nse/bin/gen_parser
+\&.F	/usr/nse/bin/gen_parser
+\&.p	/usr/nse/bin/gen_parser
+\&.S	/usr/nse/bin/gen_parser
+\&.x	/usr/nse/bin/gen_parser
+.DE
+.LP
+The suffix is listed first followed by the name of the parser.
+When the last component of the name of a parser is "gen_parser" it
+is taken to be the parser builtin to the NSE.
+The parser is passed as a command line argument the name of the file
+to parse.
+It should write on standard output the names of the "included" files.
+The filenames should be written one per line with no extra white space.
+The filenames can be either \fB"\fP\fIname\fP\fB"\fP, 
+\fB<\fP\fIname\fP\fB>\fP or a fully-qualified name.
+These are described in more detail in the next section.
+.LP
+If a parser for Modula-2 was added and Modula-2 uses
+a \fB.m\fP suffix, then its entry might be:
+.DS
+\&.m	/usr/nse/bin/modula_parser
+.DE
+.LP
+Modula-2 is a language which has unusual "include" statements.
+They take the form of \fBimport\fP statements.  
+In Modula-2, the statement \fBimport\ A;\fP implies that the symbol file
+(\fB.sym\fP) for module \fBA\fP must be read.  
+For the NSE this means that if you acquire a
+Modula-2 source file that has an \fBimport\ A;\fP statement
+then you must also acquire file \fIA.sym\fP because it will be read by
+the Modula-2 compiler.
+The \fImodula_parser\fP program should scan the source 
+file for import statements and then write the name of the symbol files to 
+standard output.
+.LP
+After the included files are reported they too will be scanned
+for include statements.  Because they are dependents of the
+source file they will be scanned by the same parser used for the 
+source file.  In other words, once a parser is decided upon for a 
+file it is used for that file and (recursively) all of its 
+included files.
+.LP
+In the Modula-2 example \fB.sym\fP files will be scanned by
+\fI/usr/nse/bin/modula_parser\fP.  There is no need to register a 
+different parser for the \fB.sym\fP suffix.
+.SH
+Locating Included Files
+.LP
+The tricky part of locating included files occurs when there are
+command line options that control the lookup algorithm.
+The \fB-I\fP\fIdir\fP option to cc is an example.
+.LP
+If your language has options to control the lookup of included
+files then you have two choices:
+.IP
+Use the builtin location algorithm
+.IP
+Do the location in the parser
+.LP
+The parser can choose to use the builtin algorithm by producing filenames
+of the form \fB"\fP\fIname\fP\fB"\fP or \fB<\fP\fIname\fP\fB>\fP.  
+These two forms match the supported
+syntax (and lookup semantics) of the C preprocessor \fB#include\fP statement.
+Coupled with appropriate information in the \fI.nse_depinfo\fP
+file a compiler can control the lookup algorithm.  
+.LP
+Say the Modula-2
+compiler looks for \fB.sym\fP files first in the current directory, then
+in any directories specified by a \fB-M\fP\fIdir\fP command line option and then
+in an installed directory such as \fI/usr/m2\fP.
+In this case a Modula-2 compilation with no \fB-M\fP options should
+make a call to \fInse_depinfo_cpp_add\fP() with "/usr/m2" as its argument.
+This will add the installed directory to the list of directories
+to be searched.  If there are any \fB-M\fP\fIdir\fP options then a call
+to \fInse_depinfo_cpp_add\fP() for each of these dirs should be made before
+the call for \fI/usr/m2\fP.  Finally, the parser should produce files of
+the form \fB"\fP\fIname\fP\fB.sym\fP\fB"\fP.  If it is inappropriate to 
+look for a file in
+the current directory then the parser should generate 
+\fB<\fP\fIname\fP\fB.sym\fP\fB>\fP.
+.LP
+If this lookup algorithm is inadequate then the lookup needs to be
+imbedded in the parser.  An example might be if the lookup order were 
+different, such as if the compiler first
+looks in the directories specified by \fB-M\fP\fIdir\fP options, then in the
+current directory and then in an installed directory.
+.LP
+In this case the parser should be writen such that it does the lookup
+of the include files and returns the fully-qualified file names.  The parser
+will need to read the \fI.nse_depinfo\fP file to get the values of the \fB-M\fP
+options.  By default the entries in the \fI.nse_depinfo\fP file associate
+options with the object file that is created by the compilation 
+as opposed to the source file that is compiled.  For example,
+if foo.c is compiled with the \fB-I\fP\fIdir\fP option 
+to build \fIfoo.o\fP then the
+\&\fI.nse_depinfo\fP file will have a line of the form:
+.DS
+foo.o-CPP: -Idir
+.DE
+.LP
+The \fB-CPP\fP suffix indicates that this is C preprocessor related
+information.

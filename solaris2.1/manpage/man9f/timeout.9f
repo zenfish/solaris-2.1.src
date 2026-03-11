@@ -1,0 +1,97 @@
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.nr X
+.TH timeout 9F "11 Apr 1991"
+.SH NAME
+timeout \- execute a function after a specified length of time
+.SH SYNOPSIS
+.nf
+.na
+.ft 3
+#include <sys/types.h>
+.ft 1
+.sp 0.5
+.BI "int timeout(void " (*ftn)() ", caddr_t " arg ", long " ticks\c
+.BI ");"
+.ad
+.fi
+.SH ARGUMENTS
+.TP
+.I "ftn"
+Kernel function to invoke when the time increment expires.
+.TP 
+.I "arg"
+Argument to the function.
+.TP 
+.I "ticks"
+Number of clock ticks to wait before the function is called.
+.SH "INTERFACE LEVEL"
+.LP
+Architecture independent level 1 (DDI/DKI).
+.SH DESCRIPTION
+.IX "timeout" "" "\fLtimeout\fP \(em execute a function after a specified length of time"
+The 
+.B "timeout(\|)"
+function  schedules the specified function to be
+called after a specified time interval.  Control is immediately returned
+to the caller. This is useful when an event is known to occur within a
+specific time frame, or when you want to wait for I/O processes when an
+interrupt is not available or might cause problems.  For example, some
+robotics applications do not provide a status flag for determining when
+to pump information to the robot's controller.  By using
+.BR "timeout" ,
+the driver can wait a predetermined interval and then
+begin transferring data to the robot.
+.LP
+The exact time interval over which the timeout takes effect cannot be
+guaranteed, but the value given is a close approximation.  The function
+called by 
+.B "timeout(\|)"
+must adhere to the same restrictions as a
+driver interrupt handler.  It can neither sleep
+nor use previously set local variables.
+.SH "RETURN VALUES"
+Under normal conditions,
+an integer timeout identifier
+is returned (which may,
+in unusual circumstances,
+be set to 0).
+Otherwise,
+if
+the 
+.B "timeout(\|)"
+table is full,
+the following panic message results:
+.LP
+.RS
+.B "PANIC:  Timeout table overflow"
+
+.RE
+.LP
+The 
+.B "timeout(\|)"
+function returns an identifier that may be passed to
+the 
+.BR untimeout (9F)
+function to cancel a pending request.
+.B "NOTE:"
+No value is returned from the called function.
+.SH "CONTEXT"
+.LP
+.B "timeout(\|)"
+can be called from user or interrupt context.
+.SH EXAMPLE
+See the 
+.BR bufcall (9F)
+function page for an example of
+.BR "timeout(\|)" .
+.SH SEE ALSO
+.BR biodone (9F),
+.BR biowait (9F),
+.BR bufcall (9F),
+.BR delay (9F),
+.\".BR sleep (9F),
+.BR untimeout (9F),
+.\".BR wakeup (9F)
+.LP
+.TZ DRIVER

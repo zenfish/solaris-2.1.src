@@ -1,0 +1,198 @@
+.\" @(#)fopen.3s 1.18 92/05/21 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.nr X
+.TH fopen 3S "3 Jul 1990"
+.SH NAME
+fopen, freopen, fdopen \- open a stream
+.SH SYNOPSIS
+.LP
+.B
+#include <stdio.h>
+.LP
+.BI "FILE *fopen(const char *" "filename" ,
+.BI "const char *" "type" );
+.LP
+.BI "FILE *freopen(const char *" "filename" ,
+.BI "const char *" "type" ,
+.if n .ti +5n
+.BI "FILE *" "stream" );
+.LP
+.BI "FILE *fdopen(int " "fildes" ,
+.BI "const char *" "type" );
+.SH DESCRIPTION
+.IX "streams" "fopen" "" "\(em \fLfopen\fP"
+.IX "streams" "freopen" "" "\(em \fLfreopen\fP"
+.IX "streams" "fdopen" "" "\(em \fLfdopen\fP"
+.B fopen(\|)
+opens the file named by
+.I filename\^
+and associates a
+.I stream\^
+with it.
+.B fopen(\|)
+returns a pointer to the
+.SB FILE
+structure associated with the
+.IR stream .
+.PP
+.I filename\^
+points to a character string that contains
+the name of the file to be opened.
+.PP
+.I type\^
+is a character string beginning with one of the following sequences:
+.RS
+.TP 25
+\f4``r'' \f1or\fP ``rb''\f1
+open for reading
+.TP
+\f4``w'' \f1or\fP ``wb''\f1
+truncate to zero length or create for writing
+.TP
+\f4``a'' \f1or\fP ``ab''\f1
+append; open for writing at end
+of file, or create for writing
+.TP
+\f4``r+''\f1,\f4 ``r+b'' \f1or\fP ``rb+''\f1
+open for update (reading and writing)
+.TP
+\f4``w+''\f1,\f4 ``w+b'' \f1or\fP ``wb+''\f1
+truncate or create for update
+.TP
+\f4``a+''\f1,\f4 ``a+b'' \f1or\fP ``ab+''\f1
+append; open or create for
+update at end-of-file
+.RE
+.PP
+The ``\f4b\fP'' is ignored in the above \f2type\fPs. 
+The ``\f4b\fP'' exists to
+distinguish binary files from text files.  However, there is no
+distinction between these types of files on a \s-1UNIX\s+1 system.
+.PP
+.B freopen(\|)
+substitutes the named file in place of the open
+.IR stream .
+A flush is first attempted, and then the original
+.I stream\^
+is closed, regardless of whether the open ultimately succeeds.
+Failure to flush or close \f2stream\fP successfully is ignored.
+.B freopen(\|)
+returns a pointer to the
+.SB FILE
+structure associated with
+.IR stream .
+.PP
+.B freopen(\|)
+is typically used to attach the preopened
+.I streams\^
+associated with
+.BR stdin ,
+.BR stdout ,
+and
+.B stderr
+to other files.
+.B stderr
+is by default unbuffered, but the
+use of
+.B freopen(\|)
+will cause it to become buffered or line-buffered.
+.PP
+.B fdopen(\|)
+associates a
+.I stream\^
+with a file descriptor.
+File descriptors are obtained from
+.BR open(\|) ,
+.BR dup(\|) ,
+.BR creat(\|) ,
+or
+.BR pipe(\|) ,
+which open files but do not return pointers to a
+.SB FILE
+structure 
+.I stream\^.
+Streams are necessary input for almost all of the Section 3S library routines.
+The
+.I type\^
+of
+.I stream\^
+must agree with the mode of the open file.
+The file position indicator associated with \f2stream\fP is set to the position
+indicated by the file offset associated with \f2fildes\fP.
+.PP
+When a file is opened for update, both input and output may be
+done on the resulting
+.IR stream .
+However, output may not be directly followed by input without an
+intervening
+.BR fflush(\|) ,
+.BR fseek(\|) ,
+.BR fsetpos(\|) ,
+or
+.BR rewind(\|) ,
+and input may not be directly followed by output without an
+intervening
+.BR fseek(\|) ,
+.BR fsetpos(\|) ,
+or
+.BR rewind(\|) ,
+or an input operation that encounters end-of-file.
+.PP
+When a file is opened for append (that is, when
+.I type\^
+is \f4``a''\f1, \f4``ab''\f1, \f4``a+''\f1, or \f4``ab+''\f1),
+it is impossible to overwrite information already in the file.
+.B fseek(\|)
+may be used to reposition the file pointer to any position
+in the file, but when output is written
+to the file, the current file pointer is disregarded.
+All output is written at the end of the file and causes the file
+pointer to be repositioned at the end of the output.  If two separate
+processes open the same file for append, each process may write freely
+to the file without fear of destroying output being written by the
+other.  The output from the two processes will be intermixed in the
+file in the order in which it is written.
+.PP
+When opened, a \f2stream\fP is fully buffered if and only if it can
+be determined not to refer to an interactive device.
+The error and end-of-file indicators are cleared for the
+\f2stream\fP.
+.SH "RETURN VALUES"
+The functions
+.B fopen(\|)
+and
+.B freopen(\|)
+return a null pointer if \f2path\fP cannot be accessed, or
+if \f2type\fP is invalid, or if the file cannot be opened.
+.PP
+The function
+.B fdopen(\|)
+returns a null pointer if \f2fildes\fP is not an open file descriptor,
+or if \f2type\fP is invalid, or if the file cannot be opened.
+.PP
+The functions
+.B fopen(\|)
+or
+.B fdopen(\|)
+may fail and not set \f4errno\fP if there are no free
+.B stdio
+streams.
+.PP
+File descriptors used by
+.B fdopen(\|)
+must be less than 255.
+.SH "SEE ALSO"
+.BR close (2),
+.BR creat (2),
+.BR dup (2),
+.BR open (2),
+.BR pipe (2),
+.BR write (2),
+.BR fclose (3S),
+.BR fseek (3S),
+.BR setbuf (3S),
+.BR stdio (3S)
+
+.\"	@(#)fopen.3s	6.2 of 10/20/83
+.\".Ee

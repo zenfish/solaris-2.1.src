@@ -1,0 +1,90 @@
+#!/bin/csh -f
+set ARCTYPE=`/bin/arch`
+#set filter=$OPENWINHOME/bin/ras2ps
+set filter=$OPENWINHOME/bin/rash
+set printfile=""
+set rotate=""
+set scale=""
+set noshowpage=""
+set double=""
+set width=""
+set height=""
+set position=""
+set mono=""
+set printer=lw
+set print_to_file=0
+set printcommand=/usr/ucb/lpr
+
+while ( $#argv )
+switch ( $1 )
+    case -f:
+		set printfile=$2
+		set print_to_file=1
+		shift ;;
+		shift ;;
+		breaksw;
+    case -r:
+		set rotate="-r"
+		shift ;;
+		breaksw;
+    case -n:
+		set noshowpage="-n"
+		shift ;;
+		breaksw;
+    case -2:
+		set double="-2"
+		set doubletest=""
+		shift ;;
+		breaksw;
+    case -w:
+		set width="-W $2in"
+		shift ;;
+		shift ;;
+		breaksw;
+    case -h:
+		set height="-H $2in"
+		shift ;;
+		shift ;;
+		breaksw
+    case -s:
+		set scale="-s $2$4 $3$4"
+		shift ;;
+		shift ;;
+		shift ;;
+		shift ;;
+		breaksw
+    case -l:
+		set position="-l $2in $3in"
+		shift ;;
+		shift ;;
+		shift ;;
+		breaksw
+    case -P:
+		set printer=$2
+		shift ;;
+		shift ;;
+		breaksw
+    case -m:
+		set mono="-m"
+		shift ;;
+		breaksw;
+    case *:
+		set infilename=$1
+		shift ;;
+		breaksw
+
+    endsw
+
+end
+# since double bits is just scaled by 2, scale is made invalid
+if ( $?doubletest) then
+	set width=""
+	set height=""
+endif
+
+if ( $print_to_file == 0 ) then 
+	$filter $rotate $mono $width $height $position $scale < $infilename | $printcommand -r -P$printer
+else 
+	$filter $rotate $mono $noshowpage $width $height $position $scale < $infilename >$printfile
+endif
+

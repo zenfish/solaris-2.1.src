@@ -1,0 +1,154 @@
+.\" @(#)openprom.7 1.26 92/06/04 SMI;
+.TH openprom 7 "4 Sep 1991"
+.SH NAME
+openprom \- PROM monitor configuration interface
+.SH SYNOPSIS
+.ft 3
+.nf
+#include <sys/fcntl.h>
+#include <sys/types.h>
+#include <sundev/openpromio.h>
+open("/dev/openprom", mode);
+.ft 1
+.fi
+.SH DESCRIPTION
+.IX "openprom" "" "\fLopenprom\fP \(em PROM monitor configuration interface" ""
+.IX "PROM" "monitor configuration interface" "" "monitor configuration interface \(em \fLopenprom\fP" 
+.IX "monitor" "PROM monitor configuration interface" "" "PROM monitor configuration interface \(em \fLopenprom\fP"
+.LP
+The internal encoding of the configuration information stored in
+.SM EEPROM
+or 
+.SM NVRAM
+varies from model to model, and on some systems the encoding is
+\*(lqhidden\*(rq by the firmware.
+The
+.B openprom
+driver provides a consistent interface that allows a user or program
+to inspect and modify that configuration,
+using
+.BR ioctl (2)
+requests.
+These requests are defined in
+.BR <sundev/openpromio.h> :
+.LP
+.RS
+.nf
+.ft 4
+struct openpromio {
+        u_int   oprom_size;			/* real size of following array */
+        char    oprom_array[1];		/* For property names and values */
+					/* NB: Adjacent, Null terminated */
+};
+#define OPROMMAXPARAM   1024      /* max size of array */
+
+/*
+ * Note that all OPROM ioctl codes are type void. Since the amount
+ * of data copied in/out may (and does) vary, the openprom driver
+ * handles the copyin/copyout itself.
+ */
+#define OPROMGETOPT	_IO(O, 1)
+#define OPROMSETOPT	_IO(O, 2)
+#define OPROMNXTOPT	_IO(O, 3)
+#define OPROMSETOPT2	_IO(O, 4) /* preferred OPROMSETOPT */
+#define OPROMNEXT		_IO(O, 5) /* interface to raw config_ops */
+#define OPROMCHILD	_IO(O, 6) /* interface to raw config_ops */
+#define OPROMGETPROP	_IO(O, 7) /* interface to raw config_ops */
+#define OPROMNXTPROP	_IO(O, 8) /* interface to raw config_ops */
+.fi
+.ft 1
+.RE
+.LP
+For all
+.B ioctl(\|)
+requests, the third parameter is a pointer to a
+.RB ` "struct openpromio" '.
+All property names and values are null-terminated strings;
+the value of a numeric option is its
+.SM ASCII
+representation.
+.SH IOCTLS
+.LP
+The
+.SB OPROMGETOPT
+ioctl takes the null-terminated name of a property in the
+.I oprom_array
+and returns its null-terminated value (overlaying its name).
+.I oprom_size
+should be set to the size of
+.IR oprom_array ;
+on return it will contain the size of the returned value.
+If the named property does not exist, or if there is not enough space to
+hold its value, then
+.I oprom_size
+will be set to zero.
+See
+.SM BUGS
+below.
+.LP
+The
+.SB OPROMSETOPT
+ioctl takes two adjacent strings in
+.IR oprom_array ;
+the null-terminated property name followed by the null-terminated
+value.
+.LP
+The
+.SB OPROMNXTOPT
+ioctl is used to retrieve properties sequentially.
+The null-terminated name of a property is placed into
+.I oprom_array
+and on return it is replaced with
+the null-terminated name of the next property in the sequence,
+with
+.I oprom_size
+set to its length.
+A null string on input means return the name of the first property;
+an
+.I oprom_size
+of zero on output means there are no more properties.
+.LP
+The
+.SB OPROMNXT, OPROMCHILD, OPROMGETPROP,
+and
+.SB OPROMNXTPROP
+ioctls provide an interface to the raw
+.I config_ops
+operations in the
+.SM PROM
+monitor. One can use them to traverse the system device tree; see
+.BR devinfo (1M).
+.SH ERRORS
+.TP 15
+.SM EINVAL
+The size value was invalid, or (for
+.BR \s-1OPROMSETOPT\s0 )
+the property does not exist.
+.TP
+.SM ENOMEM
+The kernel could not allocate space to copy the user's structure
+.SH FILES
+.TP 20
+.B /dev/openprom
+PROM monitor configuration interface
+.SH "SEE ALSO"
+.BR devinfo (1M),
+.BR eeprom (1M),
+.BR mem (7),
+.BR monitor (1M)
+.SH BUGS
+.LP
+There should be separate return values for non-existent properties as
+opposed to not enough space for the value.
+.LP
+An attempt to set a property to an illegal value results in the
+.SM PROM
+setting it to some legal value, with no error being returned.
+An
+.SB OPROMGETOPT
+should be performed after an
+.SB OPROMSETOPT
+to verify that the set worked.
+.LP
+The driver should be more consistent in its treatment of errors and edge
+conditions.

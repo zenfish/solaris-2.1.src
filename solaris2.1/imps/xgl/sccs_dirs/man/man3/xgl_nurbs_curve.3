@@ -1,0 +1,154 @@
+.\" @(#)xgl_nurbs_curve.3 1.12 92/10/22 SMI;
+.so man3/xgl.macs
+.TH xgl_nurbs_curve 3 "7 December 1992" "XGL Release 3.0" "XGL Graphics Library"
+.SH NAME
+xgl_nurbs_curve \- draws a \s-2NURBS\s0 curve
+.SH SYNOPSIS
+.nr F1 \w'Xgl_curve_color_spline     'u
+.nr F2 \w'*color_spline );     'u
+.ta .25i +\n(F1u +\n(F2u
+.B "#include\ <xgl/xgl.h>"
+.LP
+.nf
+.IP \fBvoid\fP 5
+.B xgl_nurbs_curve (
+.B	Xgl_ctx	ctx,
+.B	Xgl_nurbs_curve	*curve,
+.B	Xgl_bounds_f1d	*range,\fP /* optional */
+.B	Xgl_curve_color_spline	*color_spline );\fP /* optional */
+.fi
+.SH DESCRIPTION
+.\" indexing
+.IX xgl_nurbs_curve
+.IX Operator xgl_nurbs_curve
+.\" also index on other Primary index terms
+.IX Curve xgl_nurbs_curve
+.IX "Nurbs" xgl_nurbs_curve
+.IX Primitive xgl_nurbs_curve
+.LP
+This operator generates a \s-2NURBS\s0 curve of specified order based on
+the list of knots in the parameter space, list of control points, and the
+parametric range.  Either rational or non-rational curve is
+selected, depending on the point type.
+.SS Parameters
+.IP \fIctx\fP
+The \s-1XGL\s0 \s-12D\s0 and \s-13D\s0 Context containing the graphics
+state used when processing
+.BR xgl_\%nurbs_\%curve (3) .
+.IP \fIcurve\fP
+A pointer to an \fIXgl_nurbs_curve\fP structure that is defined as follows:
+.so man3/xgl_nurbs_curve.so
+.IP
+\fIcurve\(->order\fP must be a positive integer.
+.IP
+\fIcurve\(->num_knots\fP is the number of knots and it must be equal
+to the number of control points plus the order of the spline.
+.IP
+\fIcurve\(->knot_vector\fP is an array of floats which must form a 
+non-decreasing sequence.
+.IP
+\fIcurve\(->ctrl_pts\fP is an array of points.  The weight of a
+rational control point cannot be less than or equal to zero.
+.IP \fIrange\fP
+The range parameters define the parametric limits of the displayed curve.
+.IP
+The \fIXgl_bounds_f1d\fP structure is defined as follows:
+.so man3/xgl_bounds_f1d.so
+.IP
+The minimum value should not be greater than the maximum value, and
+both values should lie between \fIcurve\(->knot_vector[order-1]\fP and
+\fIcurve\(->knot_vector[curve\(->num_knots-order]\fP.  If the range
+parameter is \s-2NULL\s0, the whole curve is displayed.
+.bp
+.IP \fIcolor_spline\fP
+A \s-2NURBS\s0 curve which describes the color distribution over the curve's
+geometry.  Color spline is supported only in \s-13D\s0 and the parameter
+is ignored in \s-12D\s0.  It is a pointer to an
+\fIXgl_\%curve_\%color_\%spline\fP structure that is defined as follows:
+.so man3/xgl_curve_color_spline.so
+.IP
+The order, num_knots, and knot_vector elements should meet the same requirement
+as structure \fIXgl_nurbs_curve\fP above.  Color splines need not have the same
+order, rationality or knot sequence as the geometry spline.
+.IP
+The control points of this color spline are color coordinates.  The
+color coordinates can be in \s-13D\s0 (non-rational) or \s-13D\s0+w (rational).
+The values of the color spline control point coordinates may be outside
+the range normally associated with the color value.  The vertex color
+for any point on the mapped geometry of the curve can be determined by
+evaluating the color spline at the corresponding parameter value.
+.IP
+The \fIXgl_color_homogeneous\fP union is defined as follows:
+.so man3/xgl_color_homogeneous.so
+.IP
+It is a union of all color types (except index) with w coordinate.
+.IP
+The \fIXgl_color_rgbw\fP structure is defined as follows:
+.so man3/xgl_color_rgbw.so
+.IP
+If the non-rational color is used, w should be set to 1.
+The color type has to be consistent with the device color
+type and should not be indexed.
+.LP
+All attributes that affect line-rendering primitives also apply
+to this primitive.
+.LP
+The quality of smoothness of the curve can be controlled with the
+.BR \s-2XGL_\%CTX_\%NURBS_\%CURVE_\%APPROX (3)\s0
+and
+.BR \s-2XGL_\%CTX_\%NURBS_\%CURVE_\%APPROX_\%VAL (3)\s0
+attributes.
+The former selects the approximation method, and the
+latter selects the reference measure used in the approximation of
+the curve.  The minimum and the maximum number of segments used
+to display the curve can be controlled with
+.BR \s-2XGL_\%CTX_\%MIN_\%TESSELLATION (3)\s0
+and
+.BR \s-2XGL_\%CTX_\%MAX_\%TESSELLATION (3)\s0
+attributes.
+.LP
+.SH "RETURN VALUE"
+.LP 
+Nothing is returned.
+.SH "SEE ALSO"
+.nf
+.BR \s-2XGL_\%CTX_\%NURBS_\%CURVE_\%APPROX (3)\s0
+.BR \s-2XGL_\%CTX_\%NURBS_\%CURVE_\%APPROX_\%VAL (3)\s0
+.BR \s-2XGL_\%CTX_\%MAX_\%TESSELLATION (3)\s0
+.BR \s-2XGL_\%CTX_\%MIN_\%TESSELLATION (3)\s0
+.so man3/xgl_att_line.so
+.fi
+.SH "NOTES"
+.LP
+The relationship between supported orders and curve approximation
+methods for non-rational curves is as follows:
+.sp .5
+.nf
+.Ts
+.B "Order	Supported Approximation Method"
+.sp .5
+1-15	All methods supported
+16-25	\s-2XGL_CURVE_CONST_PARAM_SUBDIV_BETWEEN_KNOTS\s0 only
+.Tr
+.fi
+.LP
+The relationship between supported orders and curve approximation
+methods for rational curves is as follows:
+.sp .5
+.nf
+.Ts
+.B "Order	Supported Approximation Method"
+.sp .5
+1-8	All methods supported
+9-25	\s-2XGL_CURVE_CONST_PARAM_SUBDIV_BETWEEN_KNOTS\s0 only
+.Tr
+.fi
+.LP
+Curves of order greater than 25 are not supported.  Also,
+rendering of curves of high order (greater than 6) is likely to
+be very slow.
+.LP
+\s-1XGL\s0 currently supports the following point types in
+xgl_nurbs_curve operator:
+.IP
+Xgl_pt_i2d, Xgl_pt_f2d, Xgl_pt_i2h, Xgl_pt_f2h, Xgl_pt_f3d, Xgl_pt_f3h.

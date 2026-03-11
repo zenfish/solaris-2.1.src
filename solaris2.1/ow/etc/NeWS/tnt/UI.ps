@@ -1,0 +1,1188 @@
+% Copyright (c) 1989, Sun Microsystems, Inc.  RESTRICTED RIGHTS LEGEND:
+% Use, duplication, or disclosure by the Government is subject to
+% restrictions as set forth in subparagraph (c)(1)(ii) of the Rights in
+% Technical Data and Computer Software clause at DFARS 52.227-7013 and
+% in similar clauses in the FAR and NASA FAR Supplement.
+%      @(#) UI.ps 23.65 92/08/12
+%       UI.ps:   basic user interface definitions
+
+%    ClassUI is a mixin class which contains common data & utility routines
+%    relating to the look and (especially) feel of the UI.  It is now OL-
+%    specific.
+%
+/ClassUI ClassObject [
+] classbegin
+
+% Class variables
+
+    /PrimarySelection	dup		def
+    /SecondarySelection	dup		def
+    /ClipBoard		/ShelfSelection	def
+
+
+    %	CurrentRank gives the rank of a selection currently being manipulated
+    %	(or the next one to be made, absent function-key interference);
+    %	its equilibrium value is /PrimarySelection.
+    %
+    /CurrentRank	/PrimarySelection	def
+
+    % Private
+    %	X11 ignores our /inhibitfocus request.  This is a real problem
+    %	with some of the operations that use the secondary selection.
+    %	To get around this, some function key handlers will set /VirtualFocus.
+    /VirtualFocus	null			def
+
+
+% Methods
+
+    % Private
+    %	Is there a Secondary selection available?
+    %
+    %	-  =>  bool
+    /SecondaryMade? {	%   -  =>  bool
+	/SecondarySelection getselection null ne
+    } def
+
+
+    % Private
+    %	Return the current virtual focus.
+    %
+    %	-  =>  focus
+    /virtualfocus { %	-  =>  focus
+	VirtualFocus					%  vf
+	dup null eq {
+	    pop
+	    /currentfocus ClassFocus send
+	} if						%  focus
+    } def
+
+
+    %	See ClassKeyboard for API.  This method is left in ClassUI as a
+    %	compatibility hook.
+    %
+    /modifierdown? {	%   event key | event [key ...] => event bool
+	/modifierdown? ClassKeyboard send
+	console (Please change your use of /modifierdown? to send it to ClassKeyboard.\n) fprintf
+    } def
+
+    /resetinput { %  -- => --
+	/ResetInput ClassUI send
+    } def
+
+    %	Function keys need to be able to tell the selection UI to
+    %	change rank
+    %
+    /setcurrentrank { %  key  =>  --
+	/CurrentRank exch store
+    } def
+
+    /selectioncopy { %  event => -
+	/terminateselection ClassSelectUI send
+	false /ShelveSelection self send	%  don't delete, shelve it
+    } def
+
+    /selectioncut { %  event => -
+	/terminateselection ClassSelectUI send
+	/SecondaryMade? self send {
+	    dup true /GetSecondary self send	%  Quick Move
+	} {
+	    true /ShelveSelection self send	%  shelve it & delete it
+	} ifelse
+    } def
+
+    /selectionpaste { %  event => -
+	dup /terminateselection ClassSelectUI send
+	/SecondaryMade? self send {
+	    false /GetSecondary self send	%  Quick Paste
+	} {
+	    /GetClipboard self send		%  standard Paste
+	} ifelse
+    } def
+
+    % REMIND: Props should eventually use a secondary selection as a model
+    /selectionprops { %  event => -
+	/terminateselection ClassSelectUI send
+	mark /ShowProperties null /SendToPrimary self send
+    } def
+
+
+
+    %	Initiate a transfer of selection data from the ClipBoard
+    %	to the InputFocus; event is used to carry the request.
+    %
+    /GetClipboard { %  event => -
+	ClipBoard getselection			%  ev sel
+	dup null ne {
+	    dup /DeleteSource? false put	%  ev sel
+	    /TransferSelection SendEventToCurrentFocus
+	} {
+	    pop pop
+	} ifelse
+    } def
+
+    %	Initiate a transfer of selection data from the Secondary selection
+    %	to the InputFocus; event is used to carry the request.
+    %
+    /GetSecondary { % event delete-src? => -
+	/SecondarySelection getselection		%  ev d-s sel
+	dup null ne {
+	    dup /DeleteSource? 4 -1 roll put		%  ev sel
+	    /TransferSelection SendEventToVirtualFocus	%
+	    /VirtualFocus null store
+	} {
+	    pop pop pop
+	} ifelse
+    } def
+
+    %	Utility to clobber a semantic interpretation into the
+    %	Name and Action fields of an event and redistribute it.
+    %
+    /ReSendEvent { %  event Action Name =>  -
+	2 index begin
+	    /Name exch def				%  ev act
+	    /Action exch def				%  ev
+	    Serial 0 ne			%  has event been distributed?
+	end { redistributeevent } { sendevent } ifelse
+    } def
+
+    % Resets keyboard translation, and resets all keyboard state
+    %
+    /ResetInput { %  -- => --
+	% reset repeat keys
+	stoprepeating
+	% make sure keyboard is in untranslated mode
+	false setkeyboardtranslation
+    } def
+
+    %	Send a message (such as /HandleAgain) to the LEM of the focus
+    %	canvas, but only if there is such a thing
+    %
+    /SendMsgToCurrentFocus { %  event message  =>  -
+	/currentfocus ClassFocus send		% ev msg cv
+	dup type /canvastype eq {
+	    2 index /Canvas 3 -1 roll put	% ev msg
+	    SendCanvasHandler
+	} {
+	    pop pop pop
+	} ifelse
+    } def
+
+    %	Send a message (such as /HandleAgain) to the LEM of the
+    %	virtual focus.
+    %
+    /SendMsgToVirtualFocus { %  event message  =>  -
+	virtualfocus				% ev msg cv
+	dup type /canvastype eq {
+	    2 index /Canvas 3 -1 roll put	% ev msg
+	    SendCanvasHandler
+	} {
+	    pop pop pop
+	} ifelse
+    } def
+
+    %	Set up an event to be redistributed to the Focus.
+    %
+    /SendEventToFocus { %  event action name focus => -
+	3 index /Canvas 3 -1 roll		%  ev act nm ev /C foc
+	dup null ne {
+	    dup type /canvastype ne {
+		pop null
+	    } if put				%  ev act nm
+	    ReSendEvent
+	} {
+	    pop pop pop pop exch pop		%  act(sel)
+	    dup null ne {
+		false /endtransfer 3 -1 roll send
+	    } {
+		pop
+	    } ifelse
+	} ifelse
+    } def
+
+    %	Set up an event to be redistributed to the current Focus.
+    %
+    /SendEventToCurrentFocus { %  event action name => -
+	/currentfocus ClassFocus send		%  ev act nm foc
+	SendEventToFocus			%  -
+    } def
+
+    %	Set up an event to be redistributed to the virtual Focus.
+    %
+    /SendEventToVirtualFocus { %  event action name => -
+	virtualfocus SendEventToFocus
+    } def
+
+    %	Set up an event to be redistributed to the canvas under the cursor.
+    %
+    /SendToCursor { %  event Action Name => -
+	% It is possible that we will be passed nullevent (not directly,
+	% but down the chain from above...)  We need something writable.
+	%
+	2 index nullevent eq {
+	    3 -1 roll pop
+	    createevent
+	    3 1 roll
+	} if
+
+	2 index /Canvas null put
+	ReSendEvent
+    } def
+
+    %	Construct a request and send it to the Primary selection.
+    %	Elements of the request are AV pairs (e.g. ContentsAscii: null);
+    %	a mark delimits the pairs.
+    %
+    /SendToPrimary { %  mark obj obj... => -
+	/PrimarySelection getselection
+	dup null ne {
+	    counttomark 1 add 1 roll
+	    SendToSelection
+	} {
+	    cleartomark beep
+	} ifelse
+    } def
+
+    %	Construct a request and send it to an indicated selection;
+    %	args after the first are same as for SendToPrimary.
+    %
+    /SendToSelection { %  selection mark obj obj... => -
+	dictbegin				%  sel [ obj obj ...
+	    counttomark 2 idiv { def } repeat	%  sel [
+	    pop					%  sel
+	dictend					%  sel rdict
+	/request 3 -1 roll send pop
+    } def
+
+    %	Initiates a transfer of contents from the Primary selection
+    %	to the ClipBoard; argument indicates whether source should
+    %	be deleted after transfer is complete.
+    %
+    /ShelveSelection { %  delete-src? => -
+	/PrimarySelection getselection			%  d-s? sel
+	dup null ne {
+	    dup /DeleteSource? 4 -1 roll put
+
+	    ClipBoard /checkpoint 2 index send		%  sel ckptsel
+	    dup null ne					%  sel ckptsel bool
+	    dup {					%  sel ckptsel bool
+		/setselection 3 -1 roll send		%  sel bool
+	    } {						%  sel ckptsel bool
+		exch pop				%  sel bool
+	    } ifelse					%  sel bool
+	    /endtransfer 3 -1 roll send			%  -
+	} {
+	    pop pop
+	} ifelse
+    } def
+
+
+    % Private
+    %	Start a secondary selection of the indicated type (/MOVE, /DUPLICATE,
+    %	or /FIND.)
+    %
+    %	type  =>  -
+    /StartSecondary {	%   type  =>  -
+	/SecondarySelection /setcurrentrank self send
+	/VirtualFocus /currentfocus ClassFocus send promote
+	true /inhibitfocus ClassFocus send
+
+	/X11 3 0 findpackage beginpackage   %++%
+	    /SetQuickType ClassXSelection send		    %  -
+	endpackage			    %--%
+    } def
+
+    /StopSecondary { %
+	/PrimarySelection /setcurrentrank self send
+	false /inhibitfocus ClassFocus send
+	/VirtualFocus null store
+    } def
+
+    /AdjustButton UserProfile 1 index get def
+    /PointButton UserProfile 1 index get def
+
+classend def    % ClassUI
+
+%   ClassFunctionKey provides for the various global function keys.
+
+/ClassFunctionKey ClassUI dictbegin
+    /Active?		false	def
+    /Destination	null	def
+    /Interest		null	def
+    /KeyCode		null	def
+    /XGotDown?		false	def
+dictend classbegin
+
+
+% Class variables
+
+    %	Array of function keys that can initiate secondary
+    %	selections, and so their state needs to be checked when we
+    %	start to make a selection & want to validate the current
+    %	rank.
+
+    /SecondaryKeys nullarray def
+
+    /ActionDict dictbegin
+	/DownTransition { % ev => -
+	    dup begin
+		/?Activate			%  ev /?A
+		Interest /ClientData get	%  ev /?A FKs
+		Name get			%  ev /?A FK
+	    end send
+	} def
+	/UpTransition {
+	    dup begin
+		/?Deactivate			%  ev /?D
+		Interest /ClientData get	%  ev /?D FKs
+		Name get			%  ev /?D FK
+	    end send
+	} def
+    dictend				def
+
+    /FunctionKeys	growabledict	def	%  keycode : functionkey
+
+    % Validate the state of the function keys.  There are a bunch of ways
+    % the function key state can get messed up, and I don't even want to
+    % talk about it right now.  What we've decided is if we think we're
+    % trying to make a SecondarySelection selection, let's at least
+    % check to make sure we think we have at least one function key pressed.
+    % If we have NONE pressed then we assume there's something wrong, and
+    % cancel all the function keys, which causes CurrentRank to go back down
+    % to PrimarySelection.
+
+    /ValidateState { % event => -
+	dup /KeyState get					% ev ks
+	CurrentRank /SecondarySelection eq {			% ev ks
+	    false						% ev ks F
+	    SecondaryKeys {					% ev ks F kc
+		2 index exch arraycontains? {			% ev ks F
+		    pop true exit				% ev ks T
+		} if
+	    } forall						% ev ks bool
+	    not {						% ev ks
+		SecondaryKeys {					% ev ks kc
+		    2 index /cancel FunctionKeys 4 -1 roll get send
+		} forall
+	    } if
+	} if
+	pop pop
+    } def
+
+% Methods
+
+    /cleanoutclass { %  --  =>  --
+	FunctionKeys { exch pop } forall	% fkey1 fkey2 ...
+	FunctionKeys length {
+	    /destroy exch send
+	} repeat
+    } def
+
+    /NewInit { % {deactivate} {activate} dest key => -
+	/NewInit super send			% {deact} {act} dest key
+	InstallKeyCode				% {deact} {act} dest
+	/Destination exch store			% {deact} {act}
+	/Interest FunctionKeyInterest store
+	dup null ne {
+	    /activate exch installmethod
+	} {
+	    pop
+	} ifelse				% {deact}
+	dup null ne {
+	    /deactivate exch installmethod
+	} {
+	    pop
+	} ifelse				%
+    } def
+
+    /destroy { %  --  =>  --
+	RemoveKeyCode
+	/destroy Interest send
+	/destroy super send
+    } def
+
+    /activate { %  event  =>  --
+	/Active? true store
+	pop
+    } def
+
+    /deactivate { %  event  =>  --
+	/Active? false store
+	/StopSecondary self send
+	pop
+    } def
+
+    /active? { %  --  => bool
+	Active?
+    } def
+
+    /cancel { %  event => -
+	/terminateselection ClassSelectUI send
+	/StopSecondary self send
+	/Active? false store
+    } def
+
+    /cancelall { %  - => -
+	FunctionKeys {			% kcode fkey
+	    /Active? false put		% kcode
+	    pop
+	} forall
+    } def
+
+%   Utilities
+
+    /?Activate { %  event  =>  --
+	SendToX? {
+	    /XGotDown? true store
+	    redistributeevent
+	} {
+	    /activate self send
+	} ifelse
+	unblockinputqueue
+    } def
+
+    /?Deactivate { %  event  =>  --
+	Active? {
+	    /deactivate self send		    %  -
+	} {
+	    XGotDown? {
+		redistributeevent		    %  -
+	    } {
+		pop				    %  -
+	    } ifelse
+	} ifelse
+
+	/XGotDown? false store
+	unblockinputqueue
+    } def
+
+    /FunctionKeyInterest { %  -  =>  interest
+	Destination /Cursor eq {growabledict } { null } ifelse
+	ActionDict KeyCode /new ClassInterest send dup begin
+	    /ClientData FunctionKeys def
+	    /Exclusivity true def
+	    /Priority /FunctionKeyPriority ClassInterest send def
+	    /Synchronous true def
+	end
+	dup /addclient GlobalEventMgr send
+    } def
+
+    /InstallKeyCode { %  key  =>  -
+	dup type /integertype ne {			%  key
+	    UserProfile exch 2 copy known {
+		get
+	    } {
+		exch pop
+	    } ifelse
+	    /keyforsymbol ClassKeyboard send
+	    dup null eq { pop nullarray } if
+	} if
+	/KeyCode 1 index store
+	dup isarray? not { [exch] } if			% keysarray
+	{
+	    FunctionKeys 1 index self put
+	    /inhibitrepeat ClassRepeatKeys send
+	} forall
+    } def
+
+    /RemoveKeyCode { % interest => -
+	KeyCode dup isarray? {
+	    { RemoveKeyCode } forall
+	} {
+	    dup /allowrepeat ClassRepeatKeys send
+	    FunctionKeys exch undef
+	} ifelse
+    } def
+
+    /SendToX? { % - => -
+	Destination {
+	    /Focus      {
+		% Note that /XCanvas? is not an acceptable check here
+		% because it would class NeWS canvases created via
+		% newXcanvas as X canvases.
+		%
+		currentinputfocus
+		dup XCanvas? {
+		    % XCanvas? will return if it is an X11 canvas object, but
+		    % it may be a NeWS canvas created via newXcanvas...
+		    %
+		    dup isinstance? {
+			% If it is also an instance, it could be a
+			% NeWS canvas created via newXcanvas so that X11
+			% clients can see it, or an X11 window converted
+			% into an instance for D&D interoperability, or
+			% a framebuffer.
+			%
+			/XClient? exch send
+		    } {
+			% If it is an X canvas, but not an instance, it
+			% must be a real X canvas, controlled by an X client.
+			%
+			pop true
+		    } ifelse
+		} {
+		    % A NeWS canvas, or not a canvas at all
+		    type /canvastype ne
+		} ifelse
+	    }
+	    /Selection  { /PrimarySelection getselection
+			  dup null eq {
+			    pop true
+			  } {
+			    /XSelection? known
+			  } ifelse
+			}
+	    /Cursor	% the shared interest will only match NeWS canvases
+	    /Default    { false }
+	} case
+    } def
+
+classend def    % ClassFunctionKey
+
+% A work around for keys that trigger passive grabs by X window manager.
+% These keys all go to the pointer, so we have to check whether the pointer
+% is over a TNT client before X grabs the key.
+%
+/ClassGrabbedFunctionKeyService ClassInterest []
+classbegin
+
+    /Priority FunctionKeyPriority def
+    /Exclusivity true def
+    /Synchronous true def
+
+    /NewInit { % /keyname /method {modifyproc} => -
+	dup null eq {pop} {/ModifyEvent exch /installmethod self send} ifelse
+	1 dict begin
+	    [exch /HandleGrab] buildinterestsend
+	    /DownTransition exch def
+	currentdict end					% /keyname actiondict
+	exch /keyforsymbol ClassKeyboard send		% actiondict key
+	dup null eq {pop nullarray} if
+	null 3 1 roll /NewInit super send
+	/ClientData growabledict def
+    } def
+
+    % Override via argument to /new if event should be modified before
+    % passing it on to the specified method.  The key-specific method
+    % is run in the LEM, but this part has to be able to run in the GEM.
+    %
+    /ModifyEvent nullproc def % event => event'
+
+    /addclient { % canvas => -
+	ClientData exch soften null put
+    } def
+
+    /removeclient { % canvas => -
+	ClientData exch undef
+    } def
+
+    /HandleGrab { % event /method => -
+	1 index begin XLocation YLocation end	% ev meth x y
+	canvasesunderpoint false exch {		% ev meth bool can
+	    ClientData 1 index known {
+		exch not exit
+	    } {pop} ifelse
+	} forall			% ev meth can true | ev meth false
+	{					% ev meth can
+	    3 -1 roll ModifyEvent 3 1 roll	% ev' meth can
+	    3 copy 3 array astore		% ev' meth can [e' m c]
+	    /eventmgr 3 -1 roll send		% ev' meth [e' m c] emgr
+	    /sendmanager exch send pop pop	% -
+	} {					% ev meth
+	    pop redistributeevent
+	} ifelse
+	unblockinputqueue
+    } def
+classend def
+
+
+%   "Services" are interests in events (or classes of events) which
+%   get translated into calls to client code to handle particular
+%   well-known classes of interaction (Damage, Help, Open/Close, etc.)
+%   Most of them work by sending a DoIt event to the affected canvas.
+%   They are defined in systemdict for easy access from Canvas' /activate
+%   and related methods.  The ones associated with FunctionKey definitions
+%   are created after the independent services.
+
+%   The Reception Service allows a canvas to receive /TransferSelection
+%   events.  Normally, at least any canvas which can get the focus
+%   should be receptible.  This service has enough hair that it needs
+%   its own subclass of Interest.
+
+/ClassReceptionService ClassInterest []
+classbegin
+
+% Class Variables
+
+    %	The Reception service has two interests:
+    %	The Reception interest (in /TransferSelection events)
+    %	is the service itself.
+    %	PreviewInterest is used to control previewing by potential
+    %	recipients during the Drag portion of a Drag & Drop;
+    %	NOTE that its ClientData field is used to cache an array with
+    %	the selection being dragged and the canvas which is currently
+    %	performing Drop-previewing.
+    %
+    /PreviewInterest	    null    def	    % int([/Enter /Exit], [0 1 3 4])
+    /PreviewDragInterest    null    def	    % int([/MouseDragged])
+
+    %	ReceptionClients is the dict of canvases used by both the
+    %	Preview & Reception interests.  Its entries are of the form
+    %		canvas: {same-canvas exch exec}
+    %	This is so that, when an event matches either interest, the
+    %	event is left on the stack unchanged; the executable match on
+    %	Name leaves a proc on top of it; the executable match on Canvas
+    %	pushes the canvas on which it matched on top of that; and then
+    %	the proc is swapped to the top of the stack & executed.
+    %
+    /ReceptionClients	growabledict	def
+
+% Methods
+
+    /NewInit { %  - => -
+	/PreviewInterest	%++%
+	    ReceptionClients		%: Canvas
+	    SubTreeAction		%: Action
+	    2 dict dup begin		%: Name
+		/EnterEvent {
+		    {				%  ev cv
+			1 index /Interest get	%  ev cv int
+			/ClientData get		%  ev cv [sel null]
+			dup 1 3 index put	%  ev cv [sel null]
+			0 get			%  ev cv sel
+			dup null ne {
+			    3 copy /SetDragCursor exch send	%  ev cv sel
+			} if
+			/droppreviewlevel 2 index send /None ne {
+			    2 index /Name /Enter put	%  ev cv sel
+			    exch /SendDropPreview ReceptionService send
+			} {
+			    pop pop pop
+			} ifelse
+		    }
+		}		def
+		/ExitEvent {
+		    {				%  ev cv
+			1 index /Interest get	%  ev cv int
+			/ClientData get		%  ev cv [sel cv']
+			dup 1 null put 0 get	%  ev cv se
+			dup null ne {			%  ev cv se
+			    2 index null /SetDragCursor 3 index send
+			} if
+			/droppreviewlevel 2 index send /None ne {
+			    2 index /Name /Exit put	%  ev cv sel
+			    exch /SendDropPreview ReceptionService send
+			} {
+			    pop pop pop
+			} ifelse
+		    }
+		}		def
+	    end /new ClassInterest send
+	    dup /ClientData 2 array put
+
+	    %	Note:	The following proc will be methodcompiled once
+	    %		when this containing proc is defined, and the
+	    %		translation of `super send' will be for the current
+	    %		context.  But it will be fixed during the second
+	    %		methodcompile caused by the installmethod.
+	    /Unwind {
+		/disarmpreview ReceptionService send
+		/Unwind super send
+	    } /installmethod 3 index send
+	store		    %--%
+
+	/PreviewDragInterest		%++%
+	    ReceptionClients		    %: Canvas
+	    null			    %: Action
+	    2 dict dup begin		    %: Name
+		% REMIND:   If FullScreen goes away, just use /MouseDragged.
+		/MouseDragged {
+		    {				%  ev cv
+			1 index /Interest get	%  ev cv int
+			/ClientData get
+			/ClientData get		%  ev cv [sel null]
+			dup 1 3 index put	%  ev cv [sel null]
+			0 get			%  ev cv sel
+			dup null ne {
+			    3 copy /SetDragCursor exch send	%  ev cv sel
+			} if
+			/droppreviewlevel 2 index send /All eq {
+			    2 index /Name /Motion put	%  ev cv sel
+			    exch /SendDropPreview ReceptionService send %  -
+			} {
+			    pop pop pop
+			} ifelse
+		    }
+		}		def
+		/FSMouseDragged {
+		    {				%  ev cv
+			1 index /Interest get	%  ev cv int
+			/ClientData get
+			/ClientData get		%  ev cv [sel null]
+			dup 1 3 index put	%  ev cv [sel null]
+			0 get			%  ev cv sel
+			dup null ne {
+			    3 copy /SetDragCursor exch send	%  ev cv sel
+			} if
+			/droppreviewlevel 2 index send /All eq {
+			    2 index /Name /Motion put	%  ev cv sel
+			    exch /SendDropPreview ReceptionService send %  -
+			} {
+			    pop pop pop
+			} ifelse
+		    }
+		}		def
+	    end /new ClassInterest send
+	    dup /ClientData PreviewInterest put
+	    /Unwind {
+		/disarmpreview ReceptionService send
+		/Unwind super send
+	    } /installmethod 3 index send
+	store			    %--%
+
+	ReceptionClients null 5 dict dup begin
+	    /TransferSelection {
+		{					% ev can
+		    dup 1 array astore			% ev can [can]
+		    {
+			{ Match } stopped { Unwind } if
+		    } append cvx			% ev can proc
+		    /SendInContext 3 index /Interest get
+		    send
+		}
+	    } def
+	end /NewInit super send
+	% /Synchronous true def
+    } def
+
+
+    % Private
+    %	Send a /DropPreview message to a canvas, in that canvas's LEM
+    %	Note that /DropPreview expects the event and the selection on
+    %	the stack.
+    %
+    %	event  selection  canvas  =>  -
+    /SendDropPreview {	%   event  selection  canvas  =>  -
+	dup null eq {				    %  ev sel nul
+	    % Canvas not known, forget it.
+	    % We could try for canvasesunderpoint where the point is taken
+	    % from the event, but I don't think it is necessary.
+	    pop pop pop				    %  -
+	} {					    %  ev sel can
+	    % Make sure that the event has the canvas in it for
+	    % the SendCanvasHandler
+	    %
+	    2 index /Canvas get null eq {	    %  ev sel can
+		2 index /Canvas 2 index put	    %  ev sel can
+	    } if				    %  ev sel can
+
+	    /DropPreview exch /send cvx		    %  ev sel /DP can send
+	    4 array astore cvx			    %  ev proc
+	    /SendCanvasHandler currentprocess send  %  -
+	} ifelse
+    } def
+
+
+    %	Clean up in case of error in callback.
+    %
+    %   -  =>  -
+    /Unwind {	%   -  =>  -
+	/disarmpreview self send
+	/Unwind super send
+    } def
+
+
+    /destroy { %  - => -
+	ReceptionClients cleanoutdict
+	PreviewInterest /ClientData null put
+	PreviewDragInterest /ClientData null put
+	PreviewInterest /Process null put
+	PreviewDragInterest /Process null put
+	/destroy PreviewInterest send
+	/destroy PreviewDragInterest send
+	/destroy super send
+    } def
+
+    /armpreview {  % selection => -
+	nullevent /activate PreviewInterest send	%  sel
+	nullevent /activate PreviewDragInterest send	%  sel
+
+	% In case the drag didn't start in a Receptable canvas...
+	% The selection will be null if this is being executed in response
+	% to a _SUN_DRAGDROP_PREVIEW ClientMessage from an X11 appplication.
+	%
+	dup null ne {
+	    nullevent null /SetDragCursor 3 index send	%  sel
+	} if
+
+	PreviewInterest /ClientData get			%  sel [? ?]
+	dup 0 3 index put				%  sel [s ?]
+	dup 1 null put					%  sel [s n]
+	% if there's a receptible window under the cursor, start preview
+	null canvasesunderpoint {			%  sel [s n] cv
+	    ReceptionClients 1 index known {		%  sel [s n] cv
+		createevent 4 -1 roll			%  [s n] cv ev sel
+		dup null ne {				%  [s n] cv ev sel
+		    1 index  3 index  /SetDragCursor  3 index send
+		} if					%  [s n] cv ev sel
+		/droppreviewlevel 3 index send /None ne {   %  [s n] cv ev sel
+		    1 index /Name /Enter put
+		    1 index /Canvas 4 index put
+		    2 index /SendDropPreview ReceptionService send %  [s n] cv
+		} {					%  [s n] cv ev sel
+		    pop pop				%  [s n] cv
+		} ifelse				%  [s n] cv
+		1 exch put				%  -
+		null null exit				%  n n
+	    } {						%  sel [s n] cv
+		pop					%  sel [s n]
+	    } ifelse
+	} forall pop pop
+
+	/disarmpreview self /addclient StopService send
+    } def
+
+    /disarmpreview { %  - => -
+	self /removeclient StopService send
+
+	PreviewInterest /ClientData get		%  [sel cv|null]
+	dup 1 get null ne {			%  [s c]
+	    aload createevent 4 -2 roll		%  [s c] nev sel cv
+	    /droppreviewlevel 1 index send /None ne {
+		2 index /Name /Exit put
+		/SendDropPreview ReceptionService send		% [s c]
+	    } {
+		pop pop pop
+	    } ifelse
+	} if					%  [s c]
+	dup 0 null put 1 null put		%
+	/deactivate PreviewInterest send
+	/deactivate PreviewDragInterest send
+	PreviewInterest /Process null put
+	PreviewDragInterest /Process null put
+	null grabcursor
+    } def
+
+
+    % private
+    %	Handle the frobbery necessary to inform X11 clients that the valid
+    %	drop sites have changed.
+    %
+    %	canvas  =>  -
+    /FixDragDropInterests { %	canvas  =>  -
+	% First find the top level window.  For our purposes, we
+	% define that as the closest ancestor which understands the
+	% /FixDragDropInterest method
+	{
+	    dup isobject?					    % can bool
+	    dup {						    % can bool
+		% The things we do to fake a short-circuited and...
+		pop						    % can
+		/FixDragDropInterest /understands? 2 index send	    % can bool
+	    } if {						    % can
+		exit						    % can
+	    } {							    % can
+		/Parent get					    % can|null
+		dup null eq { exit } if				    % can|null
+	    } ifelse						    % can|null
+	} loop							    % can|null
+
+	dup null ne {
+	    /FixDragDropInterest exch send
+	} {
+	    pop
+	} ifelse
+    } def
+
+
+    % Private
+    %	This method willbe invoked once when the first client is added
+    % IIt is used to delay the initialization of some of the X11
+    %	compatability code until a TNT client will actually need it.
+    %
+    %	-  =>  -
+    /FirstClientHook {
+	/X11 3 0 findpackage beginpackage	%++%
+	    {
+		Active? not { nullevent activate } if
+	    } DropInterestService send
+	endpackage				%--%
+
+	/FirstClientHook nullproc store
+    } def
+
+
+
+    /addclient { % canvas => -
+	%   add an entry of the form cv: {cv exch exec} to ReceptionClients
+	dup soften ReceptionClients exch
+	[1 index /exch cvx /exec cvx] cvx put	%  REMIND: can we pack it?
+
+	FirstClientHook
+
+	FixDragDropInterests
+    } def
+
+    /removeclient { % canvas => -
+	dup FixDragDropInterests
+
+	ReceptionClients 1 index undef
+	PreviewInterest /ClientData get		%  cv [sel cv'|null]
+	dup 1 get 3 -1 roll eq {		%  [s c']
+	    1 null put
+	} {
+	    pop
+	} ifelse
+    } def
+
+    % private
+    %	Handle a TransferSelection event.  The Canvas on the stack is the
+    %	canvas with the interest that matched, triggering this execution.
+    %
+    %	The event is of the form:
+    %	    /Action	    dict:	/Source		selection
+    %					/DeleteSource?	bool
+    %					/Destination	canvas
+    %	    /Canvas	    canvas | null
+    %	    /Name	    /TransferSelection
+    %	    ...
+    %
+    %	event  canvas  =>  -
+    /Match { % event canvas => -
+	1 index createevent copy		    %  ev  cv  ev'
+
+	% Disambiguate transfer type into a copy of the event.
+	% ToLocation if event's Canvas is null, otherwise ToCaret
+	% Copy if DeleteSource?, otherwise Move
+	dup /Action get				    %  ev  cv  ev'  sel
+	/DeleteSource? 1 index send {		    %  ev  cv  ev'  sel
+	    1 index /Canvas get null eq		    %  ev  cv  ev'  sel  bool
+	    {/MoveToLocation} {/MoveToCaret} ifelse %  ev  cv  ev'  sel  /MT?
+	} {					    %  ev  cv  ev'  sel
+	    1 index /Canvas get null eq		    %  ev  cv  ev'  sel  bool
+	    {/CopyToLocation} {/CopyToCaret} ifelse %  ev  cv  ev'  sel /CT?
+	} ifelse
+	2 index /Name 3 -1 roll put		    %  ev  cv  ev'  sel
+
+	dup 4 1 roll				    %  ev  sel  cv  ev'  sel
+	/HandleReception 4 -1 roll send		    %  ev  sel  bool
+	/transferinprogress? 2 index send {	    %  ev  sel  bool
+	    pop pop				    %  ev
+	    pop					    %  -
+	} {
+	    % If there is no transfer currently in progress, either the
+	    % event has been rejected (return value = false), or the
+	    % transfer is complete and /endtransfer has already been
+	    % called (return value = true).
+
+	    exch pop				    %  ev  bool
+	    {					    %  ev
+		pop				    %  -
+	    } {					    %  ev
+		% NOTE: This does (correctly) match the same interest
+		% on parent canvases, provided the event being
+		% redistributed does not have an explicit /Canvas
+		% value.  Since we're using an executable match in the
+		% /Canvas dict, the event's original /Canvas value
+		% (null or explicit) is unchanged, which is how we want it.
+
+		redistributeevent		   %  -
+	    } ifelse
+	} ifelse
+
+	unblockinputqueue
+    } def
+
+classend def	    %-%	    ClassReceptionService
+
+%	The Damage Service watches for damage notifications on any canvas
+%	which has declared itself damageable.
+
+/DamageService growabledict null 1 dict dup begin
+    /Damaged {/HandleDamage SendCanvasHandler} def
+end /new ClassInterest send def
+
+%   The Reception Service allows a canvas to receive /TransferSelection
+%   events, which indicate data has been dragged or pasted into that canvas.
+
+/ReceptionService /new ClassReceptionService send def
+
+[DamageService ReceptionService] /addclients GlobalEventMgr send
+
+%    Function keys with associated Services:
+%	Again, Copy, Cut, Find, Front, Help, Open, Paste, Props, Stop, Undo.
+%	Note not all function keys have named services.
+%	NewInit in ClassFunctionKey takes care of adding the interest
+%	to the global manager.
+
+
+%   Again (not OL-specified): send a /HandleAgain event to the focus.
+%
+/AgainService
+    {	dup /HandleAgain /SendMsgToCurrentFocus self send
+	/deactivate super send
+    } null /Focus /AgainKey /new ClassFunctionKey send
+    /Interest get
+def
+
+
+%   Copy: copy primary selection to clipboard.
+%
+/CopyKey
+    { dup /selectioncopy self send /deactivate super send }
+    null /Selection /CopyKey /new ClassFunctionKey send
+def
+
+
+%   Cut: Either delete the primary selection (stashing it
+%   on the clipboard) or move the secondary selection to the
+%   focus, if one was made.
+%
+/CutKey
+    { dup /selectioncut self send /deactivate super send }
+    { /MOVE /StartSecondary self send /activate super send }
+    /Focus /CutKey /new ClassFunctionKey send
+def
+
+
+%   Find (not OL-specified): send a HandleFind event to focus.
+%
+/FindKey
+    { %  event  =>  --
+	dup /terminateselection ClassSelectUI send  %  ev
+	dup dup /Action				    %  ev ev ev /A
+	/SecondaryMade? self send {
+	    /SecondarySelection
+	} {
+	    /PrimarySelection
+	} ifelse getselection put		    %  ev ev
+	/HandleFind /SendMsgToVirtualFocus self send	    %  ev
+	/deactivate super send			    %
+    }
+    { % event => -
+	/FIND /StartSecondary self send
+	/activate super send
+    }
+    /Focus /FindKey /new ClassFunctionKey send
+def
+
+/FindService FindKey /Interest get def
+
+% REMIND: these services are temporarily using ClassGrabbedFunctionKeyService
+% until a better integrated solution can be built.
+%
+%	The Front Service handles the "Front" function key,
+%	dropping a HandleFront event off the cursor
+%
+%/FrontService
+%    { %  event  =>  --
+%	dup dup /Action
+%	/Shift /modifierdown? ClassKeyboard send
+%	{ /Back } { /Front } ifelse put
+%	/HandleFront SendCanvasHandler
+%	/deactivate super send
+%    }
+%    null /Cursor /FrontKey /new ClassFunctionKey send
+%    /Interest get
+%def
+%
+%	The Help Service watches for a key-press that means "Help"
+%	(function key or ^?); it sends a HandleHelp event to the cursor.
+%
+%/HelpService
+%    null
+%    { /HandleHelp SendCanvasHandler /activate super send }
+%    /Cursor /HELPKey /new ClassFunctionKey send
+%    /Interest get
+%def
+%
+%
+%	The Open Service handles the "Open" function key; it
+%	sends a HandleOpen event to the cursor.
+%
+%/OpenService
+%    {	dup dup /Action /Toggle put
+%	/HandleOpen SendCanvasHandler
+%	/deactivate super send
+%    }
+%    null /Cursor /OpenKey /new ClassFunctionKey send
+%    /Interest get
+%def
+
+/FrontService
+    UserProfile /FrontKey /FunctionL5 ?get /HandleFront
+    {   dup /Shift /modifierdown? ClassKeyboard send {/Back} {/Toggle} ifelse
+	/Action exch put
+    }
+    /new ClassGrabbedFunctionKeyService send def
+
+/HelpService
+    /HELPKey /HandleHelp null
+    /new ClassGrabbedFunctionKeyService send def
+
+/OpenService
+    UserProfile /OpenKey /FunctionL7 ?get /HandleOpen
+    {dup /Action /Toggle put}
+    /new ClassGrabbedFunctionKeyService send def
+
+[FrontService HelpService OpenService] /addclients GlobalEventMgr send
+
+%	Paste: Insert either the secondary selection (if one was made)
+%	or the contents of the clipboard.
+%
+/PasteKey
+    { dup /selectionpaste self send /deactivate super send }
+    { /DUPLICATE /StartSecondary self send /activate super send }
+     /Focus /PasteKey /new ClassFunctionKey send
+def
+
+
+%	Props: Send a HandleProps message to the selection.
+%
+/PropsKey
+    { dup /selectionprops self send /deactivate super send }
+    null /Selection /PropsKey /new ClassFunctionKey send
+def
+
+
+%   Undo (not fully OL-specified): send a HandleUndo event to the focus.
+%
+/UndoService
+    {	dup /HandleUndo /SendMsgToCurrentFocus self send
+	/deactivate super send
+    }
+    null /Focus /UndoKey /new ClassFunctionKey send
+    /Interest get
+def
+
+{
+    /SecondaryKeys [ /KeyCode CutKey send
+		     /KeyCode PasteKey send
+		     /KeyCode FindKey send
+		     /KeyCode PropsKey send
+		   ] store
+} ClassFunctionKey send
+
+/resetinput ClassUI /addclient StopService send
+/cancelall ClassFunctionKey /addclient StopService send
+
+%   Used for freezing ClassWindow:
+
+/ClassFreezeInterest ClassInterest []
+classbegin
+
+    /addclient { % canvas => -
+	Canvas
+	exch soften
+	dup {unblockinputqueue /HandleFreeze exch send}
+	aload length 1 add packedarray cvx put
+    } def
+
+    /IsPreChild true def
+    /Exclusivity true def
+
+    /Synchronous true def	% in case we intercept and then redistribute
+				% events slated to match some other Synch int
+classend def
+
+/FreezeService growabledict null null /new ClassFreezeInterest send def
+FreezeService /addclient GlobalEventMgr send

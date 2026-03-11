@@ -1,0 +1,199 @@
+.\" @(#)nismatch.1 1.16 92/09/25 SMI; new for SunOS 5.0
+.TH nismatch 1 "25 Sep 1992"
+.SH NAME
+nismatch, nisgrep \- utilities for searching NIS+ tables
+.SH SYNOPSIS
+.B nismatch
+[
+.B \-AchMoPv
+]
+.I key
+.I tablename
+.br
+.B nismatch
+[
+.B \-AchMoPv
+]
+.IR "colname" "=" "key" ".\|.\|."
+.I tablename
+.br
+.B nismatch
+[
+.B \-AchMoPv
+]
+.I indexedname
+.LP
+.B nisgrep
+[
+.B \-AchMov
+]
+.I keypat
+.I tablename
+.br
+.B nisgrep
+[
+.B \-AchMov
+]
+.IR "colname" "=" "keypat" ".\|.\|."
+.I tablename
+.SH AVAILABILITY
+.LP
+SUNWnisu
+.SH DESCRIPTION
+.IX "nisgrep" "" "\fLnisgrep\fP \(em utility for searching NIS+ tables" 
+.IX "nismatch" "" "\fLnismatch\fP \(em utility for searching NIS+ tables" 
+.IX "NIS+" "utilities for searching NIS+ tables" "" "utilities for searching NIS+ tables \(em \fLnismatch, nisgrep\fP" 
+.LP
+.B nismatch
+and
+.B nisgrep
+can be used to search
+.SM NIS+
+tables.
+The command 
+.B nisgrep
+differs from the
+.B nismatch
+command by its ability to accept regular expressions
+.I keypat
+for the search criteria rather than simple text matches.
+.LP
+In both commands, the parameter 
+.I tablename
+is the
+.SM NIS+
+name of the table to be searched.
+If only one key or key pattern is specified,
+then it is applied to the search of the first column.
+Specific named columns can be searched by using the
+.IR colname = key
+syntax. 
+When multiple columns are searched, only entries that match
+in all columns are returned.
+This is the equivalent of a logical join operation.
+.LP
+Because
+.B nisgrep
+uses a callback function,
+it is not constrained to searching only those columns that are specifically
+made searchable at the time of table creation.
+This makes it
+more flexible, but slower, than
+.BR nismatch .
+.LP
+.B nismatch
+accepts an additional form of search criteria,
+.IR indexedname ,
+a
+.SM NIS+
+indexed name of the form:
+.IP
+.BI "[ " "colname" "=" "value" ", .\|.\|. ]," "tablename"
+.SH OPTIONS
+.TP
+.B \-A
+All data.
+Return the data within the table and all of
+the data in tables in the initial table's concatenation path.
+.TP
+.B \-c
+Print only a count of the number of entries that matched the search criteria.
+.TP
+.B \-h
+Display a header line before the matching entries that contains the names
+of the table's columns
+.TP
+.B \-M
+Master server only.
+Send the lookup to the master server of the named data.
+This guarantees that the most up to date information is seen
+at the possible expense that the master server may be busy.
+.TP
+.BI \-o
+Display the internal representation of the matching
+.SM NIS+
+object(s).
+.TP
+.B \-P
+Follow concatenation path.
+Specify that the lookup should follow the concatenation
+path of a table if the initial search is unsuccessful.
+.TP
+.B \-v
+Verbose. 
+Do not suppress the output of binary data when displaying matching entries.
+Without this option binary data is displayed as the string 
+.BR *B* .
+.br
+.ne 7
+.SH "RETURN VALUES"
+.TP
+0
+Returns 0 when it successfully matches some entries.
+.TP
+1
+Returns 1 when it successfully searches the table and no
+matches are found.
+.TP
+2
+Returns 2 when an error condition occurs. 
+An error message is also printed.
+.SH EXAMPLES
+.LP
+This example searches a table named 
+.B passwd
+in the 
+.B org_dir
+subdirectory of the 
+.B zotz.com.
+domain.
+It returns the entry that has the username of
+.BR skippy .
+In this example, all the work is done at the server side.
+.LP
+.RS
+.B example% nismatch\ name=skippy\ passwd.org_dir.zotz.com.
+.RE
+.br
+.ne 5
+.LP
+This example is similar to the one above except that it uses 
+.B nisgrep
+to find all users in the table named 
+.B passwd
+that are using either
+.BR ksh (1)
+or
+.BR csh (1).
+.LP
+.RS
+.B example% nisgrep\ 'shell=[ck]sh'\ passwd.org_dir.zotz.com.
+.RE
+.SH ENVIRONMENT
+.TP 18
+.SB NIS_PATH
+If this variable is set, and the
+.SM NIS+
+table name is not fully qualified, each directory specified will be searched
+until the table is found (see
+.BR nisdefaults (1)).
+.SH "SEE ALSO"
+.BR niscat (1),
+.BR nisdefaults (1),
+.BR nisls (1),
+.BR nistbladm (1),
+.BR nis_objects (3N)
+.SH DIAGNOSTICS
+.TP
+.B No memory
+An attempt to allocate some memory for the search failed.
+.TP
+.IB "tablename" " is not a table"
+The object with the name \f2tablename\f1 was not a table object.
+.TP
+.B Can't compile regular expression
+The regular expression in \f2keypat\f1 was malformed.
+.TP
+.BI "column not found: " colname
+The column named \f2colname\f1 does not exist in the table named 
+\f2tablename\f1.

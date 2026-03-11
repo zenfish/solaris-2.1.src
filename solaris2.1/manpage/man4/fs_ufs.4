@@ -1,0 +1,182 @@
+.\" @(#)fs_ufs.4 1.20 92/09/18 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.nr X
+.TH fs_ufs 4 "3 Jul 1990"
+.SH NAME
+fs_ufs, inode_ufs \- format of a ufs file system volume
+.SH SYNOPSIS
+\f4#include <sys/param.h>\fP
+.br
+\f4#include <sys/types.h>\fP
+.br
+\f4#include <sys/fs/ufs_fs.h>\fP
+.br
+\f4#include <sys/fs/ufs_inode.h>\fP
+.SH DESCRIPTION
+.IX "file system_ufs" "" "\fLfs_ufs\fP \(em format of ufs file system volume"
+.IX "ufs file system volume" "format" "" "format \(em \fLfs_ufs\fP"
+.LP
+Standard ufs file system storage volumes
+have a common format for certain vital information.
+Every volume is divided into a certain number of blocks.
+The block size is a parameter of the file system.
+Sectors 0 to 15 contain primary and secondary bootstrapping programs.
+.PP
+The actual file system begins at sector 16 with the
+super-block.  The layout of the super-block is defined by the header
+.BR <sys/fs/ufs_fs.h> .
+.PP
+Each disk drive contains some number of file systems.
+A file system consists of a number of cylinder groups.
+Each cylinder group has inodes and data.
+.PP
+A file system is described by its super-block, and by the information
+in the cylinder group blocks.  The super-block is critical
+data and is replicated before each cylinder group block to protect against
+catastrophic loss.  This is done at file system creation time and
+the critical super-block data does not change, so the copies need not
+be referenced.
+.PP
+\f4fs_clean\fP indicates the state of the file system.  
+The \f4FSCLEAN\fP state indicates an undamaged, cleanly unmounted file system.
+The \f4FSACTIVE\fP state indicates a mounted file system that has been updated.
+The \f4FSSTABLE\fP state indicates an idle mounted file system. 
+It is not necessary to run \f4fsck\fP on any unmounted file systems 
+with a state of \f4FSCLEAN\fP or \f4FSSTABLE\fP.
+.BR mount (2)
+will return \f4ENOSPC\fP if a ufs file system
+with a state of \f4FSACTIVE\fP is being mounted for read-write.
+.PP
+To provide additional safeguard, \f4fs_clean\fP could be trusted only if
+\f4fs_state\fP contains a value equal to \f4FSOKAY\fP - \f4fs_time\fP, 
+where \f4FSOKAY\fP is a constant integer.  Otherwise, \f4fs_clean\fP
+is treated as though it contains the value of \f4FSACTIVE\fP.
+.PP
+Addresses stored in inodes are capable of addressing fragments
+of \*(lqblocks.\*(rq
+File system blocks of at most, size \f4MAXBSIZE\fP
+can be optionally broken into 2, 4, or 8 pieces,
+each of which is addressable; these pieces may be \f4DEV_BSIZE\fP
+or some multiple of a \f4DEV_BSIZE\fP unit.
+.PP
+Large files consist exclusively of large data blocks.
+To avoid
+undue wasted disk space, the last data block of a small file is
+allocated only as many fragments of a large block as are
+necessary.
+The file system format retains only a single pointer
+to such a fragment, which is a piece of a single large block that
+has been divided.
+The size of such a fragment is determinable from
+information in the inode, using the \f4blksize(fs, ip, lbn)\fP macro.
+.PP
+The file system records space availability at the fragment level;
+aligned fragments are examined to determine block availability.
+.PP
+.br
+.ne 4 
+The root inode is the root of the file system.
+Inode 0 cannot be used for normal purposes and
+historically, bad blocks were linked to inode 1.
+Thus the root inode is 2 (inode 1 is no longer used for
+this purpose; however numerous dump tapes make this
+assumption, so we are stuck with it).
+The \f2lost+found\fP directory is given the next available
+inode when it is initially created by
+.BR mkfs (1M).
+.PP
+\f4fs_minfree\fP
+gives the minimum acceptable percentage of file system
+blocks which may be free.
+If the freelist drops below this level
+only the super-user may continue to allocate blocks.
+.B fs_minfree
+may be set to 0 if no reserve of free blocks is
+deemed necessary,
+however severe performance degradations will be observed if the
+file system is run at greater than 90% full; thus the default
+value of
+\f4fs_minfree\fP
+is 10%.
+.PP
+Empirically the best trade-off between block fragmentation and
+overall disk utilization at a loading of 90% comes with a
+fragmentation of 8; thus the default fragment size is an eighth
+of the block size.
+.PP
+\f4fs_optim\fP specifies whether the file system should try to minimize the 
+time spent allocating blocks, or if it should attempt to minimize the space
+fragmentation on the disk.  If the value of \f4fs_minfree\fP is less than 10%,
+then the file system defaults to optimizing for space to avoid
+running out of full sized blocks.  If the value of \f4fs_minfree\fP is greater 
+than or equal to 10%, fragmentation is unlikely to be problematical, and
+the file system defaults to optimizing for time.
+.PP
+\f2Cylinder group related\fP
+.IR limits :
+Each cylinder keeps track of the availability of blocks at different
+rotational positions, so that sequential blocks can be laid out
+with minimum rotational latency. \f4fs_nrpos\fP
+is the number of rotational
+positions which are distinguished.
+With the default \f4fs_nrpos\fP 
+of 8, the resolution of the
+summary information is 2ms for a typical 3600 rpm drive.
+.PP
+\f4fs_rotdelay\fP gives the minimum number of milliseconds to initiate
+another disk transfer on the same cylinder.  It is used in
+determining the rotationally optimal layout for disk blocks
+within a file; the default value for \f4fs_rotdelay\fP
+varies from drive to drive (see 
+.BR tunefs (1M)).
+.PP
+\f4fs_maxcontig\fP
+gives the maximum number of blocks, belonging to one file, that will be
+allocated contiguously before inserting a rotational delay.
+.PP
+Each file system has a statically allocated number of inodes.
+An inode is allocated for each \f4NBPI\fP bytes of disk space.
+The inode allocation strategy is extremely conservative.
+.PP
+\f4MINBSIZE\fP is the smallest allowable block size.
+With a \f4MINBSIZE\fP of 4096 it is possible to create files of size
+2^32 with only two levels of indirection. \f4MINBSIZE\fP
+must be large enough to hold a cylinder group block,
+thus changes to \f4(struct cg)\fP must keep its size within
+\f4MINBSIZE\fP.
+Note: super-blocks are never more than size \f4SBSIZE\fP.
+.PP
+The path name on which the file system is mounted is maintained
+in \f4fs_fsmnt\fP. \f4MAXMNTLEN\fP defines the amount of space allocated in
+the super-block for this name.
+.PP
+.br
+.ne 4
+The limit on the amount of summary information per file system
+is defined by \f4MAXCSBUFS\fP.
+It is currently parameterized for a
+maximum of two million cylinders.
+.PP
+Per cylinder group information is summarized in blocks allocated
+from the first cylinder group's data blocks.
+These blocks are read in from \f4fs_csaddr\fP (size
+\f4fs_cssize\fP)
+in addition to the super-block.
+.PP
+Note: \f4sizeof (struct csum)\fP must be a power of two in order for
+the \f4fs_cs\fP macro to work.
+.PP
+The inode is the focus of all file activity in the
+file system.
+There is a unique inode allocated
+for each active file,
+each current directory, each mounted-on file,
+text file, and the root.
+An inode is \*(lqnamed\*(rq by its device/i-number pair.
+For further information, see the header
+.BR <sys/fs/ufs_inode.h> .
+.SH SEE ALSO
+.BR fsck_ufs (1M),
+.BR mkfs_ufs (1M),
+.BR mount (2)

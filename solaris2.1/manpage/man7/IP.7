@@ -1,0 +1,403 @@
+.\" @(#)ip.7 1.29 92/09/21 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.nr X
+.TH ip 7 "3 Jul 1990"
+.SH NAME
+ip, IP \- Internet Protocol
+.SH SYNOPSIS
+.nf
+.ft 3
+#include <sys/socket.h>
+#include <netinet/in.h>
+.ft 1
+.LP
+\f4s = socket(\s-1AF_INET\s0, \s-1SOCK_RAW\s0, proto);\f1
+.LP
+\f4t = t_open ("/dev/rawip", \s-1O_RDWR\s0);\f1
+.fi
+.SH DESCRIPTION
+.IX  "ip" ""  "\fLip\fP \(em Internet Protocol"  ""  PAGE START
+.IX  "Internet Protocol" "" "Internet Protocol \(em \fLip\fP" "" PAGE START
+.LP
+.SM IP
+is the internetwork datagram delivery protocol that is central
+to the Internet protocol family.
+Programs may use
+.SM IP
+through higher-level protocols
+such as the Transmission Control Protocol (\s-1TCP\s0) or the User Datagram
+Protocol (\s-1UDP\s0),
+or may interface directly to IP.
+See
+.BR tcp (7)
+and
+.BR udp (7).
+Direct access may be via the socket interface
+(using a \(lqraw socket\(rq) or
+the Transport Level Interface
+(\s-1TLI\s0).
+The protocol options defined in the
+.SM IP
+specification may be set
+in outgoing datagrams.
+.LP
+The
+.SM STREAMS
+driver
+\f4/dev/rawip\f1
+is the
+.SM TLI
+transport provider that provides
+raw access to
+.SM IP\s0.
+.LP
+Raw
+.SM IP
+sockets are connectionless and are normally used
+with the
+\f4sendto(\|)\f1
+and
+\f4recvfrom(\|)\f1
+calls,
+((see
+.BR send (3N)
+and
+.BR recv (3N))
+although the
+.BR connect (3N)
+call may also be used to fix the destination for future datagrams
+(in which case the
+.BR read (2)
+or
+.BR recv (3N)
+and
+.BR write (2)
+or
+.BR send (3N)
+calls may be used).
+If
+.B proto
+is 
+\f4IPPROTO_RAW\f1, or
+\f4IPPROTO_IGMP\f1
+the application is expected to include a complete 
+.SM IP
+header when sending.
+Otherwise, that protocol number will be set in outgoing
+datagrams and used to filter incoming datagrams and an
+.SM IP
+header will be generated and prepended to each outgoing datagram.
+In either case received datagrams are returned with the
+.SM IP
+header and options intact.
+.LP
+The socket options supported at the 
+.SM IP
+level are:
+.TP 25
+.B IP_OPTIONS
+.SM IP
+options for outgoing datagrams.
+This socket option may be used to set
+.SM IP
+options to be included in each outgoing datagram.
+.SM IP
+options to be sent are set with
+.B setsockopt(\|)
+(see
+.BR getsockopt (3N)).
+The
+.BR getsockopt (3N)
+call returns the
+.SM IP
+options set in the last
+.B setsockopt(\|)
+call.
+.SM IP
+options on received datagrams are visible to user programs only
+using raw
+.SM IP
+sockets.  The format of
+.SM IP
+options given in
+.B setsockopt(\|)
+matches those defined in the
+.SM IP
+specification with one exception:
+the list of addresses for the source routing options
+must include the first-hop gateway at the beginning of the
+list of gateways.
+The first-hop gateway address will be extracted from the option
+list and the size adjusted accordingly before use.
+.SM IP
+options may be used with any socket type in the Internet family.
+.TP
+.B IP_ADD_MEMBERSHIP
+Join a multicast group.
+.TP
+.B IP_DROP_MEMBERSHIP
+Leave a multicast group.
+.LP
+These options take a 
+.B struct ip_mreq
+as the parameter.
+The structure contains a multicast address which
+has to be set to the
+.B CLASS-D
+.SM IP
+multicast address, and an interface address. Normally
+the interface address is set to
+.B INADDR_ANY
+which causes the kernel to choose 
+the interface to join on.
+.TP 25
+.B IP_MULTICAST_IF
+The outgoing interface for multicast packets.
+This option takes a 
+.B struct in_addr
+as an argument and it selects that interface for outgoing 
+.SM IP 
+multicast packets. If the address specified is 
+.B INADDR_ANY
+it will use the unicast routing table to select 
+the outgoing interface (which is the default behavior.)
+.TP
+.B IP_MULTICAST_TTL
+Time to live for multicast datagrams.
+This option takes an unsigned character as an argument.
+Its value is the TTL that
+.SM IP
+will use on outgoing multicast datagrams.
+The default is 1.
+.TP
+.B IP_MULTICAST_LOOP
+Loopback for multicast datagrams.
+Normally multicast datagrams are delivered 
+to members on the sending host. 
+Setting the unsigned character argument to 0 will cause 
+the opposite behavior.
+.LP
+The multicast socket options can be used with any datagram 
+socket type in the Internet family.
+.LP
+At the socket level, the socket option
+.B SO_DONTROUTE
+may be applied.
+This option forces datagrams being sent 
+to bypass routing and forwarding by forcing the 
+.SM IP 
+Time To Live field to 1 
+(meaning that the packet will not be forwarded bu routers). 
+.LP
+Raw
+.SM IP
+datagrams can also be sent and received 
+using the
+.SM TLI
+connectionless primitives.
+.LP
+Datagrams flow through the
+.SM IP
+layer in two directions:
+from the network 
+.I up
+to user processes and from user
+processes
+.I down
+to the network.
+Using this orientation,
+.SM IP
+is layered
+.I above
+the network interface drivers and
+.I below
+the transport protocols such as
+.SM UDP
+and
+.SM TCP\s0.
+The Internet Control Message Protocol (\s-1ICMP\s0) is logically
+a part of
+.SM IP\s0.  See
+.BR icmp (7).
+.LP
+IP provides for a checksum of the header part, but not the data
+part of the datagram.
+The checksum value is computed and set in the process of sending
+datagrams and checked when receiving datagrams.
+.LP
+.SM IP
+options in received datagrams are processed in the
+.SM IP
+layer
+according to the protocol specification.
+Currently recognized
+.SM IP
+options include:
+security,
+loose source and record route (\s-1LSRR\s0),
+strict source and record route (\s-1SSRR\s0),
+record route, and
+internet timestamp.
+.LP
+The
+.SM IP
+layer will normally act as a router 
+(forwarding datagrams that are not addressed to it etc) 
+when the machine has two or more interfaces that are up. 
+This behavior can be overridden by using 
+.BR ndd (1M)
+to to set the 
+.B /dev/ip
+variable 
+.BR ip_forwarding . 
+The value 0 means do not forward, 
+1 means forward and 
+2 gives you the default behavior of forwarding 
+when there are two or more "up" interfaces.
+.LP
+The
+.SM IP
+layer will send an
+.SM ICMP
+message back to the source host in many
+cases when it receives a datagram that can not be handled.
+A \(lqtime exceeded\(rq
+.SM ICMP
+message will be sent if the \(lqtime to live\(rq
+field in the
+.SM IP
+header drops to zero in the process of forwarding a datagram.
+A \(lqdestination unreachable\(rq message will be sent if a datagram can not
+be forwarded because there is no route to the final destination,
+or if it can not be fragmented.
+If the datagram is addressed to the local host
+but is destined for a protocol that is not supported or a port
+that is not in use,
+a destination unreachable message will also be sent.
+The
+.SM IP
+layer may send an
+.SM ICMP
+\(lqsource quench\(rq message if it is
+receiving datagrams too quickly.
+.SM ICMP
+messages are only sent for the first fragment of a fragmented
+datagram and are never returned in response to errors in other
+.SM ICMP
+messages.
+.LP
+The
+.SM IP
+layer supports fragmentation and reassembly.
+Datagrams are fragmented on output if the datagram is larger than the
+maximum transmission unit (\s-1MTU\s0) of the network interface.
+Fragments of received datagrams are dropped from the reassembly queues
+if the complete datagram is not reconstructed within a short time period.
+.LP
+Errors in sending discovered at the network interface driver layer
+are passed by
+.SM IP
+back up to the user process.
+.SH SEE ALSO
+.BR ndd (1M),
+.BR read (2),
+.BR write (2),
+.BR connect (3N),
+.BR getsockopt (3N),
+.BR recv (3N),
+.BR send (3N),
+.BR routing (4),
+.BR icmp (7),
+.BR if_tcp (7),
+.BR inet (7)
+.BR tcp (7),
+.BR udp (7)
+.LP
+Postel, Jon,
+\f2Internet Protocol - \s-1DARPA\s0 Internet Program Protocol\f1
+\f2Specification\f1,
+.SM RFC
+791, Network Information Center,
+.SM SRI
+International, Menlo Park, Calif.,
+September 1981.
+.br
+.ne 8
+.SH DIAGNOSTICS
+A socket operation may fail with one of the following errors returned:
+.TP 20
+\f4EACCES\f1
+A 
+.SM IP
+broadcast destination address was specified 
+and the caller was not the privileged user.
+.TP
+\f4EISCONN\f1
+An attempt was made to establish a connection on a socket which
+already had one, or to send a datagram with the destination
+address specified and the socket was already connected.
+.TP
+\f4EMSGSIZE\f1
+An attempt was made to send a datagram that was
+too large for an interface,
+but was not allowed to be fragmented (such as broadcasts).
+.TP
+\f4ENETUNREACH\f1
+An attempt was made to establish a connection or send a datagram,
+where there was no matching entry in the routing table,
+or if an
+.SM ICMP
+\(lqdestination unreachable\(rq message was received.
+.TP
+\f4ENOTCONN\f1
+A datagrem was sent, but no destination address was specified,
+and the socket had not been connected.
+.TP
+\f4ENOBUFS\f1
+The system ran out of memory for
+fragmentation buffers or other internal data structure.
+.TP
+\f4EADDRNOTAVAIL\f1
+An attempt was made to create a
+socket with a local address that did not match any network interface,
+or an
+.SM IP
+broadcast destination address was specified
+and the network interface does not support broadcast.
+.LP
+.br
+.ne 7
+.SH ERRORS
+The following errors
+may occur when setting or getting
+.SM IP
+options:
+.TP 15
+\f4EINVAL\f1
+An unknown socket option name was given.
+.TP
+\f4EINVAL\f1
+The
+.SM IP
+option field was improperly formed;
+an option field was shorter than the minimum value
+or longer than the option buffer provided.
+.SH NOTES
+.LP
+Raw sockets should receive
+.SM ICMP
+error packets relating to the protocol;
+currently such packets are simply discarded.
+.LP
+Users of higher-level protocols such as
+.SM TCP
+and
+.SM UDP
+should be able to
+see received
+.SM IP
+options.
+.IX  "ip"  ""  "\fLip\fP \(em Internet Protocol"  ""  PAGE END
+.IX  "Internet Protocol" "" "Internet Protocol \(em \fLip\fP" "" PAGE END
+

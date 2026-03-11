@@ -1,0 +1,122 @@
+.\" @(#)ddi_copyin.9f 1.2 92/09/30 SMI; new for 5.1
+.TH ddi_copyin 9F "29 Sep 1992"
+.SH NAME
+ddi_copyin \- copy data to a driver buffer
+.SH SYNOPSIS
+.nf
+.ft 4
+#include <sys/types.h>
+#include <sys/ddi.h>
+#include <sys/sunddi.h>
+.ft 1
+.fi
+.LP
+.BI "int ddi_copyin(caddr_t " buf ", caddr_t " driverbuf ,
+.BI "size_t " cn ,
+.if n .ti +5n
+.BI "int " flags );
+.SH ARGUMENTS
+.TP 10
+.I "buf"
+Source address from which data is transferred.
+.TP
+.I "driverbuf"
+Driver destination address to which data is transferred.
+.TP
+.I "cn"
+Number of bytes transferred.
+.TP
+.I "flags"
+Set of flag bits that provide address space information about
+.IR buf .
+.SH "INTERFACE LEVEL"
+.LP
+Sun hardware specific (SunDDI).
+.SH DESCRIPTION
+.IX "driver buffers" "copy data" "" "copy data\(em \fLcopyin\fP"
+.LP
+This routine is designed for use in driver
+.BR ioctl (9E)
+routines for drivers that support layered ioctls.
+.BR ddi_copyin (\|)
+copies data from a source address to a
+driver buffer.  The driver developer must ensure that adequate space is
+allocated for the destination address.
+.LP
+The
+.I flags
+argument is used to determine the address space information about
+.IR buf .
+If the
+.SM FKIOCTL
+flag is set, this indicates that
+.I buf
+is a kernel address, and 
+.BR ddi_copyin (\|)
+behaves like
+.BR bcopy (9F).
+Otherwise 
+.I buf
+is interpreted as a user buffer address, and
+.BR ddi_copyin (\|)
+behaves like
+.BR copyin (9F).
+.LP
+Addresses that are word-aligned are moved most efficiently.  However,
+the driver developer is not obliged to ensure alignment.  This
+function automatically finds the most efficient move according to
+address alignment.
+.SH "RETURN VALUES"
+.LP
+.BR ddi_copyin (\|)
+returns
+.BR 0 ,
+indicating
+a successful copy.
+It returns
+.B \-1
+if one of the following occurs:
+.LP
+.RS
+.TP 3
+\(bu
+paging fault; the driver tried to access a page of memory for which it
+did not have read or write access
+.TP
+\(bu
+invalid user area or stack area
+.TP
+\(bu
+invalid address that would have resulted in data being copied into the user
+block
+.RE
+.LP
+If a
+.B \-1
+is returned to the caller,
+driver entry point routines should return
+.SM EFAULT\s0.
+.SH "CONTEXT"
+.LP
+.BR ddi_copyin (\|)
+can be called from user context only.
+.SH SEE ALSO
+.BR ioctl (9E),
+.BR bcopy (9F),
+.BR copyin (9F),
+.BR copyout (9F),
+.BR ddi_copyout (9F),
+.BR uiomove (9F)
+.LP
+.TZ DRIVER
+.SH NOTES
+.LP
+The value of the
+.I flags
+argument to
+.BR ddi_copyin (\|)
+should be passed through directly from the
+.I mode
+argument of
+.BR ioctl (\|)
+untranslated.

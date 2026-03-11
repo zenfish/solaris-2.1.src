@@ -1,0 +1,86 @@
+#
+# @(#)Makefile.sun 23.1 90/03/22 
+#
+# Copyright (c) 1988 by Sun Microsystems, Inc.
+#
+
+# Global macro definitions
+DEFAULTNEWSHOME=/usr/NeWS
+DESTDIR=
+INSDIR=${DESTDIR}${DEFAULTNEWSHOME}
+OPT=-O
+FONTDIR=${INSDIR}/fonts
+
+FONTFILES= \
+	Btn10.afb    CrrBO14.afb  HlvBO12.afb  TmsB18.afb   TmsI38.afb \
+	Btn12.afb    CrrBO16.afb  HlvBO14.afb  TmsB24.afb   TmsI43.afb \
+	Btn18.afb    CrrBO18.afb  HlvBO18.afb  TmsB25.afb   TmsI47.afb \
+	Btn30.afb    CrrBO24.afb  HlvBO24.afb  TmsB27.afb   TmsI53.afb \
+	Btn35.afb    CrrBO32.afb  HlvBO32.afb  TmsB30.afb   TmsI57.afb \
+	Btn9.afb     CrrO.afm     HlvM32.afb   TmsB32.afb   TmsI67.afb \
+	Crl11.afb    CrrO10.afb   HlvO.afm     TmsB34.afb   TmsI86.afb \
+	Crr.afm      CrrO12.afb   HlvO10.afb   TmsB39.afb   TmsR.afm \
+	Crr1.afb     CrrO14.afb   HlvO12.afb   TmsB44.afb   TmsR10.afb \
+	Crr10.afb    CrrO16.afb   HlvO14.afb   TmsB49.afb   TmsR12.afb \
+	Crr12.afb    CrrO18.afb   HlvO18.afb   TmsB54.afb   TmsR14.afb \
+	Crr14.afb    CrrO24.afb   HlvO24.afb   TmsB59.afb   TmsR16.afb \
+	Crr16.afb    CrrO32.afb   HlvO32.afb   TmsB69.afb   TmsR18.afb \
+	Crr18.afb    Hlv.afm      Scn11.afb    TmsB89.afb   TmsR19.afb \
+	Crr24.afb    Hlv10.afb    Scn13.afb    TmsBI.afm    TmsR20.afb \
+	Crr32.afb    Hlv12.afb    Scn15.afb    TmsBI10.afb  TmsR23.afb \
+	Crr6.afb     Hlv14.afb    Scn7.afb     TmsBI12.afb  TmsR24.afb \
+	Crr7.afb     Hlv18.afb    ScnB13.afb   TmsBI14.afb  TmsR26.afb \
+	Crr8.afb     Hlv24.afb    ScnB15.afb   TmsBI18.afb  TmsR28.afb \
+	Crr9.afb     Hlv32.afb    Smb.afm      TmsBI24.afb  TmsR31.afb \
+	CrrB.afm     Hlv7.afb     Smb10.afb    TmsBI32.afb  TmsR32.afb \
+	CrrB10.afb   Hlv9.afb     Smb12.afb    TmsI.afm     TmsR36.afb \
+	CrrB12.afb   HlvB.afm     Smb14.afb    TmsI10.afb   TmsR41.afb \
+	CrrB14.afb   HlvB10.afb   Smb18.afb    TmsI12.afb   TmsR46.afb \
+	CrrB16.afb   HlvB12.afb   Smb24.afb    TmsI14.afb   TmsR51.afb \
+	CrrB18.afb   HlvB14.afb   Smb32.afb    TmsI18.afb   TmsR56.afb \
+	CrrB24.afb   HlvB18.afb   SmbM32.afb   TmsI24.afb   TmsR62.afb \
+	CrrB32.afb   HlvB24.afb   TmsB.afm     TmsI26.afb   TmsR72.afb \
+	CrrBO.afm    HlvB32.afb   TmsB10.afb   TmsI29.afb   TmsR9.afb \
+	CrrBO10.afb  HlvBO.afm    TmsB12.afb   TmsI32.afb   TmsR92.afb \
+	CrrBO12.afb  HlvBO10.afb  TmsB14.afb   TmsI33.afb   \
+	Kanji16.afb  Kanji24.afb
+
+
+all: afonts
+
+afonts: ${FONTFILES}
+
+../bldfamily: ../bldfamily.c
+	cd ..;make OPT='${OPT}' bldfamily
+
+../dumpfont: ../dumpfont.c
+	cd ..;make OPT='${OPT}' dumpfont
+
+${FONTDIR}:
+	-mkdir ${FONTDIR}
+
+install: afonts ../bldfamily ../dumpfont ${FONTDIR}
+	../dumpfont -d${FONTDIR}  ${FONTFILES}
+	-../bldfamily -d${FONTDIR}
+
+# the Kanji sources are split up because SCCS can't handle
+# files with more that 100000 lines
+Kanji16.afb: Kanji16a.prt Kanji16b.prt
+	cat >Kanji16.afb Kanji16a.prt Kanji16b.prt
+Kanji24.afb: Kanji24a.prt Kanji24b.prt Kanji24c.prt
+	cat >Kanji24.afb Kanji24a.prt Kanji24b.prt Kanji24c.prt
+
+clean:
+	rm -f Kanji*.afb
+
+
+.SUFFIXES:  .afb .afb~ .afm .afm~ .prt .prt~
+.afb~.afb:
+	${GET} -G$*.afb $<
+
+.afm~.afm:
+	${GET} -G$*.afm $<
+
+.prt~.prt:
+	${GET} -G$*.prt $<
+

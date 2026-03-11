@@ -1,0 +1,325 @@
+#ident @(#)Command	1.2 92/02/01
+
+#
+# Copyright (c) 1987 by Sun Microsystems, Inc.
+#
+
+#
+#	Template used to build and install commands
+#
+
+# Macro names that are
+# assumed to be predefined	Where defined
+# ------------------------	-------------
+#	COMMAND			Makefile
+#	SOURCES			Makefile
+#	HEADERS			Makefile
+#	OBJECTS			Makefile
+#	LIBRARIES		Makefile
+#	LIBDLS			Makefile	libs used with dlopen()
+#
+#	DIR.*			config/Compiler/*
+#	INSTALL.directory	Master.cfg - via Makefile
+
+# Macros defined in this file are of the form "l.CMD.mumble"
+# and are used ONLY within this file.
+
+##########	Public targets			##########
+
+all::			optimized
+install::		installoptimized
+
+##########      Database Queries                ##########
+
+default::		$${l.CMD.get_cmd.build:sh}
+installdefault::	$${l.CMD.get_cmd.install:sh}
+
+##########	Semi-public Command targets	##########
+optimized::		$${l.CMD.opt_name}
+debug::			$${l.CMD.debug_name}
+gprof::			$${l.CMD.gprof_name}
+
+lint::			$${l.CMD.lint_name}
+
+installoptimized::	$${l.CMD.opt_install_name}
+installdebug::		$${l.CMD.debug_install_name}
+installgprof::		$${l.CMD.gprof_install_name}
+
+##########	SunPro Make support routines	##########
+#
+l.CMD.commonGBTflags = -f ${CONFIG.DB} \
+			  -n ${COMMAND} \
+			  -S ${SOURCEDIR} \
+			  -O ${DIR.targetarch}
+l.CMD.get_cmd.build	=${db_lookup.build} ${l.CMD.commonGBTflags}
+l.CMD.get_cmd.install	=${l.CMD.get_cmd.build} -P install
+l.CMD.get_libs.link	=${db_lookup.link}   ${l.CMD.commonGBTflags}
+l.CMD.get_libs.lint	=${db_lookup.lint}   ${l.CMD.commonGBTflags}
+l.CMD.get_libs.depend	=${db_lookup.depend} ${l.CMD.commonGBTflags}
+#
+##########
+
+##########	Rules for building Optimized commands	##########
+
+# Assume the COMMAND is called foo, the following are "typical" values:
+# l.CMD.opt_base_name	= foo
+# l.CMD.opt_name	= Obj/foo
+# l.CMD.opt_install_name= .../proto/bin/foo
+# l.CMD.opt_objects	= Obj/optimized/foo.o Obj/optimized/bar.o ...
+# l.CMD.opt_libs.link	= .../lib/Obj/libX11.a ... /usr/lib/libc.a ...
+# l.CMD.opt_libs.depend = .../lib/Obj/libX11.a ...
+
+l.CMD.opt_base_name	= ${COMMAND:%=%}
+l.CMD.opt_name		= ${l.CMD.opt_base_name:%=${DIR.targetarch}/%}
+l.CMD.opt_install_name	= ${l.CMD.opt_base_name:%=${INSTALL.directory}/%}
+l.CMD.opt_objects	= ${OBJECTS:%=${DIR.optimized}/%}
+l.CMD.opt_libs.link	= ${l.CMD.get_libs.link}  -d optimized -- ${LIBRARIES}
+l.CMD.opt_libs.depend 	= ${l.CMD.get_libs.depend} -d optimized -- ${LIBRARIES}
+
+
+${DIR.optimized}/%.o: ${DIR.optimized} %.c
+	${CC} ${CPPFLAGS.optimized} ${CPPFLAGS} ${CFLAGS} ${CFLAGS.optimized} -c -o $@ $<
+
+${DIR.optimized}/%.o: ${DIR.optimized} %.cc
+	${COMPILE.cc} ${CPPFLAGS.optimized} ${CFLAGS.optimized} -o $@ $<
+
+${l.CMD.opt_name}:: ${GBT}
+${l.CMD.opt_name}:: ${OWVersionFile}
+${l.CMD.opt_name}:: ${DIR.optimized}
+${l.CMD.opt_name}:: ${l.CMD.opt_libs.depend:sh} 
+${l.CMD.opt_name}:: $${l.CMD.opt_objects}
+#	Output for log file
+	@${ECHO} "$(CC) $(CFLAGS) ${CFLAGS.optimized} -o $@"
+	@for obj in . ${l.CMD.opt_objects} ; do \
+		if [ "x$$obj" != "x." ]; then \
+		    ${ECHO} "	$$obj"; \
+		fi; \
+	done
+	@${ECHO} "	${LDFLAGS}"
+	@for lib in . ${l.CMD.opt_libs.link:sh} ; do \
+		if [ "x$$lib" != "x." ]; then \
+		    ${ECHO} "	$$lib"; \
+		fi; \
+	done
+	@${ECHO} "	${DYNAMIC} ${SYSLIBS} ${STDSYSLIBS}"
+#	Real work starts here, quietly
+	@$(CC) $(CFLAGS) ${CFLAGS.optimized} \
+		-o $@ \
+		${l.CMD.opt_objects} \
+		$(LDFLAGS) \
+		${l.CMD.opt_libs.link:sh} \
+		${DYNAMIC} ${SYSLIBS} ${STDSYSLIBS}
+#	ELF binaries have a comment section.
+#	This is populated with #idents from the src files...
+#	we delete the contents and replace it with a version string
+#	The version string is of the form:
+#	   <name of executable> <Version of OW it is part of> <date of build>
+	@if [ "${OBJECT_FORMAT}" = "ELF" ] ; then \
+		${ECHO} "Adding version string......"; \
+		mcs -d ${l.CMD.opt_name} ; \
+		mcs -d ${l.CMD.opt_name} ; \
+		mcs -a "${COMMAND} `cat ${OWVersionFile}` `date +'%e %B %Y'`" \
+			${l.CMD.opt_name} ; \
+		mcs -p ${l.CMD.opt_name} ; \
+		if [ "x${SVR4-REORDER}" != "x" ] ; then \
+			${ECHO} "IS THIS THE CORRECT WAY TO REORDER THINGS?"; \
+			{MAKE} ${SVR4-REORDER} ; \
+		fi; \
+	fi
+
+${l.CMD.opt_install_name} : ${INSTALL.directory} ${l.CMD.opt_name}
+	@if [ "x${INSTALL.directory}" = "x" ] ; then \
+		: ; \
+	elif [ "x${INSTALL.directory}" = "x." ] ; then \
+		: ; \
+	else \
+		if [ ! -d ${INSTALL.directory} ] ; then \
+			${DINSTALL} ${INSTALL.directory}; \
+		fi ;\
+		${ECHO} ${l.CMD.opt_name} "	=>" ${INSTALL.directory} ; \
+		${BINSTALL} ${l.CMD.opt_name} ${INSTALL.directory} ; \
+	fi
+
+
+##########	Rules for building Debug commands	##########
+
+l.CMD.debug_base_name	= ${COMMAND:%=%-debug}
+l.CMD.debug_name	= ${l.CMD.debug_base_name:%=${DIR.targetarch}/%}
+l.CMD.debug_install_name	= ${l.CMD.debug_base_name:%=${INSTALL.directory}/%}
+l.CMD.debug_objects	= ${OBJECTS:%=${DIR.debug}/%}
+l.CMD.debug_libs.link	= ${l.CMD.get_libs.link}   -d debug -- \
+							${LIBRARIES} ${LIBDLS}
+l.CMD.debug_libs.depend	= ${l.CMD.get_libs.depend} -d debug -- \
+							${LIBRARIES} ${LIBDLS}
+
+${DIR.debug}/%.o: ${DIR.debug} %.c
+	${CC} ${CPPFLAGS.debug} ${CPPFLAGS} ${CFLAGS} ${CFLAGS.debug} -c -o $@ $<
+
+${DIR.debug}/%.o: ${DIR.debug} %.cc
+	${COMPILE.cc} ${CPPFLAGS.debug} ${CFLAGS.debug} -o $@ $<
+
+${l.CMD.debug_name}:: ${GBT}
+${l.CMD.debug_name}:: ${DIR.debug}
+${l.CMD.debug_name}:: ${l.CMD.debug_libs.depend:sh}
+${l.CMD.debug_name}:: $${l.CMD.debug_objects}
+	${LINK.c} -o $@  ${l.CMD.debug_objects} ${l.CMD.debug_libs.link:sh} \
+	${SYSLIBS} ${STDSYSLIBS}
+
+${l.CMD.debug_install_name} : ${INSTALL.directory} ${l.CMD.debug_name}
+	@if [ "x${INSTALL.directory}" = "x" ] ; then \
+		: ; \
+	elif [ "x${INSTALL.directory}" = "x." ] ; then \
+		: ; \
+	else \
+		if [ ! -d ${INSTALL.directory} ] ; then \
+			${DINSTALL} ${INSTALL.directory}; \
+		fi; \
+		${ECHO} ${l.CMD.debug_name} "	=>" ${INSTALL.directory} ; \
+		${BINSTALL} ${l.CMD.debug_name} ${INSTALL.directory} ; \
+	fi
+
+
+##########	Rules for building Profiled commands	##########
+
+l.CMD.gprof_base_name	= ${COMMAND:%=%-gprof}
+l.CMD.gprof_name	= ${l.CMD.gprof_base_name:%=${DIR.targetarch}/%}
+l.CMD.gprof_install_name= ${l.CMD.gprof_base_name:%=${INSTALL.directory}/%}
+l.CMD.gprof_objects	= ${OBJECTS:%=${DIR.gprof}/%}
+l.CMD.gprof_libs.link	= ${l.CMD.get_libs.link}  -d gprof -- \
+							${LIBRARIES} ${LIBDLS}
+l.CMD.gprof_libs.depend	= ${l.CMD.get_libs.depend} -d gprof -- \
+							${LIBRARIES} ${LIBDLS}
+
+${DIR.gprof}/%.o: ${DIR.gprof} %.c
+	${CC} ${CPPFLAGS.gprof} ${CPPFLAGS} ${CFLAGS} ${CFLAGS.gprof} -c -o $@ $<
+
+${DIR.gprof}/%.o: ${DIR.gprof} %.cc
+	${COMPILE.cc} ${CPPFLAGS.gprof} ${CFLAGS.gprof} -o $@ $<
+
+# For the server on SVR4, we use special start-up files, crti.o, gcrt1.o and 
+# crtn.o which live in bin/xnews/xnews/GprofFiles, and therefore the
+# conditional below.
+
+${l.CMD.gprof_name}:: ${GBT}
+${l.CMD.gprof_name}:: ${DIR.gprof}
+${l.CMD.gprof_name}:: ${l.CMD.gprof_libs.depend:sh}
+${l.CMD.gprof_name}:: $${l.CMD.gprof_objects}
+	@if [ "${OBJECT_FORMAT}" = "ELF" -a "${COMMAND}" = "xnews" ] ; then \
+	    ${ECHO} "Linking gprof server" ; \
+	    (cd GprofFiles; ${MAKE}) ; \
+	    ${LINK.c} -Y S,${SOURCEDIR}/bin/xnews/xnews/GprofFiles \
+                ${f.GPROF} -o $@ \
+		${l.CMD.gprof_objects} \
+		${l.CMD.gprof_libs.link:sh} \
+		${SYSLIBS} ${STDSYSLIBS} ; \
+	else \
+	    ${LINK.c} ${f.GPROF} -o $@ \
+		${l.CMD.gprof_objects} \
+		${l.CMD.gprof_libs.link:sh} \
+		${SYSLIBS} ${STDSYSLIBS} ; \
+	fi
+
+
+${l.CMD.gprof_install_name} : ${INSTALL.directory} ${l.CMD.gprof_name}
+	@if [ "x${INSTALL.directory}" = "x" ] ; then \
+		: ; \
+	elif [ "x${INSTALL.directory}" = "x." ] ; then \
+		: ; \
+	else \
+		if [ ! -d ${INSTALL.directory} ] ; then \
+			${DINSTALL} ${INSTALL.directory}; \
+		fi ;\
+		${ECHO} ${l.CMD.gprof_name} "	=>" ${INSTALL.directory} ; \
+		${BINSTALL} ${l.CMD.gprof_name} ${INSTALL.directory} ; \
+	fi
+
+##########	Rules for Linting commands	##########
+
+l.CMD.lint_base_name	= ${COMMAND:%=%.cmd.lo}
+l.CMD.lint_name		= ${l.CMD.lint_base_name:%=${DIR.lint}/%}
+l.CMD.libs.lint.local	=${l.CMD.get_libs.lint} -d optimized -- ${LIBRARIES}
+l.CMD.libs.lint.all  	=${l.CMD.libs.lint.local} ${SYSLIBS}
+l.CMD.lint_sources   	= ${SOURCES:%.c=${DIR.lint}/%.ln}
+
+${DIR.lint}/%.ln: ${DIR.lint} %.c
+	-@${LINT.c} -u ${ln.flag} $< -o $@ > ${@:.ln=.lo} 2>&1
+	@if [ -s ${@:.ln=.lo} ] ; then \
+		${ECHO} "Warning: $< has problems passing lint."; \
+		${ECHO} "        See" `pwd`/${@:.ln=.lo} ; \
+	else \
+		${RM} ${@:.ln=.lo} ; \
+	fi
+
+${l.CMD.lint_name}:: ${l.CMD.libs.lint.local:sh}
+${l.CMD.lint_name}:: ${l.CMD.lint_sources}
+	${LINT.c} ${l.CMD.lint_sources} ${l.CMD.libs.lint.all:sh} > \
+					${DIR.lint}/${COMMAND}.cmd.lo 2>&1
+	@if [ -s ${DIR.lint}/${COMMAND}.cmd.lo ] ; then \
+		${ECHO} "Warning: ${COMMAND} has problems passing lint."; \
+		${ECHO} "        See" `pwd`/${DIR.lint}/${COMMAND}.cmd.lo ; \
+	else \
+		${RM} ${DIR.lint}/${COMMAND}.cmd.lo ; \
+	fi
+
+# This may be inapropriate ...
+%.ln:	${DIR.lint}/%.ln
+
+##########	Misc Make Stuff		##########
+
+# See the Common file for info about these macros
+#
+
+.PRECIOUS: ${l.CMD.opt_name} ${l.CMD.debug_name} ${l.CMD.gprof_name}
+
+##########	Makefile Sanity Checks	##########
+
+huh::
+	@${ECHO} "Command:	Database Defaults for ${COMMAND}"
+	@${ECHO} "   .   :	  Build:   ${l.CMD.get_cmd.build:sh}"
+	@${ECHO} "   .   :	  Install: ${l.CMD.get_cmd.install:sh}"
+
+checkmakefile::
+	@${ECHO} "Command:	Libs linked with= ${l.CMD.opt_libs.link:sh}"
+	@${ECHO} "   .   :	Libs depended on= ${l.CMD.opt_libs.depend:sh}"
+	@${ECHO} "   .   :	Building     ${l.CMD.opt_name}"
+	@${ECHO} "   .   :	  DB lookup= ${l.CMD.get_cmd.build:sh}"
+	@${ECHO} "   .   :	Installing   ${l.CMD.opt_install_name}"
+	@${ECHO} "   .   :	  DB lookup= ${l.CMD.get_cmd.install:sh}"
+
+##########	User Extentions		##########
+
+include ${RULESET.userstuff}
+
+#
+#	Start of Swet/Hindsight
+#
+
+#
+#	Preconditions
+#		COMMAND			# from local Makefile
+#		SOURCES
+#		HEADERS
+#		HINDSIGHT_environ_lm	# from ${SOURCEDIR}/config/OS/SunOS41
+#		HINDSIGHT_environ
+#	Exports:
+# 		analyzecmd
+#	Defines:
+#		.ana
+#	Modifies:
+#		.PRECIOUS
+#
+
+HINDSIGHT.macrofile	= ${COMMAND}.z 
+COMMAND.analyze		= ${ANALYZE.dir}/${COMMAND}.ana
+
+${COMMAND.analyze}: 	${HINDSIGHT.setup} ${HEADERS} ${SOURCES}
+	(eval ${HINDSIGHT_environ_lm}; ${ANALYZER.c} -o $@ ${SOURCES})
+
+analyzecmd:		${COMMAND.analyze}
+
+.PRECIOUS:	${COMMAND.analyze}
+
+#
+#	End of Swet/Hindsight
+#
+

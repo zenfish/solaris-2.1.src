@@ -1,0 +1,535 @@
+.\"
+.\" @(#)rep	1.2 8/9/90
+.\"
+.\" 	rep - datum representation
+.\"
+.bp
+.NH 
+Internal Datum Representation
+.\"
+.LP
+Datums are represented by information stored hierarchically in 
+data structures.
+Core information is at the root
+of the structure, followed by information specific to 
+ascending server layers.
+.\"
+.NH 2
+Data Structure Declarations
+.LP
+There are two data
+structures at the Core level: an \fLentity\fR and a \fLref\fR.
+All counted datums have \fLentity\fR fields 
+at the root of their associated data structures.
+All uncounted datums have \fLref\fR fields at the root
+of their associated data structures.
+In addition, the \fLref\fR data structure is used like a pointer
+to reference all types of datums in the system.
+Alone, a \fLref\fR references a counted datum.
+As part of an object on a process' execution stack, it
+can reference a
+counted datum or just be part of an uncounted datum.
+.LP
+Both \fLentity\fR and \fLref\fR structures contain a type field
+that identifies the associated datum since one or the other is
+at the root of any datum's data structure.  
+When a \fLref\fR is referencing a counted datum, the
+type field in each match: \fLref.type == entity.type\fR.
+The duplication of information in this case is used to
+perform consistency checking in the code and reduces memory
+access in some places.
+.LP
+Information contained in these Core data structures must 
+be directly accessible at any system level for performance,
+i.e., accessing a field directly, not through one or moree
+data structures.
+Some types are represented internally as subsets of another 
+type, but the superset cannot contain two \fLentity\fR or
+\fLref\fR structures or force access to Core information
+through one or more structure names.
+For these reasons, \fL#define\fR is used to define the set of
+data fields that make up the Core data structures.
+.LP
+For example: If the following declarations were true,
+.sp
+.nf
+\fLstruct super {
+	int field1;
+	int field2;
+	...
+};
+.sp
+struct subclass1 {			struct subclass2 {
+	struct super hdr;			struct subclass1 sub1;
+	int subfield1;				int subfield2;
+	...							...
+} *sub1;						} *sub2;\fR
+.sp
+.fi
+The following would be used to access fields in the \fLsuper\fR
+structure:
+.sp
+.in +.5i
+.nf
+\fLsub1->hdr.field1;
+sub2->sub1.hdr.field1;\fR
+.fi
+.in -.5i
+.sp
+The use of \fL#define\fR, converts the above to:
+.sp
+.nf
+\fL#define super_fields	\e
+	int field1;		\e
+	int field2;		\e
+	...
+.sp
+struct super {
+	super_fields
+};
+.sp
+#define sub1_fields	\e
+	super_fields		\e
+	int subfield1;	\e
+	...
+.sp
+struct subclass1 {
+	sub1_fields
+} *sub1;
+.sp
+struct subclass2 {
+	subclass1_fields
+	int subfield2;
+	...
+} *sub2;\fR
+.fi
+.sp
+And access would be as follows:
+.sp
+.in +.5i
+.nf
+\fLsub1->field1;
+sub2->field1;\fR
+.fi
+.in -.5i
+.LP
+The use of \fL#define\fR, while not 
+strictly conventional, prevents having to reference core information
+through a substructure and ensures that information can
+be structured hierarchically instead of duplicating information.
+.NH 2 
+\fLentity\fR and \fLref\fR Definitions
+.LP
+.IP \fLstruct\ entity\fR 17
+Provides eight bytes of header information about a counted datum.
+.sp .5
+Bitfields are utilized to consume less space.
+The lengths and
+arrangement of the fields were chosen to achieve
+a total of 64 bits with easy access to the fields most often used.
+Any change to these fields that affects size or 
+arrangement will have far-reaching effects on the server code.
+.sp .5
+Instance dictionaries and the readable/writeable bits are not
+manipulated at the Core system layer.  They exist in the Core
+data structure in order to be available to all datums.
+.DS L
+.TS
+;
+l s l l
+l l l l.
+#define ENTITY_FIELDS \e
+	enum type	type:6;	/* Type of associated datum. */ \e
+	unsigned	instancedict:24;	/* If set, pointer offset to*/ \e
+			* optional dictonary. */ \e
+	unsigned	readable:1;	/* If true, entity is readable. */ \e
+	unsigned	writeable:1;	/* If true, entity is writeable. */ \e
+	unsigned	refcount:16;	/* Total # of references on entity. */ \e
+	unsigned	softcount:16;	/* # of soft references to entity */
+.TE
+.DE
+.\"
+.sp
+.nf
+\fL
+struct entity {
+	ENTITY_FIELDS
+};\fR
+.fi
+.\"
+.sp
+The \fLcpp\fR output results in:
+.sp
+.DS L
+.TS
+;
+l s l l
+l l l l.
+struct entity {
+	enum type	type:6;	/* Type of associated datum. */
+	unsigned	instancedict:24;	/* If set, pointer offset to*/
+			* optional dictonary. */
+	unsigned	readable:1;	/* If true, entity is readable. */
+	unsigned	writeable:1;	/* If true, entity is writeable. */
+	unsigned	refcount:16;	/* Total # of references on entity. */
+	unsigned	softcount:16;	/* # of soft references to entity */
+};
+.TE
+.DE
+.\"
+.sp .5
+Therefore, an \fLentity\fR structure defined in some function is accessed
+as expected:
+.sp
+.in +.5i
+\fLstruct entity myent;
+.sp .5
+myent.type = xn_canvas_type;\fR
+.in -.5i
+.\"
+.sp
+All the data structures used to represent counted datums 
+embed \fLENTITY_FIELDS\fR
+as the first set of information in the data structure.
+.sp .5
+.\"
+.IP \fLstruct\ ref\fR
+Provides four (4) bytes of information about a reference to a datum.
+.sp .5
+The size and arrangement of the
+\fLref\fR fields were chosen to result in a total 
+of 32 bits and ensure easy access to type and offset information.
+Changes to this information will have 
+far-reaching effects on the server code.
+.sp .5
+A size of 32 bits is very important since the \fLref\fR is used
+as a pointer substitute: it is passed through the system instead
+of pointer.
+More than four bytes of information is stored in the \fLref\fR
+by packing the data.
+.sp .5
+Note that the offset field is not a literal offset value.  It
+is merely a packed address, compressed to keep the size of the
+\fLref\fR to four bytes.  The offset is converted into an address
+by stripping off the first six and last 2 bits and casting the
+result to an address of an \fLentity\fR.
+.\"
+.DS L
+.TS
+;
+l s l l
+l l l l.
+#define REF_FIELDS \e
+	enum type	type:6;	/* Type of the referenced datum. */ \e
+	unsigned	offset:24;	/* If set, pointer offset to optional \e
+			* entity. */ \e
+	unsigned	executable:1;	/* If true, PostScript object being \e
+			* referenced is executable.  Here for \e
+			* compactness. */ \e
+	unsigned	soft:1;	/* If true,this reference is soft. */
+.TE
+.DE
+.\"
+.DS L
+.TS
+;
+l s 
+l l.
+struct ref {
+	REF_FIELDS
+};
+.TE
+.DE
+.\"
+.sp .5
+The \fLref\fR structure and \fLREF_FIELDS\fR definition are used in
+the same manner as the \fLentity\fR.  The only other data structure 
+that embeds the \fLREF_FIELDS\fR definition is the data structure
+used to represent uncounted datums, discussed in the following
+section.
+.\"
+.NH 2
+Uncounted Datums
+.\"
+.LP
+Datums that are not reference-counted are represented
+by a Nucleus \fLstruct object\fR.
+A Nucleus \fLstruct object\fR is eight bytes.  The
+first four bytes contain the \fLref\fR fields, and the second four
+are a union of information specific to the types represented by the
+\fLobject\fR data structure. 
+Since datums of these types have no associated \fLentity\fR,
+the \fLentity\fR offset value is NULL.
+.LP
+A \fLstruct object\fR is also used to represent
+the datums on the interpreter execution stack.  A 
+\fLstruct object\fR used in this manner \fImay\fR have a valid
+\fLentity\fR offset value if it references a shared datum.
+.\"
+.DS L
+.TS
+;
+l s l
+l l l.
+struct object {
+	REF_FIELDS	/* reference information */
+	union {
+	fract fixed;	/* type == fixed_type, boolean_type */
+	float real;	/*      == real_type */
+	...
+	} value;
+};
+.TE
+.DE
+.\"
+.NH 2
+Counted Datums
+.\"
+.LP
+Datums that are reference-counted contain \fLentity\fR fields at 
+the root of their associated data structures.  Because of
+this, these datums are also referred to as "entitied" datums.
+A reference to a counted datum, in the form of a
+\fLref\fR, provides a system handle to the datum.
+.LP
+Counted datums are associated with a particular layer of the
+system.  
+Some are completely represented in that one layer, and others are
+represented across multiple layers.
+The following table depicts the hierarchy of
+counted datum types.  Each node in the table is implemented internally by
+a unique data structure.  Multi-level datums are shown as being linked
+between layers.
+.\"
+.DS L
+.TS
+center box;
+lw(.5i) sw(.15i) sw(.02i) sw(.05i) lw(.75i) lw(.75i) sw(.1i) lw(.75i)
+c c c c l l c l.
+.sp .5
+Core	\*(Cs	Nucleus	\*(Sd
+.sp .5
+_
+.sp .75
+		|	_	colormap
+.sp .75
+		|	_	cs_font
+.sp .75
+		|	_	cs_fontfamily
+.sp .75
+		|	_	cs_gc	_	_	x_gc
+.sp .75
+	 	|	_	cs_transfers
+.sp .75
+		|	_	cursor
+.sp .75
+		|	_	orphan_canvas	_	_	xn_canvas
+.sp .75
+		|	_	psfont
+.sp .75
+		|	_	visual
+.sp .75
+entity	_	|	_	_	process
+.sp .75
+		|	_	_	dictionary
+.sp .75
+		|	_	_	array
+.sp .75
+		|	_	_	packedarray
+.sp .75
+		|	_	_	cmapentry
+.sp .75
+		|	_	_	environ
+.sp .75
+		|	_	_	event
+.sp .75
+		|	_	_	file
+.sp .75
+		|	_	_	monitor
+.sp .75
+		|	_	_	opaque
+.sp .75
+		|	_	_	shape
+.sp .75
+		|	_	_	string
+.sp .75
+		|	_	_	vm
+.sp .75
+.TE
+.DE
+.\"
+.NH 3
+Single-Level Datum Representation
+.\"
+.LP
+Most single-level Nucleus datums are represented
+by a Nucleus \fLcorpus\fR data structure which contains 
+\fLentity\fR fields followed by a union.  The union contains 
+information specific to the types represented by the \fLcorpus\fR.
+Other single-level datums are represented by unique
+data structures that contain \fLentity\fR fields at their root.
+Refer to the server include files (\fL*.h\fR) for specific
+examples.
+.\"
+.NH 3
+Multi-Level Datum Representation
+.\"
+.LP
+Multi-level datums are used to avoid duplicating information.
+Some types are used by more than one
+layer in the system.  But because information specific to a
+layer cannot be processed by code at another layer, it is
+necessary to represent the data in layers.
+Multi-level datums are represented by unique data structures.
+The data structures are layered: lower level types are subsets of the 
+higher level counterpart types.   This layering is achieved by
+defining fields and data structures in the same way 
+the \fLentity\fR and \fLref\fR information is defined.
+.\"
+.NH 4
+Graphics Contexts
+.\"
+.LP
+There are two kinds of graphics contexts:
+a \*(Cs GC and an X GC.  A \*(Cs GC is used by \*(Cs and
+Nucleus code.  An X GC is used by X code.
+.LP
+The implementation of the \*(Cs and X GCs is as two different
+datum types.
+A \*(Cs graphics context is represented by a \*(Cs data structure that 
+contains \fLentity\fR fields and information about the \*(Cs graphics context.  
+An X graphics context is represented by a data structure that  
+contains the \*(Cs graphics context fields, followed by fields
+specific to an X graphics context.
+Layering the information in this manner 
+means: there is one set of \fLentity\fR fields per datum; X
+code does not have to know what information is specific to
+X and what is used by \*(Cs; and X code can pass its
+GCs to \*(Cs for processing at that level.
+.LP
+\fINOTE: In an X GC, the reference to the canvas is uncounted.\fR
+.\"
+.DS L
+.TS
+;
+l s l
+l l l.
+#define CS_GC_FIELDS \e
+	ENTITY_FIELDS	/* header and ref information */ \e
+	REF canvas;	/* Our canvas. */ \e
+	...	
+.TE
+.DE
+.\"
+.DS L
+.TS
+;
+l s
+l l.
+struct graphics_context {
+	CS_GC_FIELDS
+};
+.TE
+.DE
+.\"
+.DS L
+.TS
+;
+l s
+l l.
+struct X_GC {
+	CS_GC_FIELDS
+	X information
+};
+.TE
+.DE
+.\"
+.NH 4
+Canvases
+.\"
+.LP
+Canvases are another multi-level datum.  
+There are three kinds
+of canvases: a \*(Cs orphan canvas, a \*(Cs rooted canvas, and an
+\*(Sd canvas used at the Nucleus level and higher.  Each has a
+data structure specific to it.  An orphan canvas contains
+basic canvas information
+(e.g., shape, colormap, width, height, etc.).  A rooted canvas 
+contains the orphan fields
+and information about the canvas hierarchy (e.g., parent and
+child references).  An \*(Sd canvas contains the rooted canvas fields 
+and system information (e.g., interest list).
+.LP
+The implementation of the three kinds of canvases is as
+\fItwo\fR datum types: only the orphan and the \*(Sd canvases are
+represented in the type enumeration.  Structurally, the \*(Cs rooted
+canvas embeds the \*(Cs orphan canvas fields.  The \*(Sd canvas embeds the
+\*(Cs rooted canvas fields.  Fields are embedded instead of structures 
+for the same reasons cited above for graphics contexts.
+Separate structures for the three kinds of canvases are
+necessary in the code because the rooted canvas contains \*(Cs 
+information not
+found in the orphan canvas and not accessible above \*(Cs.
+.LP
+The general rules of datum management still apply:
+X code
+can request creation of an orphan canvas (as an X pixmap) and
+use the returned \fLref\fR as its handle to it.
+\*(Cs code also creates and uses orphans.  Nucleus, \*(Nw and
+X code can create \*(Sd canvases (for \*(Nw canvases and 
+X windows), also using a \fLref\fR
+as the handle to the created datum.
+.LP
+Two distinctions involving canvases are necessary in the code.
+\*(Cs code must be able to distinguish
+between an orphan and a rooted canvas.  X code must be
+able to distinguish between an X pixmap and an X window.  Both
+distinctions can be made using the two type names: 
+.br
+.in +1i
+.sp .5
+orphan_canvas_type vs. xn_canvas_type.  
+.in -1i
+.sp .5
+Orphan vs. \*(Sd canvas indicates to \*(Cs whether 
+the \fLref\fR in question
+corresponds to an orphan or rooted canvas and indicates to X 
+whether a \fLref\fR corresponds 
+to an X pixmap or an X window (the former is represented by an 
+orphan and the latter by
+an \*(Sd canvas).
+.\"
+.DS L
+.TS
+;
+l s
+l l.
+#define ORPHAN_FIELDS\e
+	ENTITY_FIELDS\e
+	orphan canvas information
+.TE
+.DE
+.\"
+.DS L
+.TS
+;
+l s
+l l.
+#define ROOTED_FIELDS\e
+	ORPHAN_FIELDS\e
+	rooted canvas information
+.TE
+.DE
+.\"
+.DS L
+.TS
+;
+l s
+l l.
+struct xn_canvas {
+	ROOTED_FIELDS
+	\*(Sd-specific canvas information
+};
+.TE
+.DE
+.\"

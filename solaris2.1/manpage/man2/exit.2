@@ -1,0 +1,105 @@
+.\" @(#)exit.2 1.22 92/05/21 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.nr X
+.TH exit 2 "29 Jul 1991"
+.SH NAME
+exit, _exit \- terminate process
+.SH SYNOPSIS
+.LP
+.B
+#include <unistd.h>
+.LP
+.BI "void _exit(int " "status" );
+.SH DESCRIPTION
+.IX "exit" "" "\fLexit\fP \(em terminate process"
+.IX "terminate process" "exit" "" "\(em \fLexit\fP"
+.IX "processes" "terminate" "" "terminate \(em \fLexit\fP"
+.B _exit(\|)
+terminates the calling process with the following consequences:
+.IP
+All of the file descriptors
+(and thing built on top of file descriptors)
+open in the calling process are closed.
+.IP
+A \f4SIGCHLD\fP signal is sent to the calling process's parent process.
+.IP
+If the parent process of the calling process has not specified the
+\f4SA_NOCLDWAIT\fP flag (see
+.BR sigaction (2)),
+the calling process is transformed into a \*(lqzombie process.\*(rq
+A zombie process
+is a process that only occupies a slot in the process table.
+It has no other space allocated either in user or kernel space.
+The process table slot that it occupies is partially overlaid with
+time accounting information
+(see
+\f4<sys/proc.h>\fP)
+to be used by the
+\f4times\fP function.
+.IP
+The parent process
+.SM ID
+of all of the calling process's existing
+child processes  and zombie processes is set to 1.
+This means the initialization process (see
+.BR intro (2))
+inherits each of these processes.
+.IP
+Each attached shared memory segment is detached and the value of
+\f4shm_nattach\f1
+in the data structure associated with its shared memory identifier
+is decremented by 1.
+.IP
+For each semaphore for which the calling process has set a \f4semadj\fP value (see
+.BR semop (2)),
+that \f4semadj\fP value is added to the \f4semval\fP of the specified semaphore.
+.IP
+If the process has process, text or data locks, an
+.I unlock
+is performed (see
+.BR plock (2)).
+.IP
+An accounting record is written on the accounting file if the system's 
+accounting routine is enabled (see
+.BR acct (2)).
+.IP
+Process locks, text locks, data locks, and other memory locks
+are not inherited by the child (see
+.BR plock (2)
+and
+.BR memcntl (3)).
+.IP
+If the process is a controlling process,
+\f4SIGHUP\f1
+is sent to the foreground process group of its controlling terminal and
+its controlling terminal is deallocated.
+.IP
+If the calling process has any stopped children whose process group
+will be orphaned when the calling process exits, or if the calling
+process is a member of
+a process group that will be orphaned when the calling process exits,
+that process group will be sent
+\f4SIGHUP\f1
+and
+\f4SIGCONT\f1
+signals.
+.br
+.ne 7
+.SH "SEE ALSO"
+.BR intro (2),
+.BR acct (2),
+.BR plock (2),
+.BR semop (2),
+.BR sigaction (2),
+.BR signal (2),
+.BR times (2),
+.BR wait (2),
+.BR atexit (3C),
+.BR exit (3C)
+.SH NOTES
+See
+.BR signal (2)
+\s-1NOTES\s0.
+.\"	@(#)exit.2	6.2 of 9/6/83
+.\"	.Ee

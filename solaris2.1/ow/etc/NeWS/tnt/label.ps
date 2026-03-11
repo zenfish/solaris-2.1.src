@@ -1,0 +1,127 @@
+% Copyright (c) 1990, Sun Microsystems, Inc.  RESTRICTED RIGHTS LEGEND:
+% Use, duplication, or disclosure by the Government is subject to
+% restrictions as set forth in subparagraph (c)(1)(ii) of the Rights in
+% Technical Data and Computer Software clause at DFARS 52.227-7013 and
+% in similar clauses in the FAR and NASA FAR Supplement.
+%
+%      @(#) label.ps 1.26 92/08/26
+%
+%
+
+/ClassLabel ClassRegion [/Label]
+classbegin
+    /TextFont	{BeginLocale locale_EmphasisFont EndLocale} def
+
+    /Valid?	true def % we're always valid; don't promote the flag!
+
+    /NewInit { % displayitem parent
+	/NewInit super send
+	/Label exch def
+    } def
+
+    % Note: override use of Width & Height.
+    /size { % - => w h
+	/Width promoted? {
+	    Width Height
+	} {
+	    /minsize self send
+	} ifelse
+    } def
+
+    % public
+    %	minsize and preferred size == size of label's display item
+    /minsize {	%   -  =>  w  h
+	currentfont
+	TextFont setfont
+	/Label load DisplayItemSize
+	3 -1 roll setfont
+    } def
+
+    /SelfSize {/size self send} def
+
+    /setvisualstate { % state => -
+	/setvisualstate super send
+	VisualState /Active eq {
+	    /paint self send
+	} {
+	    gsave Parent setcanvas
+		BackgroundColor setcolor /bbox self send StippleRect
+	    grestore
+	} ifelse
+    } def
+
+    /Paint { % - => -
+	0 0 moveto TextFont setfont ForegroundColor setcolor
+	/Label load DisplayItemPaint
+	VisualState /Active ne {
+	    BackgroundColor setcolor 0 0 /size self send StippleRect
+	} if
+    } def
+
+    /setvalue { % displayitem => -
+	gsave
+	/setdrawable self send
+	0 0 /size self send rectpath
+	BackgroundColor setcolor fill
+	grestore
+	% Now install us:
+	/Label exch def
+	/paint self send
+    } def
+
+    /value { % - => displayitem
+	/Label load
+    } def
+
+    /invalidate { % - => -
+	/invalidate super send
+	/Width unpromote
+	/Height unpromote
+    } def
+
+IncludeDemos? {
+    /demo { % - => window instance
+    growabledict begin
+	/panel /Absolute framebuffer /new ClassPanel send def
+	/BeginLocale panel send
+
+	/Lab1 (Simple:) /tnt dgettext framebuffer /new ClassLabel send def
+	/Lab1 Lab1 [0 70] /addclient panel send
+
+	/Lab2 [(Red:) /tnt dgettext /Helvetica-Bold findfont 18 scalefont
+	       false printermatchfont 1 0 0 rgbcolor]
+	    framebuffer /new ClassLabel send def
+	/Lab2 Lab2 [70 70] /addclient panel send
+
+	/Lab3 40 22 1 [] {<
+	    FF00000003 FF7FFFFFFB FF5FFFFFFB FF7FFFFFFB FF00000003 FF6F7FFEFB
+	    FF6F7FFEFB FF6F7FFEFB FF6971FEFB FF697FFEFB 3F6F7FFEF7 0F6F7FFEEF
+	    C300000018 F03FFFFFC0 FC3F8000C7 FFBFFFFFDF FFBF8000DF FFBFFFFFDF
+	    FFBF8000DF FFBFFFFFDF FF8000001F FFE7FFFCFF
+	>} buildimage framebuffer /new ClassLabel send def
+	/Lab3 Lab3 [0 0] /addclient panel send
+
+	/Lab4 [{20 20 DisplayItemRect} 0 0 1 rgbcolor]
+	    framebuffer /new ClassLabel send def
+	/Lab4 Lab4 [70 0] /addclient panel send
+
+	/win panel framebuffer /new ClassBaseWindow send def
+	20 20 20 20 /setgaps win send
+	/Footer? false /setattribute win send
+
+	ClassName (% Demo) /tnt dgettext sprintf
+	dup /setlabel win send
+	dup /seticonlabel win send
+	/new ClassEventMgr send
+	dup /ProcessName 4 -1 roll put
+	/place win send
+	/activate win send
+	/map win send
+	/EndLocale panel send
+
+	win [Lab1 Lab2 Lab3 Lab4]
+    end
+    } def
+} if
+classend def
+

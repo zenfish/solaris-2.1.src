@@ -1,0 +1,167 @@
+/*-
+ * multivis.doc - Mechanism for GetImage across Multiple Visuals
+ *
+ * @(#)multivis.doc 1.1 90/11/19
+ *
+ * Copyright (c) 1989,90 by Sun Microsystems, Inc.
+ *
+ * Permission to use, copy, modify, and distribute this software and its
+ * documentation for any purpose and without fee is hereby granted,
+ * provided that the above copyright notice appear in all copies and that
+ * both that copyright notice and this permission notice appear in
+ * supporting documentation.
+ *
+ * This file is provided AS IS with no warranties of any kind.	The author
+ * shall have no liability with respect to the infringement of copyrights,
+ * trade secrets or any patents by this file or any part thereof.  In no
+ * event will the author be liable for any lost revenue or profits or
+ * other special, indirect and consequential damages.
+ *
+ * Comments and additions should be sent to the author:
+ *
+ *		       milind@Eng.Sun.COM
+ *
+ *		       Milind M. Pansare
+ *		       MS 14-01
+ *		       Windows and Graphics Group
+ *		       Sun Microsystems, Inc.
+ *		       2550 Garcia Ave
+ *		       Mountain View, CA  94043
+ *
+ * Revision History:
+ * 11-15-90 Written
+ */
+
+	GetImage on a region that contains Multiple Visuals
+
+The X11 protocol definition for GetImage has this to say:
+"Also undefined are the returned contents of visible regions
+of inferiors of different depth than the specified window."
+
+The primary objective of a screen-dump (eg. xwd, snapshot) or
+a pixel-examination (eg. xmag) client is to get the color
+information (the RGB values) corresponding to all pixel positions
+in the requested rectangle of the screen. The mechanism for
+doing this over Xlib could be as simple as an XGetImage, followed
+by an XQueryColor(s). However, the problem is compounded if there
+exist windows in the requested rectangle that differ in depth, Visual
+or colormap. These issues have been explored in a paper by
+Lemke and Rosenthal (1) where a simple solution is presented, using
+the painters algortithm. The algorithm offered has the disadvantage
+of being too inefficient for actual use. 
+
+This article describes an algorithm that is both simple, and efficient
+enough to be used in real clients. The sample code is in multivis.c 
+and a programming example in xmag.c
+The code concentrates on issues of mechanism, rather than policy,
+and completely sidetracks the issues of Visual selection for
+redisplay of the dumped screen image. The emphasis is on the
+GetImage mechanism alone.
+
+A detailed description of the algorithm follows, and this 
+description should also serve as a guide to using the sample
+implementation, which we shall call mvLib.
+
+1. Given a 'requested rectangle' on the screen.
+
+2. Walk the window heirarchy, and compose a list of all windows on the
+   screen that:
+	- Are viewable.
+	- Have a non-zero intersection with the requested rectangle.
+   This is an ordered list of windows, back to front in stacking order.
+
+3. Determine if a simple GetImage on the root is possible. If either
+   the depth, visual, or colormap of any window in our list differs,
+   then a simple GetImage is ruled out.
+
+4. Create a memory Image into which we will composite the image from
+   various windows.
+
+5. Walk the list of windows Front to Back.
+   Maintain a label for each pixel position, that reflects if
+   valid color information for that pixel position has been
+   successfully fetched. If a pixelposition has been fetched,
+   it is said to be labeled, else UnLabeled.
+
+   While (there are unlabeled pixels && there are more windows)
+      Get this window's colormap.
+      GetImage the intersection of that window & requested rectangle.
+      For (each pixel position in the returned image)
+	If (this pixel position is UnLabeled)
+	  Get the RGB by indexing the pixel value into the colormap.
+	  Mark it as Labeled.
+
+6. End.
+
+Corresponding to each of the steps above, is a public
+routine in mvLib.
+
+1. mvInit()
+2. mvWalkTree()
+3. mvIsMultiVis()
+4. mvCreatImg()
+5. mvDoWindowsFrontToBack()
+6. mvReset()
+
+In addition to these routines, the indexing of pixel values into
+the colormap is handled by mvFindColorInColormap().
+
+Note that the sample mvLib does implement policy in the choice
+of the memory Image data structure. For a pixel-examination kind
+of client such as xmag, both the RGB and the pixel value at each
+pixel position are required to be maintained in the memory Image.
+As both these are maintained, xmag can query the RGB value
+during a post-processing run, where it creates an XImage
+from the memory Image. The extra data space required to
+store the pixel value & the color (xmag actually stores the
+pixel value, and a pointer to the colormap for each pixel position)
+is not an issue for xmag, as the requested rectangle is usually as
+small as 64x64. 
+
+However, it is an issue for screen dump clients, which do not
+care for the pixel value, but care only about the color.
+Such clients should tweak the Img structure in mvLib, and
+maintain only RGB value for each pixel position. In this case,
+mvFindColorInColormap needs to be tweaked to reflect this fact, and
+may be invoked directly in step 5. above, instead of in a post-processing
+phase. In any case, screen dump clients are very likely to cause
+an explosion of data space if they attempt a GetImage on the
+entire screen. This is especially true for 'deeper' framebuffers, such
+as for example, the 24 bit RasterOps framebuffer. It may be best to
+do do some internal buffering in this case, and dump chunks of
+the screen at a time.
+
+As mentioned earlier, the sample implementation does not
+touch upon the problem of visual selection for redisplaying the
+composite image. The sample xmag code naively insists on a 24bit
+TrueColor visual for redisplaying the image. 
+
+
+Various refinements are possible to the algorithm described above.
+However, they are all at the cost of programming complexity, and
+questionable efficiency gains. For example, it is possible to 
+maintain regions of intersection, as against simple rectangles.
+This would eliminate the problem of getting more pixels than
+absolutely necessary from each window, but would quicky result
+in an increasing number of discrete GetImage calls, with
+resulting performance degradation. The Region algebra required
+to compute intersections would also contribute to a performance loss.
+It is impossible to determine the best algorithm , without
+prior knowledge of the window heirarchy & window overlap geometry.
+
+This algorithm chooses to query entire colomaps beforehand. As colormaps
+rarely have more than the order of 256 entries in most exisisting hardware, this
+is an inexpensive operation. The other alternative would be to
+collect a list of pixel values encountered, and use only those
+in a QueryColors request on that colormap. This is the alternative
+adopted by Lemke & Rosenthal in the paper mentioned above.
+This technique works when the number of distinct pixel values
+is low. As the number of pixel value increases though, the
+overhead of searching the (unordered) list of pixel values
+increases dramatically.
+Also, the sample mvLib keeps a list of colrmaps encounterd, and
+does not Get the same colormap twice. This simple optimisation
+usually provides a sufficient performance boost. 
+
+Details about using the mvLib routines can be gleaned from 
+the programming sample in xmag.c

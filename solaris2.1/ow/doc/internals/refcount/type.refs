@@ -1,0 +1,328 @@
+Entitied types: References they hold and what references them:
+
+Format is as follows:
+
+Generally five columns of information:
+
+    1) Field name	
+  
+       Name of the field in the object.
+
+    2) data struct	
+
+       Data structure representation of field.
+
+    3) object type	
+
+       Type of referenced object.
+
+    4) counted/uncounted	
+
+       The reference is counted or uncounted.
+
+    5) SBT/OPT
+
+       The reference should always be there (Should Be There) or is
+       optional (OPT).
+
+ 1) process
+
+	stdprnt		 struct object 	- file_type   - counted	 SBT
+	stddiag		 struct object 	- file_type   - counted  SBT
+	gontext		 REF    	- cs_gc_type  - counted	 SBT
+	interests	 REF    	- event_type  - counted
+	eq_head		 REF    	- event_type  - counted  (event queue)
+	execee		 struct object 	- any type    - counted
+	last_executed	 struct object 	- any type    - counted
+			   (only non-null in error conditions)
+	currentvm	 struct object	- vm_type     - counted
+	privatevm	 struct object	- vm_type     - counted
+	operand_stack	 corpus *          - any type        - counted
+	dictionary_stack dictstack_ent *   - dictionary_type - counted
+	execution_stack	 execution_stack * - any type	     - counted
+	
+	terminal_value	 struct object 	- any type    - counted 
+			   (only valid for zombies)
+
+	References TO process:
+		event_type	(REF)
+		process queues 	(pointer)
+		monitor_type 	(pointer)
+
+	Notes:
+
+	    Process states: proc->event
+	        runnable_process
+	        input_event_wait
+	        dead_process
+	        zombie_process
+	        process_activity_wait
+	        suspended_process
+	        monitor_wait
+	        io_wait	(all the rest)
+
+ 2) event
+
+	name		struct object - any type	- counted
+	action		struct object - any type       - counted
+	client_data	struct object - any type       - counted
+	runnable_match	struct object - any type       - uncounted if 
+							 is_interest
+	canvas		struct object - xn_canvas_type - counted 
+	process		REF    	      - process_type   - uncounted if 
+							 is_interest
+	inter		REF    	      - event_type
+	kstate		REF    	      - array_type     - counted
+	next		REF    	      - next event in queue OR interest list 
+					for cv
+
+	References TO event:
+		process		(REF)
+		stacks
+		array		object
+		dictionary	object
+
+ 3) operand stack
+
+	pointer to array of struct corpus - elements are of any type.
+
+ 4) execution stack
+
+	executed	struct object - any type           - counted
+	env.forall	struct object - any type           - counted
+	env.monitor	struct object - monitor_type 	   - counted
+	env.image.image	REF 	      - orphan_canvas_type - counted
+
+ 5) dictionary stack
+
+	dict		struct object - dictionary_type    - counted
+	magic		struct object - any_type	   - counted
+
+ 6) orphan_canvas
+
+	colormap	       REF - colormap_type - counted	SBT
+	visual		       REF - visual_type   - counted	SBT
+	screene->visuals       REF - visual_type   - counted 	SBT 
+				 (array of visuals)
+	screene->pRootVisual   REF - visual_type   - counted 	SBT
+	screene->staticmap     REF - colormap_type - counted	SBT
+				 (default colormap)
+	screene->installedmap  REF - colormap_type - counted	SBT
+				 (currently installed colormap)
+	screene->depth->vids   REF * - visual_type - counted    SBT
+				 (pointers into the visuals array)
+	screene->scene->canvases REF - xn_canvas_type -		SBT
+
+	References TO orphan_canvas:
+		cs_gc
+		x_gc
+		dictionary (X resource DB)
+		stacks
+
+ 7) xn_canvas
+
+	orphan_canvas fields
+
+	rooted fields:
+
+	parent 		REF - xn_canvas_type - counted 	  OPT (none for root)
+	cursor		REF - cursor_type    - counted 	  OPT
+	topchild	REF - xn_canvas_type - uncounted  OPT
+	next		REF - xn_canvas_type - uncounted  OPT 
+	prev		REF - xn_canvas_type - uncounted  OPT
+	opaque_parent	REF - xn_canvas_type - uncounted  OPT
+
+	xn fields:
+
+	preInterest	REF - event_type     - counted
+	postInterest	REF - event_type     - counted
+	backgroundTile	REF - orphan_canvas_type/int - counted  OPT
+	borderTile	REF - orphan_canvas_type/int - counted  OPT
+
+	References TO xn_canvases:
+		event		 (REF)
+		cs_gc		 (REF)
+		canvas hierarchy (REF)
+
+ 8) cs_gc
+
+	canvas		REF - orphan_canvas/xn_canvas_type - counted    SBT
+	psfont		REF - psfont_type		   - counted    SBT
+	transfers	REF - cs_transfers_type		   - counted    OPT
+	gsaved		cs_gc * - cs_gc_type 		   - uncounted  OPT
+			    (list of saved GCs)
+
+	References TO cs_gc:
+		process	(REF)
+		stacks
+
+ 9) x_gc
+
+	cs_gc fields
+
+	tile		REF - orphan_canvas_type - counted  OPT
+	stipple		REF - xn_canvas_type	 - counted  SBT
+	
+	References TO x_gc:
+		dictionary (X resource DB)
+
+	Notes:
+
+	    In an X GC, the cs_gc->canvas reference is an *uncounted* reference.
+
+
+10) psfont
+	
+	family		REF - cs_fontfamily_type - counted  SBT
+	lasthit		REF - cs_font_type       - counted  OPT
+
+	References TO psfonts:
+		cursor	(REF)
+		cs_gc	(REF)
+
+11) cs_fontfamily
+
+	NONE
+
+	References TO cs_fontfamily:
+		psfont	(REF)
+
+	Notes:
+
+	    Each cachedfont structure in the hash table and the 
+	    printermatched field holds uncounted reference to a
+	    a cs_font_type.  Entries in the simple scale table
+	    reference cachedfont structures in the hash table.
+
+12) cs_font	
+
+	comment.srcfont		REF - cs_font_type - counted
+	fam.family		fontfamily * - cs_fontfamily_type - uncounted
+
+	References TO cs_font:
+		psfont		(REF)
+		cursor		(REF)
+		cs_font		(REF)
+
+	Notes:
+
+	    Both references are set when fonts are in memory - not
+	    on disk.
+
+13) cursor
+
+	image->font	REF - cs_font_type - counted	OPT
+	image->psfont	REF - psfont_type  - counted	OPT
+	mask->font	REF - cs_font_type - counted	OPT
+	mask->psfont	REF - psfont_type  - counted	OPT
+
+	References TO cursor:
+		xn_canvas	(REF)
+
+14) colormap - cscript object
+
+	slots->pixel	REF - cmapentry_type - counted  OPT
+
+	References TO colormap:
+		cmapentry	(REF)
+
+15) cmapentry - nucleus object
+
+	cmapentry.cmap	REF - colormap_type - counted   SBT
+
+	References TO cmapentry:
+	  	colormap	(REF)
+
+16) array
+
+	objects			object array  - any type   - counted
+	interest_backptr	corpus **     - event_type - uncounted 
+
+	References TO arrays:
+		stacks
+		events
+		dictionaries?
+
+17) packedarray
+
+	same as array
+		
+18) dictionary
+
+	objects			array of object pairs - any type   - counted
+	interest_backptr	corpus **             - event_type - uncounted
+
+	References TO dictionaries:
+		stacks
+
+19) cs_transfers
+
+	NONE
+
+	References TO cs_transfers:
+		cs_gc	(REF)
+
+20) visual
+
+	NONE
+
+	References TO visuals:
+		orphan_canvas	(REF)
+		colormap	(REF)
+
+21) environ
+
+	NONE
+	
+	References TO environ:
+		stacks
+
+22) file
+
+	fname		object   	- string_type	- counted
+	xstr		object   	- string_type	- counted
+	tok		object array 	- any type	- counted
+
+	References TO files:
+		process	(REF)
+		stacks
+
+23) monitor
+
+	first		execution_environment * - process_type - uncounted
+	last		execution_environment * - process_type - uncounted
+	holder		execution_environment * - process_type - uncounted
+
+	References TO monitor:
+		stacks
+
+24) opaque
+
+	NONE
+
+	References TO opaque:
+		dictionary (X resource DB)
+
+25) shape
+
+	NONE
+
+	References TO shape:
+		stacks
+
+26) string
+
+	NONE
+
+	References TO string:
+		stacks
+		events
+		in dictionaries?
+
+27) vm
+
+	vm_name		- struct object		- counted
+
+	References TO vm object:
+	  	process - currentvm	(struct object)
+			  privatevm	(struct object)

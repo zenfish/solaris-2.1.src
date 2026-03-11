@@ -1,0 +1,616 @@
+% Copyright (c) 1991, Sun Microsystems, Inc.  RESTRICTED RIGHTS LEGEND:
+% Use, duplication, or disclosure by the Government is subject to
+% restrictions as set forth in subparagraph (c)(1)(ii) of the Rights in
+% Technical Data and Computer Software clause at DFARS 52.227-7013 and
+% in similar clauses in the FAR and NASA FAR Supplement.
+%
+%      @(#) locale.ps 1.15 92/08/12
+
+
+/ClassLocaleService ClassObject []
+classbegin
+    %=%	    Class Variables
+
+    %	Keep a dict of all the locales accessed.
+    /LocaleRegister growabledict def
+
+    %	Keep a dict of all of the categories used in any locale.
+    %	Each key is the category name, and the value is a dict.
+    %	Within each category the key is the entry name and the
+    %	value is the dict containing the items to be copied into
+    %	the locale.
+    %
+    /CategoryRegister growabledict def
+
+    %	This is an ordered list of the directories to search for
+    %	locale or category information.
+    %
+    /LocalePaths [
+	()
+	(.)
+	($HOME/locale)
+	($OPENWINHOME/lib/locale)
+	(/usr/locale)
+	(/etc/locale)
+    ] def
+
+    %	This is the path to the shared category entry tree.
+    %
+    /SharedPath ($OPENWINHOME/lib/locale/tnt) def
+
+    %	List of categories that any complete locale must include.
+    %	NOTE:  Order is important - it may be used to generate the locale name
+    %
+    /DefaultCategories [
+	/LC_CTYPE
+	/LC_COLLATE
+	/LC_NUMERIC
+	/LC_TIME
+	/LC_MESSAGES
+	/LC_MONETARY
+    ] def
+
+    %	List of standard optional categories.
+    %
+    /OptionalCategories [/Input /Misc] def
+
+
+    %=%	    Methods
+    % Private: obtain locale from globalroot
+    /DefaultLocale { % - => package
+	/locale globalroot send
+    } def
+
+
+    % private
+    %	When first defining the default locale on globalroot, we obviously
+    %	can't access it to get the description to merge in.  So this function
+    %	has a little incestuous knowledge about how globalroot handles it's
+    %	locale, and will build a description of the /C locale if globalroot
+    %	hasn't set one yet.
+    %
+    %	-  =>  dict
+    /DefaultDescription {   %	-  =>  dict
+	globalroot /&Locale nulldict ?get    	    %  dict
+	dup ispackage? {			    %  locale
+	    /LocaleDescription get
+	} {					    %  nulldict
+	    pop					    %  -
+	    DefaultCategories dictbegin		    %  array
+		{ /C def } forall		    % -
+	    dictend				    %  dict
+	} ifelse				    %  dict
+    } def
+
+    % Private: determine if a locale is known to the service
+    /KnownLocale? { % name => bool
+	LocaleRegister exch known 
+    } def
+
+    % Very private: determine if a category is known
+    /KnownCategory? { % name => bool
+	CategoryRegister exch known 
+    } def
+
+    % Private: Utility to add a category to the register.
+    /AddCategory { % catname => -
+	CategoryRegister begin
+	    growabledict def
+	end
+    } def
+
+    % Private: Add the definition subc->dict to the category catname
+    /RegisterCategoryEntry { % catname subc dict => -
+	2 index KnownCategory? not {
+	    2 index AddCategory
+	} if
+	CategoryRegister 4 -1 roll get begin def end
+    } def
+
+    % Private: Register a locale package
+    /RegisterLocale { % package => -
+	LocaleRegister begin dup /LocaleName get exch def end
+    } def
+
+    % Private: Does categoryentry subc exist in category?
+    /KnownCategoryEntry? { % category subc => bool
+	1 index KnownCategory? {
+	    CategoryRegister 3 -1 roll get
+	    exch known
+	} {pop pop false} ifelse
+    } def
+
+    % Private: retrieve a category entry
+    /CategoryEntry    { % category subc => dict
+	CategoryRegister 3 -1 roll get exch get
+    } def
+	
+    % Private: Utility to search for a category file, given a (partial) path
+    /LoadCategoryEntryFile { % string => false | dict true
+	false exch
+	dictbegin
+	    dup LocalePaths filepathrun exch pop not { 	    % f string
+		dup [SharedPath] filepathrun 
+		exch pop not {pop} {	     	    	    % f 
+		    pop pop true
+		} ifelse			    % bool
+	    } {pop pop true} ifelse			    % bool
+	dictend 1 index {exch} {pop} ifelse		    % f | dict t
+    } def
+
+
+    % Private
+    % Load a named CategoryEntry from a category. First, check register.
+    % If fails, look for a locale of that name, get category from description.
+    % If fails, try (name/tnt/category.ps). If fails, try (category/name.ps).
+    % If fails, get category entry from default locale. Error if doesn't exist
+    % Return dict and true if some search succeeded, otherwise return a
+    % category dict from the default locale and false
+    % 	category  entry  =>  dict
+    /LoadNamedCategoryEntry { %	category  entry  =>  dict bool
+	2 copy KnownCategoryEntry? {  	    	    	% cat ent
+	    CategoryEntry true				% dict true
+	} {						% cat ent
+	    2 copy CategoryFilePath			% c n (ent/tnt/cat.ps)
+	    LoadCategoryEntryFile {			% cat ent dict
+		dup 4 1 roll RegisterCategoryEntry true	% dict true
+	    } {						% cat ent
+		% If ent is a knownlocale, get this category via
+		% the description dict.
+		dup KnownLocale? {			% cat ent
+		    dup 3 1 roll			% ent cat ent
+		    findlocale /LocaleDescription get	% ent cat desc
+		    1 index nulldict ?get dup nulldict ne { % ent cat some
+			3 -1 roll pop		        % cat something
+			CategoryEntry true	        % dict true
+		    } {					% ent cat nulldict
+			console
+			(Warning: category % of locale % not found\n)
+			[5 -1 roll 6 -1 roll] fprintf   % nulldict
+			false				% nulldict false
+		    } ifelse				% dict bool
+		} {					% cat ent
+		    % Try looking in shared locale directories. This
+		    % search order presumes that you won't be so silly as
+		    % to name a shared locale file with the name of a 
+		    % whole locale, such as C or fr.
+		    2 copy SharedFilePath		% c n (tnt/c/e.ps)
+		    LoadCategoryEntryFile {		% cat ent dict
+			dup 4 1 roll 
+			RegisterCategoryEntry true	% dict true
+		    } {					% cat ent
+			% Well, maybe "ent" is a locale name for a locale
+			% not yet loaded. Try to build it.
+			dup findlocale		       	% cat ent package
+			dup DefaultLocale ne {		% cat ent package
+			    exch 3 1 roll		% ent cat package
+			    /LocaleDescription get	% ent cat desc
+			    1 index nulldict ?get	% ent cat something
+			    dup nulldict ne {		% ent cat something
+				3 -1 roll pop		% cat something
+				CategoryEntry true	% dict true
+			    } {				% ent cat nulldict
+				console
+				(Warning: category % of locale % not found\n)
+				[5 -1 roll 6 -1 roll] fprintf   % nulldict
+				false			% nulldict false
+			    } ifelse			% dict bool
+			} {				% cat ent package
+			    % You lose on this one
+			    pop [3 1 roll] dup		% [cat ent] [cat ent]
+			    console
+			    (Error: Category %, Entry % not found\n)
+			    3 -1 roll fprintf		% [cat ent]
+			    aload pop pop		% cat
+			    console 
+			    (Using category % of default locale instead\n)
+			    [4 -1 roll] fprintf
+			    nulldict false		% dict false
+			} ifelse			% dict bool
+		    } ifelse				% dict bool
+		} ifelse				% dict bool
+	    } ifelse					% dict bool
+	} ifelse
+    } def
+
+    % Private: Utility to construct a path of the form 
+    % localename/tnt/category.ps
+    /CategoryFilePath { % category name => string
+	(%) [3 -1 roll] sprintf (/tnt/) append 	    	% cat (name/tnt/)
+	exch (%) [3 -1 roll] sprintf (.ps) append 	% (name/tnt/) (cat.ps)
+	append						% (name/tnt/cat.ps)
+    } def
+
+    % Private: Utility to construct a path of the form 
+    % tnt/category/filename.ps
+    /SharedFilePath { % category name => string
+	(%) [3 -1 roll] sprintf (.ps) append	    	% cat (name.ps)
+	exch (%) [3 -1 roll] sprintf (/) append exch	% (cat/) (name.ps)
+	append	(tnt/) exch append		     	% (tnt/cat/name.ps)
+    } def
+
+    % Private: helper for /findlocale
+    /FindNamedLocale { % name => package
+	dup KnownLocale? {
+	    LocaleRegister exch get
+	} {BuildNamedLocale} ifelse
+    } def
+
+
+    % Private
+    % Grovel through files to build a locale package
+    % 	name  =>  package
+    /BuildNamedLocale {	%   name  =>  package
+	dictbegin
+	    % First try to build it by categories. Missing categories will
+	    % inherit from the default locale.
+	    /LocaleDescription growabledict def	    	% name
+	    DefaultCategories {				% name cat
+		2 copy exch CategoryFilePath		% nm cat (n/tnt/c.ps)
+		LoadCategoryEntryFile	{		% name cat dict
+		    LocaleDescription 2 index 4 index put % name cat dict
+		    3 copy 3 1 roll exch 3 -1 roll
+		    RegisterCategoryEntry      	    	% name cat dict
+		    {def} forall pop			% name 
+		} {pop} ifelse				% name
+	    } forall					% name
+	    OptionalCategories {			% name cat
+		2 copy exch CategoryFilePath		% n c (n/tnt/c.ps)
+		LoadCategoryEntryFile	{		% name cat dict
+		    LocaleDescription 2 index 4 index put % name cat dict
+		    3 copy 3 1 roll exch 3 -1 roll
+		    RegisterCategoryEntry      	    	% name cat dict
+		    {def} forall pop			% name 
+		} {pop} ifelse				% name
+	    } forall					% name
+	dictend						% name dict 
+	dup length 1 gt {				% name dict
+	    % We found something.
+	    dup /LocaleName 4 -1 roll put    	    	% dict
+	    MakePackage					% package
+	} {						% name dict
+	    % Try to load one file describing the entire locale package.
+	    % See the comment above LoadLocaleFile for format restrictions.
+	    pop dup dup CategoryFilePath		% nm (nm/tnt/nm.ps)
+	    LoadLocaleFile {				% n description-dict
+		exch pop findlocale			% package
+	    } {						% n 
+		%   A little incestuous knowledge of how globalroot handles
+		%   its locale enables us to handle the case where the locale
+		%   being defined is the default...
+		%   
+		globalroot /&Locale null ?get null eq {	% name
+		    pop /C_Locale 1 0 findpackage	% package
+		} {		      	    	    	% name
+		    console
+		    (Error: Locale file(s) for locale % not found\n) % gettext
+		    [4 -1 roll] fprintf
+		    DefaultLocale   	    	    	% package
+		    console (Using % locale as default\n\n)
+		    [3 index /LocaleName get] fprintf	% package
+		} ifelse
+	    } ifelse
+	} ifelse
+    } def
+
+    % Used to construct a locale package from a single file. The format of
+    % the file is as follows: a single definition of /LocaleName, e.g.,
+    % /LocaleName /fr def, followed by the definitions of the six required
+    % categories, followed by any optional categories. For example,
+    % /LC_NUMERIC ($OPENWINHOME/lib/locale/tnt/LC_NUMERIC/Comma.ps) def
+    % /LC_CTYPE /C def
+    % /LC_MESSAGES dictbegin
+	% definitions from the messages category
+    % dictend def. LoadLocaleFile constructs the description dictionary for
+    % the locale.
+
+    /LoadLocaleFile { % string => false | dict true
+	dictbegin
+	    LocalePaths filepathrun exch pop 
+	dictend 1 index {exch} {pop} ifelse
+    } def
+
+    % Public: find a locale, given one of a variety of descriptions
+    /findlocale	{ % name | string | desc-dict => package
+	dup type {
+	    /nametype {	    	    	    	    	% name
+		FindNamedLocale	    	    	    	% package
+	    }
+	    /stringtype {   	    	    	    	% path
+		dup LoadLocaleFile {        	    	% string description-d
+		    exch pop findlocale			% package
+		} {					% string
+		    console (Error: file % not found\n) % gettext
+		    [4 -1 roll] fprintf
+		    DefaultLocale
+		    console (Using % as default locale instead\n\n)
+		    [3 index /LocaleName get] fprintf
+		} ifelse
+	    }
+	    /dicttype {	    	    	    	    	% description-dict
+		dup FillDefaults			% description-dict
+		dup AllEq? 				% desc bool
+		1 index /LC_CTYPE get			% desc bool value
+		dup type /nametype eq			% desc bool value bool
+		3 -1 roll and {				% desc name
+		    exch pop FindNamedLocale		% package
+		} {					% desc non-name
+		    pop dup MangleName			% description-dict
+		    true exch				% true description-dict
+		    growabledict 1 index {    	    	% t desc dict key val
+			3 index 3 index LoadLocaleCategory % t desc dict bool
+			not {				% t desc dict
+			    3 -1 roll pop		% desc dict
+			    false 3 1 roll		% f desc dict
+			    exit
+			} if
+		    } forall				% bool desc dict
+		    3 -1 roll {				% desc dict
+			dup /LocaleDescription 4 -1 roll put % dict
+			MakePackage			% package
+		    } {					% desc dict
+			pop pop
+			console
+			(Error: one or more locale categories not found\n)
+			[] fprintf
+			console (Using default locale instead\n)
+			[] fprintf
+			DefaultLocale	    	    	% package
+		    } ifelse
+		} ifelse
+	    }
+	    /Default {true /typecheck assert}
+	} case
+    } def
+
+    % Private:
+    % This guy does most of the work. Given a key and a value from a
+    % description dict, constructs a category entry, registers it if
+    % necessary, then copies the definitions into the locale dictionary.
+    % Sets the value in the description dict to a name after processing that
+    % key
+    /LoadLocaleCategory { % key value description-dict dict => bool
+	exch 4 2 roll dup type {			% dict desc key value 
+	    /nametype {					% dict desc key value 
+		% Copy /LocaleName or /Version directly into locale dict
+		1 index dup /LocaleName eq exch /Version eq or {
+		    3 -1 roll pop put true		%true 
+		} {
+		    % Load the CategoryEntry, change the name to that of
+		    % the default locale if entry was not found
+		    2 copy LoadNamedCategoryEntry not {	% di de key val di'  
+			4 1 roll pop			% di di' desc key
+			DefaultDescription 1 index known { % di di' desc key
+			    DefaultDescription 1 index get put % di di'
+			} {				% di di' desc key
+			    pop pop 
+			} ifelse    	    	    	% dict dict'
+			false 3 1 roll			% false dict dict'
+		    } {					% di de key val di'
+			4 1 roll pop pop pop		% dict dict'
+			true 3 1 roll			% true dict dict'
+		    } ifelse				% bool dict dict'
+		    exch begin {def} forall end		% bool
+		} ifelse				% bool
+	    }						% bool
+	    /stringtype {	    	    	    	% dict desc key path
+		% Given a partial path, load a file describing a category
+		% for this locale
+		LoadCategoryEntryFile {			% dict desc key dict'
+		    2 index /LocaleName get		% dict desc k dict' ln
+		    % Register the new category entry, using the LocaleName
+		    % as the key
+		    3 copy exch RegisterCategoryEntry	% dict desc k dict' ln
+		    % Replace the path by the LocaleName in the description
+		    exch 4 1 roll put			% dict dict'
+		    exch begin {def} forall end true	% true
+		} {					% dict desc key 
+		    console				% dict desc key file
+		    (Warning: using category % of default locale\n) 
+		    % gettext
+		    [3 index] fprintf   	    	% dict desc key
+		    DefaultDescription
+		    % dict desc key def-desc
+		    1 index get	    	    	    	% dict desc key def-cat
+		    2 index /LocaleName get		% di de k d-c ln
+		    3 copy exch RegisterCategoryEntry 	% di de k d-c ln
+		    exch 4 1 roll put			% dict default-cat
+		    exch begin {def} forall end	false	% false
+		} ifelse				% bool
+	    }						% bool
+	    /dicttype { 	    	    	    	% dict desc key dict'
+		2 index /LocaleName get			% dict desc k dict' ln
+		3 copy exch RegisterCategoryEntry	% dict desc k dict' ln
+		exch 4 1 roll put			% dict dict'
+		exch begin {def} forall end true	% true
+	    }						% bool
+	    /arraytype {	    	    	    	% dict desc key array
+		true 5 1 roll				% t dict desc key array
+		growabledict 4 1 roll			% t dict dict' desc k a
+		{					% t dict dict' desc k v
+		    1 index exch    	    	% t dict dict' desc k k val
+		    3 index 5 index		% t d d' desc k k val desc d'
+		    LoadLocaleCategory		% t dict dict' desc key bool
+		    not {			% t dict dict' desc key 
+			5 -1 roll pop
+			false 5 1 roll	    	% f dict dict' desc key 
+			exit			% f dict dict' desc key 
+		    } if			% bool dict dict' desc key 
+		} forall			% bool dict dict' desc key
+		5 -1 roll {			% dict dict' desc key
+		    1 index /LocaleName get	% dict dict' desc key lname
+		    2 copy 5 index		% d d' des k ln k ln d'
+		    RegisterCategoryEntry   	% dict dict' desc key ln
+		    put				% dict dict'
+		    exch begin {def} forall end	% -
+		    true			% true
+		} {				% dict dict' desc key
+		    4 {pop} repeat false	% false
+		} ifelse
+	    }					% bool
+	    /Default {	    	    	    	    	% dict desc key val
+		3 -1 roll pop put true
+	    }			    	    	% bool
+	} case
+    } def
+
+    % Private: turn a locale dict into a locale package
+    /MakePackage { % dict => package
+	dup begin
+	    /PackageName LocaleName def
+	    currentdict /Version known not {
+		/Version 1 def
+	    } if
+	    /PackageType 1 def
+	    /MajorVersion 1 def
+	    /MinorVersion 0 def
+	    /LocalState 100 dict def
+	    LocaleName        	    	    	    
+	end exch definepackage	    	    	    % localepackage
+	dup /RegisterLocale self send		    % localepackage
+    } def
+
+    % Private: Utility used to munch names. Check if all values in a 
+    % dict are equal.
+    /AllEq? { % dict => bool
+	true exch	    	    	    	    % t dict
+	dup length dup 0 eq {	    	    	    % t dict len
+	    pop pop pop false			    % f
+	} {	    	    	    	    	    % t dict len
+	    [3 -1 roll {exch pop} forall]	    % t len [values]
+	    dup 0 get 3 1 roll			    % t v0 len [values]
+	    1 1 4 -1 roll 1 sub			    % t v0 [values] 1 1 len-1
+	    {					    % t v0 [values] i
+		2 copy get exch pop		    % t v0 [values] vi
+		2 index eq not {		    % t v0 [values]
+		    3 -1 roll pop false 3 1 roll    % f v0 [values]
+		    exit			    % f v0 [values]
+		} if				    % bool v0 [values]
+	    } for   	    	    	    	    % bool v0 [values]
+	    pop pop				    % bool
+	} ifelse				    % bool
+    } def
+
+    % Private: Given a description dict with missing categories, fill 
+    % in from the default locale
+    /FillDefaults { % description-dict => -
+	%   For -all- keys in the default locale description, if the key
+	%   isn't defined in the given description, add it. Except for
+	% /LocaleName
+	DefaultDescription {	    	    	    % dict category value
+	    1 index /LocaleName eq {pop pop } {
+		3 copy ?put pop pop
+	    } ifelse
+	} forall				    % dict
+	pop					    % -
+    } def
+
+    % Very private!
+    % This is an undocumented feature to support description
+    % dicts constructed from command-line flags or .Xdefaults.
+    % We create a name by concatenating the category value names.
+    /MangleName	{ % description-dict => -
+	dup /LocaleName known not {	    	    % desc
+	    dup AllEq? not {			    % desc
+		% Munch up a name
+		() DefaultCategories {		    % desc string cat
+		    2 index exch get		    % desc string name
+		    (%) [3 -1 roll] sprintf append  % desc string
+		    (-) append			    % desc string-
+		} forall			    % desc string
+		/LocaleName exch cvn put	    % -
+	    } {					    % desc
+		% grab a name
+		dup /LC_CTYPE get 	    	    % desc name
+		/LocaleName exch put		    % -
+	    } ifelse				    % -
+	} {pop} ifelse				    % -
+    } def
+
+    % Just for fun...I promise to take this back out later
+    /alllocales {
+	LocaleRegister {pop =} forall
+    } def
+
+    /RemoveNamedLocale {	% name => -
+	dup KnownLocale? {			% name
+            dup LocaleRegister 1 index get      % name name locale
+            dup /MajorVersion get exch          % name name M# l
+            /MinorVersion get                   % name name M# m#
+            undefinepackage                     % name
+            LocaleRegister 1 index undef        % name
+	    CategoryRegister {			% name cat cat-dict
+		exch pop 1 index 2 copy known { % name cat-dict name 
+		    undef			% name
+		} {				% name cat cat-dict
+		    pop pop			% name
+		}  ifelse			% name
+	    } forall pop			% -
+	} { pop } ifelse			% -
+    } def
+			
+    /RemoveLocalePackage { % package  => -
+	dup dup dup /PackageName get 3 1 roll 	% pack pname pack pack
+	/MajorVersion get exch			% pack pname major pack
+	/MinorVersion get undefinepackage	% pack
+	dup /LocaleName get			% pack name
+	KnownLocale? {				% pack
+	    /LocaleDescription get		% dict
+	    {					% cat-name entry-name
+		CategoryRegister 3 -1 roll get	% entry cat-dict
+		exch undef			% -
+	    } forall
+	} { pop } ifelse			% -
+    } def
+
+    /removelocale { % name | package => -
+	dup type /nametype eq {RemoveNamedLocale} {RemoveLocalePackage} ifelse
+    } def
+
+classend def
+
+/LocaleService /new ClassLocaleService send def
+
+% Turn globalroot into an instance, if necessary. This has the side effect of
+% setting the locale
+
+ClassFramebuffer pop
+
+% This dictionary is designed to hold the text domain bindings
+% It is here rather that in the I18N package because domain bindings
+% need to be saved even when no translations will take place.
+% This is because of dynamic locale changes and the fact that applications
+% only register their bindings when they are initialized.
+
+/DomainBindings growabledict def
+
+    % public
+    % 	Bind a message path to a textdomain.
+    % 	The binding is done in the currently selected Daemon.
+    % 	That is, there is a current locale/domain context and
+    % 	bindtextdomain selects the Daemon to use using the same
+    % 	algorithm as dgettext.
+    %
+    %	path domain => -
+
+    /bindtextdomain { % path domain => -
+        2 copy
+        exch DomainBindings 3 1 roll put
+	dup 	    	    	    	    %  str td td
+	null /GetTextService /findservice 
+        ServiceRegistry send
+        {
+            LocaleDescription /LC_MESSAGES get
+            3 1 roll 	                    % ob str td LN td ob
+	    /providers exch send	    % ob str td arr
+	    dup length 0 eq 
+            { pop pop pop }
+	    {
+		0 get	    	    	    % ob str td str td obj
+		/bindtextdomain exch send   %  ob str td
+      	    } 
+            ifelse				
+	} 
+        { pop pop pop } 
+        ifelse
+    } def

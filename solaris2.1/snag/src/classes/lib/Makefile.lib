@@ -1,0 +1,57 @@
+#
+#ident	"@(#)Makefile.lib	1.1	91/08/29 SMI"
+#
+# Copyright (c) 1991 by Sun Microsystems, Inc.
+#
+# classes/lib/Makefile.lib
+# Definitions common to class libraries.
+
+include $(SRC)/classes/Makefile.classes
+
+LORDER=		lorder
+TSORT=		tsort
+AWK=		awk
+
+LIBS=		$(LIBRARY)
+MACHLIBS=	$(LIBS:%=$(MACH)/%)
+PLIB=		libp/$(LIBRARY)
+DYNLIB=		$(LIBRARY:.a=.so$(VERS))
+MACHPLIB=	$(MACH)/$(PLIB)
+ROOTADMINCLASSLIBS=	$(LIBS:%=$(ROOTADMINCLASSLIBDIR)/%)
+ROOTADMINCLASSPLIB=	$(ROOTADMINCLASSLIBDIR)/$(PLIB)
+LINTLIB=	llib-l$(LIBRARY:lib%.a=%).ln
+LINTFLAGS=	-uax
+LINTOUT=	/dev/null
+ARFLAGS=	r
+
+# TXTS allows the AT&T makefile to be bootstrapped into the NSE.
+TXTS=	$(LIBRARY:.a=.mk)
+
+OBJS=	$(OBJECTS:%=objs/%)
+PROFS=	$(OBJECTS:%=profs/%)
+PICS=	$(OBJECTS:%=pics/%)
+
+# default value for "portable" source
+SRCS=	$(OBJECTS:.o=.c)
+
+# default build of an archive,
+# overridden locally when extra processing is needed
+BUILD.AR=	$(AR) $(ARFLAGS) $@ $(AROBJS)
+
+# conditional assignments
+$(PROFS) :=	CFLAGS += -p
+$(PICS)  :=	CFLAGS +=
+$(PICS)  :=	CPPFLAGS.master += -K PIC
+$(LINTLIB):=	LOG = -DLOGGING
+$(LIBRARY):=	AROBJS = $(OBJS)
+$(PLIB):=	AROBJS = $(PROFS)
+$(LIBRARY):=	DIR = objs
+$(PLIB):=	DIR = profs
+$(DYNLIB):=	DIR = pics
+
+# build rule for "portable" source
+objs/%.o profs/%.o pics/%.o: %.c
+	$(COMPILE.c) -o $@ $<
+	$(POST_PROCESS_O)
+
+.PRECIOUS: $(LIBS) $(PLIB)

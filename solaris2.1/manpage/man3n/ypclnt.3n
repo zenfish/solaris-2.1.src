@@ -1,0 +1,558 @@
+.\" @(#)ypclnt.3n 1.20 92/02/23 SMI; from SVr4
+.\" Copyright 1989 AT&T
+.\" Copyright (c) 1988 Sun Microsystems, Inc. - All Rights Reserved.
+.TH ypclnt 3N "9 Mar 1992"
+.SH NAME
+ypclnt, yp_get_default_domain, yp_bind, yp_unbind, yp_match, yp_first, yp_next, yp_all, yp_order, yp_master, yperr_string, ypprot_err \- NIS Version 2 client interface
+.SH SYNOPSIS
+.LP
+.B cc
+.RI "[ " "flag" " \|.\|.\|. ] " "file" " \|.\|.\|."
+.B \-lnsl
+.RI "[ " "library" " \|.\|.\|. ]"
+.LP
+.nf
+.ft 3
+#include <rpcsvc/ypclnt.h>
+#include <rpcsvc/yp_prot.h>
+.ft
+.fi
+.SH DESCRIPTION
+.IX "NIS client interface" "ypclnt" "" "\(em \fLypclnt\fP"
+.IX "NIS client interface" "yp_get_default_domain" "" "\(em \fLyp_get_default_domain\fP"
+.IX "NIS client interface" "yp_bind" "" "\(em \fLyp_bind\fP"
+.IX "NIS client interface" "yp_unbind" "" "\(em \fLyp_unbind\fP"
+.IX "NIS client interface" "yp_match" "" "\(em \fLyp_match\fP"
+.IX "NIS client interface" "yp_first" "" "\(em \fLyp_first\fP"
+.IX "NIS client interface" "yp_next" "" "\(em \fLyp_next\fP"
+.IX "NIS client interface" "yp_all" "" "\(em \fLyp_all\fP"
+.IX "NIS client interface" "yp_order" "" "\(em \fLyp_order\fP"
+.IX "NIS client interface" "yp_master" "" "\(em \fLyp_master\fP"
+.IX "NIS client interface" "yperr_string" "" "\(em \fLyperr_string\fP"
+.IX "NIS client interface" "ypprot_err" "" "\(em \fLypprot_err\fP"
+.PP
+This package of functions provides an interface to
+\s-1NIS\s0,
+Network Information Service Version 2, formerly referred to as
+YP. In this version of SunOS, NIS version 2 is supported only for
+compatibility with previous versions. The recommended enterprise level
+information service is NIS+ or NIS version 3, see
+.BR nis (1).
+Moreover, this version
+of SunOS supports only the client interface to NIS version 2. It
+is expected that this client interface will be served either by
+an existing
+.B ypserv
+process running on another machine on the network that has an earlier
+version of SunOS or by an NIS+ server, see
+.BR rpc.nisd (1M),
+running in "YP-compatibility mode". Refer to the NOTES section in
+.BR ypfiles (4)
+for implications of being an NIS client of an NIS+ server in
+"YP-compatibility mode", and to
+.BR ypbind (1M),
+.BR ypwhich (1),
+.BR ypmatch (1),
+and
+.BR ypcat (1)
+for commands to access NIS from a client machine.
+The package can be loaded from the standard library,
+\f4/usr/lib/libnsl.so.1\f1.
+.PP
+All input parameter names begin with
+\f2in\f1.
+Output parameters begin with
+\f2out\f1.
+Output parameters of type
+\f4char **\f1
+should be addresses of uninitialized character pointers.
+Memory is allocated by the
+\s-1NIS\s0
+client package using
+.BR malloc (3C),
+and may be freed by the user code if it has no continuing need for it.
+For each
+\f2outkey\f1
+and
+\f2outval\f1,
+two extra bytes of memory are allocated at the end that contain
+\s-1NEWLINE\s0
+and
+\s-1NULL\s0,
+respectively, but these two bytes are not reflected in
+\f2outkeylen\f1
+or
+\f2outvallen\f1.
+\f2indomain\f1
+and
+\f2inmap\f1
+strings must be non-\s-1NULL\s0 and
+\s-1NULL\s0-terminated.
+String parameters which are accompanied by a count parameter may
+not be
+\s-1NULL\s0,
+but may point to
+\s-1NULL\s0
+strings, with the count parameter indicating this.
+Counted strings need not be
+\s-1NULL\s0-terminated.
+.PP
+All functions in this package of type
+\f2int\f1
+return 0 if they succeed, and a failure code
+(\f4\s-1YPERR\s0_\f2xxxx\f1)\f1
+otherwise.
+Failure codes are described under
+.B ERRORS
+below.
+.SS Routines
+.PP
+.BI "yp_bind (char *" "indomain" );
+.IP
+To use the
+\s-1NIS\s0
+name services, the client process must be \*(lqbound\*(rq to an
+\s-1NIS\s0
+server that serves the appropriate domain using
+.BR yp_bind(\|) .
+Binding need not be done explicitly by user code; this
+is done automatically whenever an
+\s-1NIS\s0
+lookup function is called.
+.B yp_bind(\|)
+can be called directly for processes
+that make use of a backup strategy (for example,
+a local file) in cases when
+\s-1NIS\s0
+services are not available.
+If a process calls
+.B yp_bind(\|),
+it should call
+.B yp_unbind(\|)
+when it is done using NIS in order to free
+up resources.
+.br
+.ne 9
+.PP
+.BI "void yp_unbind(char *" "indomain" );
+.IP
+Each binding allocates (uses up) one client process
+socket descriptor;
+each bound domain costs one socket descriptor.  However,
+multiple
+requests to the same domain use that same descriptor.
+.B yp_unbind(\|)
+is available at the client interface for processes that
+explicitly manage their socket descriptors while accessing
+multiple domains.
+The call to
+.B yp_unbind(\|)
+makes the domain
+\f2unbound\f1,
+and frees all per-process and per-node resources used to bind it.
+.IP
+If an
+\s-1RPC\s0
+failure results upon use of a binding, that domain will be
+unbound automatically.  At that point, the
+.B ypclnt(\|)
+layer will retry
+a few more times or until the operation succeeds, provided that
+.BR rpcbind (1M)
+and
+.BR ypbind (1M)
+are running, and either
+.br
+.ne 3
+.RS
+.TP
+\(bu
+the client process cannot bind a server for the proper domain,
+or
+.TP
+\(bu
+\s-1RPC\s0
+requests to the server fail.
+.RE
+.IP
+If an error is not
+\s-1RPC\s0-related,
+or if
+.B rpcbind
+is not running, or if
+.B ypbind
+is not running, or if a bound
+.B ypserv
+process returns any answer (success or failure),
+the
+.B ypclnt
+layer will return control to the user code,
+either with an error code,
+or a success code and any results.
+.sp
+.PP
+.BI "yp_get_default_domain (char **" "outdomain" );
+.IP
+The
+\s-1NIS\s0
+lookup calls require a map name and a domain name, at minimum.
+It is assumed that the client process knows the
+name of the map of interest. 
+Client processes
+should fetch the node's default domain by calling
+.BR yp_get_default_domain(\|) ,
+and use the returned
+\f2outdomain\f1
+as the
+\f2indomain\f1
+parameter to successive
+\s-1NIS\s0
+name service calls. The domain thus returned is the same as that
+returned using the SI_SRPC_DOMAIN command to the
+.BR sysinfo (2)
+system call. 
+.sp
+.PP
+.BI "yp_match(char *" "indomain" ,
+.BI "char *" "inmap" ,
+.BI "char *" "inkey" ,
+.BI "int " "inkeylen" ,
+.if n .ti +5n
+.BI "char **" "outval" ,
+.if t .ti +5n
+.BI "int *" "outvallen" );
+.IP
+.B yp_match(\|)
+returns the value associated with a passed key.  This key
+must be exact; no pattern matching is available.
+.B yp_match(\|)
+requires a full YP map name; for example,
+.B hosts.byname
+instead of the nickname 
+\f4hosts\f1.
+.sp
+.PP
+.BI "yp_first(char *" "indomain" ,
+.BI "char *" "inmap" ,
+.BI "char **" "outkey" ,
+.if n .ti +5n
+.BI "int *" "outkeylen" ,
+.BI "char **" "outval" ,
+.if t .ti +5n
+.BI "int *" "outvallen" );
+.IP
+.B yp_first(\|)
+returns the first key-value pair from the named map
+in the named domain.
+.sp
+.PP
+.BI "yp_next(char *" "indomain" ,
+.BI "char *" "inmap" ,
+.BI "char *" "inkey" ,
+.BI "int " "inkeylen" ,
+.if n .ti +5n
+.BI "char **" "outkey" ,
+.if t .ti +5n
+.BI "int *" "outkeylen" ,
+.BI "char **" "outval" ,
+.if n .ti +5n
+.BI "int *" "outvallen" );
+.br
+.ne 7
+.IP
+.B yp_next(\|)
+returns the next key-value pair in a named map.  The
+\f2inkey\f1
+parameter must be the
+\f2outkey\f1
+returned from an initial call to
+.B yp_first(\|)
+(to get the second key-value pair) or the one returned from the
+\f2n\f1th
+call to
+.B yp_next(\|)
+(to get the
+\f2n\f1th
++ second key-value pair).
+Similarly,
+the
+\f2inkeylen\f1
+parameter must be the
+\f2outkeylen\f1
+returned from the earlier
+.B yp_first(\|)
+or
+.B yp_next(\|)
+call.
+.IP
+The concept of first (and, for that matter, of next) is particular
+to the structure of the
+\s-1NIS\s0
+map being processing; there is no relation in
+retrieval order to either the lexical order within
+any original (non-\s-1NIS\s0 name service)
+data base, or to any obvious numerical sorting order on the keys,
+values, or key-value pairs.  The only ordering guarantee made is
+that if the
+.B yp_first(\|)
+function is called on a particular map, and then the
+.B yp_next(\|)
+function is repeatedly called on the same map at the same server
+until the call fails with a reason of
+.BR \s-1YPERR_NOMORE\s0 ,
+every entry in the data base will be seen exactly once.
+Further, if the same sequence of operations is performed on the same
+map at the same server, the entries will be seen in the same order.
+.IP
+Under conditions of heavy server load or server failure, it
+is possible for the domain to become unbound, then bound
+once again (perhaps to a different server)
+while a client is running.
+This can cause a break in one of the enumeration rules;
+specific entries may be seen twice by the client, or not at all.
+This approach protects the client from error messages that would
+otherwise be returned in the midst of the enumeration.
+The next paragraph describes a better solution to enumerating all
+entries in a map.
+.sp
+.PP
+.BI "yp_all(char *" "indomain" ,
+.BI "char *" "inmap" ,
+.if n .ti +5n
+.BI "struct ypall_callback *" "incallback" );
+.IP
+.B yp_all(\|)
+provides a way to transfer an entire map
+from server to client in a single request using
+\s-1TCP\s0
+(rather than
+\s-1UDP\s0
+as with other functions in this package).
+The entire transaction take place as a single
+\s-1RPC\s0
+request and response. 
+.B yp_all(\|)
+can be used just like any other
+\s-1NIS\s0
+name service procedure,
+identify the map in the normal manner, and supply the name of a
+function which will be called to process each key-value pair
+within the map.  The call to
+.B yp_all(\|)
+returns only when the transaction is completed
+(successfully or unsuccessfully), or the
+.B foreach(\|)
+function decides that it does not want to see
+any more key-value pairs.
+.IP
+The third parameter to
+.B yp_all(\|)
+is
+.RS 1i
+.ft 4
+.nf
+struct ypall_callback *incallback {
+	int (*foreach)(\|);
+	char *data;
+};
+.fi
+.ft 1
+.RE
+The function
+.B foreach(\|)
+is called
+.RS 1i
+.BI "foreach(int " "instatus" ,
+.BI "char *" "inkey" ,
+.BI "int " "inkeylen" ,
+.if n .ti +5n
+.BI "char *" "inval" ,
+.BI "int " "invallen" ,
+.if t .ti +5n
+.BI "char *" "indata" );
+.RE
+.br
+.ne 5
+.IP
+The
+\f2instatus\f1
+parameter will hold one of the return status values defined in
+\f4<rpcsvc/yp_prot.h\f1
+\(em either
+.SB YP_TRUE
+or an error code. (See
+.BR ypprot_err(\|) ,
+below, for a function which converts an
+\s-1NIS\s0
+name service
+protocol error code to a
+.B ypclnt
+layer error code.)
+.IP
+The key and value parameters are somewhat different
+than defined in the
+synopsis section above. First, the memory pointed to by the
+\f2inkey\f1
+and
+\f2inval\f1
+parameters is private to the
+.B yp_all(\|)
+function, and is overwritten with the arrival
+of each new key-value pair.
+It is the responsibility of the
+.B foreach(\|)
+function to do something useful with the contents
+of that memory, but it
+does not own the memory itself.  Key and value objects
+presented to the
+.B foreach(\|)
+function look exactly as they do in the server's map \(em if they
+were not
+\s-1NEWLINE\s0-terminated
+or
+\s-1NULL\s0-terminated
+in the map, they will not be here either.
+.IP
+The
+\f2indata\f1
+parameter is the contents of the
+.IB incallback \(-> data
+element passed to
+.BR yp_all(\|) .
+The
+\f4data\f1
+element of the callback structure may be used to share
+state information between the
+.B foreach(\|)
+function and the mainline code.  Its use is optional,
+and no part of the
+\s-1NIS\s0
+client package inspects its contents \(em
+cast it to something useful, or ignore it.
+.IP
+The
+.B foreach(\|)
+function is a Boolean.
+It should return zero to
+indicate that it wants to be called again for
+further received key-value pairs, or non-zero to stop
+the flow of key-value pairs. 
+If
+.B foreach(\|)
+returns a non-zero value, it is not called again; the functional
+value of
+.B yp_all(\|)
+is then 0.
+.sp
+.PP
+.BI "yp_order(char *" "indomain" ,
+.BI "char *" "inmap" ,
+.BI "int *" "outorder" );
+.IP
+.B yp_order(\|)
+returns the order number for a map.
+This function is not supported if the
+.BR ypbind
+process on the client's system is bound to an NIS+
+server running in "YP-compatibility mode".
+.sp
+.PP
+.BI "yp_master(char *" "indomain" ,
+.BI "char *" "inmap" ,
+.BI "char **" "outname" );
+.IP
+.B yp_master(\|)
+returns the machine name of the master
+\s-1NIS\s0
+server for a map.
+.sp
+.PP
+.BI "char *yperr_string(int " "incode" );
+.IP
+.B yperr_string(\|)
+returns a pointer to an error message string that is
+\s-1NULL\s0-terminated
+but contains no period or
+\s-1NEWLINE\s0.
+.sp
+.PP
+.BI "ypprot_err (unsigned int " "incode" );
+.IP
+.B ypprot_err(\|)
+takes an
+\s-1NIS\s0
+name service
+protocol error code as input, and returns a ypclnt layer error
+code, which may be used in turn as an input to
+.BR yperr_string(\|) .
+.SH RETURN VALUES
+.PP
+All integer functions return 0 if the
+requested operation is successful,
+or one of the following errors if the operation fails.
+.RS
+.TP 17
+.SB YPERR_ACCESS
+\f415	/* access violation */\f1
+.TP
+.SB YPERR_BADARGS
+\f41	/* args to function are bad */\f1
+.TP
+.SB YPERR_BADDB
+\f413	/* yp database is bad */\f1
+.TP
+.SB YPERR_BUSY
+\f416	/* database busy */\f1
+.TP
+.SB YPERR_DOMAIN
+\f43	/* can't bind to server on this domain */\f1
+.TP
+.SB YPERR_KEY
+\f45	/* no such key in map */\f1
+.TP
+.SB YPERR_MAP
+\f44	/* no such map in server's domain */\f1
+.TP
+.SB YPERR_NODOM
+\f412	/* local domain name not set */\f1
+.TP
+.SB YPERR_NOMORE
+\f48	/* no more records in map database */\f1
+.TP
+.SB YPERR_PMAP
+\f49	/* can't communicate with rpcbinder */\f1
+.TP
+.SB YPERR_RESRC
+\f47	/* resource allocation failure */\f1
+.TP
+.SB YPERR_RPC
+\f42	/* RPC failure \- domain has been unbound */\f1
+.TP
+.SB YPERR_YPBIND
+\f410	/* can't communicate with ypbind */\f1
+.TP
+.SB YPERR_YPERR
+\f46	/* internal yp server or client error */\f1
+.TP
+.SB YPERR_YPSERV
+\f411	/* can't communicate with ypserv */\f1
+.TP
+.SB YPERR_VERS
+\f414	/* yp version mismatch */\f1
+.RE
+.SH FILES
+.PD 0
+.TP 20
+.B /usr/lib/libnsl.so.1
+.PD
+.SH "SEE ALSO"
+.BR nis (1),
+.BR ypcat (1),
+.BR ypmatch (1),
+.BR ypwhich (1),
+.BR rpcbind (1M),
+.BR rpc.nisd (1M),
+.BR ypbind (1M),
+.BR sysinfo (2),
+.BR malloc (3C),
+.BR ypfiles (4)

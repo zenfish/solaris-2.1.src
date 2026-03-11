@@ -1,0 +1,157 @@
+% Copyright (c) 1989, Sun Microsystems, Inc.  RESTRICTED RIGHTS LEGEND:
+% Use, duplication, or disclosure by the Government is subject to
+% restrictions as set forth in subparagraph (c)(1)(ii) of the Rights in
+% Technical Data and Computer Software clause at DFARS 52.227-7013 and
+% in similar clauses in the FAR and NASA FAR Supplement.
+%	@(#)collect.ps	1.4 92/05/06 SMI
+%
+%   collection.ps	ClassCollection
+
+
+%   ClassCollection is a [mix-in] class that provides the basic operations
+%   common to (non-interest) services and collections of objects.
+%   
+/ClassCollection ClassObject
+nulldict
+classbegin
+
+    %-%	    Methods
+
+    % override
+    % 
+    %	-  =>  -
+    /NewInit {	%   -  =>  -
+	/NewInit super send
+	/ClientDict growabledict promote
+    } def
+
+
+
+    % public
+    % 	Retrieve a client by name
+    %
+    %	name  =>  client  true
+    %	name  =>  false
+    /client {	%   name  =>  client true  |  false
+	ClientDict 1 index known {
+	    ClientDict exch get
+	    true
+	} {
+	    pop false
+	} ifelse
+    } def
+
+
+    % public
+    % 	Execute the given proc for each client.  The proc takes the
+    % 	form `<args>  client-name  client-object  =>  <args>'
+    %
+    % 	It is safe to manipulate the ClientDict within the proc.
+    %
+    %	<args>  proc  =>  <args>
+    /foreachclient {	%   <args>  proc  =>  <args>
+	ClientDict dup length dict copy   exch  forall	
+    } def
+
+
+    % private
+    % 	Given a client reference, retrieve it's name.  Assumes that each
+    % 	client will appear no more than once in ClientDict.
+    %
+    % 	object  =>  name true
+    % 	object  =>  false
+    /ClientName {   %   object  =>  name  true   |   false
+	false	    	    	    	    %  object false
+	ClientDict {	    	    	    %  object false name obj
+	    3 index eq {		    %  object false name
+		3 1 roll pop		    %  name object
+		true exit		    %  name object true
+	    } {				    %  object false name
+		pop			    %  object false
+	    } ifelse			    %  object false
+	} forall			    %  {name} object bool
+	exch pop			    %  {name} bool
+    } def
+    
+
+    % public
+    % 	Add a client
+    %
+    %	name client  =>  -
+    /addclient {    %	name client  =>  -
+	dup isobject? /typecheck assert
+	dup self /addclient ObsoleteService send
+	ClientDict 3 1 roll soften put
+    } def
+
+
+    % public
+    %
+    %	name  =>  -
+    /removeclient { %	name  =>  -
+	dup /client self send {	    	    	    	%  name  obj
+	    self  /removeclient ObsoleteService send	%  name
+	    dup ClientDict exch undef			%  name
+	} if						%  name
+	pop						%  -
+    } def
+
+
+    % override
+    %	Deactivate and destroy the collection
+    %
+    %	-  =>  -
+    /destroy {	%   -  =>  -
+	ClientDict cleanoutdict
+	/destroy super send
+    } def
+
+
+    % Subclasser
+    % 	Handle one of our clients going obsolete
+    %
+    %	client  =>  -
+    /HandleObsoleteTarget { %	client  =>  -
+	/ClientName self send {
+	    /removeclient self send
+	} if
+    } def
+    
+classend def    	    % ClassCollection 
+
+
+
+% ---------------------------------------------------------------------------
+%
+%   The ServiceRegistry is a collection of generic services available
+%   to client objects.  Some of these services may have client/daemon
+%   compontents.
+%
+%   Note that this object does not support registering multiple simultainous
+%   servers for a single service.
+%   
+/ServiceRegistry    /new ClassCollection send	def
+
+ServiceRegistry begin
+    %-%	    Instance methods
+
+    /Name   /ServiceRegistry 	def
+
+    % public
+    % 	Find a registered service.
+    % 	If the service isn't registered, and local is non-null,
+    % 	return it.
+    %
+    % 	local  /servicename  =>  service  true
+    % 	local  /servicename  =>  false
+    /findservice {  % 	local  /servicename  =>  service  true
+	/client self send   	    	    	%  loc serv true  ||  loc false
+	dup not {				%  loc false
+	    pop dup null ne			%  loc bool
+	    dup not { exch pop } if		%  loc true  ||  false
+	} {					%  loc serv true
+	    3 -1 roll pop			%  serv true
+	} ifelse				%  serv true  ||  false
+    } /installmethod currentdict send
+
+end 	    % ServiceRegistry

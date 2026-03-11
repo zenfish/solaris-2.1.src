@@ -1,0 +1,555 @@
+#!/bin/sh
+psh "$@" << '%EOF'
+% This file is a product of Sun Microsystems, Inc. and is provided for
+% unrestricted use provided that this legend is included on all tape
+% media and as a part of the software program in whole or part.  Users
+% may copy or modify this file without charge, but are not authorized to
+% license or distribute it to anyone else except as part of a product
+% or program developed by the user.
+%
+% THIS FILE IS PROVIDED AS IS WITH NO WARRANTIES OF ANY KIND INCLUDING THE
+% WARRANTIES OF DESIGN, MERCHANTIBILITY AND FITNESS FOR A PARTICULAR
+% PURPOSE, OR ARISING FROM A COURSE OF DEALING, USAGE OR TRADE PRACTICE.
+%
+% This file is provided with no support and without any obligation on the
+% part of Sun Microsystems, Inc. to assist in its use, correction,
+% modification or enhancement.
+%
+% SUN MICROSYSTEMS, INC. SHALL HAVE NO LIABILITY WITH RESPECT TO THE
+% INFRINGEMENT OF COPYRIGHTS, TRADE SECRETS OR ANY PATENTS BY THIS FILE
+% OR ANY PART THEREOF.
+%
+% In no event will Sun Microsystems, Inc. be liable for any lost revenue
+% or profits or other special, indirect and consequential damages, even
+% if Sun has been advised of the possibility of such damages.
+%
+% Sun Microsystems, Inc.
+% 2550 Garcia Avenue
+% Mountain View, California  94043
+%
+%
+% @(#)magnify 1.14 92/05/06
+%
+% Copyright (c) 1989,1990 by Sun Microsystems, Inc.
+%
+
+% This NeWS program implements a window containing a single canvas which
+% provides a magnified (or reduced) view of any area on the screen.  The
+% magnification (or reduction) is accomplished by obtaining a bitmap image
+% of the desired area of the screen, then performing pixel replication
+% (or merge) via the PostScript `scale' operator.
+
+% The degree of magnification (reduction) may be changed through the use
+% of a pop-up menu.  The source location is chosen by pressing the SELECT
+% mouse button over the magnification canvas, then movine the mouse cursor
+% over the area to be displayed before releasing SELECT.  The magnification
+% canvas will dynamically to show the area under the cursor while the mouse
+% is being dragged.
+
+% First load necessary pacakges
+
+[ /NeWS /TNT /TNTCore ] {
+    dup 3 0 knownpackage not {
+	dup 3 0 findpackage beginpackage
+    } if    
+    pop
+} forall
+
+% setup for internationalization
+
+    ClassFramebuffer pop
+
+    /BeginLocale framebuffer send
+    /TNTdemos.I18N.MessageDir
+    /magnify.i18n.messagedir
+    /string /getvalue DefaultsService send
+    { /tnt.magnify bindtextdomain }
+    { (OPENWINHOME) {getenv} stopped 
+        { pop }
+        {(/lib/locale) append /tnt.magnify bindtextdomain} 
+        ifelse
+    }
+    ifelse
+    /EndLocale framebuffer send
+
+% ---------------------------------------------------------------------------
+%   Class definitions
+%
+
+/MagnifyCanvas ClassCanvas dictbegin
+    /Factor		1	def
+    /ScaleFactor    	1   	def
+    /animator		null	def
+    /ClientWidth	0	def
+    /ClientHeight	0	def
+    /XPosition		0	def
+    /YPosition		0	def
+    /SourceMaxX		0	def
+    /SourceMaxY		0	def
+    /tMagLevel          null    def
+dictend
+classbegin
+
+    /textdomain /tnt.magnify def
+
+    %-%	    Calculated Variables:
+
+    %	Return the width of the source region
+    % 
+   %	-  =>  w
+    /SourceWidth {	%  -  =>  w
+	/size self send pop
+	ScaleFactor div
+	/SourceWidth 1 index promote
+    } def
+
+
+    %	Return the height of the source region
+    %
+    %	-  =>  h
+    /SourceHeight {	%  -  =>  h
+	/size self send exch pop
+	ScaleFactor div
+	/SourceHeight 1 index promote
+    } def
+
+    %	Return a window to use to extract the current bitmap from a section
+    %	of the screen.
+    %
+    %	-  =>  window
+    /SourceWindow {
+	% Create a canvas to use, and promote it.
+	/SourceWindow framebuffer /new ClassCanvas send promote
+
+	% Make it transparent so we can pick up whatever bits are under it.
+	% We could do this with `false /setdamageable SourceWindow send',
+	% but that seems a little obscure...
+	SourceWindow /Transparent true put
+
+	% Turn off the cursor in the source window so that we don't get
+	% it in the image.
+	/nouse /setcursor SourceWindow send
+
+	% And leave the newly created SourceWindow on the stack.
+	SourceWindow
+    } def
+
+    %-%	    Methods:
+
+
+    /translateStrings {
+        /BeginLocale self send
+	{
+	    [
+		[ (Zoom in) gettext  /ZoomIn  ]
+		[ (Zoom out) gettext /ZoomOut ]
+		[ (Reset) gettext
+		    {
+			exch pop  	    	    	    	%  menu
+			1 /setzoom /sendtarget 3 index send
+		    }
+		]
+	    ] setitemlist
+
+            (Magnify) gettext setlabel
+	    true setpinnable
+	} Menu send
+        /tMagLevel (MagLevel) gettext def
+        /EndLocale self send
+    } def
+
+
+    /NewInit {  % - => -
+	/NewInit super send
+	/Grid framebuffer /new ClassMenu send
+        dup /tnt.magnify /settextdomain 3 -1 roll send 
+	/setmenu self send
+	true /setmenuable self send
+        translateStrings
+	true /settrackable self send
+    } def
+
+    /LocaleChanged {
+        /LocaleChanged super send
+        /translateStrings self send
+        /paint Menu send
+        Factor setzoom
+    } def
+
+    % override
+    %	Make sure that the SourceCanvas is destroyed.  Since it is a
+    %	child of framebuffer, not the application window, it might not
+    %	happen automatically under all circumstances.
+    %
+    %	-  =>  -
+    /destroy {	    %  -  =>  -
+	/SourceCanvas promoted? {
+	    SourceCanvas
+	    /SourceCanvas unpromote
+	    /destroy exch send
+	} if
+
+	/destroy super send
+    } def
+
+    
+    % override
+    %	Any smaller than 32x32 just isn't worth it, but make sure that
+    %	our superclass doesn't have even more grandiose requirements...
+    %
+    %	-  =>  w h
+    /minsize { % - => w h
+	/minsize super send
+	32 max exch
+	32 max exch
+    } def
+
+
+    % override
+    %	We prefer to be at least 128x128.
+    %
+    %	-  =>  w h
+    /preferredsize { % - => w h
+	/preferredsize super send
+	160 max exch
+	160 max exch
+    } def
+
+
+    %	Set the size and maximum location of the source window according
+    %	to the current magnify canvas size and scale factor.
+    %
+    %	-  =>  -
+    /SizeSourceWindow {   %  -  =>  -
+	currentcanvas	    	%++%
+	    Parent setcanvas
+
+	    SourceWindow /Parent get setcanvas
+	    clippath pathbbox
+	    SourceHeight sub /SourceMaxY exch def
+	    SourceWidth  sub /SourceMaxX exch def
+	    pop pop
+
+	    newpath
+	    0 0 SourceWidth 1 add  SourceHeight 1 add rectpath
+	    SourceWindow reshapecanvas
+	setcanvas   	    	%--%
+    } def
+
+
+    %	Position the source window to be as nearly centered over the cursor
+    %	as possible without extending beyond the edge of the screen.
+    %
+    %	x  y  =>  -
+    /PositionSourceWindow { 	%  x  y  =>  -
+	/XPosition 2 index promote
+	/YPosition 1 index promote
+	framebuffer setcanvas
+	exch SourceWidth  2 div sub
+	exch SourceHeight 2 div sub
+	0 max SourceMaxY min exch
+	0 max SourceMaxX min exch
+	SourceWindow movecanvas
+    } def
+
+
+    %	Grab the bits under the SourceWindow and display them via
+    %	imagecanvas.
+    %
+    %	-  =>  -
+    /PaintMagnified {
+	/map SourceWindow send
+	SourceWindow canvastotop
+	self setcanvas
+	ScaleFactor ScaleFactor scale
+	SourceWindow imagecanvas
+	/unmap SourceWindow send
+    } def
+
+
+    % override
+    %
+    %	-  =>  -
+    /Paint {	%  -  =>  -
+	clippath emptypath not {
+	    /PaintMagnified self send
+	} {
+	    /Paint super send
+	} ifelse
+    } def
+
+
+    % override
+    %	We don't have any layout info to worry about, but we do want to
+    %	clear cached values.
+    %
+    %	-  =>  -
+    /invalidate {   %  -  =>  -
+	/SourceWidth unpromote
+	/SourceHeight unpromote
+	
+	/invalidate super send
+    } def
+
+
+    % override
+    %	Ensure that the source window is the right size and location.
+    %
+    %	-  =>  -
+    /validate {	        %	-  =>  -
+	/SizeSourceWindow self send
+	XPosition YPosition /PositionSourceWindow self send
+    } def
+    
+
+
+    %	Set zoom to absolute level
+    %
+    %	level  =>  -
+    /setzoom {	%  level  =>  -
+	/Factor exch store
+	Factor 0 ge {
+	    /ScaleFactor Factor 1 add promote
+
+	    tMagLevel ScaleFactor 3 string cvs (:1) append
+	    /setfooter /Parent self send send
+	} {
+	    /ScaleFactor 1 Factor abs 1 add div promote
+
+	    tMagLevel (1:) Factor abs 1 add 3 string cvs append
+	    /setfooter /Parent self send send
+	} ifelse
+	/size self send
+	ScaleFactor div /SourceHeight exch promote
+	ScaleFactor div /SourceWidth  exch promote
+	
+	/SizeSourceWindow self send
+	XPosition YPosition /PositionSourceWindow self send
+	/paint self send
+    } def
+
+    
+    %	Menu callback
+    %	Zoom in (magnify) one level
+    %
+    %	menu  index  =>  -
+    /ZoomIn   {	    %	menu  index  =>  -
+	Factor 1 add /setzoom self send
+    } def
+
+    
+    %	Menu callback
+    %	Zoom out (reduce) one level
+    %
+    %	menu  index  =>  -
+    /ZoomOut  {	    %	menu  index  =>  -
+	Factor 1 sub /setzoom self send
+    } def
+
+    
+    %-% The Track callbacks
+
+    %	Tell track service which events we are interested in
+    %
+    %	event  =>  false
+    %	event  =>  /name  true
+    %	event  =>  [ /label ... ] true
+    /TrackStart {   %  event  =>  false  |  </name true>  |  [/label...] true
+	pop
+	[ /TrackMotion ] true
+    } def
+
+    %	Handle /TrackMotion tracking events
+    %
+    %	event  =>  -
+    /TrackMotion {  %	event  =>  -
+	framebuffer setcanvas
+	/Coordinates get aload pop
+	/PositionSourceWindow self send
+	/PaintMagnified self send
+    } def
+    
+classend def	    %-%	    MagnifyCanvas
+
+% ---------------------------------------------------------------------------
+%   Instance creation and setup.
+%
+
+%   Create an event manager for this application
+/emgr /new ClassEventMgr send def
+emgr /ProcessName (magnify LEM) put
+
+%   Create and activate a MagnifyCanvas
+/can framebuffer /new MagnifyCanvas send def
+emgr /activate can send
+
+%   Create a base window and make the MagnifyCanvas it's only client.
+/win can framebuffer /new ClassBaseWindow send def
+
+
+%   Set up an icon displayitem for the window.
+{
+    %   When closed, paint a representation of the entire framebuffer
+    %   as the background, with a magnifying glass superimposed,
+    %   and the area within the lense magnified.
+    %
+    /paint eq {
+	%   First, allow any canvases that were under the window to handle the
+	%   damage caused when we closed so that we don't show up in the icon.
+	%   (Assuming that we just closed.  No harm done if we didn't.)
+	pause
+	
+	%   OK, now start painting - first, image the screen
+	%   into the background
+	gsave   	%++%
+	    /size framebuffer send
+	    /size self send
+	    3 -1 roll div exch 3 -1 roll div exch scale
+	    framebuffer imagecanvas
+	grestore    	%--%
+	
+	%	Now the magnified area
+	gsave   	%++%
+	    /Center /client self send  pop	    	    %  can
+	    /SourceWindow exch send			    %  can'
+	    /map 1 index send				    %  can'
+	    dup canvastotop				    %  can'
+	    framebuffer setcanvas			    %  can'
+	    /size 1 index send				    %  can' w h
+	    self setcanvas				    %  can' w h
+	    45 45 18 0 360 arc clip			    %  can' w h
+	    27 27 translate				    %  can' w h
+	    36 exch div exch  36 exch div exch scale	    %  can'
+	    dup imagecanvas				    %  can'
+	    /unmap exch send				    %  -
+	grestore    	%--%
+	
+	%	Finally, the magnifying glass and application name.
+	1 setgray	true iconMask imagemaskcanvas
+	0 setgray	true iconImage imagemaskcanvas
+
+        gsave
+        /BackgroundColor framebuffer send
+           setcolorobject 0 0 64 18 rectpath fill
+        grestore
+    } {
+	%	If it isn't a /paint, assume that it must be /size
+	64 64
+    } ifelse
+} /seticonimage win send
+
+%   The icon paint routine expects a couple of 1-bit deep orphan canvases
+%   to use as the mask and image for the magnifying glass.  Stick them in
+%   the window as instance variables to make them easy to access.
+%   
+win /iconImage	    %++%
+    64 64 1 [ 1 0 0 -1 0 64 ] <
+	0000 0000 00FF 0000 0000 0000 0700 E000
+	0000 0000 1800 1800 0000 0000 20FF 0400
+	0000 0000 C700 E300 0000 0001 1800 1880
+	0000 0002 2000 0440 0000 0004 4000 0220
+	0000 0004 8000 0120 0000 0009 0000 0090
+	0000 0012 0000 0048 0000 0012 0000 0048
+	0000 0024 0000 0024 0000 0024 0000 0024
+	0000 0024 0000 0024 0000 0048 0000 0012
+	0000 0048 0000 0012 0000 0048 0000 0012
+	0000 0048 0000 0012 0000 0048 0000 0012
+	0000 0048 0000 0012 0000 0048 0000 0012
+	0000 0048 0000 0012 0000 0024 0000 0024
+	0000 0024 0000 0024 0000 0024 0000 0024
+	0000 0012 0000 0048 0000 0012 0000 0048
+	0000 0009 0000 0090 0000 0004 8000 0120
+	0000 000C 4000 0220 0000 0012 2000 0440
+	0000 0021 1800 1880 0000 0042 C700 E300
+	0000 0024 E0FF 0400 0000 0059 F800 1800
+	0000 008F C700 E000 0000 011F 80FF 0000
+	0000 0A3F 0000 0000 0000 1478 0000 0000
+	0000 22F0 0000 0000 0000 41E0 0000 0000
+	0003 E1C0 0000 0000 0007 F2C0 0000 0000
+	000F FDC0 0000 0000 001E FF80 0000 0000
+	003C FF00 0000 0000 0079 FC00 0000 0000
+	00F3 FC00 0000 0000 01E7 FC00 0000 0000
+	03CF F800 0000 0000 079F F000 0000 0000
+	0F3F E000 0000 0000 1E7F C000 0000 0000
+	3CFF 8000 0000 0000 79FF 0000 0000 0000
+	F3FE 0000 0000 0000 E7FC 0000 0000 0000
+	CFF8 0000 0000 0000 9FF0 0000 0000 0000
+	3FE0 0000 0000 0000 7FC0 0000 0000 0000
+	FF80 0000 0000 0000 FF00 0000 0000 0000
+    > buildimage
+put 	 	    %--%
+
+win /iconMask	    %++%
+    64 64 1 [ 1 0 0 -1 0 64 ] <
+	0000 0000 00FF 0000 0000 0000 07FF E000
+	0000 0000 1FFF F800 0000 0000 3FFF FC00
+	0000 0000 FF00 FF00 0000 0001 F800 1F80
+	0000 0003 E000 07C0 0000 0007 C000 03E0
+	0000 0007 8000 01E0 0000 000F 0000 00F0
+	0000 001E 0000 0078 0000 001E 0000 0078
+	0000 003C 0000 003C 0000 003C 0000 003C
+	0000 003C 0000 003C 0000 0078 0000 001E
+	0000 0078 0000 001E 0000 0078 0000 001E
+	0000 0078 0000 001E 0000 0078 0000 001E
+	0000 0078 0000 001E 0000 0078 0000 001E
+	0000 0078 0000 001E 0000 003C 0000 003C
+	0000 003C 0000 003C 0000 003C 0000 003C
+	0000 001E 0000 0078 0000 001E 0000 0078
+	0000 000F 0000 00F0 0000 0007 8000 01E0
+	0000 000F C000 03E0 0000 001F E000 07C0
+	0000 003F F800 1F80 0000 007F FF00 FF00
+	0000 003F FFFF FC00 0000 007F FFFF F800
+	0000 00FF C7FF E000 0000 01FF 80FF 0000
+	0000 0BFF 0000 0000 0000 1FF8 0000 0000
+	0000 3FF0 0000 0000 0000 7FE0 0000 0000
+	0003 FFC0 0000 0000 0007 FFC0 0000 0000
+	000F FFC0 0000 0000 001F FF80 0000 0000
+	003F FF00 0000 0000 007F FC00 0000 0000
+	00FF FC00 0000 0000 01FF FC00 0000 0000
+	03FF F800 0000 0000 07FF F000 0000 0000
+	0FFF E000 0000 0000 1FFF C000 0000 0000
+	3FFF 8000 0000 0000 7FFF 0000 0000 0000
+	FFFE 0000 0000 0000 FFFC 0000 0000 0000
+	FFF8 0000 0000 0000 FFF0 0000 0000 0000
+	FFE0 0000 0000 0000 FFC0 0000 0000 0000
+	FF80 0000 0000 0000 FF00 0000 0000 0000
+    > buildimage
+put 	    	    %--%
+
+
+
+%   Set the window header label
+
+/winLabel {
+    /BeginLocale win send
+    (Magnifying Glass) gettext /setlabel win send
+    (Magnify) gettext /seticonlabel win send
+    /EndLocale win send
+} /installmethod win send
+
+/tnt.magnify /settextdomain win send
+/winLabel win send
+
+/LocaleChanged {
+    /LocaleChanged super send
+    /winLabel self send
+} /installmethod win send
+
+% Initialize the zoom level
+
+1 /setzoom can send
+
+% Ok, let's get this show on the road...
+emgr /activate win send
+/place win send
+/map win send
+
+% And finally, detach from the psh that invoked us.
+newprocessgroup
+currentfile closefile
+
+% Tell GNU emacs to use PostScript mode on this file.
+%Local Variables:
+%mode: PostScript
+%End:
+%EOF

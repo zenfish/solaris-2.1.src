@@ -1,0 +1,67 @@
+'\" te
+.\" @(#)ddi_intr_hilevel.9f 1.13 92/05/29 SMI; from SunSoft OS-MT
+.TH ddi_intr_hilevel 9F "7 Jan 1992"
+.SH NAME
+ddi_intr_hilevel \- indicate interrupt handler type
+.SH SYNOPSIS
+.LP
+.nf
+.ft 3
+#include <sys/ddi.h>
+#include <sys/sunddi.h>
+.sp .5v
+.BI "int\0ddi_intr_hilevel(dev_info_t *" dip ", u_int " inumber )
+.ft 1
+.fi
+.SH "INTERFACE LEVEL"
+.LP
+SPARC architecture specific (SPARC DDI).
+.SH "ARGUMENTS"
+.TP 15
+.I dip
+Pointer to
+.B dev_info
+structure.
+.TP 15
+.I inumber
+Interrupt number.
+.SH DESCRIPTION
+.IX "DDI interrupt handling" "indicate interrupt handler type" "" "indicate interrupt handler type \(em \fLddi_intr_hilevel\fP"
+.LP
+.BR ddi_intr_hilevel (\|)
+returns non-zero if the specified interrupt is a "high level" interrupt.
+.LP
+High level interrupts must be handled without using system services
+that manipulate thread or process states, because these interrupts
+are not blocked by the scheduler.
+.LP
+In addition, high level interrupt handlers must take care to do a minimum
+of work because they are not preemptable.
+.LP
+A typical high level interrupt handler would put data into a circular buffer
+and schedule a soft interrupt by calling 
+.BR ddi_trigger_softintr (\|).
+The circular buffer could be protected by using a mutex that was properly
+initialized for the interrupt handler.
+.LP
+.BR ddi_intr_hilevel (\|)
+can be used before calling 
+.BR ddi_add_intr (\|)
+to decide which type of interrupt handler should be used.
+Most device drivers are designed with the knowledge that the devices they
+support will always generate low level interrupts, however some devices,
+for example those using S-bus or VME bus level 6 or 7 interrupts must use
+this test because on some machines those interrupts are high level (above
+the scheduler level) and on other machines they are not.
+.SH "RETURN VALUES"
+.TP 15
+non-zero
+indicates a high-level interrupt.
+.SH "CONTEXT"
+These functions can be called from user or interrupt context.
+.SH "SEE ALSO"
+.BR ddi_add_intr (9F),
+.\".BR ddi_trigger_softintr (9F)
+.BR mutex (9F)
+.LP
+.TZ DRIVER

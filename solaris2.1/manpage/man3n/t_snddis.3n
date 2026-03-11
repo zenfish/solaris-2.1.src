@@ -1,0 +1,127 @@
+.\" @(#)t_snddis.3n 1.20 92/05/21 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.nr X
+.TH t_snddis 3N "3 Jul 1990"
+.SH NAME
+t_snddis \- send user-initiated disconnect request
+.SH SYNOPSIS
+.LP
+.B cc
+.RI "[ " "flag" " \|.\|.\|. ] " "file" " \|.\|.\|."
+.B \-lnsl
+.RI "[ " "library" " \|.\|.\|. ]"
+.LP
+.B
+#include <tiuser.h>
+.LP
+.BI "int t_snddis(int " "fildes" ,
+.BI "struct t_call *" "call" );
+.SH DESCRIPTION
+.IX "t_snddis" "" "\fLt_snddis\fP \(em send user-initiated disconnect request"
+.IX "transport functions" "send user-initiated disconnect request" "" "send user-initiated disconnect request \(em \fLt_snddis\fP"
+.IX "communications" "send user-initiated disconnect request" "" "send user-initiated disconnect request \(em \fLt_snddis\fP"
+This function is used to
+initiate an abortive release on an already established connection or
+to reject a connect request.
+\f2fildes\f1
+identifies the local transport endpoint of the connection, and
+\f2call\f1
+specifies information associated with the abortive release.
+\f2call\f1
+points to a \f4t_call\f1 structure that contains the following members:
+.PP
+.nf
+.ft 4
+	struct netbuf	addr;
+	struct netbuf	opt;
+	struct netbuf	udata;
+	int		sequence;
+.fi
+.ft
+.PP
+.BR netbuf
+is described in
+.BR intro (3).
+The values in
+\f2call\f1
+have different semantics, depending on the context of the call to
+.BR t_snddis(\|) .
+When rejecting a connect request,
+\f2call\f1
+must be non-\s-1NULL\s+1 and contain a valid value of
+\f4sequence\f1
+to identify uniquely the rejected connect indication to the transport provider.
+The
+\f4addr\f1
+and
+\f4opt\f1
+fields of
+\f2call\f1
+are ignored.
+In all other cases,
+\f2call\f1
+need only be used when data is being sent with the disconnect request.
+The \f4addr\f1, \f4opt\f1, and \f4sequence\f1 fields of the \f4t_call\f1
+structure are ignored.
+If the user does not wish to send data to the remote user,
+the value of \f2call\f1 may be \s-1NULL\s+1.
+.PP
+\f4udata\f1 specifies the user data to be sent to the remote user.
+The amount of user data must not exceed the limits supported by
+the transport provider as returned in the \f4discon\f1 field of
+the \f2info\f1 argument of
+.B t_open(\|)
+or
+.BR t_getinfo(\|) .
+If the \f2len\f1 field of \f4udata\f1 is zero, no data will be
+sent to the remote user.
+.SH "RETURN VALUES"
+.B t_snddis(\|)
+returns 0 on success.
+On failure
+.B t_snddis(\|)
+returns \-1, \f4t_errno\f1 is set to indicate the error,
+and possibly \f4errno\f1 is set.
+.SH ERRORS
+.PP
+On failure, \f4t_errno\f1 will be set to one of the following:
+.TP 19 
+.SB TBADDATA
+The amount of user data specified was not within the bounds allowed by
+the transport provider.
+The transport provider's outgoing queue will be flushed, so data may be lost.
+.TP
+.SB TBADF
+The specified file descriptor does not refer to a transport endpoint.
+.TP
+.SB TBADSEQ
+An invalid sequence number was specified, or a \s-1NULL\s0
+call structure was specified when rejecting a connect request.
+The transport provider's outgoing queue will be flushed, so data may be lost.
+.TP
+.SB TLOOK
+An asynchronous event has occurred on this transport endpoint and requires
+immediate attention.
+.br
+.ne 7
+.TP
+.SB TNOTSUPPORT
+This function is not supported by the underlying transport provider.
+.TP
+.SB TOUTSTATE
+The function was issued in the wrong sequence.
+The transport provider's outgoing queue may be flushed, so data may be lost.
+.TP
+.SB TSYSERR
+A system error has occurred during execution of this function,
+\f4errno\fP will be set to the specific error.
+.SH SEE ALSO
+.BR intro (3),
+.BR t_connect (3N),
+.BR t_getinfo (3N),
+.BR t_listen (3N),
+.BR t_open (3N)
+.LP
+.TZ NETP
+.\".Ee

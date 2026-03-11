@@ -1,0 +1,126 @@
+.\" @(#)popen.3s 1.20 92/10/07 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.nr X
+.TH popen 3S "3 Jul 1990"
+.SH NAME
+popen, pclose \- initiate pipe to/from a process
+.SH SYNOPSIS
+.LP
+.B
+#include <stdio.h>
+.LP
+.BI "\s-1FILE\s+1 *popen(const char *" "command" ,
+.BI "const char *" "type" );
+.LP
+.BI "int pclose (\s-1FILE\s+1 *" "stream" );
+.SH DESCRIPTION
+.IX "popen" "" "\fLpopen\fP \(em initiate pipe to/from a process"
+.IX "pclose" "" "\fLpclose\fP \(em initiate pipe to/from a process"
+.IX "pipes" "initiate to/form a process" "" "initiate to/from a process \(em \fLpopen\fP"
+.IX "pipes" "initiate to/form a process" "" "initiate to/from a process \(em \fLpclose\fP"
+.IX "processes" "initiate pipe to/from a process" "" "initiate pipe to/from a process \(em \fLpopen, pclose\fP"
+.B popen(\|)
+creates a pipe between the calling program and the command to be executed.
+The arguments to 
+.B popen(\|)
+are pointers to null-terminated strings.
+.IR command
+consists of a shell command line.
+.IR type
+is an \s-1I/O\s+1 mode, either
+\f4r\f1
+for reading or
+\f4w\f1
+for writing.
+The value returned is a stream pointer such that
+one can write to the standard input of the command,
+if the \s-1I/O\s+1 mode is
+\f4w\f1,
+by writing to the file
+.I stream
+(see
+.BR intro (3));
+and one can read from the standard output of the command,
+if the \s-1I/O\s+1 mode is
+\f4r\f1,
+by reading from the file
+.IR stream .
+Because open files are shared, a type
+\f4r\f1
+command
+may be used as an input filter and a type
+\f4w\f1
+as an output filter.
+.PP
+A stream opened by
+.B popen(\|)
+should be closed by
+.BR pclose(\|),
+which closes the pipe, and waits for the associated process to terminate
+and returns the exit status of the command.
+.SH EXAMPLE
+Here is an example of a typical call:
+.RS
+.nf
+.ft 4
+#include <stdio.h>
+#include <stdlib.h>
+main(\|)
+{
+	char \(**cmd = "/usr/bin/ls \(**.c";
+	char buf[BUFSIZ];
+	FILE \(**ptr;
+
+	if ((ptr = popen(cmd, "r")) != NULL)
+		while (fgets(buf, BUFSIZ, ptr) != NULL)
+			(void) printf("%s", buf);
+	return 0;
+}
+.ft 1
+.fi
+.RE
+.PP
+This program will print on the standard output
+(see
+.BR stdio (3S))
+all the file names in the current directory that have a \f4.c\fP suffix.
+.SH "RETURN VALUES"
+.B popen(\|)
+returns a null pointer
+if files or processes cannot be created.
+.B pclose(\|)
+returns \-1 if
+.I stream\^
+is not associated with a
+.B popen(\|)
+command.
+.SH "SEE ALSO"
+.BR pipe (2),
+.BR wait (2),
+.BR fclose (3S),
+.BR fopen (3S),
+.BR stdio (3S),
+.BR system (3S)
+.SH NOTES
+If the original and
+.B popen(\|)
+processes concurrently read or write a common file,
+neither should use buffered \s-1I/O\s+1.
+Problems with an output filter may be
+\%forestalled by careful buffer flushing, for example, with
+.B fflush(\|)
+(see
+.BR fclose (3S)).
+A security hole exists through the
+.SB IFS
+and
+.SB PATH
+environment
+variables.  Full pathnames should be used (or
+.SB PATH
+reset) and
+.SB IFS
+should be set to space and tab (\f4" \et"\fP).
+.\"	@(#)popen.3s	6.2 of 10/20/83
+.\".Ee

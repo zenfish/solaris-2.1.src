@@ -1,0 +1,183 @@
+.\" @(#)montbl.1m 1.26 92/09/18 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.ds e' \o"e\(ga"
+.TH montbl 1M "12 Nov 1991"
+.SH NAME
+montbl \- create monetary database
+.SH SYNOPSIS
+.B montbl
+[
+.B \-o
+.IR outfile ]
+.I infile
+.SH DESCRIPTION
+.IX "montbl" "" "\fLmontbl\fP \(em create monetary database"
+.IX "monetary database" "create" "" "create \(em \fLmontbl\fP"
+.LP
+The \f3montbl\f1 command takes as input a specification file,
+\f2infile\f1, that describes the formatting conventions
+for monetary quantities for a specific
+locale.
+.PP
+The output of
+\f3montbl\fP
+is suitable for use by the
+.BR localeconv (3C)
+function.
+Before \f2outfile\fP can be used by
+.BR localeconv(\|) ,
+it must be installed in the
+\f3/usr/lib/locale\f2/locale\f1
+directory with the name
+\f3LC_MONETARY\f1
+by the super-user.
+\f2locale\f1 is the locale whose monetary formatting 
+conventions are described in \f2infile\f1.
+This file must be readable by user,
+group, and other; no other permissions should be set.
+To use formatting conventions for monetary quantities described in this file,
+use
+.BR setlocale (3C)
+to change the locale for category
+.B LC_MONETARY
+to
+.IR locale .
+.PP
+Once installed, this file will be used by the
+.B localeconv(\|)
+function to initialize the monetary specific fields of
+a structure of type
+.BR "struct lconv" .
+For a description of the fields in this structure, see
+.BR localeconv (3C).
+.PP
+.nf
+.ta 4n +4n +24n +4n
+.ft 3
+	struct  lconv  {
+		char *decimal_point;		/* "" (zero length string) */
+		char *thousands_sep;		/* "" (zero length string) */
+		char *grouping;			/* "" */
+		char *int_curr_symbol;		/* "" */
+		char *currency_symbol;		/* "" */
+		char *mon_decimal_point;		/* "" */
+		char *mon_thousands_sep;		/* "" */
+		char *mon_grouping;		/* "" */
+		char *positive_sign;		/* "" */
+		char *negative_sign;		/* "" */
+		char int_frac_digits;		/* CHAR_MAX */
+		char frac_digits;		/* CHAR_MAX */
+		char p_cs_precedes;		/* CHAR_MAX */
+		char p_sep_by_space;		/* CHAR_MAX */
+		char n_cs_precedes;		/* CHAR_MAX */
+		char n_sep_by_space;		/* CHAR_MAX */
+		char p_sign_posn;		/* CHAR_MAX */
+		char n_sign_posn;		/* CHAR_MAX */
+	};
+.ta
+.fi
+.ft 1
+.PP
+The specification file specifies the value of each 
+\f3struct lconv\f1
+member, except for the first two members,
+\f2decimal_point\f1
+and
+\f2thousands_sep\f1,
+which are set by the
+.SB LC_NUMERIC
+category of
+.BR setlocale (3C).
+Each member's value is given on a line in the order defined in the
+.B lconv
+structure.
+.br
+.ne 5
+.LP
+Blank lines and lines starting with a
+\f3#\fP are comments and are ignored.
+A character in a string may be in octal or hex representation.
+For example, \f3\\141\f1 or \f3\\x61\f1 could be used to represent
+the letter 'a'.
+If there is no specification line for a given structure member, then
+the default 'C' locale value for that member is used (see the values
+in the comments in the \f3struct lconv\f1 definition above).
+Here is a specification file for Japan:
+.LP
+.RS
+.\".nf
+.\".ta 4n +20n +5n +5n
+.\".ft 3
+.\"	# Italy (This is a comment line)
+.\"	\e3
+.\"	ITL.
+.\"	L.
+.\"
+.\"	.
+.\"	\e3
+.\".fi
+.\".ft 1
+.\".DT
+.nf
+.ta 4n +20n +5n +5n
+.ft 3
+# first eight items have string values, remaining items have numeric values.
+# grouping=
+3
+# int_curr_symbol=
+JPY
+# currency_symbol=
+\exa1\exef
+# mon_decimal_point=
+\&.
+# mon_thousands_sep=
+,
+# mon_grouping=
+3
+# positive_sign=
+
+# negative_sign=
+\-
+# int_frac_digits=
+0
+# frac_digits=
+0
+# p_cs_precedes=
+1
+# p_sep_by_space=
+0
+# n_cs_precedes=
+1
+# n_sep_by_space=
+0
+# p_sign_posn=
+1
+# n_sign_posn=
+4
+.fi
+.ft 1
+.RE
+.DT
+.SH OPTIONS
+.TP 15
+.BI \-o " outfile"
+Write output to
+.I outfile;
+otherwise, write output to
+.B LC_MONETARY.
+.SH FILES
+.PD 0
+.TP 38
+\f3/usr/lib/locale/\f2locale\f3/LC_MONETARY\f1
+\f3LC_MONETARY\f1 database for \f2locale\f1
+.PD
+.SH "SEE ALSO"
+.BR localeconv (3C),
+.BR setlocale (3C)
+.SH NOTES
+.LP
+Do not change files under the C locale,
+as this could cause undefined or nonstandard behavior.
+.\"	@(#)montbl.1
+.\"	.Ee

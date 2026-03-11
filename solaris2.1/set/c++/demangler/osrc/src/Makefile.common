@@ -1,0 +1,49 @@
+#ident	"@(#)C++env:tools/demangler/makefile	1.2"
+#ident	"@(#)Makefile.common 1.4 21 Oct 1991"
+# 
+#  C++ Demangler Source Code
+#  @(#)master	1.5
+#  7/27/88 13:54:37
+#
+CC	= cc
+COPTS	= -O -I../../../../inc/common/sys -D_PRODUCT_VERSION="Sun C++"
+SRC	= ../src
+HDRS	= $(SRC)/elf_dem.h $(SRC)/String.h
+TARGETS = dem c++filt errfilt mangle.a
+
+is_bsd = test $(SYS) = BSD
+
+.INIT: $(HDRS)
+
+all: $(TARGETS)
+
+OFILES= nplist.o String.o demangle.o args.o strtol.o
+
+mangle.a: $(OFILES)
+	rm -f mangle.a
+	ar cr mangle.a `lorder $(OFILES) | tsort`
+	if $(is_bsd) ; then ranlib mangle.a; fi
+
+dem: dem.o mangle.a
+	$(CC) $(COPTS) -o dem dem.o mangle.a
+
+c++filt: c++filt.o mangle.a
+	$(CC) $(COPTS) -o c++filt c++filt.o mangle.a
+
+errfilt: $(SRC)/errfilt.c
+	$(CC) $(COPTS) -o errfilt $(SRC)/errfilt.c
+
+%.o : $(SRC)/%.c
+	$(CC) $(COPTS) -c -I$(SRC) $<
+
+clean:
+	rm -f $(TARGETS) *[ao]
+
+sccsclean:
+	rm -f $(TARGETS) *[ao] $(SRC)/*.[ch]
+
+clobber: clean
+	rm -f $(TARGETS)
+
+cpio: dem.cpio
+	cat files | cpio -ocvu > dem.cpio

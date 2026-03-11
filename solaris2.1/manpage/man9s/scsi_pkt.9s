@@ -1,0 +1,266 @@
+'\" t
+.\" @(#)scsi_pkt.9s 1.13 92/09/30 SMI;
+.TH scsi_pkt 9S "16 Sep 1992"
+.SH NAME
+scsi_pkt \- SCSI packet structure 
+.SH SYNOPSIS
+.LP
+.B #include <sys/scsi/scsi.h>
+.SH "INTERFACE LEVEL"
+.LP
+SPARC architecture specific (SPARC DDI).
+.SH DESCRIPTION
+.LP
+A
+.B scsi_pkt
+structure defines
+the packet which is allocated by a library
+function (see
+.BR scsi_pktalloc (9F)).
+The target driver fills
+in some information, and passes it to the library for transport
+to the addressed
+.SM SCSI
+.IR target/lun/sublun . 
+The host adapter
+fills in some other information as the command is
+processed. When the command completes (or can be taken no further)
+the completion function specified in the packet is called with a pointer to
+the packet as its argument. From fields within the packet, the target
+driver can determine the success or failure of the command.
+.SH "STRUCTURE ELEMENTS"
+.ft 3
+.TS
+lw lw lw .
+struct scsi_address	pkt_address;	/* destination packet is for */
+opaque_t	pkt_private;	/* private data for target driver */
+void	(*pkt_comp)();	/* completion routine */
+long	pkt_flags;	/* flags */
+long	pkt_time;	/* time allotted to complete command */
+u_char	*pkt_scbp;	/* pointer to status block */
+u_char	*pkt_cdbp;	/* pointer to command block */
+long	pkt_resid;	/* number of bytes not transferred */
+u_long	pkt_state;	/* state of command */
+u_long	pkt_statistics;	/* statistics */
+u_char	pkt_reason;	/* reason completion called */
+.TE
+.ft 
+.LP
+.B pkt_address
+is initialized by
+.BR scsi_pktalloc (9F)
+or
+.BR scsi_resalloc (9F)
+and serves to record the intended route and recipient of a request.
+.LP
+.B pkt_private 
+is reserved for the use of the target driver and is
+not changed by the host adapter driver.
+.LP
+.B pkt_comp
+specifies the command completion routine. When the host adapter driver
+has gone as far as it can in transporting a command
+to a
+.SM SCSI
+target, and the command has either run to completion, or can go
+no further for some other reason, the host adapter driver will call the
+function pointed to by this field and pass a pointer to the packet as
+argument. This field may contain a
+.SB NULL
+pointer if notification of completion
+is not required.
+.LP
+.B pkt_flags
+provides additional information about how the target driver
+wants the command to be executed. See below.
+.LP
+.B pkt_time
+will be set by the target driver to represent the maximum
+length of time in seconds that this command should take to complete.
+.LP
+.B pkt_scbp
+points to the
+.SM SCSI
+status completion block.
+.LP
+.B pkt_cdbp
+points to a kernel addressable buffer whose length was specified
+by a call to the proper resource allocation routine,
+.BR scsi_resalloc (9F)
+or
+.BR scsi_pktalloc (9F).
+.LP
+.B pkt_resid
+contains a residual count\(emthe number of data bytes
+that have not been transferred.
+.LP
+.B pkt_state
+has bit positions representing the five most important states
+that a
+.SM SCSI
+command can go through. (see below)
+.LP
+.B pkt_statistics
+maintains some transport-related statistics. (see below)
+.LP
+.B pkt_reason
+contains a completion code that indicates why the
+.B pkt_comp
+function was called.
+.LP
+The host adapter driver will update the
+.IR pkt_resid ,
+.IR pkt_reason ,
+and
+.IR pkt_state ,
+.B pkt_statistics
+fields.
+.LP
+The definitions that are appropriate for the structure member
+.B pkt_flags
+are:
+.RS 5
+.TP 20
+.SB FLAG_NOINTR
+Run command without interrupts.
+.TP
+.SB FLAG_NODISCON
+Run command without disconnects.
+.TP
+.SB FLAG_SUBLUN
+Use the sublun field in pkt_address.
+.TP
+.SB FLAG_NOPARITY
+Run command without parity checking.
+.RE
+.LP
+The definitions that are appropriate for the structure member 
+.B pkt_reason
+are:
+.RS 5
+.TP 25
+.SB CMD_CMPLT
+No transport errors- normal completion.
+.TP
+.SB CMD_INCOMPLETE
+Transport stopped with abnormal state.
+.TP
+.SB CMD_DMA_DERR
+.SM DMA
+direction error.
+.TP
+.SB CMD_TRAN_ERR
+Unspecified transport error.
+.TP
+.SB CMD_RESET
+.SM SCSI
+bus reset destroyed command.
+.TP
+.SB CMD_ABORTED
+Command transport aborted on request.
+.TP
+.SB CMD_TIMEOUT
+Command timed out.
+.TP
+.SB CMD_DATA_OVR
+Data Overrun.
+.TP
+.SB CMD_CMD_OVR
+Command Overrun.
+.TP
+.SB CMD_STS_OVR
+Status Overrun.
+.TP
+.SB CMD_BADMSG
+Message not Command Complete.
+.TP
+.SB CMD_NOMSGOUT
+Target refused to go to Message Out phase.
+.TP
+.SB CMD_XID_FAIL
+Extended Identify message rejected.
+.TP
+.SB CMD_IDE_FAIL
+Initiator Detected Error message rejected.
+.TP
+.SB CMD_ABORT_FAIL
+Abort message rejected.
+.TP
+.SB CMD_REJECT_FAIL
+Reject message rejected.
+.TP
+.SB CMD_NOP_FAIL
+No Operation message rejected.
+.TP
+.SB CMD_PER_FAIL
+Message Parity Error message rejected.
+.TP
+.SB CMD_BDR_FAIL
+Bus Device Reset message rejected.
+.TP
+.SB CMD_ID_FAIL
+Identify message rejected.
+.TP
+.SB CMD_UNX_BUS_FREE
+Unexpected Bus Free Phase.
+.RE
+.LP
+The definitions that are appropriate for the structure member
+.BR pkt_state
+are:
+.RS 5
+.TP 25
+.SB STATE_GOT_BUS
+.SM SCSI
+bus arbitration succeeded.
+.TP
+.SB STATE_GOT_TARGET
+Target successfully selected.
+.TP
+.SB STATE_SENT_CMD
+Command successfully sent.
+.TP
+.SB STATE_XFERRED_DATA
+Data transfer took place.
+.TP
+.SB STATE_GOT_STATUS
+.SM SCSI
+status received.
+.RE
+.LP
+The definitions that are appropriate for the structure member 
+.BR pkt_statistics
+are:
+.RS 5
+.TP 20
+.SB STAT_DISCON
+Device disconnect.
+.TP
+.SB STAT_SYNC
+Command did a synchronous data transfer.
+.TP
+.SB STAT_PERR
+.SM SCSI
+parity error.
+.TP
+.SB STAT_BUS_RESET
+Bus reset.
+.TP
+.SB STAT_DEV_RESET
+Device reset.
+.TP
+.SB STAT_ABORTED
+Command was aborted.
+.TP
+.SB STAT_TIMEOUT
+Command timed out.
+.RE
+.SH SEE ALSO
+.BR scsi_abort (9F),
+.BR scsi_dmaget (9F),
+.BR scsi_pktalloc (9F),
+.BR scsi_poll (9F),
+.BR scsi_reset (9F),
+.BR scsi_transport (9F)
+.LP
+.TZ DRIVER

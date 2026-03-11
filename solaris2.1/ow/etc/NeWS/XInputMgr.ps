@@ -1,0 +1,49 @@
+% Copyright (c) 1989, Sun Microsystems, Inc.  RESTRICTED RIGHTS LEGEND:
+% Use, duplication, or disclosure by the Government is subject to
+% restrictions as set forth in subparagraph (c)(1)(ii) of the Rights in
+% Technical Data and Computer Software clause at DFARS 52.227-7013 and
+% in similar clauses in the FAR and NASA FAR Supplement.
+%       @(#)XInputMgr.ps 23.3 92/05/06
+
+%
+% XInputMgr.ps
+%
+%	The X input manager
+%
+
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% Event Manager for X Input
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+%
+% the interesting thing about this eventmgr is the Priority.  It absolutely
+% cannot be stopped by a GrabServer, or we get incorrect results in X11
+% input distribution.
+%
+/XInputMgr
+    /GlobalSystemEventMgr ClassUI send def		%  --
+
+
+[
+    % make a NotifyInterest
+    null [0 2 3 6 7]			% don't want 1, 4, 5
+    /FocusIntDict ClassNotifyInterest send
+    /new ClassNotifyInterest send			%  Nint
+
+    % this is a small hack, but it beats subclassing the
+    % whole thing!
+    dup /TestTrigger true put
+
+    %
+    % X Input Backstop
+    %
+    dup /new ClassXInputBackstop send pop		%  Nint
+
+    %
+    % X Focus management
+    %
+    dup /new ClassXFocusDistributer send pop		%  Nint
+    dup /new ClassXFocusConsumer send pop		%  Nint
+
+] /addclients XInputMgr send

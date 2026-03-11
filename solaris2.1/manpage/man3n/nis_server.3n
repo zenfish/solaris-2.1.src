@@ -1,0 +1,166 @@
+.\" @(#)nis_server.3n 1.14 92/10/06 SMI; new for SunOS 5.0
+.TH nis_server 3N "6 Oct 1992"
+.SH NAME
+nis_server, nis_mkdir, nis_rmdir, nis_servstate, nis_stats, nis_getservlist, nis_freeservlist, nis_freetags \- miscellaneous NIS+ functions
+.SH SYNOPSIS
+.LP
+.B #include <rpcsvc/nis.h>
+.br
+.B #include <rpcsvc/nis_tags.h>
+.LP
+.BI "nis_error nis_mkdir(const nis_name " dirname , 
+.BI "const nis_server *" machine);
+.LP
+.BI "nis_error nis_rmdir(const nis_name " dirname ,
+.BI "const nis_server *" machine);
+.LP
+.BI "nis_error nis_servstate(const nis_server *" machine ,
+.BI "const nis_tag *" tags,
+.BI "const int " numtags ,
+.BI "nis_tag **" result );
+.LP
+.BI "nis_error nis_stats(const nis_server *" machine ,
+.BI "const nis_tag *" tags ,
+.BI "const int " numtags ,
+.BI "nis_tag **" result );
+.LP
+.BI "void nis_freetags(nis_tag *" tags ,
+.BI "const int " numtags );
+.LP
+.BI "nis_server **nis_getservlist(const nis_name " dirname );
+.LP
+.BI "void nis_freeservlist(nis_server **" machines );
+.LP
+.BI "void nis_freeresult(nis_result *" result );
+.SH DESCRIPTION
+.IX "NIS+ miscellaneous functions" "nis_server" "" "\(em \fLnis_server\fP"
+.IX "NIS+ miscellaneous functions" "nis_mkdir" "" "\(em \fLnis_mkdir\fP"
+.IX "NIS+ miscellaneous functions" "nis_rmdir" "" "\(em \fLnis_rmdir\fP"
+.IX "NIS+ miscellaneous functions" "nis_servstate" "" "\(em \fLnis_servstate\fP"
+.IX "NIS+ miscellaneous functions" "nis_stats" "" "\(em \fLnis_stats\fP"
+.IX "NIS+ miscellaneous functions" "nis_getservlist" "" "\(em \fLnis_getservlist\fP"
+.IX "NIS+ miscellaneous functions" "nis_freeservelist" "" "\(em \fLnis_freeservelist\fP"
+.IX "NIS+ miscellaneous functions" "nis_freetags" "" "\(em \fLnis_freetags\fP"
+.LP
+These functions provide a variety of services for 
+.SM NIS+
+applications.
+.B nis_mkdir(\|)
+is used to create the necessary databases to support
+.SM NIS+
+service for a directory, 
+.IR dirname ,
+on a server,
+.IR machine .
+If this operation is successful, it means that the directory object
+describing 
+.I dirname
+has been updated to reflect that server
+.I machine
+is serving the named directory. 
+.LP
+.B nis_rmdir(\|)
+is used to delete the directory from the specified machine.
+The 
+.I machine
+parameter cannot be
+.BR \s-1NULL\s0 .
+For a description of the 
+.B nis_server
+structure,
+refer to
+.BR nis_objects (3N).
+.LP
+.B nis_servstate(\|)
+is used to set and read the various
+state variables of the
+.SM NIS+
+servers.
+In particular the internal debugging state and security levels
+of the servers may be set and queried.
+.br
+.ne 8
+.LP
+The other use for
+.B nis_servstate(\|)
+is to flush internal caches that are out of date.
+The service maintains two caches to enhance
+performance, one for directory objects and the other for group objects.
+Using the 
+.SB TAG_GCACHE
+and/or the
+.SB TAG_DCACHE
+tags, will flush these caches.
+Normally, the caches will expire objects
+when their time to live expires, but this function can be used to
+expedite the process.
+.LP
+The 
+.B nis_stats(\|)
+function is used to retrieve statistics about how
+the server is operating.
+This includes such information as the number
+of times the service had to refuse serving a client because it was
+too busy.
+Tracking these statistics can help administrators determine
+when they need to add additional replicas or to break up a domain into
+two or more subdomains.
+For more information on reading statistics, see
+.BR nisstat (1M) .
+.LP
+.B nis_servstate(\|)
+and 
+.B nis_stats(\|)
+use the tag list. 
+This tag list is a variable length array of 
+.I nis_tag
+structures whose length is passed to the function in the 
+.I numtags
+parameter.
+The set of legal tags are defined in the file 
+.B <rpcsvc/nis_tags.h>
+which is included automatically with
+.BR <rpcsvc/nis.h> .
+Because these tags can and do vary between implementations of the
+.SM NIS+
+service, it is best to consult this file for the supported list.
+Passing unrecognized tags to a server will result in their 
+.I tag_value
+member being set to the string ``unknown.''
+Both of these functions return their
+results in malloced tag structure,
+.IR *result .
+If there is an error,
+.I *result
+is set to
+.BR \s-1NULL\s0 .
+The 
+.I tag_value
+pointers points to allocated string memory which contains the results.
+Use
+.B nis_freetags(\|)
+to free this string memory.
+.LP
+.B nis_getservlist(\|)
+and 
+.B nis_freeservlist(\|)
+are complementary.
+.B nis_getservlist(\|)
+returns a null terminated list of 
+.I nis_server
+structures that represent
+the list of servers that serve the domain named 
+.IR dirname .
+Servers from this list can be used when calling functions that
+require the name of a
+.SM NIS+
+server.
+.B nis_freeservlist(\|)
+frees the list of servers returned by 
+.BR nis_getservlist(\|) .
+Note that this is the only legal way to free that list.
+.SH "SEE ALSO"
+.BR nisstat (1M),
+.BR nis_names (3N),
+.BR nis_objects (3N),
+.BR nis_subr (3N)

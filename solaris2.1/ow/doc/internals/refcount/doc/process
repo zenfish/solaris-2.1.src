@@ -1,0 +1,243 @@
+.\"
+.\" @(#)process	1.1 8/9/90
+.\"
+.\" 	process - counted datum processing
+.\"
+.bp
+.NH
+Processing Counted Datums
+.\"
+.LP
+System processing of counted datums includes creation, obsolescence,
+destruction
+and manipulation of their reference counts during their
+lifespan.
+The code that implements this processing is
+found at the Core system layer.  Within the server, the interface
+to the processing is primarily in the form of references passed
+to macros, which can be invoked from any system layer.  Some
+processing is also available in the form of \*(Ps operators.
+.LP
+During system initialization, a table is created that holds
+information about all counted datum types.  
+It contains information about the size of a datum of each
+particular type and pointers to functions that will properly
+handle initialization, obsolescence and destruction processing
+for each type.
+Initialization for a particular system layer includes making
+entries for its associated types in the counted type table.
+Processing specified is found at that same system layer.
+.LP
+A type is entered in the counted type table by calling the
+\fLregister_type()\fR function.  It takes seven arguments:
+.IP \fLtype\fR 18
+enumerated list of object types, e.g.,
+\fLprocess_type\fR, 
+\fLorphan_canvas_type\fR.
+.IP \fLname\fR
+The name used in accounting processing, i.e., output from
+\fBobjectdump\fR.
+.IP \fLsize\fR
+The size of an object of this type - used for memory
+allocation.
+.IP \fLpool\fR
+The pool used for memory allocation.  If there is no
+special pool for the type, \fLNO_POOL\fR indicates
+the default pool.
+.IP \fLinit_proc\fR
+Pointer to the initialization procedure for the type.
+The procedure \fLnoop_proc()\fR is specified if 
+a specific function does not exist.
+.IP \fLdestroy_proc\fR
+Pointer to the destruction procedure for the type.
+The procedure \fLnoop_proc()\fR is specified if 
+a specific function does not exist.
+.IP \fLobsolete_proc\fR
+Pointer to the obsolescence procedure for the type.
+The procedure \fLnoop_proc()\fR is specified if 
+a specific function does not exist.
+.LP
+.\"
+.NH 2
+Creation
+.\"
+.LP
+Creation of a counted datum and an associated reference is 
+accomplished by calling the function \fLpnew()\fR with a 
+type value provided as an argument.  A datum of the specified
+type is created, usually by allocating appropriate data
+structures, and initialized.  Initialization at the core level
+primarily consists of clearing the datum's memory, setting the
+\fLentity\fR fields (initial reference count, type, etc.), and 
+attaching and initializing a reference
+to the datum.  A counted datum is created with an initial
+reference count of one, for the associated reference.  
+.LP
+An initialization function can be defined for a type.  If
+one exists, it is invoked during creation processing.  Its
+usefulness is limited because initialization data cannot be 
+passed to \fLpnew()\fR.  It is therefore the responsibility
+of the caller to make sure initialization of the new datum
+is complete.  The reference to the new datum is 
+returned to thte caller.
+.LP
+Type-specific initialization is typically only
+used for debugging.  For example, if a new counted type is added,
+it can initially be put in the system with
+an initialization function that sets the reference count to the
+maximum allowed.  Doing this prohibits the datums from being
+garbage-collected because the reference counts will
+never be zero (0).  This kind of initialization
+would be a temporary measure while other debugging is going on.  Once
+the code became stable, the initialization function would be 
+removed.  Testing would then be performed to ensure that obsolescence 
+and destruction processing of datums of this type was working correctly.
+.\"
+.NH 2
+Obsolescence
+.\"
+.LP
+Obsolescence is associated with soft references to a datum.
+A datum becomes obsolete when all remaining references 
+to it are soft, i.e., its total reference count equals its
+soft reference count.
+.LP
+Within the server,
+obsolescence processing is automatically invoked by
+\fLdecref\fR when the total reference count equals
+the soft reference count for a datum.  The obsolete function specified
+for the type is responsible for taking appropriate action, such as
+sending an \fL/Obsolete\fR event to a client.
+Because of the association between obsolescence and soft references,
+code that creates soft references must also express interest in
+\fL/Obsolete\fR events and provide an obsolete handler to 
+clean up references when these events are received.
+.LP
+A soft reference to a datum is created using the \fBsoften\fR
+operator in \*(Ps or invoking the macro/function of the same name in C. 
+When a soft reference is created, the process that created it
+must also express interest in \fL/Obsolete\fR events.  When the datum
+becomes obsolete, all processes interested in obsolescence are
+sent events notifying them of the state of this datum.  It is 
+the responsibility of the process to remove its soft reference to
+the datum upon receiving this notification.  
+.LP
+If a process ignores
+an \fL/Obsolete\fR event or does not express the interest, the total count
+on the datum will never reach zero, causing it to never be
+garbage-collected.
+It is also possible for a datum to be prematurely destroyed if soft
+references are used where hard references are needed.  In this case,
+all holders of soft references may not clean up their references, but
+resources associated with the obsolete datum may be destroyed in
+preparation for its destruction.
+.LP
+A process expresses interest in \fL/Obsolete\fR events.  If the
+\fL/Action\fR field is set to NULL, the process receives \fIall\fR
+\fL/Obsolete\fR events distributed in the system.  If the 
+\fL/Action\fR field is set, a match is performed to determine
+which events to deliver to the process.  Refer to server \*(Ps 
+code dealing with class initialization or focus for examples
+of code handling obsolescence.
+.LP
+Soft references are typically used for two reasons: to track
+datums in the system and to break circular references.
+Obsolescence handling differs for the two cases.  Refer to
+window manager code (\fL*.ps\fR files) for examples of the first 
+case.  The window manager uses soft references to keep track of 
+canvases in the system.  Refer to class code (\fL*.ps\fR) files
+for examples of the second case.  For every class, the class
+references the method, and the method references the class.
+The reference from the method to the class is always soft.
+.\"
+.NH 2
+Destruction
+.\"
+.LP
+There is a destruction function defined for
+each type in the system.
+The naming convention for the function is 
+\fLdestroy_\fItypename\fL_type()\fR.
+Destruction of a counted datum occurs automatically when the
+datum's total reference count becomes zero.  Since holders of
+references to a datum do not know of other references, 
+the processing that decrements the reference count checks the total
+count.  When it becomes zero, type-specific destruction processing 
+is invoked on the datum.  
+.LP
+Destruction processing for a type is defined during system 
+initialization.  It typically cleans up any references the datum
+is holding to other datums and then frees the memory associated
+with the datum.  
+Processing for one type does not literally destroy the associated 
+datums.
+.LP
+Font processing is expensive - font objects
+take up a significant amount of memory and loading them is not
+a trivial operation.  To minimize the number of times a font
+is read into memory, a \fIfont memory cache\fR is maintained.
+This is simply the amount of memory in the system dedicated to
+fonts that are not in use (their reference counts are at zero (0)).
+A default size for this cache is set during system initialization.
+The user can change the size - making it larger, smaller or 
+not using it at all.  
+.LP
+When the reference count on a \fLcs_font_type\fR object 
+becomes zero
+(0), an attempt is made to cache the font.  If there is no
+cache (the user has set the size to zero (0)), the font is
+freed.  If there is a cache, the font is put into it.  The
+cache operates on a FIFO algorithm.  When the cache is full,
+and a new font must be cached, two operations are performed: 
+1) a sweep is made of the cache
+to find fonts that are in use again - any that are found are
+marked as being in use and are removed from the cache (\fInot\fR
+from memory); 2) if room is still needed, another sweep is
+made of the cache, removing entries (oldest to youngest) from 
+the cache \fIand\fR freeing
+the associated memory until there is enough room for the new
+entry.  Refer to the internals paper on font management for
+more detailed information about cache processing.
+.\"
+.NH 2
+Conditional References
+.\"
+.LP
+One counted type is an anomaly because a reference it contains is
+counted or uncounted, depending on its state.  An \fLevent_type\fR
+datum can represent an event or an interest in a type of event.
+A bit field in the data structure indicates the state: if 
+\fLis_interest\fR is false, the datum represents an event; if
+\fLis_interest\fR is true, the datum represents an interest.
+.LP
+An event holds a counted reference to a process.  When the datum 
+represents an interest, however, this reference is \fIuncounted\fR.
+The process holds a counted reference to an interest but not to
+an event.
+.sp
+.DS
+.TS
+center;
+c w(1i) c w(1i) c w(1i) c w(1i)
+c c c c.
+event	interest
+|	^
+v	|
+process	process	
+.TE
+.DE
+.\"
+.LP
+Even though the interest's reference to the process 
+is not counted, the process' reference to the interest
+\fIis\fR counted.  It is 
+important to note that references from a process
+\fIto\fR its interests are always hard.
+.LP
+Within \*(Ps code, 
+it is only necessary to remember that events
+and interests both reference a process.  
+In an event, the reference to the
+process is counted.  In an interest, the reference
+to the process is \fInot\fR counted.
+.\"

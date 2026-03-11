@@ -1,0 +1,78 @@
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.nr X
+.TH strategy 9E "11 Apr 1991"
+.SH NAME
+strategy \- perform block I/O
+.SH SYNOPSIS
+.nf
+.na
+.ft 3
+#include <sys/types.h>
+#include <sys/buf.h>
+#include <sys/ddi.h>
+#include <sys/sunddi.h>
+.ft 1
+.sp 0.5
+.BI "int " prefix "strategy(struct buf *" bp ");"
+.ad
+.fi
+.SH ARGUMENTS
+.TP
+.I "bp"
+Pointer to the 
+.BR buf (9S)
+structure.
+.SH "INTERFACE LEVEL"
+.LP
+Architecture independent level 1 (DDI/DKI).
+This entry point is
+.B Required
+for block devices.
+.SH DESCRIPTION
+.IX "Driver entry point routines" "strategy" "" "\(em \fLstrategy\fP"
+.IX "strategy" "" "\fLstrategy\fP \(em perform block I/O"
+The 
+.BR "strategy" (\|)
+routine is called indirectly (through
+.BR cb_ops (9S))
+by the kernel to read and
+write blocks of data on the block device.  
+.BR "strategy" (\|)
+may also be
+called directly or indirectly
+.\"(via a call to the kernel function
+.\".BR physiock (9F)),
+to support the raw character interface
+of a block device (\c
+.BR read (9E),
+.BR write (9E)
+and
+.BR ioctl (9E)).
+The
+.BR "strategy" (\|)
+routine's responsibility is
+to set up and initiate the transfer.
+.SH "RETURN VALUES"
+The
+.BR strategy (\|)
+should return 0 on success.  On an error condition, it should
+.SM OR
+the 
+.B "b_flags"
+member of the 
+.BR buf (9S)
+structure with 
+.B "B_ERROR"
+and set the 
+.B "b_error"
+member to the
+appropriate error value.
+Note that a partial transfer is
+.I not
+considered to be an error.
+.SH SEE ALSO
+.BR ioctl (9E),
+.BR read (9E),
+.BR write (9E),
+.BR buf (9S)

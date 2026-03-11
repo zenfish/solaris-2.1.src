@@ -1,0 +1,173 @@
+.\" @(#)sigfpe.3 1.3 92/09/21 SMI;
+.TH sigfpe 3 "13 Jul 1992"
+.SH NAME
+sigfpe - signal handling for specific SIGFPE codes
+.SH SYNOPSIS
+.LP
+.B #include <signal.h>
+.LP
+.B #include <floatingpoint.h>
+.LP
+.BI "sigfpe_handler_type sigfpe(sigfpe_code_type " "code" ,
+.BI "sigfpe_handler_type " "hdl" );
+.SH DESCRIPTION
+.IX "sigfpe function" "" "\fLsigfpe()\fP function"
+.LP
+This function allows signal handling to be specified for particular
+.SB SIGFPE
+codes.  A call to
+.B sigfpe(\|)
+defines a new handler
+.I hdl
+for a particular
+.SB SIGFPE
+.I code
+and returns the old handler as the value of the function
+.B sigfpe(\|).
+Normally handlers are specified as pointers to functions;
+the special cases
+.BR \s-1SIGFPE_IGNORE\s0 ,
+.BR \s-1SIGFPE_ABORT\s0 ,
+and
+.SB SIGFPE_DEFAULT
+allow ignoring, specifying core dump using
+.BR abort (3C),
+or default handling respectively.
+.LP
+For these
+.SM IEEE\s0-related
+codes:
+.nf
+	\f3\s-1FPE_FLTINEX_TRAP\s0\f1	fp_inexact - floating inexact result
+	\f3\s-1FPE_FLTDIV_TRAP\s0\f1	fp_division - floating division by zero
+	\f3\s-1FPE_FLTUND_TRAP\s0\f1	fp_underflow - floating underflow
+	\f3\s-1FPE_FLTOVF_TRAP\s0\f1	fp_overflow - floating overflow
+	\f3\s-1FPE_FLTBSUN_TRAP\s0\f1	fp_invalid - branch or set on unordered
+	\f3\s-1FPE_FLTOPERR_TRAP\s0\f1	fp_invalid - floating operand error
+	\f3\s-1FPE_FLTNAN_TRAP\s0\f1	fp_invalid - floating Not-A-Number
+.fi
+.LP
+default handling is defined to be to call the handler specified to
+.BR ieee_handler (3M).
+.LP
+For all other
+.SB SIGFPE
+codes, default handling is to core dump using
+.BR abort (3C).
+.LP
+The compilation option \-ffpa causes fpa recomputation to replace
+the default abort action
+for code
+.BR \s-1FPE_FPA_ERROR\s0 .
+Note:
+.SB SIGFPE_DEFAULT
+will restore abort rather than
+.SM FPA
+recomputation for this code.
+.LP
+Three steps are required to intercept an
+.SM IEEE\s0-related
+.SB SIGFPE
+code with
+.BR sigfpe(\|) :
+.RS
+.TP
+1)
+Set up a handler with
+.BR sigfpe(\|) .
+.TP
+2)
+Enable the relevant
+.SM IEEE
+trapping capability in the hardware, perhaps
+by using assembly-language instructions.
+.TP
+3)
+Perform a floating-point operation that generates the intended
+.SM IEEE
+exception.
+.RE
+.LP
+Unlike
+.BR ieee_handler (3M),
+.B sigfpe(\|)
+never changes floating-point hardware mode bits affecting
+.SM IEEE
+trapping.  No
+.SM IEEE\s0-related
+.SB SIGFPE
+signals will be generated unless those hardware mode
+bits are enabled.
+.LP
+.SB SIGFPE
+signals can be handled using
+.BR sigfpe (\|),
+.BR signal (2),
+.BR sigvec (3B),
+or
+.BR ieee_handler (3M).
+In a particular program, to avoid confusion,
+use only one of these interfaces to handle
+.SB SIGFPE
+signals.
+.br
+.ne 20
+.SH EXAMPLES
+.LP
+A user-specified signal handler might look like this:
+.nf
+.ft 3
+	void sample_handler(int sig, int code, struct sigcontext *scp, char *addr) {
+		/*
+		   Sample user-written sigfpe code handler.
+		   Prints a message and continues.
+		   struct sigcontext is defined in <signal.h>.
+		 */
+		printf(" ieee exception code %x occurred at pc %X \\n",code,scp->sc_pc);
+	}
+.LP
+and it might be set up like this:
+.ft 3
+	extern void sample_handler(int, int, struct sigcontext *, char *);
+ 	main(void) {
+		sigfpe_handler_type hdl, old_handler1, old_handler2;
+	/*
+	 * save current overflow and invalid handlers; set the new
+	 * overflow handler to sample_handler(\|) and set the new
+	 * invalid handler to \s-1SIGFPE_ABORT\s0 (abort on invalid)
+	 */
+		hdl = (sigfpe_handler_type) sample_handler;
+		old_handler1 = sigfpe(\s-1FPE_FLTOVF_TRAP\s0, hdl);
+		old_handler2 = sigfpe(\s-1FPE_FLTOPERR_TRAP\s0, \s-1SIGFPE_ABORT\s0);
+		\&.\|.\|.
+	/*
+	 * restore old overflow and invalid handlers
+	 */
+		sigfpe(\s-1FPE_FLTOVF_TRAP\s0,   old_handler1);
+		sigfpe(\s-1FPE_FLTOPERR_TRAP\s0, old_handler2);
+	}
+.ft 1
+.fi
+.SH FILES
+.PD 0
+.TP 44
+.B /opt/SUNWspro/SC2.0/include/cc/floatingpoint.h
+.TP 44
+.B /usr/include/signal.h
+.PD
+.SH "SEE ALSO"
+.BR signal (2),
+.BR abort (3C),
+.BR floatingpoint (3B),
+.BR ieee_handler (3M),
+.BR sigvec (3B)
+.SH DIAGNOSTICS
+.LP
+.B sigfpe(\|)
+returns
+.SM BADSIG
+if
+.I code
+is not zero or a defined
+.SB SIGFPE
+code.

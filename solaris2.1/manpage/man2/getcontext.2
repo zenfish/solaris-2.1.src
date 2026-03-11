@@ -1,0 +1,91 @@
+.\" @(#)getcontext.2 1.17 92/09/18 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.nr X
+.TH getcontext 2 "5 Jul 1990"
+.SH NAME
+getcontext, setcontext \- get and set current user context
+.SH SYNOPSIS
+.LP
+.B
+#include <ucontext.h>
+.LP
+.BI "int getcontext(ucontext_t *" "ucp" );
+.LP
+.BI "int setcontext(ucontext_t *" "ucp" );
+.SH DESCRIPTION
+.IX "getcontext" "" "\fLgetcontext\fP \(em get current user context"
+.IX "setcontext" "" "\fLsetcontext\fP \(em set current user context" 
+.IX "user context" "get and set current user context" "" "get and set current user context \(em \fLgetcontext, setcontext\fP"
+.IX "processes" "get and set current user context" "" "get and set current user context \(em \fLgetcontext, setcontext\fP"
+These functions, along with those defined in
+.BR makecontext (3C),
+are useful for implementing user level context switching
+between multiple threads of control within a process.
+.PP
+.B getcontext(\|)
+initializes the structure pointed to by \f2ucp\f1 to the current
+user context of the calling process.  The user context is defined by
+.BR ucontext (5)
+and includes the contents of the calling process's machine registers,
+signal mask and execution stack.
+.PP
+.B setcontext(\|)
+restores the user context pointed to by
+.IR ucp .
+The call to
+.B setcontext(\|)
+does not return;  program execution resumes at the point specified
+by the context structure passed to
+.B setcontext(\|).
+The context structure should have been one created either
+by a prior call to
+.B getcontext(\|)
+or
+.B makecontext(\|)
+or passed as the third argument to a signal handler (see
+.BR sigaction (2)).
+If the context structure was one created with
+.B getcontext(\|),
+program execution continues as if the corresponding call of
+.B getcontext(\|)
+had just returned.  If the context structure was one created with
+\f4makecontext\fP,
+program execution continues with the function specified to
+\f4makecontext\fP.
+.SH "RETURN VALUES"
+On successful completion, 
+.B setcontext(\|)
+does not return and
+.B getcontext(\|)
+returns 0.
+Otherwise, a value
+of -1 is returned and \f4errno\fP is set to indicate the error.
+.SH ERRORS
+.PP
+.B getcontext(\|)
+and
+.B setcontext(\|)
+will fail if the following is true:
+.TP 15
+\f4EFAULT\fP
+.I ucp\^
+points to an illegal address.
+.SH "SEE ALSO"
+.BR sigaction (2),
+.BR sigaltstack (2),
+.BR sigprocmask (2),
+.BR makecontext (3C),
+.BR ucontext (5)
+.SH "NOTES"
+When a signal handler is executed, the current user context is saved
+and a new context is created by the kernel.  If the process leaves
+the signal handler via
+.B longjmp (\|)
+the original context will not be restored, and future calls to
+.B getcontext(\|)
+will not be reliable.  Signal handlers should use
+.B siglongjmp (\|)
+or
+.B setcontext(\|)
+instead. 

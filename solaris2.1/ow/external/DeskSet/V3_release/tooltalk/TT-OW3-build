@@ -1,0 +1,141 @@
+# This is the top level build script for ToolTalk/Link Service
+# in the OpenWindows 3.0 source tree.  It is assumed that this script
+# is run in the top level directory for the TT/LS source tree.
+# 
+# Copyright (c) 1990 by Sun Microsystems, Inc.
+#
+# The following tools and libraries are necessary for this build:
+# 
+# 	C++ binaries and libraries, version 2.1
+# 	XVIEW libraries
+# 	NetISAM library, version ?
+# 	DevGuide, version ?
+# 	Classing Engine library, version ?
+# 
+# The following environment variables must be set for this to build and
+# install correctly:
+# 
+# 	CPLUS_DIR
+# 	OPENWINHOME
+# 	NETISAM_DIR
+# 	GUIDEHOME
+# 	CEHOME
+# 	INSTALL_DIR
+# 
+# The version of this product is 1.0
+# 
+# The following is what will be installed:
+# 
+# end-user subset
+# 
+# 	bin/ttsession
+# 	bin/tt_type_comp
+# 	bin/linkmaker
+# 	bin/ls_ui_server
+# 	lib/libtt.so.1.1
+# 	etc/rpc.ttdbserverd
+# 	etc/tt/linkmaker.types
+# 	etc/tt/ls_ui_server.types
+# 	locale/* << not done yet >>
+# 
+# programmer subset
+# 
+# 	lib/libttstub.so.1.1
+# 	include/tt_c.h
+# 	include/ls_c.h
+# 	examples/* << not done yet >>
+
+
+#First check all of our needed tools, libraries, etc.
+
+if (! -x $CPLUS_DIR/CC) then
+	echo Can not find $CPLUS_DIR/CC
+	exit 1
+endif
+
+if (! -d $OPENWINHOME/lib) then
+	echo Can not find $OPENWINHOME/lib
+	exit 1
+endif
+
+if (! -d $NETISAM_DIR/lib) then
+	echo Can not find $NETISAM_DIR/lib
+	exit 1
+endif
+
+if (! -f $GUIDEHOME/bin/gxv++) then
+	echo Can not find $GUIDEHOME/bin/gxv++
+	exit 1
+endif
+
+if (! -f $CEHOME/lib/libce.a) then
+	echo Can not find $CEHOME/lib/libce.a
+	exit 1
+endif
+
+if (! -d $INSTALL_DIR) then
+	echo Can not find installation dir $INSTALL_DIR
+	exit 1
+endif
+
+
+# Our makefiles are not set up to automatically sccs get, so we
+# do that first by just getting everything in every directory.
+
+if (! -f sccsget.done) then
+	sccs get sccsget
+
+	csh sccsget `pwd`
+	set err=$status
+	if ($err != 0) then
+		echo "SCCS get failed, install aborted"
+		exit $err
+	endif
+	touch sccsget.done
+endif
+
+sccs get getsources
+chmod +x getsources
+
+# Now we're ready to build.  Set up our environment
+
+setenv ALT_CC $CPLUS_DIR/CC
+
+setenv ALT_OPENWINHOME $OPENWINHOME
+
+setenv LD_LIBRARY_PATH $OPENWINHOME/lib:$LD_LIBRARY_PATH
+
+setenv ALT_NETISAM_DIR $NETISAM_DIR
+
+setenv ALT_GUIDEHOME $GUIDEHOME
+
+setenv ALT_CE_DIR $CEHOME
+
+setenv TT_SHARED SL
+
+setenv TT_VERSION "1.0 alpha"
+
+
+if ($1 == "-csh") then
+	csh
+	exit 0
+endif
+
+# Do the build
+
+make
+set err=$status
+if ($err != 0) then
+	echo "Build failed, install aborted"
+	exit $err
+endif
+
+
+# Do the install
+
+make install
+set err=$status
+if ($err != 0) then
+	echo "Install failed"
+	exit $err
+endif

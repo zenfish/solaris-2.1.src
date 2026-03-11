@@ -1,0 +1,79 @@
+%
+%	@(#)paintroot.ps 23.23 92/05/22
+%
+%
+% Establish a default framebuffer painting procedures.
+% InitPaintRoot is used during loading the rest of the initialization files.
+%
+
+shareddict begin
+/PaintRootDict 1000 dict def
+PaintRootDict begin
+
+/versionstring (OpenWindows Version ) openwinversion append def
+   
+%
+%  For reference purposes, all paintroot.ps does is decide on which banner
+%  method will be used.  It curently uses the imaging method, but could be
+%  easily changed to load in the logo method.
+%
+
+%/paintmethod (NeWS/logopaint.ps) def
+/paintmethod (NeWS/imagepaint.ps) def
+
+paintmethod LoadFile pop
+
+end % PaintRootDict
+
+/CleanupPaintRoot {
+
+    % Cleanup banner colormaps
+    PaintRootDict begin
+        BannerCanvases {
+            /Colormap get freecolormap
+        } forall
+    end
+
+    % Cleanup the rest
+    shareddict /PaintRootDict undef
+
+    % This section is here just to ensure that NeWS apps won't come up
+    % black when they are started.  Specifically - docviewer.
+
+    { 7 0 timeval storetimeval sleep
+    rootcanvases {
+       /visual null def
+       /colvisual null def
+       /grayvisual null def
+
+       exch /VisualList get
+       { dup /Class get /class exch def
+
+	 class /StaticColor eq class /StaticGray eq or {
+            class /StaticColor eq {
+              /colvisual exch def
+            } if
+            class /StaticGray eq {
+              /grayvisual exch def
+            } if
+	 } { pop } ifelse 
+
+       } forall
+
+       colvisual null ne grayvisual null ne or {
+	 grayvisual null ne {
+	    /visual grayvisual def
+	 } if
+	 colvisual null ne {
+	    /visual colvisual def
+	 } if
+         visual /AllocNone createcolormap
+         installcolormap
+       } if
+    } forall
+    } fork pop
+
+} def
+
+end % shareddict
+

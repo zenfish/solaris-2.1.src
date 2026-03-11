@@ -1,0 +1,198 @@
+.TH des 1 "29 May 1991"
+.\" @(#)des.1 1.24 92/04/07 SMI;
+.SH NAME
+des \- encrypt or decrypt data using Data Encryption Standard
+.SH SYNOPSIS
+.B des
+.B \-e
+|
+.B \-d
+[ 
+.B \-bfs
+] [ 
+.B \-k
+.I key
+]
+.if n .ti +5n
+[ 
+.I input-file
+[ 
+.I output-file
+] ]
+.SH DESCRIPTION
+.IX "des command"  ""  "\fLdes\fP \(em encrypt or decrypt data using Data Encryption Standard"
+.IX  "files"  "encrypt or decrypt data using Data Encryption Standard"  "" "encrypt or decrypt data using Data Encryption Standard \(em \fLdes\fP"
+.IX  "encrypt files" "Data Encryption Standard" "" "Data Encryption Standard \(em \fLdes\fP"
+.IX  "decrypt files" "Data Encryption Standard" "" "Data Encryption Standard \(em \fLdes\fP"
+.IX  "Data Encryption Standard" "des"  "" "\(em \fLdes\fP"
+.LP
+.B des
+encrypts and decrypts data using the
+.SM NBS
+Data Encryption Standard algorithm.
+One of 
+.B \-e
+(for encrypt) or
+.B \-d
+(for decrypt) must be specified.
+.LP
+The 
+.B des
+command is provided to promote secure
+exchange of data in a standard fashion.
+.LP
+Two standard encryption modes are supported by the
+.B des
+program, Cipher Block Chaining (\s-1CBC\s0
+\(em the default) and Electronic Code Book
+(\s-1ECB\s0
+\(em specified with
+.BR \-b ).
+.SM CBC
+mode treats an entire file as a unit of encryption, that is,
+if insertions or deletions are made to the encrypted file then
+decryption will not succeed.
+.SM CBC
+mode also ensures that regularities
+in clear data do not appear in the encrypted data.
+.SM ECB
+mode treats each 8 bytes as units of encryptions, so if parts
+of the encrypted file are modified then other parts may still be
+decrypted.  Identical values of clear text
+encrypt to identical values of cipher text.
+.LP
+The key used for the
+.SM DES
+algorithm is obtained by prompting the user
+unless the
+.RB ` \-k
+.IR key '
+option is given.
+If the key is an argument to the
+.B des
+command, it is potentially visible to users executing
+.BR ps (1)
+or a derivative.  To minimize this possibility,
+.B des
+takes care to destroy the key argument immediately upon entry.
+.LP
+The
+.B des
+command attempts to use
+.SM DES
+hardware for its job, but will use
+a software implementation of the
+.SM DES
+algorithm if the hardware is unavailable. 
+Normally, a warning message is printed if the
+.SM DES
+hardware is unavailable since the software is only about 1/50th
+as fast.  However, the 
+.B \-f
+option will suppress the warning.
+The
+.B \-s
+option may be used to force use of software instead of hardware
+.SM DES\s0.
+.LP
+The
+.B des
+command reads from standard input unless
+.I input-file
+is specified and writes to standard output unless
+.I output-file
+is given.
+.LP
+The following sections give information required to implement compatible
+facilities in other environments.
+.LP
+Since the
+.SM CBC
+and
+.SM ECB
+modes of
+.SM DES
+require units of 8 bytes to be
+encrypted, files being encrypted by the
+.B des
+command have 1 to 8 bytes appended to them
+to cause them to be a multiple
+of 8 bytes.
+The last byte, when decrypted, gives
+the number of bytes (0 to 7) which
+are to be saved of the last 8 bytes.
+The other bytes of those appended to the
+input are randomized before encryption.
+If, when decrypting, the last byte is not
+in the range of 0 to 7 then
+either the encrypted file has been corrupted
+or an incorrect key was
+provided for decryption and an error message is printed.
+.LP
+The
+.SM DES
+algorithm requires an 8 byte key whose low order bits are
+assumed to be odd-parity bits.  The
+.SM ASCII
+key supplied by the user
+is zero padded to 8 bytes and the high order
+bits are set to be odd-parity
+bits.  The
+.SM DES
+algorithm then ignores the low bit of each
+.SM ASCII
+character, but that bit's information has been
+preserved in the high bit due to the parity.
+.LP
+The
+.SM CBC
+mode of operation always uses an initial value of all zeros for
+the initialization vector, so the first 8 bytes of a file are
+encrypted the same whether in
+.SM CBC
+or
+.SM ECB
+mode.
+.SH OPTIONS
+.TP
+.B \-b
+Select
+.SM ECB
+(eight bytes at a time) encryption mode.
+.TP
+.B \-d
+Decrypt data.
+.TP
+.B \-e
+Encrypt data.
+.TP
+.B \-f
+Suppress warning message when software implementation is used.
+.TP
+.B \-s
+Select software implementation for the encryption algorithm.
+.TP
+.BI \-k " key"
+Use the encryption 
+.I key
+specified.
+.SH FILES
+.PD 0
+.TP
+.B /dev/des? 
+.PD
+.SH SEE ALSO
+.BR ps (1)
+.SH BUGS
+.LP
+It would be better to use a real 56-bit key rather than an
+\s-1ASCII\s0-based
+56-bit pattern.  Knowing that the key was derived from
+.SM ASCII
+radically reduces
+the time necessary for a brute-force cryptographic attack.
+.SH RESTRICTIONS
+.LP
+Software encryption is disabled for programs shipped outside of the U.S.
+The program will still be able to encrypt files if one can obtain an
+encryption chip, legally or otherwise.

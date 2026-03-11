@@ -1,0 +1,942 @@
+% Copyright (c) 1990, Sun Microsystems, Inc.  RESTRICTED RIGHTS LEGEND:
+% Use, duplication, or disclosure by the Government is subject to
+% restrictions as set forth in subparagraph (c)(1)(ii) of the Rights in
+% Technical Data and Computer Software clause at DFARS 52.227-7013 and
+% in similar clauses in the FAR and NASA FAR Supplement.
+%
+%      @(#) buttons.ps 1.65 92/08/27
+%
+
+/ClassButtons [ClassItemGroup ClassControl]
+dictbegin
+    /tmpwidth	    0 def
+    /MaxWidth	    0 def
+    /MaxHeight	    0 def
+dictend
+
+classbegin
+
+    % Backstop width and height so some of the calculations don't
+    % fail if they are executed before we validate.  When we are
+    % an itemgroup with a fixed item size, this are promoted to
+    % the that size.
+    %
+    /ItemWidth		0 def
+    /ItemHeight		0 def
+
+    % These are the default values for button states.  Each button
+    % promotes new values into the item whenever the state for that
+    % button changes for that particular value, and then unpromotes
+    % it when it's done.
+    %
+    /Abbreviated?   false def
+    /PressedState   /Normal def
+    /VisualState    /Active def
+
+    % Justification is /Left by default, but can also be /Centered
+    %
+    /Justification  /Left def
+
+    % This is the item index for the default for the button group.
+    % Null means there is no default.
+    %
+    /Default	    null def
+
+    % This is an offscreen canvas used to build the busy pattern of
+    % the button.  It must be at least as large as the area to be
+    % made busy.  Once again, if the area has a clippath then other
+    % methods can be used to fill the area with a pattern.
+    %
+    /BusyCanvas 512 256 1 matrix null buildimage def
+
+    %	These are the glyphs used for the middle part of the button.
+    %	Each key in the dictionary refers to how many pixels wide the
+    %	corresponding glyphs are.  For each width there are five
+    %	glyphs: for the top, middle, and bottom portions of the 3D button,
+    %	and the top and middle portions of the 2D button, in that order.
+    %
+    /ButtonGlyphs 7 dict dup begin
+	64 [ (\042\042\042\042) (\047\047\047\047) (\054\054\054\054)
+	     (\221\221\221\221) (\230\230\230\230)
+	   ] def
+	32 [ (\042\042) (\047\047) (\054\054)
+	     (\221\221) (\230\230)
+	   ] def
+	16 [ (\042) (\047) (\054)
+	     (\221) (\230)
+	   ] def
+	8  [ (\041) (\046) (\053)
+	     (\220) (\227)
+	   ] def
+	4  [ (\040) (\045) (\052)
+	     (\217) (\226)
+	   ] def
+	2  [ (\037) (\044) (\051)
+	     (\216) (\225)
+	   ] def
+	1  [ (\036) (\043) (\050)
+	     (\215) (\224)
+	   ] def
+    end def
+    /LeftCap [ (\030) (\031) (\032)
+	       (\213) (\222)
+	     ] def
+    /RightCap [ (\034) (\033) (\035)
+		(\214) (\223)
+	      ] def
+
+    /DefaultRingGlyphs 5 dict dup begin
+	1 108 cvis def
+	2 109 cvis def
+	4 110 cvis def
+	8 111 cvis def
+	16 112 cvis def
+    end def
+    /LeftDefaultRingCap 106 cvis def
+    /RightDefaultRingCap 107 cvis def
+
+    % Abbreviated button glyphs
+    %
+    /AbbrevTop	    51 cvis def
+    /AbbrevBottom   52 cvis def
+    /AbbrevMiddle   53 cvis def
+
+    /MonoAbbrevButton            243 cvis def
+    /MonoAbbrevButtonPressed     244 cvis def 
+
+    gsave
+	GraphicFont setfont
+	/EndCapWidth RightCap 2 get stringwidth pop def
+	/AbbrevWidth AbbrevTop stringwidth pop def
+    grestore
+
+% Defaults:
+
+    % Class Method
+    %	Check the defaults database to determine if the button font
+    %	has been specified.
+    %
+    %	-  =>  -
+    /HandleDefaults { % -  => -
+	/OpenWindows.ButtonFont /tnt.buttonfont
+	/font /getvalue DefaultsService send {
+	    /settextfont self send
+	} if
+    } def
+
+    % Takes an array of strings and appends them to ButtonMiddle,
+    % ButtonBottom and ButtonTop respectively.  The three variables
+    % are def'd into currentdict.
+    %
+    /AppendStrings { % <button-strings-array> => -
+	aload pop
+	3D? {
+	    pop pop
+	    ButtonMiddle exch append /ButtonMiddle exch store
+	    ButtonBottom exch append /ButtonBottom exch store
+	    ButtonTop exch append /ButtonTop exch store
+	} {
+	    ButtonMiddle exch append /ButtonMiddle exch store
+	    ButtonTop exch append /ButtonTop exch store
+	    pop pop pop
+	} ifelse
+    } def
+
+    % This builds the three strings necessary for drawing a button
+    % of size WIDTH and defines them in currentdict.  When all the
+    % buttons are to be the same size, this routine is called once
+    % and the strings are stored as instance variables.  When each
+    % button is its own size, the three strings are stored in the
+    % item dict for that button.
+    %
+    /BuildButtonStrings { % width => -
+	3D? { 1 add } if % Compensate for 2D button shadow
+	/tmpwidth exch store
+	/ButtonTop    nullstring def
+	/ButtonMiddle nullstring def
+	/ButtonBottom nullstring def
+
+	LeftCap AppendStrings
+	[ 64 32 16 8 4 2 1 ] {  % size
+	    {			    % size
+		dup tmpwidth gt {
+		    pop exit	    % -
+		} {
+		    ButtonGlyphs 1 index get
+		    AppendStrings
+		    tmpwidth 1 index sub /tmpwidth exch store
+		} ifelse
+	    } loop
+	} forall
+	RightCap AppendStrings
+    } def
+
+    % This builds the default ring and stores it as /DefaultRing in
+    % currentdict.
+    %
+    /BuildDefaultRing { % width => -
+	3D? { 1 add } if % Compensate for 2D button shadow
+	/tmpwidth exch store
+	/DefaultRing LeftDefaultRingCap def
+	[ 16 8 4 2 1 ] {
+	    {
+		dup tmpwidth gt {
+		    pop exit
+		} {
+		    DefaultRingGlyphs 1 index get
+		    DefaultRing exch append /DefaultRing exch def
+		    tmpwidth 1 index sub /tmpwidth exch store
+		} ifelse
+	    } loop
+	} forall
+	/DefaultRing DefaultRing RightDefaultRingCap append def
+    } def
+
+    /Paint {
+	/Paint super send
+	ItemList {
+	    /PaintItem self send
+	} forall
+    } def
+
+    /ItemInteriorSize { % item => w h
+	TextFont setfont
+	/DisplayItem get /DisplayItemSize self send
+    } def
+
+    % Set the pressed state of a button.
+    %
+    /SetPressedState { % item state => -
+	exch begin					% state
+	    dup /Normal eq {				% state
+		pop currentdict /PressedState undef	% -
+	    } {						% state
+		/PressedState exch def			% -
+	    } ifelse
+	end
+    } def
+
+    % Sets the /ItemHeight and /ItemWidth in currentdict.  This
+    % is used by the ClassItemGroup code to do the tracking, this
+    % in conjunction with the /ItemX and /ItemY variables.
+    %
+    % Abbreviated buttons are always the same size.  Abbreviated
+    % menu buttons do make sense, but abbreviated buttons, which
+    % is what's recommended for scroll buttons on a text field,
+    % do not make sense, since these buttons do not auto-repeat.
+    %
+    % Nonabbreviated buttons are calculated by extracting the button
+    % string (not the display item) and asking it its width and
+    % height.
+    %
+    /SetItemWidthHeight { % - => -
+	Abbreviated? {
+	    /ItemWidth AbbrevWidth def
+	    /ItemHeight AbbrevWidth def
+	} {
+	    GraphicFont setfont
+	    ButtonTop stringbbox 4 4 xyadd
+	    /ItemHeight exch def
+	    /ItemWidth exch def
+	    pop pop
+	} ifelse
+    } def
+
+    /invalidateall {
+	/invalidate self send
+	/ItemListValid? unpromote
+    } def
+
+    % Validate the buttons.  This means build all the button strings
+    % for each button, calculating the /ItemWidth and /ItemHeight
+    % for each button, storing in the item itself.
+    %
+    % An abbreviated button is always the same width and height.
+    %
+    % Certain layouts imply a fixed cell size.
+    %
+    % If we are FixedItemSize? then this loop calculates the maximum
+    % interior width and height, and then builds one set of button
+    % strings for all, in the instance.  Otherwise, it builds button
+    % strings for each item and stores them in the item.
+    %
+    /ValidateItemList {
+	/ValidateItemList super send
+	gsave /setdrawable self send
+
+	    /MaxWidth 0 def
+	    /MaxHeight 0 def
+	    ItemList {
+		begin
+		    Abbreviated? {
+			SetItemWidthHeight
+			/ButtonTop AbbrevTop def
+			/ButtonBottom AbbrevBottom def
+			/ButtonMiddle AbbrevMiddle def
+			0 0					% ih iw
+		    } {
+			currentdict
+			/ItemInteriorSize self send exch	% ih iw
+			FixedItemSize? not {			% ih iw
+			    dup BuildButtonStrings		% ih iw
+			    SetItemWidthHeight			% ih iw
+			} if
+		    } ifelse
+		    FixedItemSize? not {
+			currentdict /DefaultRing known {	% ih iw
+			    dup BuildDefaultRing		% ih iw
+			} if
+		    } if
+		    MaxWidth max /MaxWidth exch store		% ih
+		    MaxHeight max /MaxHeight exch store		% -
+		end
+	    } forall
+
+	    % Build button strings and save width and height in
+	    % instance (not an item) if buttons are all the same
+	    % size.
+	    %
+	    FixedItemSize? {
+		MaxWidth BuildButtonStrings
+		SetItemWidthHeight
+
+		% note - correct canvas must be set for this to work (it is)
+		/CellSize [ItemWidth ItemHeight dxyforcepixel ] cvx promote
+
+		ItemList {
+		    begin
+			currentdict /DefaultRing known {
+			    MaxWidth BuildDefaultRing
+			} if
+		    end
+		} forall
+	    } if
+
+	    % If placement is /Spaced the set the /CellSize to be
+	    % the size of the biggest button.  /CellSize with layout
+	    % as /Spaced is used as minsize and for normalizesize
+	    % calculations.
+	    %
+	    % We do this by building the button strings into a
+	    % temporary dict, and extracting ItemWidth and ItemHeight
+	    % manually.
+	    %
+	    Placement /Spaced eq {
+		10 dict begin
+		    MaxWidth BuildButtonStrings
+		    SetItemWidthHeight
+		    ItemWidth ItemHeight
+		end				    % width height
+
+		% note - correct canvas must be set for this to work (it is)
+		/CellSize [ 4 2 roll dxyforcepixel ] cvx promote
+	    } if
+	grestore
+    } def
+
+    /ButtonXY {	% - => x y
+	ItemX ItemY ItemHeight 1 sub add
+    } def
+
+    % Paint the button part of the current item.  Currentdict
+    % is the item whose button we are painting.  This is factored
+    % this way so that we can use this for painting an item and
+    % previewing an item.
+    %
+    /PaintItemButton { % - => -
+	GraphicFont setfont
+	3D? {
+	    ButtonXY PressedState /Pressed eq 3 copy
+	    {BG3} {BG0} ifelse setcolor moveto ButtonTop show
+	    3 copy {BG0} {BG3} ifelse setcolor moveto ButtonBottom show
+	    {BG2} {BG} ifelse setcolor moveto ButtonMiddle show
+	} {
+%	    Abbreviated? {
+%		% There does not seem to be an unadorned abbrev button
+%		% in olglyph, so we use the abbrev menu button and wipe out
+%		% the arrow.
+%		%
+%		ButtonXY 2 copy moveto
+%
+%                2DBG setcolor
+%                PressedState /Pressed eq
+%                { MonoAbbrevButton} { MonoAbbrevButtonPressed  } ifelse show
+%
+%                moveto 2DFG setcolor
+%                PressedState /Pressed eq
+%                { MonoAbbrevButtonPressed } { MonoAbbrevButton } ifelse show 
+%	    } {
+		ButtonXY 2 copy moveto 2DFG setcolor ButtonTop show
+		PressedState /Pressed ne { 2DBG setcolor } if
+		moveto ButtonMiddle show
+%	    } ifelse
+	} ifelse
+
+	currentdict /DefaultRing known Abbreviated? not and {
+	    ButtonXY moveto 2DFG setcolor DefaultRing show
+	} if
+
+	VisualState /Busy eq {
+	    gsave
+		BusyCanvas setcanvas
+		erasepage
+		.87 setgray
+		0 0 moveto
+		ButtonMiddle show
+	    grestore
+	    gsave
+		ForegroundColor setcolor
+		ItemX ItemY translate
+		false BusyCanvas imagemaskcanvas
+	    grestore
+	} if
+    } def
+
+    % Paint a display item IN THE CURRENT ITEM, either left justified
+    % or centered.  Normally the display item will be taken from the
+    % button group item we're currently displaying, but when we're
+    % previewing the display item which is the menu default will be
+    % passed as an argument.
+    %
+    /PaintItemDisplayItem { % <displyitem> <justification> => -
+	Abbreviated? not {
+	    3D? {
+		FG
+	    } {
+		PressedState /Pressed eq { 2DBG } { 2DFG } ifelse
+	    } ifelse
+	    setcolor
+	    TextFont setfont			    % D J
+	    /Centered eq {				    % D
+		ItemX ItemWidth currentdict
+		/ItemInteriorSize self send pop sub 2 div add
+	    } {
+		ItemX EndCapWidth add
+	    } ifelse				    % D x
+	    ItemHeight 2 index DisplayItemSize exch pop sub 2 div round
+		ItemY add				    % D x y
+	    moveto					    % D
+	    DisplayItemPaint
+	    VisualState /Inactive eq {
+		BackgroundColor setcolor
+		ItemX EndCapWidth add ItemY 1 add
+		ItemWidth EndCapWidth 2 mul sub ItemHeight 3 sub
+		StippleRect
+	    } if
+	} {
+	    pop pop
+	} ifelse
+    } def
+
+    % Paint an item.  First paint the button, and then paint the
+    % display item.
+    %
+    /PaintItem { % item => -
+	begin
+	    PaintItemButton
+	    /DisplayItem load Justification PaintItemDisplayItem
+	end
+    } def
+
+    /NewItem { % <item> => <item-dict>
+	dictbegin
+	    dup isarray? 1 index xcheck not and {
+		aload length 2 eq { /Notifier exch def } if
+	    } if
+	    /DisplayItem exch def
+	dictend
+    } def
+
+    /ItemStart { % index => -
+	ItemList exch get
+	dup /Pressed SetPressedState
+	/PaintItem self send
+    } def
+
+    /ItemCancel { % index => -
+	ItemList exch get
+	dup /Normal SetPressedState
+	/PaintItem self send
+    } def
+
+    /ItemStop { % index => -
+	dup ItemList exch get			    % index Item
+	dup /Normal SetPressedState		    % index Item
+	/PaintItem self send			    % index
+	dup /itemnotifier self send		    % index notifier
+	/ExecuteNotifier self send		    % -
+    } def
+
+    %	Public interfaces.
+    %
+
+    /item { % index => display-item
+	/Item self send begin
+	    /DisplayItem load
+	    currentdict /Notifier known {
+		/Notifier load 2 array astore
+	    } if
+	end
+    } def
+
+    /setabbreviated { % index bool => -
+	exch /Item self send begin
+	    not {
+		currentdict /Abbreviated? undef
+	    } {
+		/Abbreviated? true def
+	    } ifelse
+	end
+	/invalidateall self send
+    } def
+
+    /abbreviated? { % index => bool
+	/Item self send begin
+	    Abbreviated?
+	end
+    } def
+
+    /setdefault { % index => -
+	/invalidateall self send			    % index
+	/default self send dup null ne {		    % index def
+	    dup /itemcount self send lt {
+		dup /Item self send /DefaultRing undef	    % index def
+	    } if
+	} if						    % index def
+	pop dup null ne {				    % index
+	    dup /Item self send /DefaultRing dup put	    % index
+	    /Default exch promote			    % -
+	} {						    % index
+	    pop /Default unpromote			    % -
+	} ifelse
+    } def
+
+    /default { % - => default
+	Default
+    } def
+
+    /setnotifier { % notifier => -
+	/Notifier exch def
+    } def
+
+    /notifier { % - => notifier
+	/Notifier load
+    } def
+
+    /setitemnotifier { % index notifier => -
+	exch /Item self send /Notifier 3 -1 roll put
+    } def
+
+    /itemnotifier { % index => notifier
+	/Item self send begin /Notifier load end
+    } def
+
+    /setvisualstate { % index state => -
+	1 index /Item self send begin		    % index state
+	    dup /Active eq {			    % index state
+		pop currentdict /VisualState undef  % index
+	    } {					    % index state
+		/VisualState exch def		    % index
+	    } ifelse
+	end
+	Valid? {				    % index
+	    /paintitem self send		    % -
+	} {					    % index
+	    pop					    % pop
+	} ifelse
+    } def
+
+    /visualstate { % index => state
+	/Item self send begin VisualState end
+    } def
+
+    /setjustification { % /Left|/Centered => -
+	/invalidate self send
+	/Justification exch promote
+    } def
+
+    /justification { % - => /Left|/Centered
+	Justification
+    } def
+
+    IncludeDemos? {
+	/demo { 5 dict begin
+	    /win null framebuffer /new ClassBaseWindow send def
+	    /buttons /Spaced win /new ClassButtons send def
+	    /Center buttons /addclient win send
+
+	    /BeginLocale win send
+	    % The "NeWS" item forks a separate process so the canvas's
+	    % eventmgr isn't tied up too long doing all the beeps; else
+	    % any new events like new mouse-downs might get lost.
+	    [
+		(Weather) /tnt dgettext
+		(Sport) /tnt dgettext
+		(Gossip) /tnt dgettext
+		[ (NeWS) /tnt dgettext /doNeWSbutton ]
+		(Entertainment)  /tnt dgettext
+		(Finance) /tnt dgettext
+		(Happy Talk) /tnt dgettext
+	    ] /setitemlist buttons send
+
+	    3 /setdefault buttons send
+	    8 8 /setgaps buttons send
+	    /preferredsize {283 48} /installmethod buttons send
+
+	    win /settarget buttons send
+	    /sillyfooter /setnotifier buttons send
+	    /sillyfooter { % index buttons => -
+		/item exch send
+		(The % is extremely boring...) /tnt dgettext [3 -1 roll] sprintf ()
+		/setfooter self send
+	    } /installmethod win send
+
+	    /doNeWSbutton { % index buttons => -
+		pop pop () () /setfooter self send
+		{5 {beep [0 10000] sleep} repeat} fork pop
+	    } /installmethod win send
+
+	    () (This uses the /Spaced layout style -- reshape it!)
+	    /tnt dgettext /setfooter win send
+	    20 10 20 10 /setgaps win send
+
+	    ClassName (% Demo) /tnt dgettext sprintf
+	    dup /setlabel win send
+	    dup /seticonlabel win send
+	    /new ClassEventMgr send
+	    dup /ProcessName 4 -1 roll put
+	    /place win send
+	    /activate win send
+	    /map win send
+
+	    /EndLocale win send
+	    win buttons
+	end } def
+    } if
+
+classend def
+
+ClassButtons /addclient DefaultsService send
+
+
+/ClassMenuButtons ClassButtons []
+classbegin
+
+    /Menuable?		true def
+    /PullRight		[ (\060) (\061) (\062) ] def
+    /PullDown		[ (\055) (\056) (\057) ] def
+    /MenuArrowOffset	9 def
+    gsave
+	GraphicFont setfont
+	/MenuRightWidth	PullRight 2 get stringwidth pop def
+	/MenuDownWidth	PullDown 2 get stringwidth pop def
+    grestore
+
+    /ItemInteriorSize { % item => width height
+	/ItemInteriorSize super send				% w h
+	exch MenuArrowOffset add MenuRightWidth add exch	% w h
+    } def
+
+    /NewItem { % [ display-item menu ] => -
+	dictbegin
+	    dup isarray? 1 index xcheck not and {
+		aload length 2 eq { /Menu exch def } if
+	    } if
+	    /DisplayItem exch def
+	    /MenuDirection /Down def
+	    /VisualState    /Active def
+	    /PressedState   /Normal def
+	dictend
+    } def
+
+    % Superclass paints the button, and the display item, and all
+    % we do is paint the menu arrow.
+    %
+    /PaintItem { % item => -
+	dup /PaintItem super send
+	begin
+	    Abbreviated? {
+		ItemX ItemY
+		4 11 xyadd
+	    } {
+		ItemX ItemWidth add EndCapWidth sub
+		MenuDirection /Down eq {
+		    MenuDownWidth
+		} {
+		    MenuRightWidth
+		} ifelse
+		sub
+		ItemY ItemHeight 2 div add 3 add
+	    } ifelse
+	    moveto
+
+	    GraphicFont setfont
+	    3D? { BG2 BG0 BG3 } {
+		2DBG 2DFG
+		PressedState /Pressed eq { exch } if
+		dup
+	    } ifelse
+	    MenuDirection /Down eq { PullDown } { PullRight } ifelse
+	    { exch setcolor show } forall
+	end
+    } def
+
+    /EraseRect? false def
+
+    /PreviewItem { % item => -
+	begin
+	    Abbreviated? {
+		currentdict PaintItem
+	    } {
+		currentdict GetMenu		% menu
+		{   /default self send
+		    /choicemode self send
+		} 1 index send			% menu index mode
+		dup /Command eq {
+		    pop				% menu index
+		    PaintItemButton
+
+		    dup null eq { pop pop } {
+			/item 3 -1 roll send dup isarray? {0 get} if
+			ItemX EndCapWidth add ItemY 1 add
+			ItemWidth EndCapWidth 2 mul sub ItemHeight 2 sub
+			gsave
+			    rectpath clip
+			    /Left PaintItemDisplayItem
+			grestore
+		    } ifelse
+		} {				% menu index mode
+		    /EraseRect? true def
+		    /Exclusive eq 1 index null eq or { true } {
+						% menu index
+			/value 2 index send	% menu index value
+			1 index arraycontains? not % menu index bool
+		    } ifelse			% menu index bool
+		    ItemX ItemY ItemWidth ItemHeight
+		    4 copy 9 -1 roll PaintBox	% menu index x y w h
+		    4 index null eq {pop pop pop pop pop pop} {
+			gsave
+			    3 3 xysub 4 2 roll
+			    2 1 xyadd 4 2 roll		% menu index x y w h
+			    rectpath clip		% menu index
+			    /item 3 -1 roll send	% item
+			    dup isarray? {0 get} if	% displayitem
+%%			    [ exch ForegroundColor ]
+			    /Left PaintItemDisplayItem
+			grestore
+		    } ifelse
+		} ifelse
+	    } ifelse
+	end
+    } def
+
+    /ItemStart { % index => -
+	ItemList exch get
+	dup /Pressed SetPressedState
+	/PreviewItem self send
+    } def
+
+    /ItemCancel {
+	ItemList exch get
+	dup /EraseRect? known {
+	    dup begin ItemX ItemY ItemWidth ItemHeight end rectpath
+	    BackgroundColor setcolor fill
+	    dup /EraseRect? undef
+	} if
+	dup /Normal SetPressedState
+	/PaintItem self send
+    } def
+
+    /ItemStop { % index => -
+	ItemList exch get
+	dup /EraseRect? known {
+	    dup begin ItemX ItemY ItemWidth ItemHeight end rectpath
+	    BackgroundColor setcolor fill
+	    dup /EraseRect? undef
+	} if
+	dup /Normal SetPressedState
+	dup /PaintItem self send
+	GetMenu
+	self /ExecuteDefault 3 -1 roll send
+    } def
+
+    /MenuStart { % posname event => posname event false | <menu true>
+	dup begin XLocation YLocation end		% posname ev x y
+	/pointtoitem self send {			% posname ev index
+	    /MenuedItem 1 index promote			% posname ev index
+	    dup /Item self send begin			% posname ev index
+		VisualState /Active eq {		% posname ev index
+		    /ItemStart super send		% posname ev
+		    currentdict GetMenu			% posname ev menu
+		    MenuDirection /Right eq {
+			ItemX ItemWidth add		% pname ev menu mx
+			ItemY ItemHeight 2 div add	% pname ev menu mx my
+			2 copy setcursorlocation
+		    } {
+			3 -1 roll pop /North 3 1 roll   % posname ev menu
+			ItemX ItemWidth	2 div add ItemY	% posname ev menu cx cy
+		    } ifelse
+		    3 index begin
+%% OLScaling: Had to change to use /Coordinates because of a bug in the 
+%% NeWS server; otherwise it doesn't work correctly at 90 degrees rotation.
+%			/YLocation exch def
+%			/XLocation exch def
+			2 array astore /Coordinates exch def
+		    end
+		} {
+		    pop null
+		} ifelse
+	    end
+	    true				% posname event menu|null true
+	} {					% posname ev
+	    false				% posname event false
+	} ifelse
+    } def
+
+    /MenuStop { % menu => -
+	pop
+	MenuedItem /ItemCancel self send
+	/MenuedItem unpromote
+    } def
+
+    /GetMenu { % item => menu
+	/Menu get dup xcheck {
+	    exec
+	} if
+    } def
+
+    /item { % index => item-spec
+	/Item self send begin
+	    /DisplayItem load
+	    currentdict /Menu known {
+		currentdict GetMenu
+		2 array astore
+	    } if
+	end
+    } def
+
+    /setmenudirection { % index direction => -
+	exch /Item self send /MenuDirection 3 -1 roll put
+    } def
+
+    /menudirection { % index => direction
+	/Item self send /MenuDirection get
+    } def
+
+    /setmenu { % index menu  => -
+	exch /Item self send /Menu 3 -1 roll put
+    } def
+
+    /menu { % index => menu
+	/Item self send /GetMenu self send
+    } def
+
+    IncludeDemos? {
+	/demo { 5 dict begin
+	    /MyCallback {
+		dup 3 1 roll /item exch send ()
+		/setfooter /sendtarget 5 -1 roll send
+	    } def
+
+	    /buttons /Grid framebuffer /new ClassMenuButtons send def
+	    /BeginLocale buttons send
+	    15 0 /setgaps buttons send
+
+	    /MenuItemList [
+		[ (File) /tnt dgettext
+		  /Grid framebuffer /new ClassMenu send
+		  [ (Save Current File) /tnt dgettext
+		    (Store as New File) /tnt dgettext
+		    (Load File) /tnt dgettext
+		    (Insert File) /tnt dgettext
+		    (Set Directory) /tnt dgettext
+		    (Empty Document) /tnt dgettext
+		  ] /setitemlist 2 index send
+		  0 /setdefault 2 index send
+		  /MyCallback load /setnotifier 2 index send
+		]
+
+		[ (View) /tnt dgettext
+		  /Grid framebuffer /new ClassMenu send
+		  [ (Select line at number) /tnt dgettext
+		    (Position) /tnt dgettext
+		    (Caret to top) /tnt dgettext
+		    (Move Caret to Top) /tnt dgettext
+		    (Move Caret to Bottom) /tnt dgettext
+		    (Line Wrap...) /tnt dgettext
+		  ] /setitemlist 2 index send
+		  1 /setdefault 2 index send
+		  /MyCallback load /setnotifier 2 index send
+		]
+
+		[ (Edit) /tnt dgettext
+		  /Grid framebuffer /new ClassMenu send
+		  [
+		      (Undo)  /tnt dgettext
+		      (Copy) /tnt dgettext
+		      (Cut) /tnt dgettext
+		      (Paste) /tnt dgettext
+		  ] /setitemlist 2 index send
+		  0 /setdefault 2 index send
+		  /MyCallback load /setnotifier 2 index send
+		]
+
+		[ (Find) /tnt dgettext
+		  /Grid framebuffer /new ClassMenu send
+		  [
+		      (Find Next) /tnt dgettext
+		      (Replace Next) /tnt dgettext
+		      (Find...) /tnt dgettext
+		  ] /setitemlist 2 index send
+		  /MyCallback load /setnotifier 2 index send
+		]
+
+	    ] def
+	    MenuItemList /setitemlist buttons send
+	    3 /Right /setmenudirection buttons send
+
+	    /ChiselTop /setborderstyle buttons send
+	    10 10 10 10 /setinsets buttons send
+
+	    % Make the "document" canvas
+	    framebuffer /new ClassCanvas send
+	    /ChiselBox /setborderstyle 2 index send
+	    false /set3D 2 index send
+	    /minsize {200 200 TransformSize} /installmethod 3 index send
+
+	    % Make the "document" pop up exactly the same menu options:
+	    /Grid framebuffer /new ClassMenu send
+	    MenuItemList /setitemlist 2 index send
+	    /MyCallback load /setnotifier 2 index send
+	    dup /setmenu 3 index send
+	    exch true /setmenuable 2 index send
+
+	    % instantiate a window with the document as center client:
+	    /win exch framebuffer /new ClassBaseWindow send def
+
+	    % The window is the target of the pop-up menu:
+	    win /settarget 3 -1 roll send
+
+	    % Put the buttons above the document:
+	    /North buttons /addclient win send
+	    () (This uses the /Grid layout style)
+	      /tnt dgettext /setfooter win send
+
+	    % And set the menubuttons's target to be the window.
+	    win /settarget buttons send
+
+	    ClassName (% Demo) /tnt dgettext sprintf
+	    dup /setlabel win send
+	    dup /seticonlabel win send
+	    /new ClassEventMgr send
+	    dup /ProcessName 4 -1 roll put
+	    /place win send
+	    /activate win send
+	    /map win send
+
+	    /EndLocale win send
+	    win buttons
+	end } def
+    } if
+
+classend def

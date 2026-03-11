@@ -1,0 +1,361 @@
+.\" Copyright (c) 1983 Regents of the University of California.
+.\" All rights reserved.  The Berkeley software License Agreement
+.\" specifies the terms and conditions for redistribution.
+.\"
+.\" @(#)ifconfig.1m 1.28 92/09/19 SMI;
+.TH ifconfig 1M "14 Sep 1992"
+.SH NAME
+ifconfig \- configure network interface parameters
+.SH SYNOPSIS
+.B ifconfig
+.I interface
+[
+.I address_family
+]
+.if n .ti +5n
+[
+.I address
+[
+.I dest_address
+] ]
+[
+\f4netmask\f1
+.I mask
+]
+.if n .ti +5n
+.if t .ti +0.5i
+[
+\f4broadcast\f1
+.I address
+]
+[
+\f4up\f1
+]
+[
+\f4down\f1
+]
+[
+\f4trailers\f1
+]
+.if n .ti +5n
+[
+\f4\-trailers\f1
+]
+[
+\f4arp\f1
+]
+[
+\f4\-arp\f1
+]
+.if n .ti +5n
+.if t .ti +0.5i
+[
+\f4private\f1
+]
+[
+\f4\-private\f1
+]
+[
+\f4metric\f1
+.I n
+]
+[
+\f4mtu\f1
+.I n
+]
+.if n .ti +5n
+[
+\f4auto-revarp\f1
+]
+[
+\f4plumb\f1
+]
+.LP
+\f4/usr/etc/ifconfig\f1
+.I interface
+[
+.I protocol_family
+]
+.SH AVAILABILITY
+.LP
+SUNWcsr
+.SH DESCRIPTION
+.IX  "ifconfig command"  ""  "\fLifconfig\fP \(em configure network interface parameters"
+.IX  "network interface parameters" "configure" "" "configure \(em \fLifconfig\fP"
+.LP
+\f4ifconfig\f1
+is used to assign an address
+to a network interface and/or to configure
+network interface parameters.
+\f4ifconfig\f1
+must be used at boot time to define the network address
+of each interface present on a machine; it may also be used at
+a later time to redefine an interface's address
+or other operating parameters.
+Used without options,
+\f4ifconfig\f1
+displays the current configuration for a network interface.
+If a protocol family is specified,
+\f4ifconfig\f1
+will report only the details specific to that protocol family.
+Only the super-user may modify the configuration
+of a network interface.
+.LP
+The
+.I interface
+parameter is a string of the form
+.IR "name\^unit" ,
+for example
+\f4le0\f1
+or 
+\f4ie1\f1.
+Three special interface names,
+\f4\-a\f1,
+\f4\-ad\f1
+and
+\f4\-au\f1,
+are reserved and refer to all or a subset
+of the interfaces in the system.
+If one of these interface names is given, the commands following it are applied
+to all of the interfaces that match:
+.TP 15
+\f4\-a\f1
+Apply the commands to all interfaces in the system.
+.TP
+\f4\-ad\f1
+Apply the commands to all ``down'' interfaces in the system.
+.TP
+\f4\-au\f1
+Apply the commands to all ``up'' interfaces in the system.
+.LP
+Since an interface may receive transmissions in differing protocols,
+each of which may require separate naming schemes, the parameters and
+addresses are interpreted according to
+the rules of some address family,
+specified by the
+.I address_family
+parameter.  The address families currently supported are
+\f4ether\f1 and \f4inet\f1.
+If no address family is specified,
+\f4inet\f1
+is assumed.
+.LP
+For the
+.SM TCP/IP
+family
+(\f4inet\f1),
+the address is either a host name present in the host name data
+base (see
+.BR hosts (4))
+or in the 
+Network Information Service
+(\s-1NIS\s0)
+map
+\f4hosts\f1,
+or a
+.SM TCP/IP
+address expressed in the Internet standard
+\*(lqdot notation\*(rq.
+Typically, an Internet address specified in dot notation
+will consist of your system's network number and the machine's
+unique host number.
+A typical Internet address is
+\f4192.9.200.44\f1,
+where
+\f4192.9.200\f1
+is the network number and
+\f444\f1
+is the machine's
+host number.
+.LP
+For the
+\f4ether\f1
+address family,
+the address is an Ethernet address represented as
+.IR x : x : x :\c
+.IR x : x : x
+where
+.I x
+is a hexadecimal number between 0 and ff.
+.LP
+If the
+.I dest_address
+parameter is supplied in addition to the
+.I address
+parameter, it specifies the address of
+the correspondent on the other end
+of a point to point link.
+.SH OPTIONS
+.TP 15
+\f4up\f1
+Mark an interface \*(lqup\*(rq.
+This happens automatically when setting the
+first address on an interface.
+The
+\f4up\f1
+option
+enables an interface after an
+\f4ifconfig down\f1,
+reinitializing the hardware.
+.br
+.ne 5
+.TP
+\f4down\f1
+Mark an interface \*(lqdown\*(rq.  When an interface is
+marked \*(lqdown\*(rq, the system will not attempt to
+transmit messages through that interface.
+If possible, the interface will be reset to disable reception as well.
+This action does not automatically disable routes using the interface.
+.TP
+\f4trailers\f1
+This flag used to cause a non-standard encapsulation of inet packets
+on certain link levels.
+Drivers supplied with this release no longer use this flag, but it is ignored for compatibility.
+.TP
+\f4\-trailers\f1
+Disable the use of a \*(lqtrailer\*(rq link level encapsulation.
+.TP
+\f4arp\f1
+Enable the use of the Address Resolution Protocol in mapping
+between network level addresses and link level addresses (default).
+This is currently implemented for mapping between
+.SM TCP/IP
+addresses and 10Mb/s Ethernet addresses.
+.TP
+\f4\-arp\f1
+Disable the use of the Address Resolution Protocol.
+.TP
+\f4private\f1
+Tells the
+\f4in.routed\f1
+routing daemon
+that the interface should not be advertised.
+.br
+.ne 3
+.TP
+\f4\-private\f1
+Specify unadvertised interfaces.
+.TP
+\f4auto-revarp\f1
+Use the Reverse Address Resolution Protocol (RARP) to automatically
+acquire an address for this interface.
+
+.TP
+\f4broadcast \f2address\f1
+(\f4inet\f1 only)
+Specify the address to use to represent broadcasts to the
+network.
+The default broadcast address is the
+address with a host part of all 1's.
+A
+\f4+\f1
+(plus sign) given for the broadcast value causes the broadcast address to
+be reset to a default appropriate for the (possibly new) address
+and netmask.
+Note that the arguments of
+\f4ifconfig\f1
+are interpreted left to right,
+and therefore
+.IP
+	\f4ifconfig \-a netmask + broadcast +\f1
+.IP
+and
+.IP
+	\f4ifconfig \-a broadcast + netmask +\f1
+.IP
+may result in different values being assigned for the interfaces'
+broadcast addresses.
+.TP
+\f4metric \f2n\f1
+Set the routing metric of the interface to
+.IR n ,
+default 0.
+The routing metric is used by the routing protocol
+Higher metrics have the effect of making a route
+less favorable; metrics are counted as addition hops
+to the destination network or host.
+.TP
+\f4mtu \f2n\f1
+Set the maximum transmission unit of the interface to
+.IR n .
+For many types of networks the mtu has an upper limit,
+for example, 1500 for Ethernet.
+.br
+.ne 15
+.TP
+\f4netmask \f2mask\f1
+(\f4inet\f1 only)
+Specify how much of the address to reserve for subdividing
+networks into sub-networks.
+The mask includes the network part of the local address
+and the subnet part, which is taken from the host field of the address.
+The mask can be specified as a single hexadecimal number
+with a leading 0x, with a dot-notation address,
+or with a pseudo-network name listed in the network table
+.BR networks (4).
+The mask contains 1's for the bit positions in the 32-bit address
+which are to be used for the network and subnet parts,
+and 0's for the host part.
+The mask should contain at least the standard network portion,
+and the subnet field should be contiguous with the network
+portion.
+If a `\f4+\f1'
+(plus sign) is given for the netmask value,
+then the network number is looked up in the
+.SM NIS
+\f4netmasks.byaddr\f1
+map
+(or in the
+\f4/etc/netmasks\f1)
+file if not running the 
+.SM NIS
+service.
+.TP
+\f4plumb\f1
+Open the device associated with the interface name and setup the streams
+needed for 
+.SM TCP/IP
+to use the device. Before this is done the interface
+will not show up in the output of
+\f4ifconfig \-a\f1.
+.SH EXAMPLES
+.LP
+If your workstation is not attached to an Ethernet, the
+\f4ie0\f1
+interface should be marked \*(lqdown\*(rq as follows:
+.IP
+\f4ifconfig ie0 down\f1
+.LP
+To print out the addressing information for each interface, use
+.IP
+\f4ifconfig \-a\f1
+.LP
+To reset each interface's broadcast address after the netmasks
+have been correctly set, use
+.IP
+\f4ifconfig \-a broadcast +\f1
+.LP
+.LP
+To change the Ethernet address for interface 
+\f4ie0\f1,
+use
+.IP
+\f4ifconfig le0 ether aa:1:2:3:4:5\f1
+.SH FILES
+.PD 0
+.TP
+.B /etc/netmasks
+.PD
+.SH "SEE ALSO"
+.BR  in.routed (1M),
+.BR  netstat (1M),
+.BR  ethers (3N),
+.BR  hosts (4),
+.BR  netmasks (4),
+.BR  networks (4),
+.BR  arp (7)
+.SH DIAGNOSTICS
+.LP
+Messages indicating the specified interface does not exist, the
+requested address is unknown, or the user is not privileged and
+tried to alter an interface's configuration.

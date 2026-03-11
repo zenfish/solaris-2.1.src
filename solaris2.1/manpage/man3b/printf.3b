@@ -1,0 +1,521 @@
+.\" @(#)printf.3b 1.23 92/05/21 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright (c) 1988 Sun Microsystems, Inc. - All Rights Reserved.
+.\"
+.nr X
+.TH printf 3B "5 Jul 1990"
+.SH NAME
+printf, fprintf, sprintf, vprintf, vfprintf, vsprintf \- formatted output conversion
+.SH SYNOPSIS
+.LP
+.B /usr/ucb/cc
+.RI "[ " "flag" " \|.\|.\|. ] " "file" " \|.\|.\|."
+.LP
+.B
+#include <stdio.h>
+.LP
+.BI "int printf(char *" "format" ,
+.RI "/* " "arg" " */"
+.B "\|.\|.\|.);"
+.LP
+.BI "int fprintf(\s-1FILE\s+1 *" "stream" ,
+.BI "char *" "format" ,
+.RI "/* " "arg" " */"
+.B "\|.\|.\|.);"
+.LP
+.BI "char *sprintf(char *" "s" ,
+.BI "char *" "format" ,
+.RI "/* " "arg" " */"
+.B "\|.\|.\|.);"
+.LP
+.BI "int vprintf(char *" "format" ,
+.BI "va_list " "ap" );
+.LP
+.BI "int vfprintf(\s-1FILE\s0 *" "stream" ,
+.BI "char *" "format" ,
+.BI "va_list " "ap" );
+.LP
+.BI "char *vsprintf(char *" "s" ,
+.BI "char *" "format" ,
+.BI "va_list " "ap" );
+.\".P
+.\".nf
+.\".ft B
+.\"#include <varargs.h>
+.\"int _doprnt(format, args, stream)
+.\"char \(**format;
+.\"va_list args;
+.\"FILE \(**stream;
+.\".ft R
+.\".fi
+.SH DESCRIPTION
+.IX "printf" "" "\fLprintf\fP \(em formatted output conversion"
+.IX "fprintf" "" "\fLfprintf\fP \(em formatted output conversion"
+.IX "spjintf" "" "\fLsprintf\fP \(em formatted output conversion"
+.IX "vprintf" "" "\fLvprintf\fP \(em formatted output conversion"
+.IX "vfprintf" "" "\fLvfprintf\fP \(em formatted output conversion"
+.IX "vsprintf" "" "\fLvsprintf\fP \(em formatted output conversion"
+.IX "formatted output conversion" "printf" "" "\(em \fLprintf\fP"
+.IX "formatted output conversion" "fprintf" "" "\(em \fLfprintf\fP"
+.IX "formatted output conversion" "sprintf" "" "\(em \fLsprintf\fP"
+.IX "formatted output conversion" "vprintf" "" "\(em \fLvprintf\fP"
+.IX "formatted output conversion" "vfprintf" "" "\(em \fLvfprintf\fP"
+.IX "formatted output conversion" "vsprintf" "" "\(em \fLvsprintf\fP"
+.IX "output conversion, formatted" "printf" "" "\(em \fLprintf\fP"
+.IX "output conversion, formatted" "fprintf" "" "\(em \fLfprintf\fP"
+.IX "output conversion, formatted" "sprintf" "" "\(em \fLsprintf\fP"
+.IX "output conversion, formatted" "vprintf" "" "\(em \fLvprintf\fP"
+.IX "output conversion, formatted" "vfprintf" "" "\(em \fLvfprintf\fP"
+.IX "output conversion, formatted" "vsprintf" "" "\(em \fLvsprintf\fP"
+.IX "convert numbers to strings" "printf" "" "\(em \fLprintf\fP"
+.IX "convert numbers to strings" "fprintf" "" "\(em \fLfprintf\fP"
+.IX "convert numbers to strings" "sprintf" "" "\(em \fLsprintf\fP"
+.IX "convert numbers to strings" "vprintf" "" "\(em \fLvprintf\fP"
+.IX "convert numbers to strings" "vfprintf" "" "\(em \fLvfprintf\fP"
+.IX "convert numbers to strings" "vsprintf" "" "\(em \fLvsprintf\fP"
+.B printf(\|)
+places output on the standard output stream
+.BR stdout .
+.B fprintf(\|)
+places output on the named output
+.IR stream .
+.B sprintf(\|)
+places \*(lqoutput,\*(rq
+followed by the
+.SB NULL
+character
+\f1(\f4\e0\f1),
+in consecutive bytes starting at
+.RI \(** s ;
+it is the user's responsibility to ensure that
+enough storage is available.
+.PP
+.BR vprintf(\|) ,
+.BR vfprintf(\|) ,
+and
+.B vsprintf(\|)
+are the same as
+.BR printf(\|) ,
+.BR fprintf(\|) ,
+and
+.B sprintf(\|)
+respectively, except that instead of being
+called with a variable number of arguments, they
+are called with an argument list as defined by
+.BR varargs (5).
+.PP
+Each of these functions converts, formats, and prints its
+.IR arg s
+under control of the
+.IR format .
+The
+.I format
+is a character string which contains
+two types of objects:
+plain characters, which are simply copied
+to the output stream, and
+conversion specifications, each of which
+causes conversion and printing of zero or more
+.IR arg s.
+The results are undefined if there are insufficient
+.IR arg s
+for the format.
+If the format is exhausted while
+.IR arg s
+remain, the excess
+.IR arg s
+are simply ignored.
+.PP
+Each conversion specification is introduced by the character
+\f4%\f1.
+After the
+\f4%\f1,
+the following appear in sequence:
+.PP
+.RS
+Zero or more
+.IR flags ,
+which modify the meaning of
+the conversion specification.
+.PP
+An optional decimal digit string specifying a minimum
+.IR "field width" .
+If the converted value has fewer characters
+than the field width,
+it will be padded on the left (or right,
+if the left-adjustment flag
+\f1`\f4\-\f1',
+described below, has been
+given) to the field width.
+The padding is with blanks unless the
+field width digit string
+starts with a zero, in which case the
+padding is with zeros.
+.PP
+A
+.I precision
+that gives the minimum number of digits to appear for the
+\f4d\f1,
+\f4i\f1,
+\f4o\f1,
+\f4u\f1,
+\f4x\f1,
+or
+.SB X
+conversions,
+the number of digits to appear after the
+decimal point for the
+.BR e ,
+.BR \s-1E\s0 ,
+and
+.B f
+conversions, the maximum number of
+significant digits for the
+.B g
+and
+.B \s-1G\s0
+conversion,
+or the maximum number of characters
+to be printed from a string in
+\f4s\f1
+conversion.
+The precision takes the form of a period
+\f1(\f4\&.\f1)
+followed by a decimal digit string; a
+.SB NULL
+digit string is treated as zero.
+Padding specified by the precision overrides
+the padding specified by the field width.
+.PP
+An optional
+\f4l\f1
+(ell) specifying that a following
+\f4d\f1,
+\f4i\f1,
+\f4o\f1,
+\f4u\f1,
+\f4x\f1,
+or
+.SB X
+conversion character applies to a long integer
+.IR arg .
+An
+\f4l\f1
+before any other conversion character is ignored.
+.PP
+A character that indicates the type of
+conversion to be applied.
+.RE
+.PP
+A field width or precision or both may be
+indicated by an asterisk
+\f1(\f4\(**\f1)
+instead of a digit string.
+In this case, an integer
+.I arg
+supplies
+the field width or precision.
+The
+.I arg
+that is actually converted is not fetched until
+the conversion letter is seen, so the
+.IR arg s
+specifying field width or precision must appear
+.I before
+the
+.I arg
+(if any) to be converted.
+A negative field width argument is taken as a
+\f1`\f4\-\f1'
+flag followed by a positive field width.
+If the precision argument is negative,
+it will be changed to zero.
+.PP
+The flag characters and their meanings are:
+.PD 0
+.TP 10
+\f4\-\f1
+The result of the conversion will be left-justified within the field.
+.TP
+\f4+\f1
+The result of a signed
+conversion will always begin with a sign
+\f1(\f4+\f1
+or
+\f4\-\f1).
+.TP
+blank
+If the first character of a signed
+conversion is not a sign, a blank
+will be prefixed to the result.
+This implies that if the blank and
+\f4+\f1
+flags both appear, the blank flag will be ignored.
+.TP
+\f4#\f1
+This flag specifies that the value is to be converted
+to an \*(lqalternate form.\*(rq\
+For
+\f4c\f1,
+\f4d\f1,
+\f4i\f1,
+\f4s\f1,
+and
+\f4u\f1
+conversions, the flag has no effect.
+For
+\f4o\f1
+conversion, it increases the precision to force
+the first digit of the result to be a zero.
+For
+.B x
+or
+.SB X
+conversion, a non-zero result will have
+.B 0x
+or
+.SB 0X
+prefixed to it.
+For
+.BR e ,
+.BR \s-1E\s0 ,
+.BR f ,
+.BR g ,
+and
+.SB G
+conversions, the result will always
+contain a decimal point,
+even if no digits follow the point (normally,
+a decimal point appears in the result of
+these conversions only if a digit follows it).
+For
+.B g
+and
+.SB G
+conversions, trailing zeroes will
+.I not
+be removed from the result
+(which they normally are).
+.PD
+.PP
+The conversion characters and their meanings are:
+.PP
+.PD 0
+.TP 10
+\f4d\fP,\f4i\fP,\f4o\fP,\f4u\fP,\f4x\fP,\f4X\f1
+The integer
+.I arg
+is converted to signed decimal
+\f1(\f4d\f1
+or
+\f4i\f1),
+unsigned octal
+\f1(\f4o\f1),
+unsigned decimal
+\f1(\f4u\f1),
+or unsigned hexadecimal notation
+\f1(\f4x\f1
+and
+.BR \s-1X\s0 ),
+respectively; the letters
+\f4abcdef\f1
+are used for
+\f4x\f1
+conversion and the letters
+.SB ABCDEF
+for
+.SB X
+conversion.
+The precision specifies the minimum number of digits
+to appear; if the value being converted can
+be represented
+in fewer digits, it will be expanded with leading zeroes.
+(For compatibility with older versions,
+padding with leading zeroes may alternatively
+be specified by prepending a zero to the field width.
+This does not imply an octal value for the field width.)
+The default precision is 1.
+The result of converting a zero value with a precision
+of zero is a
+.SB NULL
+string.
+.TP
+\f4f\f1
+The float or double
+.I arg
+is converted to decimal notation in the style
+[\f4\-\f1]\f2ddd\f4.\f2ddd\f1
+where the number of digits after the decimal point
+is equal to the precision specification.
+If the precision is missing, 6 digits are given;
+if the precision is explicitly 0, no digits and
+no decimal point are printed.
+.br
+.ne 9
+.TP
+\f4e\f1,\f4E\f1
+The float or double
+.I arg
+is converted in the style
+[\f4\-\f1]\f2d\f4.\f2ddd\f4e\(+-\f2ddd\f1,
+where there is one digit before the decimal point and
+the number of digits after it is equal
+to the precision; when the precision is missing,
+6 digits are produced; if the precision
+is zero, no decimal point appears.
+The
+.SB E
+format code will produce a number with
+.SB E
+instead of
+\f4e\f1
+introducing the exponent.
+The exponent always contains at least two digits.
+.TP
+\f4g\f1,\f4G\f1
+The float or double
+.I arg
+is printed in style
+\f4f\f1
+or
+\f4e\f1
+(or in style
+.SB E
+in the case of a
+.SB G
+format code),
+with the precision specifying the number
+of significant digits.
+The style used depends on the value converted:
+style
+\f4e\f1
+or
+.SB E
+will be used only if the exponent resulting from
+the conversion is less than \-4 or greater
+than the precision.
+Trailing zeroes are
+removed from the result; a decimal point
+appears only if it is followed by a digit.
+.PD
+.PP
+The
+\f4e\f1,
+.SB E
+\f4f\f1,
+\f4g,\f1
+and
+.SB G
+formats print
+.SM IEEE
+indeterminate values (infinity or not-a-number) as \*(lqInfinity\*(rq or \*(lqNaN\*(rq
+respectively.
+.PP
+.PD 0
+.TP 10
+\f4c\f1
+The character
+.I arg
+is printed.
+.TP
+\f4s\f1
+The
+.I arg
+is taken to be a string (character pointer)
+and characters from the string are printed until a
+.SB NULL
+character
+\f1(\f4\e0\f1)
+is encountered or until the number
+of characters indicated by the precision
+specification is reached.
+If the precision is missing, it is taken
+to be infinite, so all characters up to the first
+.SB NULL
+character are printed.
+A
+.SB NULL
+value for
+.I arg
+will yield undefined results.
+.TP
+\f4%\f1
+Print a
+\f4%\f1;
+no argument is converted.
+.PD
+.PP
+In no case does a non-existent or small
+field width cause truncation of a field;
+if the result of a conversion is wider
+than the field width, the field is simply
+expanded to contain the conversion result.
+Padding takes place only if the specified field
+width exceeds the actual width.
+Characters generated by
+.B printf(\|)
+and
+.B fprintf(\|)
+are printed as if
+.BR putc (3S)
+had been called.
+.SH "RETURN VALUES"
+Upon success,
+.B printf(\|)
+and
+.B fprintf(\|)
+return the number of characters transmitted,
+excluding the null character.
+.B vprintf(\|)
+and
+.B vfprintf(\|)
+return the number of characters transmitted.
+.B sprintf(\|)
+and
+.B vsprintf(\|)
+always return
+\f2s\f1.
+If an output error is encountered,
+.BR printf(\|) ,
+.BR fprint(\|) ,
+.BR vprintf(\|) ,
+and
+.B vfprintf(\|)
+return
+\s-1EOF\s0.
+.SH EXAMPLE
+.PP
+To print a date and time in the form \*(lqSunday, July 3, 10:02,\*(rq where
+.I weekday
+and
+.I month
+are pointers to
+.BR \s-1NULL\s0 -terminated
+strings:
+.RS
+.PP
+.nf
+.ft 3
+printf("%s,\ %s\ %i,\ %d:%.2d",\ weekday,\ month,\ day,\ hour,\ min);
+.ft 1
+.fi
+.RE
+.PP
+To print
+.if n .I pi
+.if t \(*p
+to 5 decimal places:
+.RS
+.PP
+.ft 3
+printf("pi \|= \|%.5f", \|4 \(** atan(1. 0));
+.ft 1
+.RE
+.SH "SEE ALSO"
+.BR econvert (3B),
+.BR putc (3S),
+.BR scanf (3S),
+.BR vprintf (3S),
+.BR varargs (5) 
+.SH NOTES
+Very wide fields (>128 characters) fail.

@@ -1,0 +1,113 @@
+#        Copyright (c) 1991 Sun Microsystems, Inc.  All Rights Reserved.  
+#        Sun considers its source code as an unpublished, proprietary
+#        trade secret, and it is available only under strict license
+#        provisions.  This copyright notice is placed here only to protect
+#        Sun in the event the source is deemed a published work.  Dissassembly,
+#        decompilation, or other means of reducing the object code to human
+#        readable form is prohibited by the license agreement under which
+#        this code is provided to the user or company in possession of this
+#        copy.
+#
+#        RESTRICTED RIGHTS LEGEND: Use, duplication, or disclosure by the 
+#        Government is subject to restrictions as set forth in subparagraph 
+#        (c)(1)(ii) of the Rights in Technical Data and Computer Software 
+#        clause at DFARS 52.227-7013 and in similar clauses in the FAR and 
+#        NASA FAR Supplement.
+#
+#
+# @(#)Makefile - Ice breaker install methods master 1.0 91/04/23 SMI
+#
+# @(#).del-Makefile-Aug-27-92 1.52 92/03/06
+#
+
+CFILES= admin_files.c		\
+	badmin.c		\
+	build_prod.c 		\
+	ibe.c 			\
+	i_file.c		\
+	install.c		\
+	install_prod.c 		\
+	load_install_data.c	\
+	mail.c			\
+	post_install.c		\
+	print_structs.c		\
+	softinfo.c		\
+	util.c 			
+
+HDRS= 	ibe.h			\
+	ibe_defines.h 		\
+	ibe_externs.h 		\
+	ibe_install.h		\
+	ibe_macros.h  		\
+	ibe_structs.h 		\
+	ibe_strings.h 		\
+	ife_2_ibe_fw.h		\
+	print_structs.h		\
+	i_file.h
+
+LFILE=	i_file.l
+
+# passed in from upper level makefile for -g or -O optimization 
+OPTFLAG= -g
+
+#CPPFLAGS=-Xt -DDEBUG -DBDIR_DEBUG
+CPPFLAGS=-Xt -DPIPES 
+CFLAGS=${OPTFLAG} ${CPPFLAGS} -c  
+LDFLAGS= ${OPTFLAG}
+INCLUDE=-I. 
+#LIBS=-lnsl
+#LIBS=-ladmapm -ladmagt -ladmsec -ladmcom -lrpcsvc -lnsl -lintl
+LIBS=-lnsl -lintl
+CMDS=ibe
+LINTERR=lint_errors
+BUILD_STATIC=
+
+OBJS=${CFILES:%.c=%.o}
+
+LINTFILES=${CFILES:%.c=%.ln}
+
+.KEEP_STATE: 
+
+.DONE: done
+
+.FAILED: failed
+
+all:	${HDRS} ${CMDS} 
+
+i_file.c: ${LFILE} Makefile
+	${CC} -E -P ${CFLAGS} ${INCLUDE} ${LFILE} | sed -e 's/^ //p' > lex.l
+	lex -t lex.l > i_file.c
+
+${OBJS}: $< Makefile
+	${CC} ${CFLAGS} ${INCLUDE} $<
+
+${CMDS}: ${OBJS} Makefile
+	@echo Linking program: $@
+	${CC} ${LDFLAGS} -o $@ ${OBJS} ${BUILD_STATIC} ${LIBS} 
+
+lint:	${LINTFILES}
+	${LINT.c} -m -x ${INCLUDE} ${LINTFILES} ${LIBS} > IBE.${LINTERR}
+
+${LINTFILES}:
+	@echo Running lint on ${@:%.ln=%.c} - See ${@:%.ln=%.${LINTERR}} for errors
+	-@${LINT.c} -b -c ${INCLUDE} ${@:%.ln=%.c} > ${@:%.ln=%.${LINTERR}} 2>&1
+
+tags::
+	@echo "Building tags file for ibe"
+	@/bin/rm -f tags
+	ctags -f tags -t ${CFILES} ${HDRS}
+
+cleanlint::
+	-rm *.ln *.${LINTERR}
+
+strip::
+	for i in ${CMDS}; do strip $$i; done
+
+clean::
+	-rm -f core errs *.o *.BAK *.ln *.${LINTERR}
+
+done::
+	@echo "Make finished."
+
+failed::
+#	-rm ${CMDS}

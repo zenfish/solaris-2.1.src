@@ -1,0 +1,135 @@
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.nr X
+.TH qreply 9F "11 Apr 1991"
+.SH NAME
+qreply \- send a message on a stream in the reverse direction
+.SH SYNOPSIS
+.nf
+.na
+.ft 3
+#include <sys/stream.h>
+.ft 1
+.sp 0.5
+.BI "void qreply(queue_t *" q ", mblk_t *" mp ");"
+.ad
+.fi
+.SH ARGUMENTS
+.TP
+.I "q"
+Pointer to the queue.
+.TP 
+.I "mp"
+Pointer to the message to be sent in the opposite direction.
+.SH "INTERFACE LEVEL"
+.LP
+Architecture independent level 1 (DDI/DKI).
+.SH DESCRIPTION
+.IX "STREAMS queues" "send a message on a stream in the reverse direction" "" "send a message on a stream in the reverse direction \(em \fLqreply\fP"
+.B "qreply(\|)"
+sends messages in the reverse direction of normal flow.
+That is,
+.BI qreply( q , mp )
+is equivalent to
+.BI putnext(OTHERQ( q ), mp ).
+.SH "CONTEXT"
+.LP
+.B "qreply(\|)"
+can be called from user or interrupt context.
+.SH EXAMPLE
+This example depicts the canonical flushing code for
+STREAMS drivers.  Assume that the driver has service procedures
+(see
+.BR srv (9E)),
+so that there may be messages on its queues.
+Its write-side put procedure
+(see
+.BR put (9E))
+handles
+.B "M_FLUSH"
+messages by first checking the
+.B "FLUSHW"
+bit 
+in the first byte of the message, then the write queue is flushed (line 8)
+and the 
+.B "FLUSHW"
+bit is turned off (line 9).
+If the 
+.B "FLUSHR"
+bit is on,
+then the read queue is flushed (line 12) and the message is sent back
+up the read side of the stream with the 
+.BR qreply (9F)
+function (line 13).
+If the 
+.B "FLUSHR"
+bit is off,
+then the message is freed (line 15).
+See the example for 
+.BR flushq (9F)
+for the canonical flushing code for modules.
+.LP
+.if t .ig IG
+.nf
+.ft 3
+ 1  xxxwput(q, mp)
+ 2      queue_t *q;
+ 3      mblk_t *mp;
+ 4  {
+ 5	switch(mp->b_datap->db_type) {
+ 6	case M_FLUSH:
+ 7		if (*mp->b_rptr & FLUSHW) {
+ 8			flushq(q, FLUSHALL);
+ 9			*mp->b_rptr &= ~FLUSHW;
+10		}
+11		if (*mp->b_rptr & FLUSHR) {
+12			flushq(RD(q), FLUSHALL);
+13			qreply(q, mp);
+14		} else {
+15			freemsg(mp);
+16		}
+17		break;
+	. . .
+18	}
+19  }
+.ft
+.fi
+.IG
+.if n .ig IG
+.nf
+.ft 3
+ 1  xxxwput(q, mp)
+ 2      queue_t *q;
+ 3      mblk_t *mp;
+ 4  {
+ 5	switch(mp->b_datap->db_type) {
+ 6	case M_FLUSH:
+ 7		if (*mp->b_rptr & FLUSHW) {
+ 8			flushq(q, FLUSHALL);
+ 9			*mp->b_rptr &= ~FLUSHW;
+10		}
+11		if (*mp->b_rptr & FLUSHR) {
+12			flushq(RD(q), FLUSHALL);
+13			qreply(q, mp);
+14		} else {
+15			freemsg(mp);
+16		}
+17		break;
+	. . .
+18	}
+19  }
+.ft
+.fi
+.IG
+.\".LP
+.\".FG "qreply \- canonical flushing"
+.SH SEE ALSO
+.BR put (9E),
+.BR srv (9E),
+.BR flushq (9F),
+.BR OTHERQ (9F),
+.BR putnext (9F)
+.LP
+.TZ DRIVER
+.br
+.TZ STREAMS

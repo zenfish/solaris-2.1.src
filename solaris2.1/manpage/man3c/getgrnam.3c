@@ -1,0 +1,175 @@
+.\" @(#)getgrnam.3c 1.28 92/05/21 SMI; from SVr4
+'\"! tbl | mmdoc
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.nr X
+.TH getgrnam 3C "24 Feb 1992"
+.SH NAME
+getgrnam, getgrent, getgrgid, setgrent, endgrent, fgetgrent \- get group entry
+.SH SYNOPSIS
+.LP
+.B
+#include <grp.h>
+.LP
+.BI "struct group *getgrnam(const char *" "name" );
+.LP
+.B
+struct group *getgrent(void);
+.LP
+.BI "struct group *getgrgid(gid_t " "gid" );
+.LP
+.B
+void setgrent(void);
+.LP
+.B
+void endgrent(void);
+.LP
+.BI "struct group *fgetgrent(\s-1FILE\s+1 *" "f" );
+.SH DESCRIPTION
+.IX "getgrent" "" "\fLgetgrent\fP \(em get group file information"
+.IX "getgrgid" "" "\fLgetgrgid\fP \(em get group file information"
+.IX "getgrnam" "" "\fLgetgrnam\fP \(em get group file information"
+.IX "setgrent" "" "\fLsetgrent\fP \(em get group file information"
+.IX "endgrent" "" "\fLendgrent\fP \(em get group file information"
+.IX "fgetgrent" "" "\fLfgetgrent\fP \(em get group file information"
+.IX "group file" "getgrent" "" "\(em \fLgetgrent\fP"
+.IX "group file" "getgrid" "" "\(em \fLgetgrid\fP"
+.IX "group file" "getgrnam" "" "\(em \fLgetgrnam\fP"
+.IX "group file" "setgrent" "" "\(em \fLsetgrent\fP"
+.IX "group file" "endgrent" "" "\(em \fLendgrent\fP"
+.IX "group file" "fgetgrent" "" "\(em \fLfgetgrent\fP"
+.BR getgrent(\|) ,
+.BR getgrgid(\|) ,
+and
+.B getgrnam(\|)
+each return a group entry.
+The entry may come from one of the following sources:  the group file
+(see
+.BR group (4)),
+the NIS maps ``group.byname'' and ``group.bygid'', and the
+NIS+ table ``group''. The sources and their lookup order are specified in the
+.B /etc/nsswitch.conf
+file (see
+.BR nsswitch.conf (4)).
+.LP
+.B getgrnam(\|)
+searches for a group entry with a given group name.
+.LP
+.B getgrgid(\|)
+searches for a group entry with a given (numeric) group id.
+.LP
+.B getgrent(\|)
+enumerates group entries:  successive calls to
+.B getgrent(\|)
+will return either successive group entries or NULL.
+Enumeration may not be supported by some sources.
+.LP
+.B setgrent(\|)
+``rewinds'' to the beginning of the enumeration of group entries.
+Calls to
+.B getgrnam(\|)
+and
+.B getgrgid(\|)
+may leave the enumeration in an indeterminate state, so
+.B setgrent(\|)
+should be called before the first
+.BR getgrent(\|) .
+.LP
+.B endgrent(\|)
+may be called to indicate that group processing is complete;
+the system may then close any open group file, deallocate storage,
+and so forth.  It is legitimate, but possibly less efficient,
+to call more group routines after
+.BR endgrent(\|) .
+.LP
+.BR fgetgrent(\|) ,
+unlike the routines above, does not use nsswitch.conf;
+it reads and parses the next line from the stream
+.IR f ,
+which is assumed to have the format of
+.BR group (4).
+.LP
+The internal representation of a group entry is a
+.B group
+structure defined
+in <grp.h> with the following members:
+.RS
+.nf
+.ta 7n +13n
+.ft 4
+char	\(**gr_name;	/\(** the name of the group \(**/
+char	\(**gr_passwd;	/\(** the encrypted group password \(**/
+gid_t	gr_gid;	/\(** the numerical group \s-1ID\s+1 \(**/
+char	\(**\(**gr_mem;	/\(** vector of pointers to member names \(**/
+.DT
+.fi
+.ft 1
+.RE
+.SH "RETURN VALUES"
+.B getgrnam(\|)
+and
+.B getgrgid(\|)
+return a pointer to a struct group if they successfully locate the
+requested entry; otherwise they return
+.SM NULL\s0.
+.LP
+.B getgrent(\|)
+and
+.B fgetgrent(\|)
+return a pointer to a struct group if they successfully enumerate an entry;
+otherwise they return
+.SM NULL\s0,
+indicating the end of the enumeration.
+.SH FILES
+.PD 0
+.TP
+.BR /etc/group
+.TP
+.BR /etc/nsswitch.conf
+.PD
+.SH "SEE ALSO"
+.BR getpwnam (3C),
+.BR group (4),
+.BR nsswitch.conf (4)
+.SH NOTES
+All information is contained in a static area, so it must be
+copied if it is to be saved.
+.LP
+Previous releases used ``+'' and ``-'' entries in
+.B /etc/group
+to selectively include and exclude entries from
+.SM NIS\s0.
+If still required, this is supported by a ``compat'' source.
+If compatibility with the +/- syntax is desired in conjunction with
+NIS+, this is supported by using the source ``nisplus''
+for the pseudo-database
+.B group_compat.
+The "compat'' source may not be supported in future releases.
+The preferred sources are ``files'' and ``nisplus''; they do not
+require the use of ``+'' and ``-'' entries in
+.BR /etc/group .
+See
+.BR group (4)
+and
+.BR nsswitch.conf (4)
+for details.
+.LP
+Use of
+.B getgrent(\|)
+is deprecated; enumeration is well-defined for
+the group file and is supported (albeit inefficiently) for
+.SM NIS
+and
+.SM NIS\s0+,
+but in general may not be well-defined.  The semantics
+of enumeration are discussed in
+.BR nsswitch.conf (4).
+.SH BUGS
+.LP
+Programs that call 
+.B getgrnam(\|)
+or
+.B getgrgid(\|)
+routines cannot be linked statically since the implementation
+of these routines requires dynamic linker functionality to
+access shared objects at run time.

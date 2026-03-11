@@ -1,0 +1,132 @@
+.\" @(#)setreuid.3b 1.24 92/05/21 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright (c) 1988 Sun Microsystems, Inc. - All Rights Reserved.
+.\"
+.nr X
+.TH setreuid 3B "5 Jul 1990"
+.SH NAME
+setreuid \- set real and effective user IDs
+.SH SYNOPSIS
+.LP
+.B /usr/ucb/cc
+.RI "[ " "flag" " \|.\|.\|. ] " "file" " \|.\|.\|."
+.LP
+.BI "int setreuid(int " "ruid" ,
+.BI "int " "euid" );
+.SH DESCRIPTION
+.LP
+.B setreuid()
+emulates the BSD
+.B setreuid()
+system call.  However,
+exact BSD semantics are not maintained.  Also, this routine cannot
+implement all cases that are possible with the BSD system call,
+and returns an error in those cases.
+.LP
+If
+.B setreuid()
+is executed by root (the effective user ID is 0), and
+the application is either trying to change both the real user ID and
+effective user ID to the same value, or if the application is trying
+to change the real user ID to root, then
+.B setreuid()
+calls the
+.B setuid(2)
+system call with the
+.I ruid
+parameter, to change the real,
+effective, and saved user IDs to the new value.
+.LP
+.\"If
+.\".B setreuid()
+.\"determines that the application is swapping the real and
+.\"effective user IDs, it calls
+.\".B seteuid(2)
+.\"with the
+.\".I euid
+.\"parameter,
+.\"to change the effective user ID.
+.\"This allows the application to
+.\"switch the effective user ID between the original real user ID and
+.\"original effective user ID.
+.\"However, note the real user ID is not changed.
+.B setreuid()
+detects this case in the following manner:
+.RS
+.IP
+If the special cases for root (described above) are not met,
+.B setreuid()
+maps an
+.I ruid
+and/or
+.I euid
+parameter equaling \-1 to the
+current real user ID or current effective user ID, respectively.
+.IP
+If the 
+.I ruid
+parameter equals the current effective user ID, and the
+.I euid
+parameter equals the current real user ID; or if the
+.I ruid
+parameter
+equals the current real user ID, then this case is detected.
+.RE
+.LP
+.B setreuid()
+returns EPERM error in cases it cannot implement.
+These cases include:  non-root user attempts to change the real
+user ID to the current effective user ID (that is,
+.BI setreuid( y ", \-1)"
+where
+.I y
+equals the current effective user ID).
+.LP
+It is recommended that applications use one of the
+base system calls in place of
+.BR setreuid() .
+.\"If the application is
+.\"trying to switch the effective user ID between the original real
+.\"user ID and the original effective user ID, the recommended interface
+.\"is
+.\".BR seteuid (2) .
+If the application is executed as root, and intends to
+change its real and effective user IDs to give up root privilege,
+the recommended interface is
+.BR setuid (2) .
+.SH "RETURN VALUES"
+.LP
+Upon successful completion, a value of 0 is returned.  Otherwise,
+a value of \-1 is returned and
+.B errno
+is set to indicate the error.
+.SH ERRORS
+.B setreuid(\|)
+will fail and neither of the user
+.SM ID\s0s
+will be changed if:
+.TP 15
+.SM EPERM
+The calling process's effective user
+.SM ID
+is not the super-user and a change
+other than changing the real user
+.SM ID
+to the effective user
+.SM ID\s0,
+or changing the effective user
+.SM ID
+to the real user
+.SM ID
+or the saved set-user
+.SM ID\s0,
+was specified.
+.TP
+.SM EPERM
+.B setreuid()
+detected it cannot handle this case.
+.SH "SEE ALSO"
+.BR exec (2),
+.BR getuid (2),
+.BR setuid (2),
+.BR setregid (3B)

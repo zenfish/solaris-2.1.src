@@ -1,0 +1,63 @@
+#ifndef lint
+#ifdef sccs
+static char     sccsid[] = "@(#)txt2_actions.h 1.10 92/03/10";
+#endif
+#endif
+
+/*
+ * (c) Copyright 1989 Sun Microsystems, Inc. Sun design patents pending in
+ * the U.S. and foreign countries. See LEGAL NOTICE file for terms of the
+ * license.
+ */
+
+/*
+ * txt2_actions.h	- these are actions that the textsw understands which
+ * are extensions to the normal actions handled by XView.
+ */
+
+#ifndef xview_textsw_actions_DEFINED
+#define xview_textsw_actions_DEFINED
+
+enum {
+    TEXT_ACTION_FIRST,
+    TEXT_ACTION_ADJUST_X,
+    TEXT_ACTION_CONTENTS,
+    TEXT_ACTION_FILE_CONTENTS,
+    TEXT_ACTION_FIND_PAIR,
+    TEXT_ACTION_FIND_REPLACE,
+    TEXT_ACTION_FIND_SELECTION,
+    TEXT_ACTION_ILLEGAL,
+    TEXT_ACTION_INCLUDE_FILE_X,
+    TEXT_ACTION_INSERT_CHAR,
+    TEXT_ACTION_INSERT_STRING,
+    TEXT_ACTION_INSERT_FROM_FILE,
+    TEXT_ACTION_INSERT_PAIR,
+    TEXT_ACTION_MENU_X,
+    TEXT_ACTION_NORMALIZE_INSERT,
+    TEXT_ACTION_NULL,
+    TEXT_ACTION_PROG_DESELECT,
+    TEXT_ACTION_PROG_SELECT,
+    TEXT_ACTION_PROG_SELECT_DEL,
+    TEXT_ACTION_PROG_SELECT_LINE,
+    TEXT_ACTION_REMOVE_PAIR,
+    TEXT_ACTION_REPLACE_ALL,
+    TEXT_ACTION_REPLACE_FIND,
+    TEXT_ACTION_RESET_BUFFER,
+    TEXT_ACTION_RING_BELL,
+    TEXT_ACTION_SAVE_FILE,
+    TEXT_ACTION_SCROLL_ABSOLUTE,
+    TEXT_ACTION_SCROLL_LINE_DOWN,
+    TEXT_ACTION_SCROLL_LINE_UP,
+    TEXT_ACTION_SCROLL_TO_BOTTOM,
+    TEXT_ACTION_SCROLL_TO_TOP,
+    TEXT_ACTION_SELECT_X,
+    TEXT_ACTION_TTY_COMMAND,
+    TEXT_ACTION_TTY_DISABLE,
+    TEXT_ACTION_TTY_ENABLE,
+    TEXT_ACTION_TTY_INITIALIZE,
+    TEXT_ACTION_TTY_PROCESS,
+    TEXT_ACTION_TTY_TERMINATE,
+    TEXT_ACTION_WIN_REFRESH
+};
+
+#endif	/* xview_textsw_actions_DEFINED */

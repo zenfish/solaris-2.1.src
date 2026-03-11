@@ -1,0 +1,240 @@
+.\" @(#)nisinit.1m 1.18 92/09/26 SMI; new for SunOS 5.0
+.TH nisinit 1M "26 Sep 1992"
+.SH NAME
+nisinit \- NIS+ client and server initialization utility
+.SH SYNOPSIS
+.B nisinit
+.B \-r
+.LP
+.B nisinit 
+.B \-p 
+.B Y\||D\||N\|
+.I parent_domain
+.IR host \|.\|.\|.
+.LP
+.B nisinit
+.B \-c
+.BI \-H " host"
+\||
+.B \-B
+\||
+.BI \-C " coldstart"
+.SH AVAILABILITY
+.LP
+SUNWnisu
+.SH DESCRIPTION
+.IX "NIS+" "client and root server initialization utility" "" "client and root server initialization utility \(em \fLnisinit\fP"
+.LP
+.B nisinit
+initializes a machine to be a
+.SM NIS+
+client or a
+.SM NIS+
+root server.
+.SH OPTIONS
+.TP
+.B \-r
+Initialize the machine to be a 
+.SM NIS+
+root server.
+This option creates the file
+.B /var/nis/root.object
+and initialize it to contain information about this machine.
+It uses the 
+.BR sysinfo (2)
+system call to retrieve the name of the default domain.
+.TP
+.BI "\-p  Y \|| D \|| N" " parent_domain host .\|.\|."
+This option is used on a root server to initialize a 
+.B /var/nis/parent.object
+to make this domain a part of the namespace above it.
+Only root servers can have parent objects.
+A parent object describes the namespace ``above'' the
+.SM NIS+
+root.
+If this is an isolated domain, this option should not be used.
+The argument to this option tells the command what type of name server is
+serving the domain above the
+.SM NIS+
+domain. When clients attempt to resolve a name that is outside of the 
+.SM NIS+ 
+namespace, this object is returned with the error
+.SM NIS_FOREIGNNS
+indicating that a name space boundary has been reached. It is up to the
+client to continue the name resolution process.
+.IP
+The parameter
+.I parent_domain
+is the name of the parent domain in a syntax that is native to that type
+of domain. The list of host names that follow the domain parameter
+are the names of hosts that serve the parent domain. If there is more than
+one server for a parent domain, the first host specified should be the
+master server for that domain.
+.RS
+.TP
+.B Y
+The ``Y'' argument specifies that the parent directory is a NIS version 2
+domain.
+.TP
+.B D
+The ``D'' argument specifies that the parent directory is a DNS
+domain.
+.TP
+.B N
+The ``N'' argument specifies that the parent directory is another 
+.SM NIS+
+domain. This option is useful for connecting a pre-existing 
+.SM NIS+
+subtree into the global namespace.
+.RE
+.TP
+.B \-c
+This option initializes the machine to be a
+.SM NIS+
+client.
+There are three initialization options available: initialize
+by coldstart, initialize by hostname, and initialize by broadcast.
+The most secure mechanism is to initialize from a trusted coldstart file.
+The second option is to initialize using a hostname that you specify
+as a trusted host.
+The third method is to initialize by broadcast and it is the 
+least secure method.
+.RS
+.TP
+.BI \-C " coldstart"
+This option causes the file \f2coldstart\f1 to be used as a prototype
+coldstart file when initializing a
+.SM NIS+
+client.
+This coldstart file can be copied from a machine that is already
+a client of the
+.SM NIS+
+namespace.
+For maximum security, an administrator can encrypt and encode (with
+.BR uuencode (1C)) 
+the coldstart file and mail it to an administrator bringing up a new machine.
+The new administrator would then decode (with
+.BR uudecode ), 
+decrypt, and then use this file
+with the \f4nisinit\f1 command to initialize the machine as an
+.SM NIS+
+client.
+If the coldstart file is from another client in the same domain,
+the \f4nisinit\f1 command may be safely skipped and the file copied
+into the 
+.B /var/nis
+directory as
+.BR /var/nis/NIS_COLD_START .
+.TP
+.BI \-H " hostname"
+This option specifies that the host \f2hostname\f1 should be contacted as
+a trusted
+.SM NIS+
+server.
+The \f4nisinit\f1 command will iterate over each transport
+in the 
+.SM NETPATH
+environment variable and attempt to contact 
+.BR rpcbind (1M)
+on that machine.
+This hostname \f2must\f1 be reachable from the
+client without the name service running.
+For
+.SM IP
+networks this means
+that there must be an entry in 
+.B /etc/hosts
+for this host when
+\f4nisinit\f1 is invoked.
+.TP
+.B \-B
+This option specifies that the \f4nisinit\f1 command should use an IP 
+broadcast to locate a
+.SM NIS+
+server on the local subnet.
+Any machine that is running the 
+.SM NIS+
+service may answer.
+No guarantees are made that the server that answers is a server of the
+organization's namespace.
+If this option is used, it is advisable to check with your
+system administrator that the server and 
+domain served are valid. The binding
+information can be dumped to the standard output using the
+.BR nisshowcache (1M)
+command.
+.RE
+.SH "RETURN VALUES"
+.LP
+.B nisinit
+returns 0 on success and 1 on failure.
+.SH EXAMPLES
+.LP
+This example initializes the machine as an 
+.SM NIS+ 
+client using the host
+.I freddy
+as a trusted server.
+.LP
+.B example# nisinit \-cH freddy
+.LP
+This example sets up a client using a trusted coldstart file.
+.LP
+.B example# nisinit \-cC /tmp/colddata
+.LP
+This example sets up a client using an IP broadcast.
+.LP
+.B example# nisinit \-cB
+.LP
+This example sets up a root server.
+.LP
+.B example# nisinit \-r
+.LP
+This example sets up a parent directory that is served by NIS version 2 (YP).
+.LP
+.ft 3
+example# nisinit \-p Y yp-domain yp-master yp-slave
+.ft
+.LP
+This example sets up a parent directory that is served by a DNS server (BIND).
+.LP
+.B example# nisinit \-p D dns.domain.name dns-nameserver
+.SH ENVIRONMENT
+.TP 15
+.SB NETPATH
+This environment variable may be set to the transports to try when
+contacting the
+.SM NIS+
+server (see 
+.BR netconfig (4)).
+The client library will only attempt to contact the server using
+connection oriented transports.
+.SH FILES
+.PD 0
+.TP 20
+.B /var/nis/NIS_COLD_START
+This file contains a list of servers, their transport addresses, and their
+Secure RPC public keys that serve the machines default domain.
+.TP 20
+.BI /var/nis/ hostname /root.object
+This file describes the root object of the
+.SM NIS+
+namespace. It is a standard XDR-encoded
+.SM NIS+
+directory object that can be modified by authorized clients using the
+.B nis_modify (\|)
+interface.
+.TP 20
+.BI /var/nis/ hostname /parent.object
+This file describes the namespace that is logically above the
+.SM NIS+
+namespace. The most common type of parent object is a DNS object.
+This object contains contact information for a server of that domain.
+.PD
+.SH "SEE ALSO"
+.BR nis (1),
+.BR uuencode (1C), 
+.BR nisshowcache (1M),
+.BR sysinfo (2),
+.BR netconfig (4),
+.BR nisfiles (4)

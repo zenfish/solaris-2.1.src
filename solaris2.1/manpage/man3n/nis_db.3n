@@ -1,0 +1,306 @@
+.\" @(#)nis_db.3n 1.12 92/10/06 SMI; new for SunOS 5.0
+.TH nis_db 3N "6 Oct 1992"
+.SH NAME
+nis_db, db_initialize, db_create_table, db_destroy_table, db_first_entry, db_next_entry, db_reset_next_entry, db_list_entries, db_remove_entry, db_add_entry, db_checkpoint \- NIS+ Database access functions
+.SH SYNOPSIS
+.LP
+.B #include <rpcsvc/nis.h>
+.br
+.B #include <rpcsvc/nis_db.h>
+.LP
+.BI "bool db_initialize(const char *" dictionary_pathname );
+.LP
+.BI "bool db_create_table(const char *" table_name ,
+.if n .ti +5n
+.BI "const table_obj *" table );
+.LP
+.BI "bool db_destroy_table(const char *" table_name );
+.LP
+.BI "db_result *db_first_entry(const char *" table_name ,
+.if n .ti +5n
+.BI "const int " numattrs ,
+.if t .ti +.5i
+.BI "const nis_attr *" attrs );
+.LP
+.BI "db_result *db_next_entry(const char *" table_name ,
+.if n .ti +5n
+.BI "const db_next_desc *" next_handle );
+.LP
+.BI "db_result *db_reset_next_entry(const char *" table_name ,
+.if t .ti +.5i
+.if n .ti +5n
+.BI "const db_next_desc *" next_handle );
+.LP
+.BI "db_result *db_list_entries(const char *" table_name ,
+.if n .ti +5n
+.BI "const int " numattrs ,
+.if t .ti +.5i
+.BI "const nis_attr *" attrs );
+.LP
+.BI "db_result *db_remove_entry(const char *" table_name ,
+.if n .ti +5n
+.BI "const int " numattrs ,
+.if t .ti +.5i
+.BI "const nis_attr *" attrs );
+.LP
+.BI "db_result *db_add_entry(const char *" table_name ,
+.if n .ti +5n
+.BI "const int " numattrs ,
+.if t .ti +.5i
+.BI "const nis_attr *" attrs ,
+.if t .ti +.5i
+.if n .ti +5n
+.BI "const entry_obj *" entry );
+.LP
+.BI "db_status db_checkpoint(const char *" table_name );
+.LP
+.B "void db_standby(void);"
+.SH DESCRIPTION
+.IX "NIS+ database functions" "nis_db" "" "\(em \fLnis_db\fP"
+.IX "NIS+ database functions" "db_initialize" "" "\(em \fLdb_initialize\fP"
+.IX "NIS+ database functions" "db_create_table" "" "\(em \fLdb_create_table\fP"
+.IX "NIS+ database functions" "db_destroy_table" "" "\(em \fLdb_destroy_table\fP"
+.IX "NIS+ database functions" "db_first_entry" "" "\(em \fLdb_first_entry\fP"
+.IX "NIS+ database functions" "db_next_entry" "" "\(em \fLnext_entry\fP"
+.IX "NIS+ database functions" "db_reset_next_entry" "" "\(em \fLdb_reset_next_entry\fP"
+.IX "NIS+ database functions" "db_list_entries" "" "\(em \fLdb_list_entries\fP"
+.IX "NIS+ database functions" "db_remove_entry" "" "\(em \fLdb_remove_entry\fP"
+.IX "NIS+ database functions" "db_add_entry" "" "\(em \fLdb_add_entry\fP"
+.IX "NIS+ database functions" "db_checkpoint" "" "\(em \fLdb_checkpoint\fP"
+.LP
+These functions describe the interface between the 
+.SM NIS+
+server and the underlying database.
+They are defined in the shared library 
+.BR /usr/lib/nisdb.so .
+.PP
+When replacing the database, your interface routines should match
+these exactly. 
+Also note that the database is responsible for verifying
+that the objects passed do not exceed the internal limits of the database
+being used.
+.PP
+The interface is a simple subset of a complete relational database and
+provides just those items that are needed by the
+.SM NIS+
+server daemon. 
+.LP
+The database's performance will directly
+affect the performance of the server.
+The default information base that is provided with 
+.SM NIS+
+is the Structured Storage Manager (\s-1SSM\s0).
+This is a memory based database that
+has been tuned for NIS+.
+.LP
+This routines should not be invoked by any
+.SM NIS+
+client.
+fully qualified name.
+.SM NIS+
+clients should use the
+.SM NIS+
+tables
+API
+described in
+.BR nis_tables (3N).
+.br
+.ne 3
+.PP
+These 
+routines only use the 
+.I table_obj
+structure and the 
+.I entry_obj
+structure defined in 
+.BR <rpcsvc/nis.h> .
+The
+.SM NIS+
+directory is itself stored in a table by the service daemon. 
+This table has two columns, one searchable with the name of the object
+in it, the other non-searchable with binary XDRed data in it.
+The 
+.SM NIS+
+server converts directory lookup requests in the namespace into table searches.
+The table it searches in response to these requests will have the 
+same name as the directory of the name it is searching for.
+The name of the entry it uses will be the first component of the object's
+.LP
+The structure returned by the DB access routines is defined as:
+.LP
+.nf
+.ft 3
+enum db_status {DB_SUCCESS, DB_NOTFOUND, DB_NOTUNIQUE, DB_BADTABLE,
+        DB_BADQUERY, DB_BADOBJECT, DB_MEMORY_LIMIT, DB_STORAGE_LIMIT,
+        DB_INTERNAL_ERROR };
+
+struct db_result {
+   db_status status;                         /* Result status */
+   db_next_desc nextinfo;             /* descriptor */
+   struct {
+      u_int objects_len;
+      nis_object *objects_val;
+   } objects;                                     /* A variable list of objects */
+   long ticks;                                  /* execution time in microseconds   */
+};
+.fi
+.LP
+For a complete description of 
+.SM NIS+
+objects see 
+.BR nis_objects (3N).
+.LP
+In
+.BR db_result ,
+the 
+.I objects
+array contains objects if and only if the 
+result returned in the 
+.I status
+variable is
+.BR \s-1DB_SUCCESS\s0 .
+A null pointer, instead of a pointer to a 
+.B db_result
+structure, is 
+returned if there is insufficient memory to create the structure.
+.LP
+.B db_initialize(\|)
+is called prior to any interaction with the database.
+It takes as argument the pathname of the file that contains,
+or will contain, catalog information associated with the database.
+.LP
+.B db_create_table(\|)
+creates a new table using the given table
+name and table descriptor.  
+It returns TRUE if the table was successfully created; FALSE otherwise.  
+.LP
+.B db_destroy(\|)
+destroys the table of the given name.
+It returns TRUE if the destruction was successful; FALSE otherwise.
+.LP
+.B db_first_entry(\|)
+returns a copy of the first entry
+in the specified table that satisfies the given attributes.
+If no attributes are supplied, a copy of the 
+first entry in the table is returned.  The returned structure, 
+.BR db_result ,
+contains a structure, 
+.BR db_next_desc ,
+to be used as an argument to
+.B db_next_entry(\|)
+or
+.BR db_reset_next_entry(\|) .
+.LP
+.B db_next_entry(\|)
+returns a copy of the next entry 
+as indicated by the 
+.IR next_handle .  
+An initial call to
+.BR  db_first_entry(\|) , 
+followed by a sequence of calls to 
+.BR db_next_entry(\|) , 
+can be used to successfully
+obtain entries of an entire table or entries that satisfy
+the attributes supplied to 
+.BR db_first_entry(\|) .
+.LP
+.B db_reset_next_entry(\|)
+terminates the 
+.BR db_first_entry(\|) / db_next_entry(\|)
+sequence as indicated by 
+.IR next_handle ,
+freeing any resources that have been used to maintain the sequence.
+After a call to 
+.BR db_reset_next_entry(\|) ,
+a call to
+.B  db_next_entry(\|)
+using the same 
+.I next_handle
+would fail, returning a 
+.SB DB_BADQUERY
+reply.
+.LP
+.B db_list_entries(\|)
+returns copies of entries that satisfy the given attributes.
+.LP
+.B db_remove_entry(\|) 
+removes all entries that satisfy the given attributes.
+.br
+.ne 5
+.LP
+.B db_add_entry(\|)
+adds a copy of the given object to the
+specified table, replacing the one identified by the given attributes.
+If the given attributes identify more than one object, 
+.SB DB_NOTUNIQUE
+is returned.
+If no object is identified by the given attributes, the object is added.
+.LP
+.B db_checkpoint(\|)
+organizes the contents of the table in a more efficient manner.
+Checkpointing may mean different things to different types of databases.
+It does not affect the logical contents of the table \(em
+operations and queries should return the same result before and after
+a checkpoint.
+For example, in a log-based system, checkpointing may mean
+incorporating log entries of updates accumulated since
+the previous checkpoint into the table.
+.LP
+.B db_standby(\|)
+is an advisory call to the database manager. 
+This call informs the database that activity has slowed down and it
+can free up unnecessary resources such as memory, disk space, or 
+file descriptors. 
+.SH PROGRAMMING
+.LP
+Most of the routines in this library use an 
+.SM NIS+
+.I name
+to identify the object that the user desires.
+The name must be in canonical form
+before being passed to the database
+because one server may be serving several namespaces and discrimination
+of the requested objects is accomplished by comparing the domain names.
+.SH DIAGNOSTICS
+.TP
+.B DB_NOTFOUND
+The name or entry that was named in the 
+argument did not exist.
+.TP
+.B DB_NOTUNIQUE
+An attempt was made to remove an entry
+from a table that is not uniquely specified (all searchable columns specified).
+.TP
+.B DB_BADQUERY
+The query that was submitted to the
+database was invalid (for example, it might name some nonexistent fields).
+.TP
+.B DB_BADTABLE
+The table specified is not found in the database.
+.TP
+.B DB_BADOBJECT
+The fields of the object 
+does not conform to the fields of the table to which it is being added.
+.TP
+.B DB_MEMORY_LIMIT
+There is insufficient memory to complete
+the operation requested.
+.TP
+.B DB_STORAGE_LIMIT
+There is insufficient file storage available
+to complete the operation requested.
+.br 
+.ne 5
+.TP
+.B DB_INTERNAL_ERROR
+An internal error was encountered during
+the execution of the operation requested
+(either a programming error or an unrecoverable exception).
+.TP
+.B DB_SUCCESS
+The query or operation completed successfully
+and returned status.
+.SH "SEE ALSO"
+.BR rpc.nisd (1M),
+.BR nis_objects (3N), 
+.BR nisfiles (4)

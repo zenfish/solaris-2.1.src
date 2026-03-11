@@ -1,0 +1,162 @@
+.\" @(#)_fini.9e 1.17 92/06/16 SMI; from _source_
+.TH _fini 9E "18 Sep 1992"
+.SH NAME
+_fini, _info, _init \- loadable module configuration entry points
+.SH SYNOPSIS
+.LP
+.nf
+.ft 3
+#include <sys/modctl.h>
+.sp .5v
+.BI "int\0_fini(void);"
+.LP
+.BI "int\0_info(struct modinfo *" modinfop);"
+.LP
+.BI "int\0_init(void);"
+.ft 1
+.fi
+.SH ARGUMENTS
+.SS _info(\|)
+.TP 15
+.I modinfop
+A pointer to a
+.B modinfo
+structure.
+.SH "INTERFACE LEVEL"
+SPARC architecture specific (SPARC DDI).
+These entry points are
+required.
+You
+.B must
+write them.
+.SH DESCRIPTION
+.IX "Driver entry point routines" "_fini" "" "\(em \fL_fini\fP"
+.IX "Driver entry point routines" "_init" "" "\(em \fL_init\fP"
+.IX "Driver entry point routines" "_info" "" "\(em \fL_info\fP"
+.IX "kernel modules, dynamic loading" "_fini" "" "\(em \fL_fini\fP"
+.IX "kernel modules, dynamic loading" "_init" "" "\(em \fL_init\fP"
+.IX "kernel modules, dynamic loading" "_info" "" "\(em \fL_info\fP"
+.LP
+.B _init(\|)
+initializes a loadable module. 
+It is called before any other routine in a loadable module.
+.B _init(\|)
+returns the value returned by
+.BR mod_install (9F).
+The module may optionally perform some other work before the
+.BR mod_install (9F)
+call is performed.  If the module has done some setup before the
+.BR mod_install (9F)
+function is called, then it should be prepared to undo that setup if 
+.BR mod_install (9F)
+returns an error.
+.LP
+.B _info(\|)
+returns information about a loadable module.
+.B _info(\|)
+returns the value returned by
+.BR mod_info (9F).
+.LP
+.B _fini(\)
+prepares a loadable module for unloading.
+It is called when the system wants to unload a module.
+If the module determines that it
+can be unloaded, then
+.B _fini(\|)
+returns the value returned by
+.BR mod_remove (9F).
+Upon successful return from
+.B _fini(\|)
+no other routine in the module will be called
+before
+.B _init(\|)
+is called.
+.SH "RETURN VALUES"
+.LP
+.B _init(\|)
+should return the appropriate error number if there is an error, 
+else it should return the return value 
+from 
+.BR mod_install (9F).
+.LP
+.B _info(\|)
+should return the return value from
+.BR mod_info (9F)
+.LP
+.B _fini(\|)
+should return the return value from
+.BR mod_remove (9F).
+.SH EXAMPLE
+.RS
+.ft 3
+.nf
+static struct dev_ops  drv_ops;
+
+#include <sys/modctl.h>
+#include <sys/ddi.h>
+#include <sys/sunddi.h>
+
+extern struct mod_ops mod_driverops;
+.br
+.ne 6
+/*
+ * Module linkage information for the kernel.
+ */
+static struct modldrv modldrv = {
+	&mod_driverops,	/* Type of module.  This one is a driver */
+	"Sample Driver",
+	&drv_ops	/* driver ops */
+};
+
+static struct modlinkage modlinkage = {
+	MODREV_1, (void *)&modldrv, NULL
+};
+
+
+int
+_init(void)
+{
+	return (mod_install(&modlinkage));
+}
+
+int
+_info(struct modinfo *modinfop)
+{
+	return (mod_info(&modlinkage, modinfop));
+}
+
+int
+_fini(void)
+{
+	return (mod_remove(&modlinkage));
+}
+.fi
+.ft
+.RE
+.SH "SEE ALSO"
+.BR add_drv (1M),
+.BR mod_info (9F),
+.BR mod_install (9F),
+.BR mod_remove (9F),
+.BR modlinkage (9S),
+.\".BR moddrv (9S),
+.BR modlstrmod (9S)
+.\".BR modlsys (9S),
+.LP
+.TZ DRIVER
+.SH "NOTE"
+.LP
+Even though the identifiers
+.BR _fini (\|),
+.BR _info (\|),
+and
+.BR _init (\|)
+appear to be declared as globals,
+their scope is restricted by the kernel to the module that they are declared
+in.
+.SH "BUGS"
+.LP
+On some implementations 
+.BR _info (\|)
+may be called before
+.BR _init (\|).

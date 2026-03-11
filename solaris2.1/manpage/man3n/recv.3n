@@ -1,0 +1,202 @@
+.\" @(#)recv.3n 1.11 91/03/21 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.hw EWOULDBLOCK
+.nr X
+.TH recv 3N "3 Jul 1990"
+.SH NAME
+recv, recvfrom, recvmsg \- receive a message from a socket
+.SH SYNOPSIS
+.LP
+.B cc
+.RI "[ " "flag" " \|.\|.\|. ] " "file" " \|.\|.\|."
+.B "\-lsocket \-lnsl"
+.RI "[ " "library" " \|.\|.\|. ]"
+.LP
+.nf
+.ft 3
+#include <sys/types.h>
+#include <sys/socket.h>
+#include <sys/uio.h>
+.ft
+.fi
+.LP
+.BI "int recv(int " "s" ,
+.BI "char *" "buf" ,
+.BI "int " "len" ,
+.BI "int " "flags" );
+.LP
+.BI "int recvfrom(int " "s" ,
+.BI "char *" "buf" ,
+.BI "int " "len" ,
+.BI "int " "flags" ,
+.if n .ti +5n
+.BI "struct sockaddr *" "from" ,
+.BI "int *" "fromlen" );
+.LP
+.BI "int recvmsg(int " "s" ,
+.BI "struct msghdr *" "msg" ,
+.BI "int " "flags" );
+.SH DESCRIPTION
+.LP
+.BR recv(\|) ,
+.BR recvfrom(\|) ,
+and
+.B recvmsg(\|)
+are used to receive messages from another socket.
+.B recv(\|)
+may be used only on a
+.I connected
+socket (see
+.BR connect (3N)),
+while
+.B recvfrom(\|)
+and
+.B recvmsg(\|)
+may be used to receive data on a socket whether
+it is in a connected state or not.
+.I s
+is a socket created with
+.BR socket (3N).
+.LP
+If
+.I from
+is not a
+.SM NULL
+pointer, the source address of the message is filled in.
+.I fromlen
+is a value-result parameter, initialized to the size of
+the buffer associated with
+.IR from ,
+and modified on return to indicate the actual size of the
+address stored there.
+The length of the message is returned.
+If a message is too long to fit in the supplied buffer,
+excess bytes may be discarded depending on the type of socket
+the message is received from (see
+.BR socket (3N)).
+.LP
+If no messages are available at the socket, the
+receive call waits for a message to arrive, unless
+the socket is nonblocking (see
+.BR fcntl (2))
+in which case \f4-1\fP is returned with the external variable
+\f4errno\f1 set to
+.BR \s-1EWOULDBLOCK\s+1 .
+.LP
+The
+.B select(\|)
+call may be used to determine when more data arrives.
+.LP
+The
+.I flags
+parameter is formed by
+.SM OR\s0ing
+one or more of the following:
+.TP 1i
+.SB MSG_OOB
+Read any \(lqout-of-band\(rq data present on the
+socket rather than the regular \(lqin-band\(rq data.
+.TP
+.SB MSG_PEEK
+\(lqPeek\(rq at the data present on the socket;
+the data is returned, but not consumed,
+so that a subsequent receive operation will see
+the same data.
+.br
+.ne 10
+.LP
+The
+.B recvmsg(\|)
+call uses a \f4msghdr\fP
+structure to minimize the number of directly supplied parameters.
+This structure is defined in \f4<sys/socket.h>\f1
+and includes the following members:
+.LP
+.RS
+.nf
+.ft 4
+.ta +\w'struct iovec\0'u +\w'msg_accrightslen;\0'u
+caddr_t	msg_name;\f1		/* optional address */\fP
+int	msg_namelen;\f1		/* size of address */\fP
+struct iovec	*msg_iov;\f1		/* scatter/gather array */\fP
+int	msg_iovlen;\f1		/* # elements in msg_iov */\fP
+caddr_t	msg_accrights;\f1		/* access rights sent/received */\fP
+int	msg_accrightslen;\f1
+.ft 1
+.fi
+.DT
+.RE
+.LP
+Here
+.B msg_name
+and
+.B msg_namelen
+specify the destination address if the socket is unconnected;
+.B msg_name
+may be given as a
+.SM NULL
+pointer if no names are desired or required.
+The
+.B msg_iov
+and
+.B msg_iovlen
+describe the scatter-gather locations, as described in
+.BR read (2).
+A buffer to receive any access rights sent along with the message is specified
+in
+.BR msg_accrights ,
+which has length
+.BR msg_accrightslen .
+.SH RETURN VALUES
+.LP
+These calls return the number of bytes received,
+or \-1 if an error occurred.
+.SH ERRORS
+.LP
+The calls fail if:
+.TP 20
+.SB EBADF
+.I s
+is an invalid file descriptor.
+.\".TP
+.\".SB EFAULT
+.\"The data was specified to be received into a non-existent
+.\"or protected part of the process address space.
+.TP
+.SB EINTR
+The operation was interrupted by delivery of a signal before
+any data was available to be received.
+.TP
+.SB EIO
+An I/O error occurred while reading from or writing to the file system.
+.TP
+.SB ENOMEM
+There was insufficient user memory available for the operation to
+complete.
+.TP
+.SB ENOSR
+There were insufficient
+.SM STREAMS
+resources available for the operation
+to complete.
+.TP
+.SB ENOTSOCK
+.I s
+is not a socket.
+.TP
+.SB ESTALE
+A stale NFS file handle exists.
+.TP
+.SB EWOULDBLOCK
+The socket is marked non-blocking and the requested operation
+would block.
+.SH SEE ALSO
+.BR fcntl (2),
+.BR ioctl (2),
+.BR read (2),
+.BR connect (3N),
+.BR getsockopt (3N),
+.BR send (3N),
+.BR socket (3N)
+.\".BR select (3)

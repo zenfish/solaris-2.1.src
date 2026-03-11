@@ -1,0 +1,74 @@
+.\" @(#)sleep.3c 1.18 92/05/21 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.nr X
+.TH sleep 3C "13 Jul 1990"
+.SH NAME
+sleep \- suspend execution for interval
+.SH SYNOPSIS
+.LP
+.B
+#include <unistd.h>
+.LP
+.BI "unsigned sleep(unsigned " "seconds" );
+.SH DESCRIPTION
+.IX "sleep" "" "\fLsleep\fP \(em suspend execution for interval"
+.IX "processes" "suspend execution for interval" "" "suspend execution for interval \(em \fLsleep\fP"
+The current process is suspended from execution for the number
+of
+.I seconds\^
+specified by the argument.
+The actual suspension time may be less than
+that requested because any caught
+signal will terminate the
+.B sleep(\|)
+following execution of that signal's catching routine.
+Also, the suspension time may be longer than requested
+by an arbitrary amount because of the scheduling of other
+activity in the system.
+The value returned by
+.B sleep(\|)
+will be the ``unslept'' amount (the requested time minus the time
+actually slept) in case the caller had an alarm set to go off
+earlier than the end of the requested
+.B sleep(\|)
+time, or premature arousal because of another caught signal.
+.PP
+The routine is implemented by setting an alarm signal
+and pausing until it (or some other signal) occurs.
+The previous state of the alarm signal is saved and restored.
+The calling program may have set up an alarm signal before calling
+.BR sleep(\|) .
+If the
+.B sleep(\|)
+time exceeds the time until such alarm signal,
+the process sleeps only until the alarm signal would
+have occurred.
+The caller's alarm catch routine is executed just before the
+.B sleep(\|)
+routine returns.
+But if the
+.B sleep(\|)
+time is less than the time till such alarm,
+the prior alarm time is reset to go off at the same time it
+would have without the intervening
+.BR sleep(\|) .
+.SH "SEE ALSO"
+.BR alarm (2),
+.BR pause (2),
+.BR signal (2)
+.SH NOTES
+.LP
+.SM SIGALRM
+should
+.I not
+be blocked or ignored during a call to
+.BR sleep(\|) .
+Only a prior call to
+.BR alarm (2)
+should generate
+.SM SIGALRM
+for the calling process during a call to
+.BR sleep(\|) .
+.\"	@(#)sleep.3c	6.2 of 10/20/83
+.\".Ee

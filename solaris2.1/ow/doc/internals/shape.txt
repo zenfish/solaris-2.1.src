@@ -1,0 +1,133 @@
+Propsal: Adding Shape Algebra to NeWS
+Stuart Marks & Tom Wood
+@(#)shape.txt 1.3 88/12/15
+
+* The Fundamental Type: shapetype
+
+A shape object is a region representation that may have no geometric
+information.  This is in contrast to a path, which is an inherently geometric
+description of a region.  In this paper, we will refer to such a description
+as a "geometry" to avoid confusion over whether we mean "path" to mean a
+region description object or a data structure in a graphics context.
+
+A geometry can be converted into a shape.  A shape can also be converted into
+a geometry, but in general it will not resemble the geometry it was created
+from.  Such shapes are usually not suitable for stroking.  The current and
+clipping paths in a graphics state and the clipping path of a canvas can be
+either geometries or shapes.  Implicit conversion of a geometry into a shape
+may take place when it is installed into one of the clip paths.
+
+Unlike a geometry, a shape can be combined in various ways to form other
+shapes.  Typically, the resultant shapes will describe regions that are not
+representable by a geometry.  Shapes can be filled, clipped against,
+combined, and translated.
+
+Problem: should shapes exist in canvas space or device space? (Discussion)
+This is related to how we might provide pick support, with a
+'canvasesunder{shape,path}' operator.
+
+* New Operators
+
+	- /shape shape
+
+    Creates a new shape object.  The resulting shape object is exactly the
+    same as "newpath currentshape".
+
+	shape /currentshape shape
+	shape /eocurrentshape shape
+
+    Converts the current path into a shape and loads it into the shape object
+    given on the stack, and returns this object.  /currentshape uses the
+    nonzero winding rule, while /eocurrentshape uses the even-odd rule.  If
+    the current path is already a shape, this shape is returned.  In this
+    case, /currentshape and /eocurrentshape are identical.
+
+	shape /setshape -
+
+    Makes the current path in the graphics state be the shape on the stack.
+
+	shape1 shape2 /and shape3
+	shape1 shape2 /or  shape3
+	shape1 shape2 /xor shape3
+	shape1 shape2 /sub shape3
+
+    These operators each take two shape objects, combine them, and store the
+    result in a newly created shape object.  /and computes the intersection
+    of the shapes, /or computes the union of the shapes, /xor computes the
+    exclusive disjunction of the shapes, and /sub computes difference of
+    shape2 subtracted from shape1.
+
+	x y shape /translate shape
+
+    Translates shape by the delta vector (x,y).  The x and y components of
+    the vector are considered with respect to the CTM.
+
+	shape1 shape2 /copy shape2
+
+    Copies the region represented by shape1 into shape2.  The previous region
+    in shape2 is discarded.
+
+	canvas /Shape get => shape
+
+    Takes the shape of a canvas and puts it into a newly created shape
+    object, and leaves this object on the stack.
+
+	shape1 shape2 /intersect? bool
+
+    Determines whether the intersection shape1 and shape2 is nonnull.  This
+    is similar to "shape1 shape2 and emptypath not" but is faster, because it
+    doesn't actually have to compute the intersection.
+
+* Behavior with path operators
+
+    The current path of a graphics context can contain either a geometry or a
+    shape.  Most PostScript operators implicitly expect the current path to
+    have geometry.  We therefore must define the behavior that occurs when
+    these operators are used when the current path contains a shape.
+
+    Problem:  if the current path is a shape, do what do path construction
+    operators do?  Should they add geometry, so that the shape and the
+    geometry coexist?  Or should they erase the shape first?  Or convert the
+    shape into a geometry somehow?
+
+    well-defined operators
+	newpath - clears the shape from the current path
+	pathbbox - gets the bbox of the shape
+	fill - fills the shape
+	eofill - no difference from fill
+	copyarea - works as expected
+	eocopyarea - no difference from copyarea
+	damagepath - loads the damage shape into the current path
+
+    controversial operators
+	currentpoint, r/moveto, r/lineto, arc/n, arcto, r/curveto, closepath,
+	flattenpath, reversepath, strokepath, charpath, *show, stroke
+
+* Rationale
+
+    One alternative style for adding polymorphism to /and, /or, and /sub
+    would have been to use the current path as one of the operands.  The
+    problem with this is that the current path may be a geometry instead of a
+    shape, implying a conversion to a shape.  This conversion requires a choice
+    between the winding rule or the even-odd rule, implying the need for
+    /eoand, /eoor, and /eosub operators.  We find this unpalatable.
+
+    Another alternative is to have the result shape be loaded into the
+    current path instead of being left on the stack.  This makes the
+    combination of several paths inconvenient.
+
+    It might be argued that the currentshape should create an object instead
+    of copying data into an already extant object.  In this matter, we follow
+    Adobe's lead, where most objects are never created implicitly.  (For
+    example, consider "matrix currentmatrix" or "countdictstack array
+    dictstack").
+
+    General transformation of shapes is not provided.  This capability is
+    present in Display PostScript upaths.  The intent of shape objects is
+    mainly for region algebra, not region transformation.  Shape translation
+    is present because it's necessary for sharing shapes amongst different
+    canvases.
+
+    The new operators 'currentshape' and 'setshape' differ from the existing
+    'currentpath' and 'setpath' in that the latter pair are more evocative of
+    the Display PostScript upath operations.

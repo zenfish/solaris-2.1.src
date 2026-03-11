@@ -1,0 +1,145 @@
+#! /bin/sh
+# @(#)install_openwin	1.9 92/01/15 install_openwin SMI
+#
+#         Copyright (C) 1991  Sun Microsystems, Inc
+#                   All rights reserved.
+#           Notice of copyright on this source code
+#           product does not indicate publication.
+# 
+# RESTRICTED RIGHTS LEGEND: Use, duplication, or disclosure by 
+# the U.S. Government is subject to restrictions as set forth 
+# in subparagraph (c)(1)(ii) of the Rights in Technical Data
+# and Computer Software Clause at DFARS 252.227-7013 (Oct. 1988) 
+# and FAR 52.227-19 (c) (June 1987).
+#
+# Sun Microsystems, Inc.
+# 2550 Garcia Avenue
+# Mountain View, California 94043
+#
+
+#
+# This is the OpenWindows master configuration script.  It enables the machine
+# it is run on to properly run OpenWindows.  It assumes that OpenWindows has
+# been mounted on the machine which is to be configured.
+#
+# The OPENWINHOME environment variable must be set to OpenWindow's location.
+#
+# This master script runs several individual configuration scripts.  These
+# scripts modify system administration files.
+#
+# This script must be run as superuser
+
+PATH=/usr/bin:/etc
+export PATH
+
+user_name ()
+{
+	# Split a string of the form "uid=11033(philr)" into two strings of the
+	# form "uid=11033" and "philr)".  Repeat to get the user name alone.
+
+	id | awk '
+		{
+			split( $1,        array1, "(" )
+			split( array1[2], array2, ")" )
+			print array2[1]
+		}'
+}
+
+if [ "sparc" != `uname -p` ]; then
+	echo
+	echo The machine you are trying to configure does not use a Sparc cpu.
+	echo This configuration script is only for Sparc systems.
+	echo
+	echo OpenWindows has not been configured.
+	echo
+	exit 1
+fi
+
+if [ "root" != `user_name` ]; then
+	echo
+	echo You must be root to run this program.  Please switch user to root
+	echo and then rerun this script.
+	echo
+	echo OpenWindows has not been configured.
+	echo
+	exit 1
+fi
+
+if [ -z "$OPENWINHOME" ]; then
+	echo
+	echo The OPENWINHOME environment variable is not set.
+	echo It should be set to the location of "(path to)" OpenWindows.
+	echo Please set it and then rerun this script.
+	echo
+	echo OpenWindows has not been configured.
+	echo
+	exit 1
+fi
+
+if [ ! -x $OPENWINHOME/bin/openwin ]; then
+	echo
+	echo The OpenWindows startup program, $OPENWINHOME/bin/openwin,
+	echo was not found.  Your version of OpenWindows may not be complete.
+	echo Please ensure that you have installed and mounted OpenWindows
+	echo correctly.  Please ensure that the OPENWINHOME environment variable
+	echo is set correctly.
+	echo
+	echo Rerun this script after verifing the above.
+	echo
+	echo OpenWindows has not been configured.
+	echo
+	exit 1
+fi
+
+# Check with the user
+while :
+do
+	echo
+	echo The OPENWINHOME environment variable is set to \"$OPENWINHOME\".
+	echo Is this the version of OpenWindows you want to configure your
+	echo "machine from? [y|n] \c"
+	read response
+	case "$response" in
+		y*) break ;;
+		n*) echo
+		    echo Please set OPENWINHOME correctly and rerun this script.
+		    exit 1 ;;
+		*)  echo
+		    echo Please answer \"y\" or \"n\" ;;
+	esac
+done
+
+PATH="$OPENWINHOME/bin:/usr/bin:/etc"
+export PATH
+
+
+# Run individual configuration scripts.
+
+install_cmgr		# Calendar manager
+
+install_tt		# ToolTalk
+
+install_showrev		# Version information
+
+
+# Execute the following only if configuring a SunOS 4.1.x system.
+
+case `uname -r` in
+	4.1.*)	install_modules		# OpenWindows driver modules
+		break ;;
+esac
+
+
+# Execute the following only if configuring a SunOS 4.1.1 system.
+
+case `uname -r` in
+	4.1.1*)	install_ctable		# Fix for locale file.
+		break ;;
+esac
+
+
+echo
+echo Finished configuring Openwindows.
+echo
+
+exit 0

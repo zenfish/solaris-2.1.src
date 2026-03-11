@@ -1,0 +1,216 @@
+.\" @(#)ndbm.3b 1.22 92/08/26 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright (c) 1988 Sun Microsystems, Inc. - All Rights Reserved.
+.\"
+.\" Copyright (c) 1985 Regents of the University of California.
+.\" All rights reserved.  The Berkeley software License Agreement
+.\" specifies the terms and conditions for redistribution.
+.\"
+.nr X
+.TH ndbm 3B "28 Oct 1991"
+.SH NAME
+ndbm, dbm_clearerr, dbm_close, dbm_delete, dbm_error, dbm_fetch, dbm_firstkey, dbm_nextkey, dbm_open, dbm_store \- data base subroutines
+.SH SYNOPSIS
+.LP
+.B /usr/ucb/cc
+.RI "[ " "flag" " \|.\|.\|. ] " "file" " \|.\|.\|."
+.B \-ldbm
+.LP
+.B
+#include <ndbm.h>
+.LP
+.BI "int dbm_clearerr(DBM *" "db" );
+.LP
+.BI "void dbm_close(DBM *" "db" );
+.LP
+.BI "int dbm_delete (DBM *" "db" ,
+.BI "datum " "key" );
+.LP
+.BI "int dbm_error(DBM *" "db" );
+.LP
+.BI "datum dbm_fetch(DBM *" "db" ,
+.BI "datum " "key" );
+.LP
+.BI "datum dbm_firstkey(DBM *" "db" );
+.LP
+.BI "datum dbm_nextkey(DBM *" "db" );
+.LP
+.BI "DBM *dbm_open(char *" "file" ,
+.BI "int " "flags" ,
+.BI "int " "mode" );
+.LP
+.BI "int dbm_store(DBM *" "db" ,
+.BI "datum " "key" ,
+.BI "datum " "content" ,
+.BI "int " "flags" );
+.SH DESCRIPTION
+.IX "ndbm" "" "\fLndbm\fP \(em database subroutines"
+.IX "dbm_open" "" "\fLdbm_open\fP \(em  open database"
+.IX "dbm_close" "" "\fLdbm_close\fP close database"
+.IX "dbm_fetch" "" "\fLdbm_fetch\fP \(em access data stored under a key"
+.IX "dbm_store" "" "\fLdbm_store\fP \(em place data under a key"
+.IX "dbm_delete" "" "\fLdbm_delete\fP \(em delete a key and its associated contents"
+.IX "dbm_firstkey" "" "\fLdbm_firstkey\fP \(em return first key in the database"
+.IX "dbm_nextkey" "" "\fLdbm_nextkey\fP \(em return next key in the database"
+.IX "dbm_error" "" "\fLdbm_error\fP \(em return an error condition"
+.IX "dbm_clearerr" "" "\fLdbm_clearerr\fP \(em reset the error condition"
+.IX "database subroutines" "ndbm" "" "\(em \fLndbm\fP"
+.LP
+These functions maintain
+.IR key / content
+pairs in a data base.
+The functions will handle very large (a billion blocks)
+data base and will access a keyed item
+in one or two file system accesses.
+This package replaces the earlier
+.BR dbm (3)
+library, which managed only a single data base.
+.LP
+.IR key s
+and
+.IR content s
+are described by the
+\f4datum\f1
+typedef.
+A
+\f4datum\f1
+specifies a string of
+.I dsize
+bytes pointed to by
+.IR dptr .
+Arbitrary binary data, as well as normal
+.SM ASCII
+strings, are allowed.
+The data base is stored in two files.
+One file is a directory containing a bit map and has \f4\.dir\f1
+as its suffix.
+The second file contains
+all data and has \f4\.pag\f1
+as its suffix.
+.LP
+Before a data base can be accessed, it must be opened by
+.BR dbm_open(\|) .
+This will open and/or create the files
+\f2file\f4.dir\f1
+and
+\f2file\f4.pag\f1
+depending on the flags parameter (see
+.BR open (2)).
+.LP
+A data base is closed by calling
+.BR dbm_close(\|) .
+.LP
+Once open, the data stored under a key is accessed by
+.B dbm_fetch(\|)
+and data is placed under a key by
+.BR dbm_store(\|) .
+The
+.I flags
+field can be either
+.SB DBM_INSERT
+or
+.BR \s-1DBM_REPLACE\s+1 .
+.SB DBM_INSERT
+will only insert new entries into the
+data base and will not
+change an existing entry with the same key.
+.SB DBM_REPLACE
+will replace an existing entry if it has the same key.
+A key (and its associated contents) is deleted by
+.BR dbm_delete(\|) .
+A linear pass through all keys in a data base may be made,
+in an (apparently) random order, by use of
+.B dbm_firstkey(\|)
+and
+.B dbm_nextkey(\|).
+.B dbm_firstkey(\|)
+will return the first key in the data base.
+.B dbm_nextkey(\|)
+will return the next key in the data base.
+This code will traverse the data base:
+.LP
+.ft 4
+.nf
+for (key = dbm_firstkey(db); key.dptr != NULL; key = dbm_nextkey(db))
+.fi
+.ft 1
+.LP
+.B dbm_error(\|)
+returns non-zero when an error has occurred
+reading or writing the data base.
+.B dbm_clearerr(\|)
+resets the error condition on the named data base.
+.SH "RETURN VALUES"
+.LP
+All functions that return an
+\f4int\f1
+indicate errors with negative values.
+A zero return indicates no error.
+Routines that return a
+\f4datum\f1
+indicate errors with a
+.SB NULL
+(0)
+.IR dptr .
+If
+.B dbm_store(\|)
+is called with a
+.I flags
+value of
+.SB DBM_INSERT
+and finds an existing entry with the same key,
+it returns 1.
+.SH SEE ALSO
+.BR ar (1),
+.BR cat (1),
+.BR cp (1),
+.BR tar (1),
+.BR open (2),
+.BR dbm (3),
+.BR netconfig (4)
+.SH NOTES
+.LP
+The \f4\.pag\f1
+file will contain holes so that its apparent
+size is about four times its actual content.
+Older versions of the 
+.SM UNIX
+operating system may create real file blocks for
+these holes when touched.
+These files cannot be copied
+by normal means (\c
+.BR cp (1),
+.BR cat (1),
+.BR tar (1),
+.BR ar (1))
+without filling in the holes.
+.LP
+.I dptr
+pointers returned by these subroutines point
+into static storage
+that is changed by subsequent calls.
+.LP
+The sum of the sizes of a 
+.IR key / content
+pair must not exceed
+the internal block size (currently 1024 bytes).
+Moreover all
+.IR key / content
+pairs that hash
+together must fit on a single block.
+.B dbm_store(\|)
+will return an error in the event that a
+disk block fills with inseparable data.
+.LP
+.B dbm_delete(\|)
+does not physically reclaim file space,
+although it does make it available for reuse.
+.LP
+The order of keys presented by
+.B dbm_firstkey(\|)
+and
+.B dbm_nextkey(\|)
+depends on a hashing function.
+.LP
+There are no interlocks and no reliable cache flushing;
+thus concurrent updating and reading is risky.

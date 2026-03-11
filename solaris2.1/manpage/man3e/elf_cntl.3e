@@ -1,0 +1,107 @@
+.\" @(#)elf_cntl.3e 1.20 92/09/18 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.\"#ident	"@(#)ci5-doc:req/libelf/cntl.man	1.2"
+.nr X
+.TH elf_cntl 3E "5 Jul 1990"
+.SH NAME
+elf_cntl \- control an elf file descriptor
+.SH SYNOPSIS
+.LP
+.B cc
+.RI "[ " "flag" " \|.\|.\|. ] " "file" " \|.\|.\|."
+.B \-lelf
+.RI "[ " "library" " \|.\|.\|. ]"
+.LP
+.B
+#include <libelf.h>
+.LP
+.BI "int elf_cntl(Elf *" "elf" ,
+.BI "Elf_Cmd " "cmd" );
+.SH DESCRIPTION
+.IX "elf_cntl" "" "\fLelf_cntl\fP \(em control an elf file descriptor"
+.B elf_cntl(\|)
+instructs the library to modify its behavior with respect to an
+.SM ELF
+descriptor,
+.IR elf .
+As
+.BR elf_begin (3E)
+describes, an
+.SM ELF
+descriptor can have multiple activations, and multiple
+.SM ELF
+descriptors may share a single file descriptor.
+Generally,
+.B elf_cntl(\|)
+commands apply to all activations of
+.IR elf .
+Moreover, if the
+.SM ELF
+descriptor is associated
+with an archive file, descriptors for members within
+the archive will also be affected as described below.
+Unless stated otherwise, operations on archive members
+do not affect the descriptor for the containing archive.
+.PP
+The
+.I cmd
+argument tells what actions to take and may have the following values.
+.TP 10
+.SB ELF_C_FDDONE
+This value tells the library not to use the file descriptor
+associated with
+.IR elf .
+A program should use this command when it has requested all the
+information it cares to use and wishes to avoid the overhead
+of reading the rest of the file.
+The memory for all completed operations remains valid, but later
+file operations, such as the initial
+.B elf_getdata(\|)
+for a section, will fail if the data are not in memory already.
+.TP
+.SB ELF_C_FDREAD
+This command is similar to
+.BR \s-1ELF_C_FDDONE\s+1 ,
+except it forces the library to read the rest of the file.
+A program should use this command when it must close the file
+descriptor but has not yet read everything it needs from the file.
+After
+.B elf_cntl(\|)
+completes the
+.SB ELF_C_FDREAD
+command, future operations, such as
+.BR elf_getdata(\|) ,
+will use the memory version of the file without needing
+to use the file descriptor.
+.PP
+If
+.B elf_cntl(\|)
+succeeds, it returns zero.
+Otherwise
+.I elf
+was null or an error occurred, and the function returns \-1.
+.SH "SEE ALSO"
+.BR elf (3E),
+.BR elf_begin (3E),
+.BR elf_getdata (3E),
+.BR elf_rawfile (3E)
+.SH NOTES
+If the program wishes to use the ``raw'' operations (see
+.BR elf_rawdata(\|) ,
+which
+.BR elf_getdata (3E)
+describes, and
+.BR elf_rawfile (3E))
+after
+disabling the file descriptor with
+.SB ELF_C_FDDONE
+or
+.BR \s-1ELF_C_FDREAD\s+1 ,
+it must execute the raw operations explicitly beforehand.
+Otherwise, the raw file operations will fail.
+Calling
+.B elf_rawfile(\|)
+makes the entire image available, thus supporting subsequent
+.B elf_rawdata(\|)
+calls.

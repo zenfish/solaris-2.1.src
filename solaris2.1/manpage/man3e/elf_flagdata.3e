@@ -1,0 +1,150 @@
+.\" @(#)elf_flagdata.3e 1.24 92/05/21 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.\"#ident	"@(#)ci5-doc:req/libelf/flag.man	1.3"
+.nr X
+.TH elf_flagdata 3E "5 Jul 1990"
+.SH NAME
+elf_flagdata, elf_flagehdr, elf_flagelf, elf_flagphdr, elf_flagscn, elf_flagshdr \- manipulate flags
+.SH SYNOPSIS
+.LP
+.B cc
+.RI "[ " "flag" " \|.\|.\|. ] " "file" " \|.\|.\|."
+.B \-lelf
+.RI "[ " "library" " \|.\|.\|. ]"
+.LP
+.B
+#include <libelf.h>
+.LP
+.BI "unsigned elf_flagdata(Elf_Data *" "data" ,
+.BI "Elf_Cmd " "cmd" ,
+.if n .ti +5n
+.BI "unsigned " "flags" );
+.LP
+.BI "unsigned elf_flagehdr(Elf *" "elf" ,
+.BI "Elf_Cmd " "cmd" ,
+.BI "unsigned " "flags" );
+.LP
+.BI "unsigned elf_flagelf(Elf *" "elf" ,
+.BI "Elf_Cmd " "cmd" ,
+.BI "unsigned " "flags" );
+.LP
+.BI "unsigned elf_flagphdr(Elf *" "elf" ,
+.BI "Elf_Cmd " "cmd" ,
+.BI "unsigned " "flags" );
+.LP
+.BI "unsigned elf_flagscn(Elf_Scn *" "scn" ,
+.BI "Elf_Cmd " "cmd" ,
+.BI "unsigned " "flags" );
+.LP
+.BI "unsigned elf_flagshdr(Elf_Scn *" "scn" ,
+.BI "Elf_Cmd " "cmd" ,
+.if n .ti +5n
+.BI "unsigned " "flags" );
+.SH DESCRIPTION
+.IX "elf_flagdata" "" "\fLelf_flagdata\fP \(em manipulate flags"
+.IX "elf_flagehdr" "" "\fLelf_flagehdr\fP \(em manipulate flags"
+.IX "elf_flagelf" "" "\fLelf_flagelf\fP \(em manipulate flags"
+.IX "elf_flagphdr" "" "\fLelf_flagphdr\fP \(em manipulate flags"
+.IX "elf_flagscn" "" "\fLelf_flagphdr\fP \(em manipulate flags"
+.IX "elf_flagshdr" "" "\fLelf_flagshdr\fP \(em manipulate flags"
+These functions manipulate the flags associated with
+various structures of an
+.SM ELF
+file.
+Given an
+.SM ELF
+descriptor
+.RI ( elf ),
+a data descriptor
+.RI ( data ),
+or a section descriptor
+.RI ( scn ),
+the functions may set or clear the associated status bits,
+returning the updated bits.
+A null descriptor is allowed, to simplify error handling;
+all functions return zero for this degenerate case.
+.PP
+.I cmd
+may have the following values:
+.TP 18
+.SB ELF_C_CLR
+The functions clear the bits that are asserted in
+.IR flags .
+Only the non-zero bits in
+.I flags
+are cleared; zero bits do not change the status of the descriptor.
+.TP
+.SB ELF_C_SET
+The functions set the bits that are asserted in
+.IR flags .
+Only the non-zero bits in
+.I flags
+are set; zero bits do not change the status of the descriptor.
+.PP
+Descriptions of the defined
+.I flags
+bits appear below:
+.TP 18
+.SB ELF_F_DIRTY
+When the program intends to write an
+.SM ELF
+file, this flag
+asserts the associated information needs to be written to
+the file.
+Thus, for example, a program that wished to update the
+.SM ELF
+header of an existing file would call
+.B elf_flagehdr(\|)
+with this bit set in
+.I flags
+and
+.I cmd
+equal to
+.BR \s-1ELF_C_SET\s+1 .
+A later call to
+.B elf_update(\|)
+would write the marked header to the file.
+.TP
+.SB ELF_F_LAYOUT
+Normally, the library decides how to arrange an output file.
+That is, it automatically decides where to place sections,
+how to align them in the file, etc.
+If this bit is set for an
+.SM ELF
+descriptor, the program assumes
+responsibility for determining all file positions.
+This bit is meaningful only for
+.B elf_flagelf(\|)
+and applies to the entire file associated with the descriptor.
+.PP
+When a flag bit is set for an item, it affects all the
+subitems as well.
+Thus, for example, if the program sets the
+.SB ELF_F_DIRTY
+bit with
+.BR elf_flagelf(\|) ,
+the entire logical file is ``dirty.''
+.SH EXAMPLES
+The following fragment shows how one might mark the
+.SM ELF
+header
+to be written to the output file:
+.PP
+.RS .5i
+.DT
+.nf
+.ft 4
+.ta 5n +5n
+.ne 15
+/\(** dirty ehdr \|.\|.\|. \(**/
+ehdr = elf32_getehdr(elf);
+elf_flagehdr(elf, ELF_C_SET, ELF_F_DIRTY);
+.ft 1
+.fi
+.RE
+.SH "SEE ALSO"
+.BR elf (3E),
+.BR elf32_getehdr (3E),
+.BR elf_getdata (3E),
+.BR elf_update (3E)

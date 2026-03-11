@@ -1,0 +1,96 @@
+.\" @(#)getsid.2 1.20 92/09/18 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.\" ident	"@(#)svid_ba:ba_os/getsid	1.12"
+.nr X
+.TH getsid 2 "30 Jul 1991"
+.SH NAME
+getsid, setsid \- get or set session ID
+.SH SYNOPSIS
+.B
+#include <sys/types.h>
+.LP
+.BI "pid_t getsid(pid_t " "pid" );
+.LP
+.nf
+.ft 3
+#include <sys/types.h>
+#include <unistd.h>
+.ft
+.fi
+.LP
+.B
+pid_t setsid(void);
+.SH DESCRIPTION
+.IX "getsid" "" "\fLgetsid\fP \(em get session ID"
+.IX "setsid" "" "\fLsetsid\fP \(em set session ID"
+.IX "session ID" "get or set" "" "get or set \(em \fLgetsid, setsid\fP"
+.IX "processes" "get or set session ID" "" "get or set session ID \(em \fLgetsid, setsid\fP"
+The function
+.B getsid(\|)
+returns the session ID of the process whose process
+ID is equal to \f2pid\f1.
+If \f2pid\f1 is equal to \f4(pid_t)0\f1,
+.B getsid(\|)
+returns the session ID of the calling process.
+.LP
+If the calling process is not already a process group leader,
+.B setsid(\|)
+sets the
+process group ID and session ID of the calling process to the process ID of
+the calling process, and releases the process's controlling terminal.
+.LP
+See
+.BR intro (2)
+for more information on process groups and controlling terminals.
+.SH "RETURN VALUES"
+Upon successful completion, 
+.B getsid(\|)
+and
+.B setsid(\|)
+return the session ID of the specified process.
+Otherwise,
+.B getsid(\|)
+returns a value of \f4(pid_t)\-1\f1 and sets \f4errno\f1 to indicate an error,
+and
+.B setsid(\|)
+returns a value of \-1 and sets \f4errno\fP to indicate the error.
+.SH ERRORS
+Under the following conditions,
+.B getsid(\|)
+fails and sets \f4errno\f1 to:
+.TP 10
+\f4EPERM\f1
+The process  whose process ID is equal to \f2pid\f1 is not in the
+same session as the calling process, and the implementation does not
+allow access to the session ID of that process from the calling
+process.
+.TP 10
+\f4ESRCH\f1
+There is no process with a process ID equal to \f2pid\f1.
+.LP
+.B setsid(\|)
+will fail and return an error if the following is true:
+.TP 10
+\f4EPERM\fP
+The calling process is already a process group leader, or
+there are processes other than the calling process whose process
+group ID is equal to the process ID of the calling process.
+.SH "SEE ALSO"
+.BR exec (2),
+.BR fork (2),
+.BR getpid (2),
+.BR setpgid (2)
+.SH WARNINGS
+A call to 
+.B setsid(\|)
+by a process that is a process group leader will fail.
+A process can become a process group leader by being
+the last member of a pipeline started by a job control shell.
+Thus, a process that expects to be part of a pipeline,
+and that calls
+.BR setsid(\|) ,
+should always first fork; the parent should exit and the child should call
+.BR setsid(\|) .
+This will ensure that the calling process will work reliably
+when started by both job control shells and non-job control shells.

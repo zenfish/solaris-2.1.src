@@ -1,0 +1,115 @@
+.\" @(#)nisrmdir.1 1.17 92/09/25 SMI; new for SunOS 5.0
+.TH nisrmdir 1 "25 Sep 1992"
+.SH NAME
+nisrmdir \- remove NIS+ directories
+.SH SYNOPSIS
+.B nisrmdir
+[
+.B \-if
+]
+[
+.BI \-s " hostname"
+]
+.I dirname
+.SH AVAILABILITY
+.LP
+SUNWnisu
+.SH DESCRIPTION
+.IX "nisrmdir" "" "\fLnisrmdir\fP \(em remove a NIS+ directory" 
+.IX "NIS+" "remove directories" "" "remove directories \(em \fLnisrmdir\fP" 
+.LP
+.B nisrmdir
+deletes existing
+.SM NIS+
+subdirectories.
+It can remove a directory outright, or simply remove
+replicas from serving a directory.
+.LP
+This command modifies the object that describes the
+directory 
+.IR dirname ,
+and then notifies each replica
+to remove the directory named \f2dirname\f1.
+If the notification of any of the affected replicas fails, the directory
+object is returned to its original state unless the \f4\-f\f1 option is
+present.
+.SH OPTIONS
+.TP 12
+.B \-i
+Interactive mode. Like the system 
+.BR rm (1)
+command the
+.B nisrmdir
+command will ask for confirmation prior to removing a
+directory.
+If the name specified by
+.I dirname
+is a non-fully qualified name this option is forced on. This prevents
+the removal of unexpected directories.
+.TP
+.B \-f
+Force the command to succeed even though it may not be
+able to contact the affected replicas.
+This option should be used
+when a replica is known to be down and will not be able to respond
+to the removal notification. When the replica is finally rebooted
+it will read the updated directory object, note that it is no longer
+a replica for that directory, and stop responding to lookups on that
+directory. Cleanup of the files that held the now removed directory can
+be accomplished manually by removing the appropriate files in the
+.I /var/nis
+directory (see
+.BR nisfiles (4)
+for more information).
+.TP
+.BI \-s " hostname"
+Specify that the host \f2hostname\f1 should be removed
+as a replica for the directory named
+.IR dirname .
+If this option
+is not present \f2all\f1 replicas and the master server for a directory
+are removed and the directory is removed from the namespace.
+.SH "RETURN VALUES"
+.LP
+This command returns 0 if it is successful,
+and 1 otherwise.
+.SH EXAMPLES
+.LP
+To remove a directory 
+.B bar
+under the 
+.B foo.com.
+domain, one would use the command:
+.LP
+.RS
+.B example% nisrmdir\ bar.foo.com.
+.RE
+.LP
+To remove a replica that is serving directory 
+.B bar.foo.com.
+one would use the command:
+.LP
+.RS
+.B example% nisrmdir\ \-s\ replica.foo.com.\ bar.foo.com.
+.RE
+.LP
+To force the removal of directory 
+.B bar.foo.com.
+from the namespace, one would use the command:
+.LP
+.RS
+.B example% nisrmdir\ \-f\ bar.foo.com.
+.RE
+.SH ENVIRONMENT
+.TP 18
+.SB NIS_PATH
+If this variable is set, and the
+.SM NIS+
+directory name is not fully qualified, each directory specified will be
+searched until the directory is found (see
+.BR nisdefaults (1)).
+.SH "SEE ALSO"
+.BR nisdefaults (1),
+.BR nis (1),
+.BR nisrm (1),
+.BR nisfiles (4)

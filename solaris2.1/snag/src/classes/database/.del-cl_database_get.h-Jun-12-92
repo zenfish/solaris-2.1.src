@@ -1,0 +1,115 @@
+/*
+ * Copyright (c) 1991 by Sun Microsystems, Inc.
+ */
+
+#ifndef _CL_DATABASE_GET_H
+#define _CL_DATABASE_GET_H
+
+#pragma	ident	"@(#).del-cl_database_get.h-Jun-12-92	1.2	92/02/19 SMI"
+
+/*
+ * Header to provide common macros for the get methods.
+ */
+
+#include "cl_database_impl.h"
+
+#ifdef  __cplusplus
+extern "C" {
+#endif
+
+
+/*
+ * Macro to do an NIS+ lookup.
+ */
+#define	do_nis_lookup(n, m, r) {					\
+	r = nis_lookup(n, EXPAND_NAME | FOLLOW_LINKS);			\
+	if ((NIS_RES_STATUS(r) != NIS_SUCCESS) &&			\
+	    (NIS_RES_STATUS(r) != NIS_S_SUCCESS)) {			\
+		if (m == NS_NIS_PLUS_BIT) {				\
+		        if (NIS_RES_STATUS(r) == NIS_NOTFOUND)		\
+				adm_err_setf(ADM_NOCATS, DB_ERR_NO_TABLE, \
+				    DB_ERR_NO_TABLE_TXT, METHOD_NAME, n); \
+			else						\
+				adm_err_setf(ADM_NOCATS, DB_ERR_IN_LIB,	\
+				    DB_ERR_IN_LIB_TXT, METHOD_NAME, 	\
+			     	    "nis_lookup", 			\
+			     	    nis_sperrno(NIS_RES_STATUS(r)));	\
+			adm_err_cleanup(ADM_NOCATS, ADM_FAILCLEAN);	\
+			exit(ADM_FAILURE);				\
+		} else {						\
+			adm_ret_str(DB_SRCH_RES_PAR, DB_VAL_SRCH_NOTFOUND); \
+			exit(ADM_SUCCESS);				\
+		}							\
+	}								\
+}
+
+/*
+ * Macro to do an NIS+ list.
+ */
+#define	do_nis_list(n, m, r) {						\
+	r = nis_list(zname, FOLLOW_LINKS | EXPAND_NAME,			\
+			NULL_FUN, (void *) NULL);			\
+	if ((NIS_RES_STATUS(r) != NIS_SUCCESS) &&			\
+	    (NIS_RES_STATUS(r) != NIS_S_SUCCESS)) {			\
+		if ((m != NS_NIS_PLUS_BIT) || 				\
+		    (NIS_RES_STATUS(r) == NIS_NOTFOUND)) {		\
+			adm_ret_str(DB_SRCH_RES_PAR, DB_VAL_SRCH_NOTFOUND); \
+			exit(ADM_SUCCESS);				\
+		} else {						\
+			adm_err_setf(ADM_NOCATS, DB_ERR_IN_LIB,		\
+				     DB_ERR_IN_LIB_TXT, METHOD_NAME,	\
+				     "nis_list", 			\
+				     nis_sperrno(NIS_RES_STATUS(r)));	\
+			adm_err_cleanup(ADM_NOCATS, ADM_FAILCLEAN);	\
+			exit(ADM_FAILURE);				\
+		}							\
+	}								\
+}
+
+/*
+ * Macro to call the get_db_entry function.
+ */
+#define	do_ufs_get(db, lp, m, s) {					\
+	s = get_db_entry(db, lp, xxbuf, sizeof(xxbuf));			\
+	if ((s != 0) && (s != -1) && (m == NS_UFS_BIT)) {		\
+		if (s == -ETXTBSY)					\
+			adm_err_setf(ADM_NOCATS, DB_ERR_DB_BUSY,	\
+			    DB_ERR_DB_BUSY_TXT, METHOD_NAME, db);	\
+		else if (s == ENOENT)					\
+			adm_err_setf(ADM_NOCATS, DB_ERR_NO_TABLE,	\
+			    DB_ERR_NO_TABLE_TXT, METHOD_NAME, db);	\
+		else							\
+			adm_err_setf(ADM_NOCATS, DB_ERR_IN_LIB,		\
+			    DB_ERR_IN_LIB_TXT, METHOD_NAME, 		\
+			    "get_db_entry", strerror(s));		\
+		adm_err_cleanup(ADM_NOCATS, ADM_FAILCLEAN);		\
+		exit(ADM_FAILURE);					\
+	}								\
+}
+
+
+/*
+ * Macro to do a get from NIS.
+ */
+#define	do_yp_get(d, db, k, v, vl, m, s) {				\
+	get_yp_domain(d, xxp);						\
+	s = yp_match(xxp, db, k, strlen(k), v, vl);			\
+	if ((s > 0) && (s != YPERR_KEY) && (m == NS_NIS_BIT)) {		\
+		if (s == YPERR_MAP)					\
+			adm_err_setf(ADM_NOCATS, DB_ERR_NO_TABLE,	\
+			    DB_ERR_NO_TABLE_TXT, METHOD_NAME, db);	\
+		else							\
+			adm_err_setf(ADM_NOCATS, DB_ERR_IN_LIB, 	\
+			    DB_ERR_IN_LIB_TXT, METHOD_NAME, 		\
+			    "yp_match", yperr_string(s));		\
+		adm_err_cleanup(ADM_NOCATS, ADM_FAILCLEAN);		\
+		exit(ADM_FAILURE);					\
+	}								\
+}
+
+
+#ifdef  __cplusplus
+}
+#endif
+
+#endif	/* !_CL_DATABASE_GET_H */

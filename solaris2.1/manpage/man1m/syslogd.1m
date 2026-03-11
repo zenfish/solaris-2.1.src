@@ -1,0 +1,131 @@
+.\" @(#)syslogd.1m 1.45 92/09/14 SMI; from UCB 4.3
+.\" Copyright (c) 1983,1986 Regents of the University of California.
+.\" All rights reserved.  The Berkeley software License Agreement
+.\" specifies the terms and conditions for redistribution.
+.\"
+.TH syslogd 1M "14 Sep 1992"
+.SH NAME
+syslogd \- log system messages
+.SH SYNOPSIS
+.B /usr/sbin/syslogd
+[
+.B \-d
+] [
+.BI \-f " configfile"
+]
+.if n .ti +5n
+[
+.BI \-m " markinterval"
+]
+[
+.BI \-p " path"
+]
+.SH AVAILABILITY
+.LP
+SUNWcsu
+.SH DESCRIPTION
+.IX  "syslogd"  ""  "\fLsyslogd\fP \(em system log message daemon"
+.IX  "system log daemon" "" "system log daemon \(em \fLsyslog\fP"
+.IX  "log files and system log daemon" "" "log files and system log daemon \(em \fLsyslogd\fP"
+.LP
+.B syslogd
+reads and forwards system messages to the appropriate log files
+and/or users, depending upon the priority of a message and the
+system facility from which it originates.  The configuration file
+.BR /etc/syslog.conf
+(see
+.BR syslog.conf (4B))
+controls where messages are forwarded.
+.B syslogd
+logs a mark 
+.nh
+(timestamp)
+.hy
+message every 
+.I markinterval
+minutes (default 20) at priority
+.SB LOG_INFO
+to the facility whose name is given as
+.B mark
+in the
+.B syslog.conf
+file.
+.LP
+A system message consists of a single line of text, which may be
+prefixed with a priority code number enclosed in angle-brackets
+.RB ( <\|> );
+priorities are defined in
+.BR <sys/syslog.h> .
+.LP
+.B syslogd
+reads from the
+.SM STREAMS 
+log driver,
+.BR /dev/log ,
+and from any transport provider
+specified in
+.BR /etc/netconfig ,
+.BR /etc/net/transport/hosts ,
+and
+.BR /etc/net/transport/services .
+.LP
+.B syslogd
+reads the configuration file when it starts up, and again
+whenever it receives a
+.SB HUP
+signal, at which time it also closes all files it has open,
+re-reads its configuration file, and then opens only the log
+files that are listed in that file.
+.B syslogd
+exits when it receives a
+.SB TERM
+signal.
+.LP
+As it starts up,
+.B syslogd
+creates the file
+.BR /etc/syslog.pid ,
+if possible, containing its process identifier
+(\s-1PID\s0).
+.SH OPTIONS
+.TP 17
+.B \-d
+Turn on debugging.
+.TP
+.BI \-f " configfile"
+Specify an alternate configuration file.
+.TP
+.BI \-m " markinterval"
+Specify an interval, in minutes, between mark messages.
+.TP
+.BI \-p " path"
+Specify an alternative log device name.
+The default is
+.BR /dev/log .
+.SH FILES
+.PD 0
+.TP 25
+.B /etc/syslog.conf
+configuration file
+.TP
+.B /etc/syslog.pid
+process
+.SM ID
+.TP
+.B /dev/log
+STREAMS log driver
+.TP
+.B /etc/netconfig
+specifies the transport providers available on the system
+.TP
+.B /etc/net/transport/hosts
+network hosts for each transport
+.TP
+.B /etc/net/transport/services
+network services for each transport
+.PD
+.SH SEE ALSO
+.BR logger (1),
+.BR syslog (3),
+.BR syslog.conf (4B),
+.BR log (7)

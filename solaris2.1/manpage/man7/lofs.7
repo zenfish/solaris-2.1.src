@@ -1,0 +1,114 @@
+.\" @(#)lofs.7 1.10 92/09/18 SMI;
+.\" Copyright 1991 Sun Microsystems, Inc.
+.TH lofs 7 "20 Mar 1992"
+.SH NAME
+lofs \- loopback virtual file system
+.SH SYNOPSIS
+.LP
+.nf
+.ft 3
+#include <sys/param.h>
+#include <sys/mount.h>
+.ft
+.fi
+.LP
+.BI "int mount(const char *" "dir",
+.BI "const char *" "virtual" ,
+.BI "int " "mflag" ,
+.B "lofs", 
+.B "NULL" ,
+.B "0);"
+.SH DESCRIPTION
+.IX "loopback file system" "" "loopback file system \(em \fLlofs\fP" ""
+.LP
+The loopback file system device allows new, virtual file systems
+to be created, which provide access to existing files using
+alternate pathnames.
+Once the virtual file system is created,
+other file systems can be mounted within it, without affecting the
+original file system.
+However, file systems which are subsequently mounted onto
+the original file system
+.I are
+visible to the virtual file system, unless or until the corresponding
+mount point in the virtual file system is covered by a file
+system mounted there.
+.LP
+.I virtual
+is the mount point for the virtual file system.
+.I dir
+is the pathname of the existing file system.
+.I mflag
+specifies the mount options;
+the 
+.SB MS_DATA
+bit in 
+.I mflag
+must be set.
+If the
+.SB MS_RDONLY
+bit in 
+.I mflag
+is not set,
+accesses to the loop back file system  are the same as for the
+underlying file system.
+Otherwise, all accesses in the loop back file system will be read-only.
+All other
+.BR mount (2)
+options are inherited from the underlying file systems.
+.LP
+A loopback mount of '\f4/\f1'
+onto
+.B /tmp/newroot
+allows the entire file system hierarchy to appear as if it
+were duplicated under
+.BR /tmp/newroot ,
+including any file systems mounted from remote
+.SM NFS
+servers.
+All files would then be accessible
+either from a pathname relative to '\f4/\f1'
+or from a pathname relative to
+.B /tmp/newroot
+until such time as a file system is mounted in
+.BR /tmp/newroot ,
+or any of its subdirectories.
+.LP
+Loopback mounts of '\f4/\f1'
+can be performed in conjunction with the
+.BR chroot (2)
+system call, to provide a complete virtual file system to a process
+or family of processes.
+.LP
+Recursive traversal of loopback mount points is not allowed;
+after the loopback mount of
+.BR /tmp/newroot ,
+the file
+.B /tmp/newroot/tmp/newroot
+does not contain yet another file system hierarchy;
+rather, it appears just as
+.B /tmp/newroot
+did before the loopback mount was performed (for example,
+as an empty directory).
+.SH SEE ALSO
+.BR mount (1M),
+.BR chroot (2),
+.BR mount (2),
+.BR sysfs (2),
+.BR vfstab (4)
+.SH WARNINGS
+.LP
+Loopback mounts must be used with care;
+the potential for confusing users and applications
+is enormous.
+A loopback mount entry in
+.B /etc/vfstab
+must be placed after the mount points of both
+directories it depends on.  This is most easily accomplished by 
+making the loopback mount entry the last in 
+.BR /etc/vfstab .
+.SH BUGS
+.LP
+Because only directories can be mounted or mounted on,
+the structure of a virtual file system can only
+be modified at directories.

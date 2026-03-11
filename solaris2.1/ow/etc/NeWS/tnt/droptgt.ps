@@ -1,0 +1,287 @@
+% Copyright (c) 1990, Sun Microsystems, Inc.  RESTRICTED RIGHTS LEGEND:
+% Use, duplication, or disclosure by the Government is subject to
+% restrictions as set forth in subparagraph (c)(1)(ii) of the Rights in
+% Technical Data and Computer Software clause at DFARS 52.227-7013 and
+% in similar clauses in the FAR and NASA FAR Supplement.
+%
+%      @(#) droptgt.ps 1.17 92/08/26
+%
+
+/ClassDropTarget [ClassCanvas ClassControl] nullarray
+classbegin
+    %-%	    Class Variables:
+
+    /SelectableType /DragOnly		def
+    /Selection	    null		def
+
+    %-%	    Methods:
+
+    /minsize {9 9 TransformSize} def
+
+    /preferredsize {15 21 TransformSize} def
+
+    % public
+    %	Obsolete method to set the "scale" of the drop target.  Now
+    %	ignored, use the canvas scaling itself instead.  This took
+    %	a keyword, the approximate meaning of each keyword was to
+    %	scale width and height as follows:
+    %		/small		 .9333	 .9
+    %		/medium		1.0	1.0
+    %		/large		1.1333	1.1
+    %		/extralarge	1.4667	1.4
+    %	Anyway, we just ignore the call here...
+    /setscale {	%   scale  =>  -
+	pop
+    } def
+
+
+    %-%	    Selection/Reception Methods:
+
+    %	Return the selection associated with this drop target (if any)
+    %
+    %	-  =>  selection
+    %	-  =>  null
+    /selection {    %	-  =>  selection|null
+	Selection
+    } def
+
+
+    %	Associate a selection with this drop target.
+    %
+    %	selection  =>  -
+    /setselection { %	selection  =>  -
+	dup null ne setselectable
+	/Selection exch promote
+    } def
+
+
+    %	-  =>  -
+    /clearselection {	%	-  =>  -
+	false setselectable
+	/Selection unpromote
+    } def
+
+
+    % override
+    %	Set the visual state to /Active or /Inactive.  Enable or disable
+    %	the drop target as necessary.  (Note that this must occur -after-
+    %	activation.
+    %
+    %	state  =>  -
+    /setvisualstate {	%   state  =>  -
+	dup /Active eq {
+	    EventMgr null ne {
+		Receptible? { self /addclient ReceptionService send } if
+		Selectable? { self /addclient ClassSelectUI    send } if
+	    } if
+	} {
+	    % If it isn't /Active, assume /Inactive ...
+	    self /removeclient ReceptionService send
+	    self /removeclient ClassSelectUI send
+	} ifelse
+
+	/setvisualstate super send
+	/valid? self send { /paint self send } if
+    } def
+
+
+    % override
+    %	We aren't really selectable, but we may be associated with an
+    %	existing selection...
+    %
+    %	event  rank  =>  selection
+    /NewSelection {	%   event  rank  =>  selection
+	pop pop /selection self send
+    } def
+
+
+    % override
+    %
+    %	event  selection  =>  name
+    %	event  null	  =>  name
+    /SelectionContext {	%   event  selection|null  =>  name
+	pop pop
+
+	/selection self send
+	null eq { /Background } { /SelectedObject } ifelse
+    } def
+
+
+    % override
+    %
+    %	event  selection  =>  bool
+    /HandleReception {	%   event  selection  =>  bool
+	2 array astore				% args
+	/notifier self send dup null eq {	% args notifier
+	    pop pop false
+	} {
+	    % We can't use /ExecuteNotifier here because it would send
+	    % a notification to the LEM, and we need syncronous execution
+	    % here (well, actually, our caller expects a syncronous reply.)
+	    % Since we are already in the right LEM, we can just execute
+	    % the notifier directly.
+	    %
+	    NotificationObject exch		% value object notifier
+	    dup xcheck {
+		exec
+	    }{
+		/target self send send		% -
+	    } ifelse				% -
+	} ifelse
+    } def
+
+    %-%	    Rendering Methods:
+
+    /Paint {	%	-  =>  -
+	.5 /bbox self send insetrect Receptible? /PaintBox self send
+
+	/selection self send null ne {
+	    /bbox self send
+	    2 div exch 2 div exch xyadd moveto
+	    ForegroundColor setcolor
+	    PaintImage
+	} if
+
+	/visualstate self send /Active ne {
+	    BackgroundColor setcolor
+	    /bbox self send /StippleRect self send
+	} if
+    } def
+
+    % override
+    %	Differs from version in drawable in that the edges are thicker
+    %	and 2D looks "3D" anyway (but this one occupies the same
+    %	pixels as an unadorned PaintBox:
+
+    /PaintBox { % x y w h down? => -
+	3D? {dup {BG2} {BG} ifelse} {2DBG} ifelse setcolor
+	5 1 roll 4 copy rectpath fill		% down? x y w h
+	2 index add exch 3 index add exch	% down? x y r t
+
+	% construct path around bottom-right corner:
+	3 index 3 index moveto
+	1 index 3 index lineto
+	2 copy lineto
+	1 index 2 sub dup 2 index 2 sub lineto
+	3 index 2 add lineto
+	3 index 2 add 3 index 2 add lineto
+	closepath
+	3D? {
+	    4 index {BG0} {BG3} ifelse setcolor
+	    gsave fill grestore
+	}{
+	    2DFG setcolor
+	    4 index not {gsave fill grestore} if
+	} ifelse
+	stroke
+
+	% construct path around top-left corner:
+	3 index 3 index moveto
+	3 index 2 add dup 4 index 2 add lineto
+	1 index 2 sub lineto
+	1 index 2 sub 1 index 2 sub lineto
+	exch 1 index lineto		% down? x y t
+	exch pop lineto			% down?
+	closepath
+	3D? {
+	    {BG3} {BG0} ifelse setcolor
+	    gsave fill grestore
+	}{
+	    2DFG setcolor
+	    {gsave fill grestore} if
+	} ifelse
+	stroke
+    } def
+
+    % subclasser
+    %	Paint the image within the drop box (and possibly in overlay
+    %	during drag.)  This is only called when there is an associated
+    %	selection.  (See the D&D UI) The image should be centered on
+    %	the current point.
+    %
+    %	It is expected that subclassers will override this with
+    %	their own image.  The default image specified in the GUI
+    %	spec is a series of one pixel horizontal lines one pixel
+    %	apart.
+    %
+    %	-  =>  -
+    /PaintImage {   %	-  =>  -
+	/bbox self send 4 2 roll pop pop		% width height
+	12 sub exch 11 sub exch				% w h
+	2 copy 2 div neg exch 2 div neg .5 sub exch .5 add rmoveto % w h
+	pixelsize exch pop 1.0 max 2 mul 3 1 roll	% delta w h
+	2 index div ceiling cvi 0 max {			% delta w count
+	    dup 0 rlineto
+	    0 2 index rmoveto
+	    neg
+	} repeat
+	pop pop stroke					%  -
+    } def
+
+    %-%	    Demo
+    IncludeDemos? {
+	%   -  =>  window array
+	/demo {	%   -  =>  window array
+	    gsave 20 dict begin
+		/panel /Calculated framebuffer /new ClassPanel send def
+		/win panel framebuffer /new ClassBaseWindow send def
+		[/NorthWest { /NorthEast PREVIOUS POSITION 5 0 xyadd } ]
+		    /setlayoutparameters panel send
+
+		/drop1 panel /new self send def
+		/BeginLocale panel send
+		% /small /setscale drop1 send
+		(Sample String Selection) /tnt dgettext
+		/new ClassStringSelection send
+		dup begin
+		    [
+			[ /NeutralMoveCursor  /movedoc_drag	]
+			[ /ReplaceMoveCursor  /movedoc_drop	]
+			[ /InsertMoveCursor   /movedoc_drop	]
+			[ /InvalidMoveCursor  /movedoc_nodrop	]
+			[ /NeutralCopyCursor  /dupedoc_drag	]
+			[ /ReplaceCopyCursor  /dupedoc_drop	]
+			[ /InsertCopyCursor   /dupedoc_drop	]
+			[ /InvalidCopyCursor  /dupedoc_nodrop	]
+		    ] { aload pop /findcursor SharedCursors send def } forall
+		end
+		%
+		% We need a non-null rank.  For compatability with the X11
+		% glue code, it must be a name.
+		%
+		dup /Rank win 100 string cvs cvn put
+		dup /Holder win soften put	    % Needs non-null Holder...
+		/setselection drop1 send
+		drop1 dup [ /NorthWest { /NorthWest PARENT POSITION }]
+		/addclient panel send
+
+		/drop2 panel /new self send def
+		% /medium /setscale drop2 send
+		drop2 dup [] /addclient panel send
+
+		/drop3 panel /new self send def
+		% /large /setscale drop3 send
+		true /setreceptible drop3 send
+		/selection drop1 send /setselection drop3 send
+		drop3 dup [] /addclient panel send
+
+		/drop4 panel /new self send def
+		% /extralarge /setscale drop4 send
+		true /setreceptible drop4 send
+		drop4 dup [] /addclient panel send
+
+		(ClassDropTarget Demo) /tnt dgettext /setlabel win send
+		true /setopenable win send
+		true /setfrontable win send
+		10 20 0 20 /setgaps win send
+		/place win send
+		/new ClassEventMgr send
+		dup /ProcessName (Drop Target Demo LEM) put
+		/activate win send
+		/map win send
+		win [drop1 drop2 drop3 drop4]
+		/EndLocale panel send
+	    end grestore
+	} def
+    } if
+classend def	    %-%	    ClassDropTarget

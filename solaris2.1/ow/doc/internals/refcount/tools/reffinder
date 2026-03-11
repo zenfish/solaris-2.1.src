@@ -1,0 +1,163 @@
+
+===========================================
+Using 'reffinder' PS operator with X11/NeWS:
+===========================================
+
+Building/Starting the Server:
+============================
+
+ 1) All servers are built with the operator compiled in.
+
+ 2) Start the server. 
+
+
+General Usage Information:
+=========================
+
+'reffinder' is a PostScript operator and is used from a psh.  It takes one 
+or two arguments from the operand stack: the target object and, optionally, 
+a boolean.
+
+'dbx_reffinder(REF *refaddr, int boolean)' is a function that can be called
+from dbx.  Note that it takes an *address* of a struct ref, and an int as
+arguments.  The ref refers to the target object, and int is 0 or 1. 
+
+The tool walks the system and finds all counted references to the target
+object.  If boolean is true, only information about hard references is 
+printed.  If boolean is false or not supplied, information about all
+references is printed.
+
+NOTE that care must be exercised when using dbx_reffinder().  It makes a 
+difference where in the processing sequence the function is called.  For
+example, if a breakpoint is set in canvas destruction processing, it is
+important that the search be performed *before* the canvas is removed from
+the hierarchy.  If the search is performed *after* the canvas is removed,
+the information returned will appear odd: the refcount for the canvas will
+not match the number of references found by reffinder because the tool
+won't find the canvas in the canvas hierarchy.
+
+Output is printed to server stdout (psio_stdout).
+
+Nothing is returned.
+
+
+Conditions:
+==========
+
+If the target object is not a counted type, a message is printed to that
+effect, and the tool returns.
+
+If memory cannot be allocated at any point, a message is printed, any 
+memory currently allocated is freed, and the tool returns.  Memory is 
+allocated for a hash table to hold traceback information about the system.  
+It is freed when the tool exits.
+
+
+Explanation of Output:
+=====================
+
+The output is in the form:
+
+'object'
+holds a HARD/SOFT reference.
+
+Traceback:
+'traceback information'
+Process currently walking:
+'process'
+
+where:
+   
+    'object' is decoded information about the object.
+
+    'traceback information' is in the form:
+
+  	OBJECT/FIELD,
+
+	example:
+
+	PROCESS/GC, CS_GC/CANVAS, XN_CANVAS/PRE-INTEREST LIST, 
+	DICTIONARY/ITEM #0: VALUE,
+
+	The process GC is a cscript GC.  The GC canvas field is an xn_canvas.
+	The canvas' pre-interest list is a dictionary whose first element 
+	(index 0) contains a reference to the target object in its value.
+
+    'process' is decoded information about the most recent process being walked.
+
+	example:
+
+	PROCESS/GC, CS_GC/CANVAS, XN_CANVAS/PRE-INTEREST LIST, 
+	DICTIONARY/ITEM #0: VALUE, ARRAY/ITEM #0, DICTIONARY/ITEM #30: VALUE,
+	PROCESS/DICTIONARY STACK[0], DICTIONARY/ITEM #1: VALUE,
+
+	The process information printed corresponds to the second PROCESS in
+	the traceback list.
+	
+  
+Usage Examples:
+==============
+
+Find references to canvas created:
+
+psh> /c1 framebuffer newcanvas def
+psh> c1 reffinder
+
+
+Find references to canvas on the screen:
+
+psh> null canvasesunderpoint
+psh> 0 get reffinder
+
+
+Find references to an operand on a process' operand stack:
+
+psh> getprocesses
+psh> 0 get /proc exch def
+psh> /proc proc soften def
+psh> proc /OperandStack get
+psh> 1 get reffinder
+
+
+Use reffinder from within dbx:
+
+(cv is a REF in a function where a breakpoint is set)
+
+dbx> call dbx_reffinder(&cv, 0)
+
+
+Debugging Hints:
+===============
+
+It's possible to run refcnt and get a positive count on the object and then 
+run reffinder and have it not find all the references.  There are several 
+reasons you might see this:
+
+1) There's a refcount bug: missing decref calls will leave the count high 
+   with no corresponding references to be found.
+
+2) There is a cycle somewhere - reffinder can't find cycles.  For example: 
+   A dictionary points to a canvas that we're looking for.  The dictionary 
+   also points to itself.  The dict's reference to itself is the only 
+   reference to the dictionary.  Reffinder won't find the dictionary - there
+   are no external references to it.  Since it won't find the dictionary, it 
+   won't find that reference to the canvas.
+
+3) Reffinder was run at a strange point in destruction processing.  For 
+   example: You set a breakpoint in canvas destruction processing to find 
+   references to its colormap.  But you run reffinder *after* the canvas is 
+   removed from the canvas hierarchy.  Since it won't find the canvas, it 
+   won't find that reference to the colormap.
+
+4) There's a bug in reffinder.
+
+Debugging hints:
+
+  If you end up in this situation, make sure you know where in a
+  processing loop you're invoking the tools.
+
+  If all existing references to the object are soft, make sure
+  obsolete processing is being invoked correctly.  Then make sure
+  it's doing the right thing.
+
+  Check your code for refcounting bugs and cycles.

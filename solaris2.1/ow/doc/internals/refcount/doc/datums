@@ -1,0 +1,252 @@
+.\"
+.\" @(#)datums	1.2 8/9/90
+.\"
+.\" 	datums
+.\"
+.bp
+.NH
+Datums
+.\"
+.LP
+The \*(Sd server accomplishes work for a client by performing operations
+on basic units of data, referred to as \fIdatums\fR.  This plural use
+of the word \fIdatum\fR is not linguistically correct, but because
+of ambiguity surrounding words such as "object", datum was chosen to denote
+the basic unit of information on which the server operates.
+.LP
+Datums represent all types of information processed by the
+\*(Sd server.  
+All processing on datums is determined by type, e.g., the details of
+destruction processing.
+The datum types are defined in an enumerated list, ordered to delineate
+categories of types (e.g., reference-counted types).
+.LP
+A datum is represented internally
+by a data structure unique to its type and can refer to another datum.
+Memory consumption in the server is managed using datums.
+References to some types of datum are counted, and when the count is zero, 
+associated memory is reclaimed.
+.\"
+.NH 2
+\*(Sd Hierarchy
+.\"
+.LP
+The structure of the \*(Sd server is layered as follows to isolate 
+processing details:
+.sp
+.DS L
+.TS
+center box;
+c w(1i) s w(1i)
+c c
+c s.
+.sp .5
+\*(Sd HIERARCHY
+.sp .5
+_
+.sp .5
+NeWS	X11
+.sp
+Nucleus
+.sp .5
+Cscript
+.sp .5
+Core
+.sp .5
+=
+.sp .5
+Shapes
+.sp .5
+.TE
+.DE
+.\"
+.LP
+The Core layer is the base of the server hierarchy (this document
+does not discuss the Shapes layer).
+It supports memory management and the use of datums, containing
+data structures and code necessary for creating, tracking and
+destroying datums in the system.
+This is the only layer at which reference counts for datums are
+maintained.
+.\"
+.NH 2
+Datum Hierarchy
+.\"
+.LP
+Because the system structure is layered,
+information specific to a particular type of datum
+can be manipulated by code at multiple system levels.
+This processing scheme results in some types of datum
+containing information specific to multiple levels
+of the hierarchy.
+Core information, such as type or reference count,
+is first in the data structure, followed by fields corresponding to
+the \*(Cs layer, the Nucleus layer and the \*(Xx or \*(Nw layers in
+that order.
+Code at a given system level can access the core information
+about a datum and any information specific to that level.
+.LP
+Datum types can be conceptually categorized as follows:
+.in +.5i
+.IP \(bu 3
+Uncounted datum: references to it are not counted.
+.IP \(bu
+Counted datum: references to it are counted.
+.\"
+.nr LL 4i
+.ll \\n(LLu
+.in +.5i
+.IP \(bu
+Single-level datum.  Information specific to the datum exists only at
+one system level.
+.IP \(bu
+Multi-level datum.  Information specific to the datum exists at multiple
+system levels.
+.in -1i
+.nr LL 6i
+.ll \\n(LLu
+.\"
+.\"
+.NH 2
+Uncounted Datums
+.\"
+.LP
+If a datum type is not shareable, it is not reference counted.  
+Typically, uncounted datums require little storage, making
+them cheap to process.  They tend to fit in an entry on a
+process stack (execution, operand, dictionary) which contains
+eight bytes.
+Exceptions to these guidelines exist:
+a small type that must be shareable is reference counted;
+a large type that cannot be shared is not reference counted.
+.LP
+Uncounted datums generally represent simple resources, such
+as booleans and fixed numbers.
+.\"
+.NH 2
+Counted Datums
+.\"
+.LP
+Datums that need to be shared or require relatively large amounts of
+storage are reference counted.
+The \*(Ps language specifies that some objects, such as dictionaries,
+are shareable.  Other types in \*(Sd are defined as shareable
+for processing efficiency and accuracy.  
+.LP
+While a counted datum exists,
+its total reference count is greater than zero.   When the
+total reference count becomes zero, the datum's memory is reclaimed.
+.\"
+.NH 3
+Uncounted vs. Counted References
+.\"
+.LP
+References to counted datums may be uncounted or counted,
+depending on the situation.  An uncounted reference is 
+not counted in the datum's tally of
+references.  It is created by server processing for
+optimization and has no affect on the existence of the datum.
+A counted reference \fIis\fR counted in the
+datum's tally of references and affects the existence of
+the datum.
+.LP
+A counted datum is created with an initial reference count of one (1).
+Because references are used to
+determine when the datum's memory can be reclaimed, counted circular
+references should not exist, i.e., datum A should not hold a counted
+reference to datum B which
+holds a counted reference back to datum A.
+When circular references are necessary within the server,
+the decision about which reference to count is made during 
+code design, based on factors such as the system architecture and the 
+function of the associated code.
+When circular references are necessary within \*Ps code, a soft
+reference should be used for one of the references.  See the following 
+section, "Hard vs. Soft References" for a discussion of soft references.
+.LP
+The canvas hierarchy is a good illustration of the use of
+circular references in the server. The hierarchy is a doubly-linked tree.  
+Each canvas points to its children and its parent.
+The reference to a child is \fInot\fR counted in 
+that child's tally of references.  However, the reference 
+to its parent \fIis\fR counted in the parent's tally.
+.LP
+The following \*(Ps code generates canvas datums in the hierarchy
+as pictured, with the specified reference counts.
+.sp
+.in +.5i
+\fLpsh>  /rootcv framebuffer newcanvas def
+.br
+psh>  /canvasa rootcv newcanvas def
+.br
+psh>  /canvasb canvasa newcanvas def\fR
+.in -.5i
+.\"
+.sp
+.DS L
+.TS
+center;
+c w(2i) s w(.25i) l w(1i).
+framebuffer
+^
+|
+
+rootcv:	total references = 2:
+^	rootcv reference in user dict; 
+|	canvasa's reference
+v
+
+canvasa:	total references = 2:
+^	canvasa reference in user dict;
+|	canvasb's reference
+v
+
+canvasb:	total references = 1:
+	canvasb reference in user dict
+.TE
+.DE
+.\"
+.NH 3
+Hard vs. Soft References
+.LP
+References to a counted datum can be \fIhard\fR or \fIsoft\fR.
+The unmodified term "reference" implies a hard reference;
+"soft" is always specified when discussing soft references.
+.LP
+Hard references control the time that a datum is \fIin use\fR.
+When no hard references to a datum exist, it is no longer in
+use.  \fITotal\fR references (sum of hard and soft)
+determine the \fIexistence\fR of the datum, i.e., how long memory 
+is allocated for the datum.
+.LP
+A soft reference to a datum does not 
+affect the time it is use.  Soft references are
+used by processes, such as a window manager, that need to track datums
+in the system.  These processes simply need to be aware of the existence
+of certain datums.
+Soft references are also used to break circularity in \*(Ps code.
+Soft references must be explicitly created; references returned by
+system processing are hard by default.
+.LP
+Both hard and soft references are counted.  A datum contains
+two tallies of references: a total count of references to
+it (hard and soft) and a count of soft references to it.
+There is no explicit count kept of hard references;
+this can be determined by subtracting the 
+soft count from the total count.
+When the total and soft counts are equal, only soft references
+to the datum exist.  At this point the datum is said to be \fIobsolete\fR
+because no hard reference remains (the datum is no longer in use).
+.LP
+An obsolete datum still exists.
+All soft references must be removed to cause destruction of the
+datum.  
+A process that creates a soft reference
+to a datum must also express interest in \fL/Obsolete\fR events.
+When the datum becomes obsolete, notification is sent to the
+processes that have expressed this interest.
+Upon receiving notification, soft references to the datum should
+be removed.
+When no references of any kind to the datum remain (total count is zero),
+the datum's memory can be reclaimed.
+.\"

@@ -1,0 +1,291 @@
+.\" @(#)rsh.1 1.21 92/09/30 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.nr X
+.TH rsh 1 "14 Sep 1992"
+.SH NAME
+rsh \- remote shell
+.SH SYNOPSIS
+\f3rsh\f1
+[
+\f3\-n\f1
+] [
+\f3\-l\f1
+.I username
+]
+.I hostname
+.I command
+.LP
+\f3rsh\f1
+.I hostname
+[
+\f3\-n\f1
+] [
+\f3\-l\f1
+.I username
+]
+.I command
+.LP
+.I hostname
+[
+\f3\-n\f1
+] [
+\f3\-l\f1
+.I username
+]
+.I command
+.SH AVAILABILITY
+.LP
+SUNWcsu
+.SH DESCRIPTION
+.IX  "rsh command"  ""  "\fLrsh\fP \(em remote shell"
+.IX  "remote shell"  ""  "remote shell \(em \fLrsh\fP"
+.IX  "remote system" "shell" "" "shell \(em \fLrsh\fP"
+.IX  "shells" "remote" "" "remote \(em \fLrsh\fP"
+\f3rsh\f1
+connects to the specified
+.I hostname
+and executes the specified
+.IR command .
+\f3rsh\f1
+copies its standard input to the remote command, the standard
+output of the remote command to its standard output, and the
+standard error of the remote command to its standard error.
+Interrupt, quit and terminate signals are propagated to the remote
+command;
+\f3rsh\f1
+normally terminates when the remote command does.
+.LP
+If you omit
+.IR command ,
+instead of executing a single command,
+\f3rsh\f1
+logs you in on the remote host using
+.BR rlogin (1).
+.BP
+Shell metacharacters which are not quoted are interpreted
+on the local machine, while quoted metacharacters are interpreted on
+the remote machine. See
+.SM EXAMPLES\s0.
+.LP
+Hostnames are given in the 
+.I hosts
+database, which may be contained in the 
+\f3/etc/hosts\f1
+file,
+the Internet domain name database,
+or both.
+Each host has one official name (the first
+name in the database entry)
+and optionally one or more nicknames.
+Official hostnames or nicknames may be given as
+.IR hostname .
+.LP
+If the name of the file from which 
+\f3rsh\f1
+is executed is anything other than 
+\f3rsh\f1,
+\f3rsh\f1
+takes this name as its
+.I hostname
+argument.
+This allows you to create a symbolic link to
+\f3rsh\f1 in the name
+of a host which, when executed, will invoke a remote
+shell on that host.
+By creating a directory and populating it with symbolic links 
+in the names
+of commonly used hosts, then including the directory
+in your shell's search path,
+you can run
+\f3rsh\f1
+by typing 
+.I hostname 
+to your shell.
+.LP
+Each remote machine may have a file named
+\f3/etc/hosts.equiv\f1
+containing a list of trusted hostnames
+with which it shares usernames.
+Users with the same username on both the local and
+remote machine may 
+\f3rsh\f1
+from the machines listed in the remote machine's
+\f3/etc/hosts\f1
+file.
+Individual users may set up a similar private
+equivalence list with the file \f3.rhosts\f1
+in their home directories.
+Each line in this file contains two names: a
+.I hostname
+and a
+.I username
+separated by a space.
+The entry permits the user named
+.I username
+who is logged into
+.I hostname
+to use
+\f3rsh\f1
+to access the remote machine as the remote user.
+If the name of the local host is not found in the
+\f3/etc/hosts.equiv\f1 file on the remote machine,
+and the local username and hostname are not
+found in the remote user's \f3.rhosts\f1
+file, then the access is denied.
+The hostnames listed in the
+\f3/etc/hosts.equiv\f1 and \f3.rhosts\f1
+files must be the official hostnames listed in the 
+\f3hosts\f1 database;
+nicknames may not be used in either of these files.
+.LP
+\f3rsh\f1
+will not prompt for a password if access is denied on the remote machine
+unless the
+.I command
+argument is omitted.
+.SH OPTIONS
+.TP 15
+\f3\-l \f2username\f1
+Use
+.I username
+as the remote username instead of your local username.  In the absence
+of this option, the remote username is the same as your local username.
+.TP
+\f3\-n\f1
+Redirect the input of
+\f3rsh\f1
+to
+\f3/dev/null\f1.
+You sometimes need this option to avoid
+unfortunate interactions between
+\f3rsh\f1
+and the shell which invokes it.  For example, if you are running
+\f3rsh\f1
+and invoke a
+\f3rsh\f1
+in the background without redirecting its input
+away from the terminal, it will block even if no reads
+are posted by the remote command.  The
+\f3\-n\f1
+option will prevent this.
+.LP
+The type of remote shell
+(\f3sh\f1,
+\f3rsh\f1,
+or other) is determined by the user's
+entry in the file
+\f3/etc/passwd\f1
+on the remote system.
+.SH EXIT CODES
+Returns \f40\f1 upon successful completion, \f41\f1 otherwise.
+.SH EXAMPLES
+The following command:
+.LP
+.RS
+\f3example% rsh lizard cat lizard.file >> example.file\f1
+.RE
+.LP
+appends the remote file 
+\f3lizard.file\f1
+from the machine called
+``lizard''
+to the file called
+\f3example.file\f1
+on the machine called
+``example,''
+while the command:
+.LP
+.RS
+\f3example% rsh lizard cat lizard.file ">>" lizard.file2\f1
+.RE
+.LP
+appends the file
+\f3lizard.file\f1
+on the machine called
+``lizard''
+to the file
+\f3another.lizard.file\f1
+which also resides on the machine called
+``lizard.''
+.SH FILES
+.PD 0
+.TP 20
+.B /etc/hosts
+.TP
+.B /etc/passwd
+.PD
+.SH SEE ALSO
+.BR rlogin (1),
+.BR vi (1),
+.BR in.named (1M),
+.BR hosts (4),
+.BR hosts.equiv (4)
+.SH NOTES
+.LP
+When a system is listed in \f3hosts.equiv\f1, its
+security must be as good as local security.  One insecure 
+system listed in \f3hosts.equiv\f1 can compromise the 
+security of the entire system.
+.LP
+You cannot run an interactive command (such as
+.BR vi (1)
+);
+use
+.BR rlogin
+if you wish to do so.
+.LP
+Stop signals stop the local
+\f3rsh\f1
+process only; this is arguably
+wrong, but currently hard to fix for reasons too complicated to
+explain here.
+.LP
+The current local environment is not passed to the remote shell.
+.LP
+Sometimes the
+\f3\-n\f1
+option is needed for reasons that are less than obvious.
+For example, the command:
+.LP
+.RS
+\f3example% rsh somehost dd if=/dev/nrmt0 bs=20b | tar xvpBf \-\f1
+.RE
+.LP
+will put your shell into a strange state.  Evidently, what happens is
+that the
+\f3tar\f1
+terminates before the
+\f3rsh\f1.
+The
+\f3rsh\f1
+then tries to write into the ``broken pipe'' and,
+instead of terminating neatly,
+proceeds to compete with your shell for its standard input.  Invoking
+\f3rsh\f1
+with the
+\f3\-n\f1
+option avoids such incidents.
+.br
+.ne 5
+.LP
+This bug occurs only when
+\f3rsh\f1
+is at the beginning of a pipeline and
+is not reading standard input.  Do not use the
+\f3\-n\f1
+if
+\f3rsh\f1
+actually needs to read standard input.  For example,
+.LP
+.RS
+\f3example% tar cf \- . | rsh sundial dd of=/dev/rmt0 obs=20b\f1
+.RE
+.LP
+does not produce the bug.  If you were to use the
+\f3\-n\f1
+in a case like this,
+\f3rsh\f1
+would incorrectly read from
+\f3/dev/null\f1
+instead of from the pipe.

@@ -1,0 +1,20 @@
+#
+# unix.Makefile SMI
+#
+.KEEP_STATE:
+AUX = .make.state .nse_depinfo
+
+TARG_RELEASE-4.0 = 4.0
+TARG_RELEASE-4.1 = 4.1
+TARG_RELEASE-5.0 = 5.0
+TARG_RELEASE = ${TARG_RELEASE-${TARGET_RELEASE}}
+
+OPTS = -O
+OPTS-g = -g
+CFLAGS = ${OPTS${DBX}}
+
+OPTSL =
+OPTSL-g = -g
+LDFLAGS = ${OPTSL${DBX}}
+
+.SCCS_GET:

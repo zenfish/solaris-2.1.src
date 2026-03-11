@@ -1,0 +1,831 @@
+%      @(#) jot.ps 1.68 92/09/03
+%
+%
+%	Copyright (c) 1990-91 Sun Microsystems, Inc.
+%
+
+% ClassJotSelection.  This is the selection class for JOT.
+% Contents is a method that queries the holder for a string of type
+% TYPE, and when it gets it, promotes that string to the name
+% TYPE.  TYPE is either /Ascii or /Attributed.  Then subsequent
+% requests return that string already sent down the wire from the
+% client.  The client invalidates the selection from time to time,
+% at which time /Ascii and /Attributed are unpromoted.
+
+/RankMap 6 dict dup begin
+    /PrimarySelection	0 2 copy exch def def
+    /SecondarySelection	1 2 copy exch def def
+    /ShelfSelection	2 2 copy exch def def
+end def
+
+/ClassJotSelection [ClassSelection] []
+classbegin
+    /Ascii	nullstring def
+    /Attributed	nullstring def
+
+    /CanRenderAs 3 dict dup begin
+	/ContentsAscii dup def
+	/ContentsAttributedText dup def
+	/SelectionObjsize dup def
+    end def
+
+    /destroy {  % - => -
+        /SelectionContents null store
+	/destroy super send
+    } def
+
+    /Deselect { % - => -
+	Rank /Deselect Holder send
+    } def
+
+    /invalidate { % - => -
+	/Ascii unpromote
+	/Attributed unpromote
+    } def
+
+    % Request the contents of type TYPE from the holder, and store
+    % the result in a name TYPE.
+    %
+    /Contents { % type => string
+	dup promoted? {					% type
+	    load					% string
+	} {
+	    dup Rank /Contents Holder send		% type string
+	    2 copy promote exch pop			% string
+	} ifelse
+    } def
+
+    % Satisfy a single request.  X11 needs to be able to query the
+    % selection object size (i.e., the length of the string), but
+    % NeWS does not.  Therefore, when a SelectionObjsize is requested
+    % we assume they're talking about the /Ascii contents and not the
+    % /Attributed contents.
+    %
+    /SingleRequest { % oldvalue key  => newvalue
+	{
+	    /ContentsAttributedText {
+		pop /Attributed /Contents self send
+	    }
+	    /ContentsAscii {
+		pop /Ascii /Contents self send
+	    }
+	    /SelectionObjsize {
+		pop /Ascii /Contents self send length
+	    }
+	    /DeleteSelection /DeleteContents {
+		Rank /DeleteSelection Holder send	% leave old value
+	    }
+	    /Default {
+		pop /UnknownRequest
+	    }
+	} case
+    } def
+
+classend def
+
+/ClassJotText [ClassWireClient] []
+classbegin
+    /Ascii	0 def			    % request contents ascii
+    /Attributed	1 def			    % request attributed text
+    /RankMap	dup load def
+
+    /NewInit { % token => -
+	/NewInit super send		    % token
+	/wire_initialize self send	    % token
+	/wire_settoken self send	    % -
+	JotTags /wire_settagsdict self send
+	true /wire_setautoflush self send
+    } def
+
+    /Deselect { % rank => -
+	[ exch RankMap exch get ] /DESELECT /wire_sendclient self send
+    } def
+
+    % Sends a message up the wire requesting the contents of
+    % the selection with the specified rank.  This does a
+    % blocking call, and while the call is blocked the client
+    % side calls ReceiveContentsAscii (defined below) to stuff
+    % the value in an instance variable.
+    %
+    /Contents { % type rank => string
+	/wire_token self send				% type rank tok
+	3 1 roll RankMap exch get			% tok type rankno
+	exch load					% tok rankno typeno
+	3 array astore					% [tok rankno typeno]
+	/CONTENTS /wire_callbackclient self send	% str true | false
+	not {
+	    ()
+	} if
+    } def
+
+    /DeleteSelection { % rank => -
+	[ /wire_token self send
+	  3 -1 roll RankMap exch get
+	] /DELETESELECTION /wire_sendclient self send
+    } def
+
+    % Make sure that this instance owns the selection.
+    %
+    /OwnSelection { % rankno => -
+	RankMap exch get			    % rank
+	dup getselection dup null ne {		    % rank <sel>
+	    dup /Holder get self ne {		    % rank <sel>
+		pop true			    % rank true
+	    } {
+		pop pop false			    % false
+	    } ifelse
+	} {
+	    pop true				    % rank true
+	} ifelse
+
+	{
+	    self /new ClassJotSelection send	    % selection
+	    /setselection exch send		    % -
+	} if
+    } def
+classend def
+
+/ClassJotCanvas [ClassWireClient ClassTextCanvas] []
+classbegin
+
+% Canvas Initialization:
+
+    /BG			    1 dup dup rgbcolor def
+    /Keyable?		    true def
+    /Receptible?	    true def
+
+    % These are necessary because of copyarea stupidity
+    /Transparent	    false def
+    /Mapped		    true def
+
+    /Absolute		    0 def	% scrollbar motions
+    /Line		    1 def
+    /Page		    2 def
+    /Document		    3 def
+    /HereToTop		    4 def
+    /TopToHere		    5 def
+    /scrollbar		    null def
+
+    /DownTransition	    1 def	% Jot_BUTTONDOWN
+    /UpTransition	    2 def	% Jot_BUTTONUP
+    /MouseDragged	    3 def	% Jot_MOUSEDRAGGED
+
+    /LeftMouseButton	    1 def	% Jot_SELECTBUTTON
+    /MiddleMouseButton	    2 def	% Jot_MOUSEDRAGGED
+
+    /StylesMap 5 dict dup begin
+	/Default	0 def
+	/UnderScore	1 def
+	/StrikeThru	2 def
+	/Underscore	1 def
+	/StrikeThrough	2 def
+    end def
+
+    /PointsDict 5 dict dup begin
+	/LowEnd	    0 def
+	/HighEnd    1 def
+	/NearEnd    2 def
+	/FarEnd	    3 def
+	/AtPoint    4 def
+    end def
+    /QuerySelectionStart    false def
+
+    /RankMap	dup load def
+
+    /RightShift	        /RightShift /keyforsymbol ClassKeyboard send def
+    /LeftShift	        /LeftShift /keyforsymbol ClassKeyboard send def
+
+    /MouseButton    null def
+
+    /Caret	    null def	    % promoted when needed
+
+% Class utility methods:
+
+    /EventToXY { % event => x y
+	currentcanvas exch			% cv event
+	self setcanvas
+	begin
+	    XLocation YLocation			% cv x y
+	end
+	3 -1 roll setcanvas
+    } def
+
+    /NewInit { % - => -
+        /NewInit super send		%
+	/Caret /MakeCaret self send promote
+	/wire_initialize self send	% -
+	JotTags /wire_settagsdict self send
+    } def
+
+    /initialize { % token tags => -
+	/wire_settagsdict self send
+	/wire_settoken self send
+    } def
+
+    /destroy {
+	[ /wire_token self send ] /OBSOLETE /wire_sendclient self send
+	/framebufferof self send setcanvas	% remove self from GC
+	/destroy super send
+    } def
+
+    /booltoint { % bool => 1|0
+	{ 1 } { 0 } ifelse
+    } def
+
+    %
+    % Keyboard input.
+    %
+    /ShiftState	0 def
+
+    %
+    % Warning: These must correspond to the constants in jot/view.h
+    %
+    /ShiftBitsDict 3 dict dup begin
+	/Shift	    1 def
+	/Control    2 def
+	/Meta	    4 def
+    end def
+
+    /JotShiftKey [
+	growabledict dup {
+	    /LeftShift keyforsymbol	/Shift
+	    /RightShift keyforsymbol	/Shift
+	    /LeftControl keyforsymbol	/Control
+	    /RightControl keyforsymbol	/Control
+	    /LeftMeta keyforsymbol	/Meta
+	    /RightMeta keyforsymbol 	/Meta
+	} /buildkeydict ClassKeyboard send
+    ] nulldict /addsuite KeyService send
+
+    /InitShiftState { % event => -
+	/ShiftState 0 promote				% ev
+	[ (Shift) (Control) (Meta) ] {			% ev (key)
+	    2 copy (Left) exch append cvn		% ev (key) ev (LKey) 
+		/modifierdown? ClassKeyboard send	% ev (key) ev B
+	    exch pop					% ev (key) B
+	    2 index (Right) 3 index append cvn		% ev (key) B ev (RKey)
+		/modifierdown? ClassKeyboard send	% ev (key) B ev B
+		exch pop				% ev (key) B B
+	    or {					% ev (key)
+		cvn ShiftBitsDict exch get
+		ShiftState or /ShiftState exch promote
+	    } {						% ev (key)
+		pop					% ev
+	    } ifelse
+	} forall
+	pop						% -
+    } def
+	
+    /CheckModifier { % event (prefix) => down?
+	1 index /Name get 32 string cvs append cvn
+	    /modifierdown? ClassKeyboard send exch pop
+    } def
+	
+    /CheckShiftOf { % event => -
+	dup (Left) CheckModifier
+	1 index (Right) CheckModifier or {
+	    pop
+	} {
+	    /Name get ShiftBitsDict exch get not ShiftState and
+	    /ShiftState exch promote
+	} ifelse
+    } def
+
+    /JotShiftKey { % event => -
+	/Name get ShiftBitsDict exch get
+	    ShiftState or /ShiftState exch promote
+    } def
+
+    /JotShiftKeyUp { % event => -
+	CheckShiftOf
+    } def
+
+    /KeyStart { % ev => names true
+	InitShiftState			    % -
+	true /ChangeState Caret call
+	[/JotShiftKey /JotShiftKeyUp /ComposedChar /StandardKey
+	 /NumPadKey /ArrowString /FunctionString] true
+    } def
+
+    /KeyStop { % event => -
+	pop
+	false /ChangeState Caret call
+    } def
+
+    /StandardKey { % event => -
+	begin
+	    Name type /integertype eq {
+		Name SendChar
+	    } if
+	end
+    } def
+
+    /NumPadKey /StandardKey load def
+    /ComposedChar /StandardKey load def
+
+    /FunctionString { % event => -
+	/Name get SendString
+    } def
+    /ArrowString /FunctionString load def
+
+    /SendChar { % char => -
+	ShiftState 0 eq {
+	    [/wire_token self send 3 -1 roll] /KBD_TAG
+	} {
+	    [/wire_token self send ShiftState 4 -1 roll] /KBD_SHIFT_TAG
+	} ifelse
+	/wire_sendclient self send
+    } def
+
+    /SendString { % string => -
+	ShiftState 0 eq {
+	    [/wire_token self send 3 -1 roll dup length exch] /KBD_STRING_TAG
+	} {
+	    [/wire_token self send ShiftState 4 -1 roll dup length exch]
+	    /KBD_SHIFT_STRING_TAG
+	} ifelse
+	/wire_sendclient self send
+    } def
+
+    % Caret display:
+    /call { % <args> /method object => <result>
+	begin
+	    cvx exec
+	end
+    } def
+
+    /GraphicFont	/NewOLGlyph findfont 14 scalefont def
+    /ActiveGlyph	<d0> def
+    /InactiveGlyph	<d1> def
+    /FocusPending?	false def
+    /XorCaret { % x y => -
+	/XorCaret Caret call
+    } def
+	
+    /MakeCaret {
+	growabledict dup begin
+	    /Visible?	    false def	    % currently displayed?
+	    /X		    0 def	    % last X position
+	    /Y		    0 def	    % last Y position
+	    /Glyph	    null def	    % either active or inactive
+	    /Xoffset	    -1 def	    % not defined yet
+
+	    /Draw { % - => -
+		/Visible? Visible? not def
+		Valid? {
+		    GraphicFont setfont
+		    currentrasteropcode currentpixel
+			6 setrasteropcode XORPixel setpixel
+			X Xoffset add Y moveto Glyph show
+		    setpixel setrasteropcode
+		} if
+	    } def	
+
+	    /SetGlyph { % active? => -
+		currentfont exch
+		    GraphicFont setfont
+		    /Glyph exch {ActiveGlyph} {InactiveGlyph} ifelse def
+		    /Xoffset Glyph stringwidth pop 2 div neg def
+		setfont
+	    } def
+
+	    /NewState {
+		PendingState ChangeState
+		/FocusPending? unpromote
+	    } def
+
+	    /ChangeState { % active? => -
+		ProcessingDamage? {
+		    /FocusPending? true promote
+		    /PendingState exch def
+		} {
+		    Visible? {
+			gsave
+			    self setcanvas
+			    Draw
+			    SetGlyph
+			    Draw
+			grestore
+		    } {
+			SetGlyph
+		    } ifelse
+		} ifelse
+	    } def
+
+	    /XorCaret { % x y => -
+		/Y exch def
+		/X exch def
+		Draw
+	    } def
+
+	    false ChangeState	    % inactive initially
+	end
+    } def
+
+    % SELECTIONS and MOUSE EVENTS:
+    %
+    % The C side stores ranks as numbers.  They are called ranknos.  The
+    % postscript stores ranks as names, e.g., /PrimarySelection.  They are
+    % called ranks on the postscript side.  The RankMap variable maps
+    % ranks to ranknos and ranknos to ranks.
+    %
+
+    /SetMouseButton { % event => -
+    	/Name get /MouseButton exch store
+    } def
+
+    /RankToRankno { % rank => rank-no
+	RankMap exch get
+    } def
+
+    /RanknoToRank /RankToRankno load def % rankno => rank
+
+    /InitiateSelection { % event selection tag => -
+	[ /wire_token self send			% ev sel tag [ tk
+	  4 -1 roll begin			% ev tag [ tk
+	    MouseButton load			% ev tag [ tk mb
+	    Rank RankToRankno			% ev tag [ tk mb rank
+	    Level PendingDelete? booltoint	% ev tag [ tk mb rank L pd?
+	    Style StyleToStyleno		% ev tag [ tk mb rank L pd? S
+	  end
+	  9 -1 roll /EventToXY self send	% tag [ tk mb rank L pd? S X Y
+	]					% tag [args]
+	exch /wire_sendclient self send
+    } def
+
+    /AdjustSelection { % event tag => -
+	[ 3 -1 roll /EventToXY self send ] exch /wire_sendclient self send
+    } def
+
+    /posname-to-posnum { % name => num
+	PointsDict exch get
+    } def
+
+    /StyleToStyleno { % style => num
+	StylesMap exch get
+    } def
+
+    /SelectionStart { %  event selection  =>  bool
+	1 index /SetMouseButton self send
+	dup /Pin get /AtPoint eq { /SELECT_DOWN } { /ADJUST_DOWN } ifelse
+	    /InitiateSelection self send
+	true
+    } def
+
+    /SelectionAdjust { %  event selection  =>  --
+	pop /ADJUST_DRAG /AdjustSelection self send
+    } def
+
+    /SelectionStop { %  event selection  =>  --
+	% Only attach insertion points on primary selections.
+	%
+	dup /Rank get /PrimarySelection eq {
+	    dup /InsertionPoint get 	    	    % ev sel ip
+	    3 copy pop	    	    	    	    % ev sel ip ev sel
+	    [ /wire_token self send 4 2 roll	    % ev sel ip [ tk ev sel
+	      /Rank get RankToRankno exch	    % ev sel ip [ tk rank ev
+	      /EventToXY self send		    % ev sel ip [ tk rank X Y
+	      6 -1 roll posname-to-posnum	    % ev sel [ tk rank X Y pos
+	    ]
+	    /ATTACH-INSERTION-POINT /wire_sendclient self send	% ev sel
+	} if
+	pop /ADJUST_STOP /AdjustSelection self send
+    } def
+
+    /SelectionContext { %  event selection => /SelectedObject | /UnselectedObject
+	dup null ne {
+	    /Rank get RankToRankno exch			    % rank ev
+	    /EventToXY self send			    % rank X Y
+	    [ /wire_token self send 5 2 roll ]		    % [args]
+		/INSELECTION /wire_callbackclient
+			self send not {			    % bool true | false
+		    false
+		} if
+	    { /SelectedObject } { /UnselectedObject } ifelse
+	} {
+	    pop pop /UnselectedObject
+	} ifelse
+    } def
+
+    % Ask client whether or not it wishes to start a selection at
+    % this location.
+    %
+    /DecideSelectionStart { % event => bool
+	[ /wire_token self send
+	  3 -1 roll /EventToXY self send
+	] /SELECTION_QUERY_START /wire_callbackclient self send
+	not { false } if
+    } def
+
+    /NewSelection { %  event rank  =>  selection
+	QuerySelectionStart? Trackable? not and {
+	    1 index /DecideSelectionStart self send
+	} {
+	    true
+	} ifelse
+	{
+	    Holder /new ClassJotSelection send exch pop
+	} {
+	    pop pop null
+	} ifelse
+    } def
+
+    /QueryType { % selection => query-name
+	/CanRenderAs exch send /ContentsAttributedText known {
+	    /ContentsAttributedText
+	} {
+	    /ContentsAscii
+	} ifelse
+    } def
+
+    /HandleReception { % event selection => bool
+	self /begintransfer 2 index send    	    	% event sel
+	exch	    	    	    	    	    	% sel event
+
+	1 index /QueryType self send			% sel event qname
+    	dup /query 4 index send {			% sel event qname text
+	    dup type /stringtype eq {
+		exch /TypedReception self send true	% sel true
+	    } {
+		pop false
+	    } ifelse
+    	} {						% sel event; (no text)
+    	    pop false					% sel false
+    	} ifelse    	    	    	    	    	% sel bool
+
+	dup /endtransfer 4 -1 roll send    	    	% -
+    } def
+
+    % Send a selection up the connection to the client.  The length of
+    % the string is sent up the wire followed by the actual characters.
+    % When the canvas field of the event is NULL that means insert
+    % the characters at the event position.  Otherwise, use the caret
+    % position.
+    %
+    /ContentsAscii	    0 def
+    /ContentsAttributedText 1 def
+
+    /TypedReception { % event string type => -
+	load					% ev str type
+	/wire_token self send exch 4 -1 roll	% str tok type ev
+	dup /Canvas get null ne {
+	    pop -1 -1				% str tok type x y
+	} {
+	    /EventToXY self send		% str tok type x y
+	} ifelse
+	5 -1 roll dup length exch		% tok type x y len str
+	6 array astore				% [args]
+	/RECEPTION /wire_sendclient self send	% -
+    } def
+
+    % Mouse events.  Since it's not possible to track and make a
+    % selection at the same time, how we notify the C application of
+    % mouse events depends on whether or not we are going to be making a
+    % selection.  The JotCanvas is not trackable unless the C client is
+    % interested in mouse events.  Since TrackStart is called before
+    % NewSelection is called, TrackStart has to decide whether or not a
+    % selection is going to be made.  In particular, if the C client has
+    % not specified that it wants to decide whether or not to start the
+    % selection, the instance variable /QuerySelectionStart? is false,
+    % and so /TrackStart knows that a selection will eventually be made,
+    % and it lets the client side handle the mouse events itself.  If
+    % /QuerySelectionStart? is true, then it's TrackStart which queries
+    % the client side about beginning the selection, and if it doesn't
+    % want to, /TrackStart returns true and tracks the mouse.
+
+    /SendMouseEvent { % event action => -
+	[ /wire_token self send			    % ev act [ tk
+	  MouseButton load			    % ev act [ tk but
+	  5 -2 roll load exch			    % [ tk but act ev
+	  /EventToXY self send			    % [ tk but act X Y
+	] /MOUSE_EVENT /wire_sendclient self send   % -
+    } def
+
+    /TrackMotion { % event => -
+	dup /Name get /SendMouseEvent self send
+    } def	    
+
+    /TrackStart { % event => array true | false
+	dup /SetMouseButton self send
+	QuerySelectionStart? {
+	    dup /DecideSelectionStart self send		% ev bool
+	} {
+	    Selectable?
+	} ifelse
+	not {						% ev	
+	    dup /Action get /SendMouseEvent self send	% -
+	    [ /TrackMotion /TrackStop ] true		% array true
+	} {						% ev
+	    pop false					% false
+	} ifelse
+    } def
+
+    /TrackStop { % event => -
+	dup /Action get /SendMouseEvent self send
+	/MouseButton null store
+    } def
+
+
+    % SCROLLING:  Modify the scrollbar with our /HandleMotion,
+    % and inform the client side that there is a scrollbar to
+    % handle.
+    %
+    /setscrollbar { % sbar => -
+	dup null eq {			    % sbar
+	    pop /scrollbar unpromote	    % -
+	} {
+	    /scrollbar exch soften promote  % -
+	} ifelse
+	[ /wire_token self send
+	  scrollbar null ne {1} {0} ifelse
+	] /SCROLLINIT_TAG /wire_sendclient self send
+
+	scrollbar null ne {
+	    /Scroll /setnotifier scrollbar send
+	    /Scroll /setpreviewer scrollbar send
+	    /HandleMotion { % event => -
+		/motion self send {
+		    /TopAnchor { pop -1 /Document }
+		    /BottomAnchor { pop 1 /Document }
+		    /ElevatorUp { pop -1 /Line }
+		    /ElevatorDown { pop 1 /Line }
+		    /PageUp { pop -1 /Page }
+		    /PageDown { pop 1 /Page }
+		    /Previous {
+			pop PreviousLow /Absolute
+			1 index /setvalue self send
+		    }
+		    /HereToTop /TopToHere {
+			/motion self send
+		    }
+		    /ElevatorDrag {
+			/EventToValue self send
+			/Absolute
+			1 index /setvalue self send
+		    }
+		} case
+		[ 3 1 roll ]
+	    } /installmethod scrollbar send
+	} if
+    } def
+
+    % Called by the scrollbar when a scrolling request is made.
+    % When motion-name is /Absolute <arg> is a buffer position.
+    % Otherwise, motion-name is either /HereToTop or /TopToHere
+    % and <arg> is the event, which we can NOW interpret in our
+    % own coordinate space.
+    %
+    /Scroll { % [ <arg> motion-name] sbar => -
+	pop aload pop
+	dup /HereToTop eq 1 index /TopToHere eq or {
+	    exch gsave
+		self setcanvas
+		begin YLocation end
+	    grestore
+	    exch			% Y motion-name
+	} if
+	load				% value motion-num
+	[ wire_token self send
+	  4 -2 roll
+	] /SCROLLBAR_TAG /wire_sendclient self send
+    } def
+
+% OVERRIDES:
+
+    /HandleDamage { % event => -
+	% Make sure all parents are valid to insure they do not immediately
+	% reshape me as part of the Fix recursion.  This avoids double repaints
+	% of opaque children of opaque canvases.
+	%
+	% This next line stolen from ClassCanvas.
+	%
+	/parents self send arrayreverse {/?validate exch send} forall
+	/?validate self send
+	pop [ /wire_token self send ] /DAMAGE_TAG
+	    /wire_sendclient self send
+    } def
+
+    /EraseCanvas { % - => -
+	gsave
+	    self setcanvas
+	    BG FillCanvas
+	grestore
+    } def
+
+    /ProcessingDamage? false def
+
+    /DamageStart { % - => -
+	gsave
+	    self setcanvas
+	    damagepath emptypath {
+		0 0 moveto
+	    } if
+	    pathbbox clipcanvas
+	    BG FillCanvas
+	    /ProcessingDamage? true promote
+	    % caret not visible because we just BG fillcanvas'd
+	    Caret /Visible? false put
+	    [ 5 1 roll exch pop				% [ x1 y1 y2
+	      3 -1 roll pop				% [ y1 y2
+	    ] /DAMAGESTART /wire_sendclient self send	% -
+    } def
+
+    /DamageEnd { % bool => -
+	    /FixChildren self send
+	    newpath clipcanvas
+	grestore
+	/ProcessingDamage? unpromote
+	FocusPending? {
+	    /NewState Caret call
+	} if
+    } def
+
+    /reshape { % x y w h => -
+	4 copy /reshape super send
+	[ /wire_token self send
+	  4 2 roll
+	] /RESHAPE_TAG /wire_sendclient self send
+	pop pop
+    } def
+
+    /validate { % - => -
+	/validate super send
+	/CalculateXorPixel self send
+	[/wire_token self send 1] /VALID /wire_sendclient self send
+    } def
+
+    /invalidate { % - => -
+	/invalidate super send
+	[/wire_token self send 0] /VALID /wire_sendclient self send
+    } def
+
+    /Paint { % - => -
+	clippath extenddamageall newpath
+    } def
+
+    /setcolors { % BG FG => -
+	/setcolors super send			    % -
+	/CalculateXorPixel self send
+    } def
+
+    /CalculateXorPixel {    % - => -
+	gsave
+	    self setcanvas
+	    [ /wire_token self send		    % [ tk
+	      [BG FG] {				    % [ tk <colors>
+		setcolor [ currentrgbcolor ]
+		{
+		    255 mul cvi
+		} forall
+	      } forall				    % [ tk <hsb> <hsb>
+	      BG setcolor currentpixel		    % [ tk <hsb> <hsb> bgp
+	      FG setcolor currentpixel		    % [ tk <hsb> <hsb> bgp fgp
+	      xor				    % [ tk <hsb> <hsb> xorp
+	      dup /XORPixel exch promote
+	    ] /COLORS /wire_sendclient self send    % -
+	grestore
+    } def
+
+    /ShiftDown? { % event => bool
+	[LeftShift RightShift] /modifierdown? ClassKeyboard send
+	exch pop
+    } def
+
+    /HandleFind { % event => -
+	begin
+	    [
+		/wire_token self send			% mark tk
+		Action dup null eq {
+		    pop /ShelfSelection getselection
+		} if					% mark tk selection
+		dup null ne {
+		    /Rank get dup 4 1 roll		% rank mark tk rank
+		    RankToRankno			% rank mark tk rankno
+		    currentdict /ShiftDown? self send {
+			0
+		    } {
+			1
+		    } ifelse			% rank mark tk rankno forward?
+		} {
+		    pop
+		} ifelse
+	    ] /FINDSELECTION /wire_sendclient self send	% rank
+	    /SecondarySelection eq {			% -
+		/destroy Action send
+	    } if
+	end
+    } def
+
+    /HandleUndo { % event => -
+	/ShiftDown? self send {1} {0} ifelse	    % undo|redo
+	[ /wire_token self send 3 -1 roll] /UNDO /wire_sendclient self send
+    } def
+
+    /HandleAgain { % event => -
+	pop
+	[ /wire_token self send ] /AGAIN /wire_sendclient self send
+    } def
+
+classend def
+
+currentdict /RankMap undef

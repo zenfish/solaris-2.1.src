@@ -1,0 +1,115 @@
+.\" @(#)close.2 1.19 92/05/21 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.nr X
+.TH close 2 "29 Jul 1991"
+.SH NAME
+close \- close a file descriptor
+.SH SYNOPSIS
+.LP
+.B
+#include <unistd.h>
+.LP
+.BI "int close(int " "fildes" );
+.SH DESCRIPTION
+.IX "close" "" "\fLclose\fP \(em close a file descriptor"
+.IX "file descriptor" "close" "" "\(em \fLclose\fP"
+.B close(\|)
+closes the file descriptor indicated by \f2fildes\fP.
+All outstanding record locks owned by the process (on the file indicated by
+\f2fildes\fP) are removed.
+.I fildes
+is an open file descriptor.
+.PP
+When all file descriptors associated with the open file description have
+been closed, the open file description is freed.
+.PP
+If the link count of the file is zero, when all file descriptors 
+associated with the file have been closed, the space occupied by the
+file is freed and the file is no longer accessible.
+.PP
+If a \s-1STREAMS\s0-based
+(see
+.BR intro (2))
+\f2fildes\fP is closed,
+and the calling process had previously registered to receive
+a \f4SIGPOLL\fP signal (see
+.BR signal (2))
+for
+events associated with that stream (see \f4I_SETSIG\fP in
+.BR streamio (7)),
+the calling process will be unregistered for events associated with the stream.
+The last
+.B close(\|)
+for a stream causes the stream associated with
+\f2fildes\f1 to be dismantled.
+If 
+\f4O_NDELAY\fP and \f4O_NONBLOCK\fP
+are clear and there have been no signals posted for the stream,
+and if there are data on the module's write queue,
+.B close(\|)
+waits up to 15 seconds (for each module and driver) for any output to drain 
+before dismantling the stream.
+The time delay can be changed using an \f4I_SETCLTIME\f1 \f4ioctl\f1 request
+(see
+.BR streamio (7)).
+If \f4O_NDELAY\fP or \f4O_NONBLOCK\fP is set,
+or if there are any pending signals,
+.B close(\|)
+does not wait for output to drain, and dismantles
+the stream immediately.
+.PP
+If \f2fildes\fP is associated with one end of a pipe, the last
+.B close(\|)
+causes
+a hangup to occur on the other end of the pipe.
+In addition, if the other end of the pipe has been named (see
+.BR fattach (3C)),
+the last
+.B close(\|)
+forces the named end to be detached (see
+.BR fdetach (3C)).
+If the named end has no open processes associated with it and becomes detached,
+the stream associated with that end is also dismantled.
+.SH "RETURN VALUES"
+Upon successful completion, a value of 0 is returned.
+Otherwise, a value of \-1 is returned and \f4errno\fP
+is set to indicate the error.
+.SH ERRORS
+.PP
+The named file is closed unless one or more of the following are true:
+.TP 15
+\f4EBADF\fP
+.I fildes\^
+is not a valid open
+file descriptor.
+.TP 15
+\f4EINTR\fP
+A signal was caught during the
+.B close(\|)
+function.
+.TP 15
+\f4ENOLINK\fP
+\f2fildes\f1 is on a remote machine and the link
+to that machine is no longer active.
+.TP 15
+\f4EIO\fP
+Data was not written out properly.
+.SH "SEE ALSO"
+.BR intro (2),
+.BR creat (2), 
+.BR dup (2),
+.BR exec (2),
+.BR fcntl (2),
+.BR open (2),
+.BR pipe (2),
+.BR signal (2),
+.BR fattach (3C),
+.BR fdetach (3C),
+.BR signal (5),
+.BR streamio (7)
+.br
+See ``File Description'' in 
+.BR intro (2).
+.\"	@(#)close.2	6.2 of 9/6/83
+.\".Ee

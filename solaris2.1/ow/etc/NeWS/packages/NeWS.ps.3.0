@@ -1,0 +1,241 @@
+%       NeWS.ps.3.0 1.22 92/07/14
+
+
+true setshared
+
+/NeWS 50000 dict dup begin
+
+    /PackageType	1 def
+    /PackageName	/NeWS def
+    /MajorVersion	3 def
+    /MinorVersion	0 def
+
+    % Initialize all NeWS operators
+    initNeWSoperators
+    systemdict /initNeWSoperators undef
+
+    % alternate names that avoid PSL2 clashes
+    /setcolorobject /setcolor load def
+    /currentcolorobject /currentcolor load def
+
+    % Bug work-around for V3.x only.
+    systemdict /currentprocess /currentprocess load put
+    systemdict /tagprint /tagprint load put
+    systemdict /typedprint /typedprint load put
+
+% Temp hack for polymorphic setcolor & new indexcolor operator
+currentdict /indexcolor known not {
+    /_ExecutablePixels 256 dict def
+    /setcolor { % color => -
+        dup xcheck {
+            _ExecutablePixels exch get setpixel
+        } {
+            setcolorobject
+        } ifelse
+    } def
+    /indexcolor { % int => color
+        dup 100 div dup dup rgbcolor cvx                % int color
+        _ExecutablePixels begin
+            dup 3 -1 roll def
+        end
+    } def
+} if
+
+    % TEMP!
+    systemdict /rootcanvases rootcanvases put
+
+    % Define /currentframebuffer to be the 'framebuffer' operator,
+    % and /framebuffer to be a procedure (which will not autobind)
+    % that calls currentframebuffer. This is a work-around the 
+    % problem that if /framebuffer is an operator that gets autobound,
+    % then we won't pick up the definition in userdict.
+    %
+    /currentframebuffer /framebuffer load def
+    /framebuffer { currentframebuffer } def
+
+    % LoadFile is a standard usage of filepathrun used to initialize the
+    % server's .ps files.  It currently tries the filename with no modification
+    % (similar to using (.), but things like "~" work) and the user's $HOME
+    % directory.
+    /LoadFile { % filename => bool (execute file, return false if problems)
+	//_DefaultFileSearchPath filepathrun exch pop
+    } def
+
+    %
+    % This needs to happen reasonably early so that
+    % procedures get packed efficiently. It wants to happen
+    % here so that we can pack NeWS operators as well as
+    % the Red Book operators in systemdict.
+    %
+    (NeWS/pack.ps) LoadFile pop
+
+    %
+    % A few NeWS facilities implemented as procedures...
+    %
+
+    % Strictly speaking, we shouldn't define the "tan" operator at all.  But
+    % it used to be defined in stroke.ps (which is now defunct) and many people
+    % have grown used to it.  It's odd that Adobe didn't define it, given that
+    % sin and cos are there.
+    /tan {
+        dup cos dup 0 eq {
+	    pop false /undefinedresult assert
+        } if
+        exch sin exch div
+    } def
+    /random { rand -16 bitshift 16#7fff div } def
+
+    % defined early so everyone can use it to bail out in event of a fatal error.
+    /FatalError { % string => (doesn't return)
+        console exch writestring
+        console flushfile
+        shutdownserver
+    } def
+
+
+    %
+    % Unfortunely, these files need NeWS operators even though
+    % these define procedures in systemdict. Most of this should
+    % go away in the future when we implement them as operators.
+    % Until then, we need to load them now because the procedures they
+    % define may be used later on in this file.
+    %
+    (NeWS/matchbits.ps) LoadFile pop
+    (NeWS/basics.ps) LoadFile pop
+    (NeWS/loadmaps.ps) LoadFile pop
+    (NeWS/redbook.ps) LoadFile pop
+
+    %
+    % Get system's startup paint Root proc.
+    % -nobanner is now looked at inside paintroot.ps
+    %
+    (NeWS/paintroot.ps) LoadFile pop
+
+    % 
+    %	Define UserProfile dict
+    /UserProfile	100 dict def
+
+    % Users startup file
+    %
+    {
+	(.startup.ps) LoadFile pop
+    } stopped {
+	ExecutiveErrorHandler
+	cleartomark pop
+	(X11/NeWS: Error in .startup.ps\n) print
+    } if
+
+
+    % Some NeWS Constants that don't have a home at the moment
+    % These have to come after the user's .startup.ps has been executed.
+    %
+    % Unfortunately, /?get hasn't been defined yet...
+    /PointButton    %++%
+	UserProfile /PointButton known {
+	    UserProfile /PointButton get
+	} {
+	    /LeftMouseButton
+	}ifelse
+    def		    %--%
+
+    /AdjustButton    %++%
+	UserProfile /AdjustButton known {
+	    UserProfile /AdjustButton get
+	} {
+	    /MiddleMouseButton
+	}ifelse
+    def		    %--%
+
+    /MenuButton    %++%
+	UserProfile /MenuButton known {
+	    UserProfile /MenuButton get
+	} {
+	    /RightMouseButton
+	}ifelse
+    def		    %--%
+
+    % Load necessary .ps files here
+    %
+    [
+	(NeWS/misc.ps)
+	(NeWS/systoklst.ps)
+	(NeWS/colors.ps)
+	(NeWS/cursor.ps)
+	(NeWS/autoload.ps)
+	(NeWS/util.ps)
+	(NeWS/class.ps)
+	(NeWS/authorize.ps)
+%	(NeWS/listener.ps)
+    ] {
+	//_DefaultFileSearchPath filepathrun {
+	    pop
+	} {
+	    (X11/NeWS: can't find system PostScript file: )
+	    exch append
+	    (\n) append
+	    FatalError
+	} ifelse
+    } forall
+
+    [
+	/icondict	(NeWS/icon.ps)
+	/iconfont	(NeWS/icon.ps)
+	/showicon	(NeWS/icon.ps)
+    ] DefineAutoLoads
+
+    %
+    % Common env. vars.
+    %
+    /HOME (HOME) (.) ?getenv def
+    /OPENWINHOME (OPENWINHOME) (/usr/openwin) ?getenv def
+
+    %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+    % Utilities -- from Xcompat.ps
+    %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+    % return true if the given canvas is a X canvas.  Return false otherwise
+    /XCanvas? {	% canvas => --
+        dup type /canvastype eq {
+            /BorderWidth get null ne
+        } {
+	    pop false
+        } ifelse
+    } def
+
+
+    %
+    % This is strictly for compatibility.  It allows XView and a lot
+    % of old "PS from X11" code to work.
+    %
+    /XResource ClassObject []
+    classbegin
+        /newinit {
+	    false /invalidaccess assert
+        } def
+
+        /XLookupID { % id => any | false
+	    beep
+	    console (Warning - the /XResource class is OBSOLETE\n) writestring
+	    xlookupid
+	    dup true eq {pop} if	% xlookupid => any true|false
+        } def
+    classend def
+
+end definepackage beginpackage
+
+    % Now initialize all classes or other things that depend on the
+    % NeWS package existing.
+
+    /classinit ClassAuthorization send
+
+    (NeWS/listener.ps) LoadFile not {
+        (X11/NeWS: failed to find NeWS listener.\n) FatalError
+    } if
+
+    shareddict /PaintRootDict get begin rootcanvases {
+        InitPaintRoot
+    } forall end
+
+
+endpackage
+

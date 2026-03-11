@@ -1,0 +1,106 @@
+.\" %\&Z%%\&M% %\&I% %\&E% SMI; new for 5.0
+.TH freezestr 9F "28 Apr 1992"
+.SH NAME
+freezestr, unfreezestr \-  freeze, thaw the state of a stream
+.SH SYNOPSIS
+.LP
+.nf
+.B #include <sys/stream.h>
+.B #include <sys/ddi.h>
+.fi
+.LP
+.BI "void freezestr(queue_t *" q ")";
+.LP
+.BI "void unfreezestr(queue_t *" q ")";
+.SH "ARGUMENTS"
+.TP
+.I q
+Pointer to the RD queue of a STREAMS queue pair.
+.SH "INTERFACE LEVEL"
+.LP
+Architecture independent level 1 (DDI/DKI).
+.SH DESCRIPTION
+.LP
+.B freezestr(\|)
+freezes the state of the entire 
+.SM STREAM
+containing the queue pair
+.IR q .
+A frozen 
+.SM STREAM
+blocks any thread attempting to enter any open,
+close, put or service routine belonging to any queue instance
+in the 
+.SM STREAM\s0,
+and blocks any thread currently within the
+.SM STREAM
+if it attempts to put messages onto or take messages off of any
+queue within the 
+.SM STREAM
+(with the sole exception of the caller).
+Threads blocked by this mechanism remain so until the 
+.SM STREAM
+is thawed by a call to
+.BR unfreezestr(\|) .
+.LP
+Drivers and modules must freeze the stream before manipulating
+the queues directly (as opposed to manipulating them through
+programmatic interfaces such as
+.BR getq (9F),
+.BR putq (9F),
+.BR putbq (9F),
+etc.)
+They further must freeze the stream before accessing any queues
+through calls to
+.BR insq (9F),
+.BR rmvq (9F),
+.BR strqset (9F)
+and
+.BR strqget (9F).
+.SH "CONTEXT"
+.LP
+These routines may be called from any 
+.SM STREAMS
+open, close, put or
+service routine as well as interrupt handlers, callouts and
+call-backs.
+.SH "NOTES"
+.LP
+Calling
+.B freezestr(\|)
+to freeze a stream that is already frozen by the caller will result in
+a single-party deadlock.
+.LP
+The caller of
+.B unfreezestr(\|)
+must be the thread who called
+.BR freezestr(\|) .
+.LP
+Global kernel locks and locks local to drivers and modules may
+be held across calls to these two routines.  Beware of hierarchy
+violations with respect to local locks (locking policies established
+by the driver or module writer).
+.LP
+There are usually better ways to accomplish things than by
+freezing the 
+.SM STREAM\s0.
+.LP
+.SM STREAMS
+utility functions such as
+.BR getq (9F),
+.BR putq (9F),
+.BR putbq (9F),
+etc. may not be called by the caller of
+.B freezestr(\|)
+while the 
+.SM STREAM
+is still frozen, as they indirectly freeze the
+.SM STREAM
+to ensure atomicity of queue manipulation.
+.SH "SEE ALSO"
+.BR getq (9F),
+.BR insq (9F),
+.BR putbq (9F),
+.BR putq (9F),
+.BR rmvq (9F),
+.BR strqget (9F)

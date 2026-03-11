@@ -1,0 +1,181 @@
+.\" @(#)catopen.3c 1.26 92/09/30 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+'\"macro stdmacro
+.nr X
+.TH catopen 3C "30 Sep 1992"
+.SH NAME
+catopen, catclose \- open/close a message catalog
+.SH SYNOPSIS
+.LP
+.B
+#include <nl_types.h>
+.LP
+.BI "nl_catd catopen(char *" "name" ,
+.BI "int " "oflag" );
+.LP
+.BI "int catclose(nl_catd " "catd" );
+.SH DESCRIPTION
+.IX "catopen" "" "\fLcatopen\fP \(em open a message catalog"
+.IX "catclose" "" "\fLcatclose\fP \(em close a message catalog"
+.IX "program messages" "open/close a message catalog" "" "open/close a message catalog \(em \fLcatopen, catclose\fP"
+.IX "message catalog" "open/close" "" "open/catalog \(em \fLcatopen, catclose\fP"
+.LP
+.B catopen(\|)
+opens a message catalog and returns a message catalog descriptor.
+.I name 
+specifies the name of the message catalog to be opened.
+If
+.I name 
+contains a ``/'' then 
+.I name 
+specifies a complete pathname for the message catalog.
+Otherwise, the environment variable
+.SB NLSPATH
+is used.
+If
+.SB NLSPATH
+does not exist in the environment,
+or if a message catalog cannot be opened
+in any of the paths specified by
+.SB NLSPATH ,
+then the default path
+.B /usr/lib/locale/\f2locale\f3/LC_MESSAGES
+is used.
+.LP
+The names of message catalogs, and their location in
+the filesystem, can vary from one system to another.
+Individual applications can choose to name or locate
+message catalogs according to their own special needs.
+A mechanism is therefore required to specify
+where the catalog resides.
+.LP
+The
+.SB NLSPATH
+variable provides both the location of message catalogs,
+in the form of a search path, and the naming conventions
+associated with message catalog files.  For example:
+.PP
+.RS
+\f4NLSPATH=/nlslib/%L/%N.cat:/nlslib/%N/%L\fP
+.RE
+.PP
+The metacharacter \f4%\f1
+introduces a substitution field, where \f4%L\fP
+substitutes the current setting of
+the
+.SB LANG
+environment variable (see following section),
+and 
+\f4%N\fP
+substitutes the value of the 
+.I name
+parameter passed to
+.BR catopen(\|) .
+Thus, in the above example,
+.B catopen(\|)
+will search in 
+\f4/nlslib/$LANG/\f2name\fP.cat\f1,
+then in 
+\f4/nlslib/\f2name\f4/$LANG\f1,
+for the required message catalog.
+.LP
+.SB NLSPATH
+will normally be set up on a system wide basis (in
+\f4/etc/profile\fP)
+and thus makes the location and naming
+conventions associated with message catalogs transparent
+to both programs and users.  
+.LP
+The full set of metacharacters is:
+.RS
+.TP 5
+\f4%N\fP
+The value of the name parameter passed to
+.BR catopen(\|) .
+.TP 5
+\f4%L\fP
+The value of
+.BR \s-1LANG\s+1 .
+.TP 5
+\f4%l\fP
+The value of the \f2language\fP element of
+.BR \s-1LANG\s+1 .
+.TP 5
+\f4%t\fP
+The value of the \f2territory\fP element of
+.BR \s-1LANG\s+1 .
+.TP 5
+\f4%c\fP
+The value of the \f2codeset\fP element of
+.BR \s-1LANG\s+1 .
+.TP 5
+\f4%%\fP
+A single %.
+.RE
+.LP
+The
+.SB LANG
+environment variable provides the ability to specify the user's
+requirements for native languages, local customs and character set, as an 
+.SM ASCII
+string in the form
+.sp .5
+.RS
+.B \s-1LANG\s+1=language[_territory[.codeset]]
+.RE
+.PP
+A user who speaks German as it is spoken in Austria and has a terminal
+which operates in \s-1ISO\s+1 8859/1 codeset, would want the setting of the
+.SB LANG
+variable to be 
+.PP
+.RS
+\f4\s-1LANG\s+1=De_A.88591\fP
+.RE
+.PP
+With this setting it should be possible for that user to find any 
+relevant catalogs should they exist. 
+.PP
+Should the
+.SB LANG
+variable not be set then the value of
+.SB LC_MESSAGES
+as returned by
+.B setlocale(\|)
+is used.  If this is
+.SB NULL
+then the default path as defined in
+.B nl_types(\|)
+is used.
+.LP
+.I oflag
+is reserved for future use and should be set to 0.
+The results of setting this field to any other value
+are undefined.
+.LP
+.B catclose(\|)
+closes the message catalog identified by
+.IR catd .
+.SH "RETURN VALUES"
+If successful, 
+.B catopen(\|)
+returns a message catalog descriptor for use on 
+subsequent calls to 
+.B catgets(\|)
+and 
+.BR catclose(\|) .
+Otherwise
+.B catopen(\|)
+returns 
+\f4(nl_catd) \-1\fP.
+.LP 
+.B catclose(\|)
+returns 0 if successful, otherwise \-1.
+.SH SEE ALSO
+.BR gencat (1),
+.BR gettext (3I), 
+.BR catgets (3C),
+.BR setlocale (3C),
+.BR environ (5),
+.BR nl_types (5)

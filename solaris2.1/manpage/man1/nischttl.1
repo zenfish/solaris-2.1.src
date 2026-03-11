@@ -1,0 +1,152 @@
+.\" @(#)nischttl.1 1.15 92/09/25 SMI; new for SunOS 5.0
+.TH nischttl 1 "25 Sep 1992"
+.SH NAME
+nischttl \- change the time to live value of a NIS+ object
+.SH SYNOPSIS
+.B nischttl
+[
+.B \-AfLP
+]
+.I time
+.IR name \|.\|.\|.
+.SH AVAILABILITY
+.LP
+SUNWnisu
+.SH DESCRIPTION
+.IX "nischttl" "" "\fLnischttl\fP \(em change the time to live of a NIS+ object" 
+.IX "NIS +" "change the time to live of a NIS+ object" "" "change the time to live of a NIS+ object \(em \fLnischttl\fP"
+.IX "ttl" "" "\fLttl\fP \(em time to live value, \fLnischttl\fP"
+.LP
+.B nischttl
+changes the time to live value
+.RB ( ttl )
+of the NIS+ objects or entries specified by
+.I name
+to
+.IR time .
+Entries are specified using indexed names (see
+.BR nismatch (1)).
+.LP
+The time to live value is used by object caches to expire objects within their cache.
+When an object is read into the cache, this value is added to the current
+time in seconds yielding an expire time.
+The object may be returned from the cache until the current time is earlier
+than the calculated expiration time.
+When the expiration time has been reached, the object will be 
+flushed from the cache.
+.LP
+The time to live
+.I time
+may be specified in seconds or in days, hours, minutes, seconds format.
+The latter format uses a suffix letter of
+.BR "d" ", " "h" ", " 
+.BR "m" ", or " "s"
+to identify the units of time.
+See the examples below for usage.
+.SH OPTIONS
+.TP
+.B \-A
+Modify all tables in the concatenation
+path that match the search criterion specified in
+.IR name .
+This option implies the
+.B \-P
+switch.
+.TP
+.B \-f
+Force the operation and fail silently
+if it does not succeed.
+.TP
+.B \-L
+Follow links and change
+the time to live of the linked object or entries rather than the 
+time to live of the link itself.
+.TP
+.B \-P
+Follow the concatenation path
+within a named table.
+This option only makes sense when either
+.I name
+is an indexed name or the
+.B \-L
+switch is also specified and the named object is a link pointing to entries.
+.SH EXAMPLES
+.LP
+The following example shows how to change the 
+.B ttl
+of an 
+object using the seconds format and the days, hours, minutes, seconds
+format.
+The 
+.B ttl
+of the second object is set to 1 day and 12 hours.
+.LP
+.RS
+.B "example% nischttl\ 184000 \ object"
+.br
+.B "example% nischttl\ 1d12h\ object"
+.RE
+.LP
+This example shows how to change the 
+.B ttl
+for a password entry.
+.IP
+.B "example% nischttl 1h30m '[uid=99],passwd.org_dir'
+.LP
+The next two examples change the 
+.B ttl
+of the object or entries
+pointed to by a link, and the 
+.B ttl
+of all entries in the
+.B hobbies
+table.
+.LP
+.RS
+.B "example% nischttl\ \-L\ 12h\ linkname"
+.br
+.B "example% nischttl\ 3600\ '[],hobbies"
+.RE
+.SH ENVIRONMENT
+.TP 18
+.SB NIS_PATH
+If this variable is set, and the
+.SM NIS+
+name is not fully qualified, each directory specified will be searched until
+the object is found (see
+.BR nisdefaults (1)).
+.SH EXIT CODES
+.LP
+.B nischttl
+returns 0 on success and 1 on failure.
+.SH "SEE ALSO"
+.BR nis (1),
+.BR nischgrp (1),
+.BR nischmod (1),
+.BR nischown (1),
+.BR nisdefaults (1),
+.BR nis_objects (3N)
+.SH NOTES
+.LP
+Setting a high 
+.B ttl
+value allows objects to stay persistent in
+caches for a longer period of time and can improve performance.
+However, when an object changes, in the worst case, the number of seconds in this
+attribute must pass before that change is visible to all clients.
+Setting a 
+.B ttl
+value of
+.B 0
+means that the object should not be cached at all.
+.LP
+A high 
+.B ttl
+value
+is a week, a low value is less than a minute.
+Password entries should have 
+.B ttl
+values of about 12 hours (easily allows one password change per day), 
+entries in the RPC table can have 
+.B ttl
+values of several weeks (this information is effectively unchanging).

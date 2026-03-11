@@ -1,0 +1,53 @@
+From bkm@wintermute Thu Nov  3 16:13:14 1988
+To: xnews-org@window
+Subject: Refcounting NoNo's
+From: Bruce Martin Jr. <bkm@wintermute>
+
+In my wanderings through the entity server, I've been finding many refcounting
+bugs.  Almost all of them have to do with losing the softness of a reference.
+Here are several examples of *bad* code:
+
+/* given an event and a canvas, set the events action (why not?) field */
+void
+set_canvas_in_event(evb, canvas)
+    REF canvas;
+    REF event;
+{
+    struct corpus *evb = corpus_of(event);
+
+    set_typed_entity_object(&evb->corpus.event.action,
+		canvas.type,
+		entity_addr(canvas));
+    incref(canvas);
+}
+
+This is wrong because it will lose the "softness" on the canvas.  If the
+REF 'canvas' had the soft bit set, the entity it pointed to would have
+an extra soft count by the end of this routine.
+
+The correct code is:
+
+/* given an event and a canvas, set the events action (why not?) field */
+void
+set_canvas_in_event(evb, canvas)
+    REF canvas;
+    REF event;
+{
+    struct corpus *evb = corpus_of(event);
+
+    set_object_from_ref(&evb->corpus.event.action, canvas);
+    incref(canvas);
+    /*
+     * NOTE: the above could also be:
+     *		object_incref(&evb->corpus.event.action);
+     */
+}
+
+Please be very sensitive to the issue of soft refcounts.  You cannot
+safely re-assign a pointer to some entity unless you have taken soft
+references into account.
+
+Feel free to direct questions/comments/flames to Bonnie and/or myself.
+
+				...bruce
+

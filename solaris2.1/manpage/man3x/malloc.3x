@@ -1,0 +1,253 @@
+.\" @(#)malloc.3x 1.19 92/05/21 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.nr X
+.TH malloc 3X "3 Jul 1990"
+.SH NAME
+malloc, free, realloc, calloc, mallopt, mallinfo \- memory allocator
+.SH SYNOPSIS
+.LP
+.B cc
+.RI "[ " "flag" " \|.\|.\|. ] " "file" " \|.\|.\|."
+.B \-lmalloc
+.RI "[ " "library" " \|.\|.\|. ]"
+.LP
+.B
+#include <stdlib.h>
+.LP
+.BI "void *malloc(size_t " "size" );
+.LP
+.BI "void free(void *" "ptr" );
+.LP
+.BI "void *realloc(void *" "ptr" ,
+.BI "size_t " "size" );
+.LP
+.BI "void *calloc(size_t " "nelem" ,
+.BI "size_t " "elsize" );
+.LP
+.B
+#include <malloc.h>
+.LP
+.BI "int mallopt(int " "cmd" ,
+.BI "int " "value" );
+.LP
+.B
+struct mallinfo mallinfo(void);
+.SH DESCRIPTION
+.IX "memory allocator" "malloc" "" "\(em \fLmalloc\fP"
+.IX "memory allocator" "free" "" "\(em \fLfree\fP"
+.IX "memory allocator" "realloc" "" "\(em \fLrealloc\fP"
+.IX "memory allocator" "calloc" "" "\(em \fLcalloc\fP"
+.IX "memory allocator" "mallopt" "" "\(em \fLmallopt\fP"
+.IX "memory allocator" "mallinfo" "" "\(em \fLmallinfo\fP"
+.B malloc(\|)
+and
+.B free(\|)
+provide a simple general-purpose memory allocation package.
+.PP
+.B malloc(\|)
+returns a pointer to a block of at least
+.I size\^
+bytes suitably aligned for any use.
+.PP
+The argument to
+.B free(\|)
+is a pointer to a block previously allocated by
+.BR malloc(\|) ;
+after
+.B free(\|)
+is performed this space is made available for further allocation,
+and its contents have been destroyed (but see 
+.B mallopt(\|)
+below for a way to change this behavior).
+If \f2ptr\fP is a null pointer, no action occurs.
+.PP
+Undefined results occur if the space
+assigned by
+.B malloc(\|)
+is overrun or if some random number is handed to
+.B free(\|) .
+.PP
+.B realloc(\|)
+changes the size of the block pointed to by
+.I ptr\^
+to
+.I size\^
+bytes and returns a pointer to the (possibly moved) block.
+The contents are unchanged up to the lesser of the new and old sizes.
+If \f2ptr\fP is a null pointer,
+.B realloc(\|)
+behaves like
+.B malloc(\|)
+for the specified size. If \f2size\fP is zero and \f2ptr\fP is not a null
+pointer, the object it points to is freed.
+.PP
+.B calloc(\|)
+allocates space for an array of
+.I nelem\^
+elements of size
+.IR elsize .
+The space is initialized to zeros.
+.PP
+.B mallopt(\|)
+provides for control over the allocation algorithm.
+The available values for 
+.I cmd\^
+are:
+.TP .75i
+.SB M_MXFAST
+Set 
+.IR maxfast
+to 
+.IR value. 
+The algorithm allocates all blocks below the size
+of 
+.IR maxfast
+in large groups and then doles them out very quickly.
+The default value for
+.IR maxfast
+is 24.
+.TP
+.SB M_NLBLKS
+Set 
+.IR numlblks
+to 
+.IR value .
+The above mentioned ``large groups'' each contain
+.I numlblks\^
+blocks.  
+.I numlblks\^
+must be greater than 0.
+The default value for 
+.I numlblks\^
+is 100.
+.TP
+.SB M_GRAIN
+Set 
+.I grain\^
+to 
+.IR value .
+The sizes of all blocks smaller than 
+.I maxfast\^
+are considered to be rounded up to the nearest multiple of 
+.IR grain .
+.I grain\^
+must be greater than 0.
+The default value of 
+.I grain\^
+is the smallest number of bytes
+that will allow alignment of any data type.
+Value
+will be rounded up to a multiple of the default
+when
+.I grain\^
+is set.
+.TP
+.SB M_KEEP
+Preserve data in a freed block until the next
+.BR malloc(\|) ,
+.BR realloc(\|) ,
+or
+.BR calloc(\|) .
+This option is provided only for compatibility with the old
+version of 
+.B malloc(\|)
+and is not recommended.
+.PP
+These values are defined in the 
+\f4<malloc.h>\fP
+header.
+.PP
+.B mallopt(\|)
+may be called repeatedly, but may not be called after
+the first small block is allocated.
+.PP
+.B mallinfo(\|)
+provides instrumentation describing space usage.
+It returns the 
+.B mallinfo
+structure with the following members:
+.PP
+.RS
+.ta 5n +18n
+.ft 4
+.nf
+\."struct mallinfo  {
+	int arena;	/\(** total space in arena \(**/
+	int ordblks;	/\(** number of ordinary blocks \(**/
+	int smblks;	/\(** number of small blocks \(**/
+	int hblkhd;	/\(** space in holding block headers \(**/
+	int hblks;	 /\(** number of holding blocks \(**/
+	int usmblks;	/\(** space in small blocks in use \(**/
+	int fsmblks;	/\(** space in free small blocks \(**/
+	int uordblks;	/\(** space in ordinary blocks in use \(**/
+	int fordblks;	/\(** space in free ordinary blocks \(**/
+	int keepcost;	/\(** space penalty if keep option \(**/
+		/\(** is used \(**/
+\."}
+.fi
+.ft 1
+.RE
+.PP
+The
+.B mallinfo
+structure is defined in the
+\f4<malloc.h>\fP
+header.
+.PP
+Each of the allocation routines returns a pointer
+to space suitably aligned (after possible pointer coercion)
+for storage of any type of object.
+.SH "RETURN VALUES"
+.BR malloc(\|) ,
+.BR realloc(\|) ,
+and
+.BR calloc(\|)
+return a
+.SB NULL
+pointer if there is not enough available memory.
+When 
+.B realloc(\|)
+returns 
+.BR \s-1NULL\s+1 ,
+the block pointed to by
+.I ptr\^
+is left intact.
+If 
+.B mallopt(\|)
+is called after any allocation or if
+.I cmd\^ 
+or 
+.I value\^
+are invalid, non-zero is returned.
+Otherwise, it returns zero.
+.SH NOTES
+.PP
+Note that unlike 
+.BR malloc (3C),
+this package does not preserve
+the contents of a block when it is freed, unless 
+the 
+.SB M_KEEP
+option of
+.B mallopt(\|)
+is used.
+.PP
+Undocumented features of 
+.BR malloc (3C)
+have not been duplicated.
+.PP
+Function prototypes for
+.BR malloc(\|) ,
+.BR realloc(\|) ,
+.BR calloc(\|) ,
+and
+.B free(\|)
+are also defined in the \f4<malloc.h>\fP header for
+compatibility with old applications. New applications should include
+\f4<stdlib.h>\fP to access the prototypes for these functions.
+.SH SEE ALSO
+.BR brk (2),
+.BR malloc (3C)
+.\"	@(#)malloc.3x	6.5 of 4/2/84
+.\".Ee

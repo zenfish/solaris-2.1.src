@@ -1,0 +1,134 @@
+.\" @(#)nis_local_names.3n 1.14 92/10/06 SMI; new for SunOS 5.0
+.TH nis_local_names 3N "6 Oct 1992"
+.SH NAME
+nis_local_names, nis_local_directory, nis_local_host, nis_local_group, nis_local_principal, nis_getnames, nis_freenames \- NIS+ local names
+.SH SYNOPSIS
+.B #include <rpcsvc/nis.h>
+.LP
+.B "nis_name nis_local_directory(void);"
+.LP
+.B "nis_name nis_local_host(void);"
+.LP
+.B "nis_name nis_local_group(void);"
+.LP
+.B "nis_name nis_local_principal(void);"
+.LP
+.BI "nis_name **nis_getnames(const nis_name " name );
+.LP
+.BI "void nis_freenames(nis_name *" namelist );
+.SH DESCRIPTION
+.IX "NIS+ local names" "nis_local_names" "" "\(em \fLnis_local_names\fP"
+.IX "NIS+ local names" "nis_local_directory" "" "\(em \fLnis_local_directory\fP"
+.IX "NIS+ local names" "nis_local_host" "" "\(em \fLnis_local_host\fP"
+.IX "NIS+ local names" "nis_local_group" "" "\(em \fLnis_local_group\fP"
+.IX "NIS+ local names" "nis_local_principal" "" "\(em \fLnis_local_principal\fP"
+.IX "NIS+ local names" "nis_getnames" "" "\(em \fLnis_getnames\fP"
+.IX "NIS+ local names" "nis_freenames" "" "\(em \fLnis_freenames\fP"
+.LP
+These functions return several default
+.SM NIS+
+names associated with the current process.
+.LP
+.B nis_local_directory(\|)
+returns the name of the
+.SM NIS+
+domain for this machine.
+This is currently the same as the Secure RPC domain
+returned by the
+.BR sysinfo (2)
+system call.
+.LP
+.B nis_local_host(\|)
+returns the 
+.SM NIS+
+name of the current machine.
+This is the fully qualified name for
+the host and is either the value returned by the 
+.BR gethostname (3B)
+function or, if the host name is only partially qualified,
+the concatenation of that value and the name of the
+.SM NIS+
+directory.
+Note that if a machine's name and address cannot be found in
+the local
+.SM NIS+
+directory, its hostname must be fully qualified.
+.LP
+.B nis_local_group(\|)
+returns the name of the current
+.SM NIS+
+group name.
+This is currently set by setting the environment variable
+.SB NIS_GROUP
+to the groupname.
+.LP
+.B nis_getnames(\|)
+will return a list of candidate names for the name passed in as \f2name\f1.
+If this name is not fully qualified,
+.B nis_getnames(\|)
+will generate a list of names using the default
+.SM NIS+
+directory search path, or the
+environment variable
+.SB NIS_PATH
+if it is set.
+The returned array of pointers is terminated by a NULL pointer, and the
+memory associated with this array should be freed by calling
+.B nis_freenames(\|).
+.LP
+.B nis_local_principal(\|)
+returns the 
+.SM NIS+
+principal name for the user associated with the effective UID of the
+calling process. This function maps the effective uid into a principal
+name by looking for a
+.SM LOCAL
+type credential (see
+.BR nisaddcred (1))
+in the table named
+.I cred.org_dir
+in the default domain. 
+.\"This function is also called by the
+.\".BR user2netname (3N)
+.\"function to determine the home domain of a user and their
+.\"correct Secure RPC netname.
+.LP
+Note: The result returned by these routines (except
+.B nis_getnames(\|))
+is a pointer to a data structure with the
+.SM NIS+ 
+library, and should be considered a \*(lqread-only\*(rq result
+and should not be modified.
+.SH ENVIRONMENT
+.TP 15
+.SB NIS_GROUP
+This variable contains the name of the local
+.SM NIS+
+group.
+If the name is not fully qualified, the value returned by
+.B nis_local_directory(\|)
+will be concatenated to it.
+.br 
+.ne 8
+.TP 15
+.SB NIS_PATH
+This variable overrides the default
+.SM NIS+
+directory search path used by
+.B nis_getnames(\|).
+It contains an ordered list of directories separated by ':' (colon)
+characters. The '$' (dollar sign) character is treated specially. Directory
+names that end in '$' have the default domain appended to them, and a '$'
+by itself is replaced by the list of directories between the default
+domain and the global root that are at least two levels deep. The
+default
+.SM NIS+
+directory search path is '$'.
+.SH "SEE ALSO"
+.BR nisdefaults (1),
+.BR nisaddcred (1),
+.BR sysinfo (2),
+.BR gethostname (3B),
+.BR nis_names (3N),
+.\".BR user2netname (3N)
+.BR nis_objects (3N)

@@ -1,0 +1,143 @@
+.\" @(#)ddi_mem_alloc.9f 1.4 92/09/28 SMI; from 5.0/Zeus
+.TH ddi_mem_alloc 9F "28 Sep 1992"
+.SH NAME
+ddi_mem_alloc, ddi_mem_free \- allocate and free memory for streaming mode access
+.SH SYNOPSIS
+.LP
+.B #include <sys/ddi.h>
+.br
+.B #include <sys/sunddi.h>
+.LP
+.BI "int\0ddi_mem_alloc(dev_info_t " *dip ", ddi_dma_lim_t " *limits ",
+.if n .ti +5n
+.BI "u_int " length ", u_int " flags ,
+.if t .ti +.5i
+.BI "caddr_t " *kaddrp ,
+.if n .ti +5n
+.BI "u_int " *real_length );
+.LP
+.BI "void\0ddi_mem_free(caddr_t " kaddr );
+.SH "ARGUMENTS"
+.SS ddi_mem_alloc(\|)
+.TP 15
+.I dip
+A pointer to the device's
+.B dev_info
+structure.
+.TP 15
+.I limits
+A pointer to a
+.SM DMA
+limits structure for this device (see
+.BR ddi_dma_lim (9S)).
+If this pointer is
+.BR \s-1NULL\s0,
+a default set of
+.SM DMA
+limits is assumed.
+.TP 15
+.I length
+The length in bytes of the desired allocation.
+.TP 15
+.I flags
+The possible flags
+.B 1
+and
+.B 0
+are taken to mean, respectively, wait until memory is available,
+or do not wait.
+.TP 15
+.I kaddrp
+On a successful return,
+.I *kaddrp
+points to the allocated
+memory.
+.TP 15
+.I real_length 
+The length in bytes that was allocated. Alignment and padding requirements
+may cause
+.B ddi_mem_alloc(\|)
+to allocate more memory
+than requested in
+.IR length .
+.SS ddi_mem_free(\|)
+.TP 15
+.I kaddr
+The
+memory returned from a successful call to
+.BR ddi_mem_alloc(\|) .
+.SH "INTERFACE LEVEL"
+SPARC architecture specific (SPARC DDI).
+.SH DESCRIPTION
+.IX "DDI direct memory access services" "allocate consistent memory" "" "allocate consistent memory\(em \fLddi_iopb_alloc\fP"
+.IX "DDI direct memory access services" "free consistent memory" "" "free consistent memory \(em \fLddi_iopb_free\fP"
+.LP
+.B ddi_mem_alloc(\|)
+allocates memory addressable by
+the caller's device (as described by both the
+.I dip
+and
+.I limits
+arguments) in a way that can be used for
+.I streaming
+mode access
+(see
+.BR ddi_dma_req (9S)).
+The allocation will obey the alignment and padding
+constraints as specified in the limits argument
+and other limits imposed by the system.
+The limits argument may be
+.BR \s-1NULL\s0 ,
+in which case the system picks a reasonable limits.
+.LP
+Note that you must still use
+.SM DMA
+resource allocation functions (see
+.BR ddi_dma_setup (9F))
+to establish
+.SM DMA
+resources for the memory allocated using
+.BR ddi_mem_alloc(\|) .
+.LP
+In order to make the view of a memory object shared between
+a
+.SM CPU
+and a
+.SM DMA
+device consistent, explicit synchronization steps using
+.BR ddi_dma_sync (9F)
+or
+.BR ddi_dma_free (9F)
+are required.
+.LP
+.B ddi_mem_free(\|)
+frees up memory allocated by
+.BR ddi_mem_alloc(\|) .
+.SH "RETURN VALUES"
+.LP
+.B ddi_mem_alloc(\|)
+returns:
+.LP
+.RS
+.TP 15
+.SB DDI_SUCCESS
+Memory successfully allocated.
+.TP
+.SB DDI_FAILURE
+Allocation failed.
+.SH "CONTEXT"
+.B ddi_mem_alloc(\|)
+can be called from user or interrupt context, except
+when 
+.I flags
+is set to
+.BR 1 ,
+in which case it can be called from user context only.
+.SH "SEE ALSO"
+.BR ddi_dma_setup (9F),
+.BR ddi_dma_sync (9F),
+.BR ddi_iopb_alloc (9F),
+.BR ddi_dma_lim (9S),
+.BR ddi_dma_req (9S)
+.LP
+.TZ DRIVER

@@ -1,0 +1,356 @@
+.\" @(#)curs_inopts.3x 1.19 92/05/21 SMI; from SVr4
+.\".PM ""
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.\" ident	"@(#)svid_ti:ti_lib/curs_inopts	1.4"
+.nr X
+.TH curs_inopts 3X "3 Jul 1990"
+.SH NAME
+curs_inopts, cbreak, nocbreak, echo, noecho, halfdelay, intrflush, keypad, meta, nodelay, notimeout, raw, noraw, noqiflush, qiflush, timeout, wtimeout, typeahead \- curses terminal input option control routines
+.SH SYNOPSIS
+.LP
+.B
+#include <curses.h>
+.LP
+.B
+int cbreak(void);
+.LP
+.B
+int nocbreak(void);
+.LP
+.B
+int echo(void);
+.LP
+.B
+int noecho(void);
+.LP
+.BI "int halfdelay(int " "tenths" );
+.LP
+.BI "int intrflush(\s-1WINDOW\s+1 *" "win" ,
+.BI "bool " "bf" );
+.LP
+.BI "int keypad(\s-1WINDOW\s+1 *" "win" ,
+.BI "bool " "bf" );
+.LP
+.BI "int meta(\s-1WINDOW\s+1 *" "win" ,
+.BI "bool " "bf" );
+.LP
+.BI "int nodelay(\s-1WINDOW\s+1 *" "win" ,
+.BI "bool " "bf" );
+.LP
+.BI "int notimeout(\s-1WINDOW\s+1 *" "win" ,
+.BI "bool " "bf" );
+.LP
+.B
+int raw(void);
+.LP
+.B
+int noraw(void);
+.LP
+.B
+void noqiflush(void);
+.LP
+.B
+void qiflush(void);
+.LP
+.BI "void timeout(int " "delay" );
+.LP
+.BI "void wtimeout(\s-1WINDOW\s+1 *" "win" ,
+.BI "int " "delay" );
+.LP
+.BI "int typeahead(int " "fildes" );
+.SH DESCRIPTION
+.IX "curses terminal input option control routines" "curs_inopts" "" "\(em \fLcurs_inopts\fP"
+.IX "curses terminal input option control routines" "cbreak" "" "\(em \fLcbreak\fP"
+.IX "curses terminal input option control routines" "nocbreak" "" "\(em \fLnocbreak\fP"
+.IX "curses terminal input option control routines" "echo" "" "\(em \fLecho\fP"
+.IX "curses terminal input option control routines" "noecho" "" "\(em \fLnoecho\fP"
+.IX "curses terminal input option control routines" "halfdelay" "" "\(em \fLhalfdelay\fP"
+.IX "curses terminal input option control routines" "intrflush" "" "\(em \fLintrflush\fP"
+.IX "curses terminal input option control routines" "keypad" "" "\(em \fLkeypad\fP"
+.IX "curses terminal input option control routines" "meta" "" "\(em \fLmeta\fP"
+.IX "curses terminal input option control routines" "nodelay" "" "\(em \fLnodelay\fP"
+.IX "curses terminal input option control routines" "notimeout" "" "\(em \fLnotimeout\fP"
+.IX "curses terminal input option control routines" "raw" "" "\(em \fLraw\fP"
+.IX "curses terminal input option control routines" "noraw" "" "\(em \fLnoraw\fP"
+.IX "curses terminal input option control routines" "noqiflush" "" "\(em \fLnoqiflush\fP"
+.IX "curses terminal input option control routines" "qiflush" "" "\(em \fLqiflush\fP"
+.IX "curses terminal input option control routines" "timeout" "" "\(em \fLtimeout\fP"
+.IX "curses terminal input option control routines" "wtimeout" "" "\(em \fLwtimeout\fP"
+.IX "curses terminal input option control routines" "typeahead" "" "\(em \fLtypeahead\fP"
+The
+.B cbreak(\|)
+and
+.B nocbreak(\|)
+routines put the terminal into
+and out of
+.B cbreak(\|)
+mode, respectively.
+In this mode, characters typed by the user are immediately available to the
+program, and erase/kill character-processing is not performed.
+When out of this mode, the tty driver buffers the typed
+characters until a newline or carriage return is typed.
+Interrupt and flow control characters are unaffected by this mode.
+Initially the terminal may or may not be in
+.B cbreak(\|)
+mode, as the mode is inherited;
+therefore, a program should call
+.B cbreak(\|)
+or
+.B nocbreak(\|)
+explicitly.
+Most interactive programs using
+.B curses
+set the
+.B cbreak(\|)
+mode.
+.PP
+Note that
+.B cbreak(\|)
+overrides
+.BR raw(\|) .
+(See
+.BR curs_getch (3X)
+for a discussion
+of how these routines interact with
+.B echo(\|) 
+and
+.BR noecho(\|) .)
+.PP
+The
+.B echo(\|)
+and
+.B noecho(\|)
+routines control whether characters typed by the user
+are echoed by
+.B getch(\|)
+as they are typed.
+Echoing by the tty driver is always disabled, but
+initially
+.B getch(\|)
+is in echo mode, so characters typed are echoed.
+Authors of most interactive programs prefer to do their own
+echoing in a controlled area of the screen,
+or not to echo at all, so they disable echoing
+by calling
+.BR noecho(\|) .
+(See
+.BR curs_getch (3X)
+for a discussion of
+how these routines interact with
+.B cbreak(\|)
+and
+.BR nocbreak(\|) .)
+.PP
+The
+.B halfdelay(\|)
+routine is used for half-delay mode,
+which is similar to
+.B cbreak(\|)
+mode in that characters typed by the
+user are immediately available to the program.
+However, after blocking for
+\f2tenths\f1
+tenths of seconds,
+.SB ERR
+is returned if nothing has been typed.
+The value of
+\f2tenths\f1
+must be a number between 1 and 255.
+Use
+.B nocbreak(\|)
+to leave half-delay mode.
+.PP
+If the
+.B intrflush(\|)
+option is enabled,
+(\f2bf\f1 is
+.BR \s-1TRUE\s+1 ), 
+when an interrupt key is pressed on the keyboard
+(interrupt, break, quit) all output in the tty driver queue will be flushed,
+giving the effect of faster response to the interrupt, but causing
+.B curses
+to have the wrong idea of what is on the screen.
+Disabling (\f2bf\f1 is
+.BR \s-1FALSE\s+1 ),
+the option prevents the flush.
+The default for the option is inherited from the tty driver settings.
+The window argument is ignored.
+.PP
+The
+.B keypad(\|)
+option enables the keypad of the user's terminal.
+If enabled (\f2bf\f1 is
+.BR \s-1TRUE\s+1 ),
+the user can press a function key (such as an arrow key) and
+.B wgetch(\|)
+returns a single value representing the 
+function key, as in
+.BR \s-1KEY_LEFT\s+1 .
+If disabled (\f2bf\f1 is
+.BRE \s-1FALSE\s+1 ), 
+.B curses
+does not treat function keys specially and the program
+has to interpret the escape sequences itself.
+If the keypad in the terminal can be turned on (made to transmit)
+and off (made to work locally),
+turning on this option causes the terminal
+keypad to be turned on when
+.B wgetch(\|)
+is called.  The default value for keypad is false.
+.PP
+Initially, whether the terminal returns 7 or 8 significant bits on input
+depends on the control mode of the tty driver (see
+.BR termio (7)).
+To force 8 bits to be returned, invoke \f4meta\f1(\f2win\f1, 
+.BR \s-1TRUE\s+1 ).
+To force 7 bits to be returned, invoke \f4meta\f1(\f2win\f1, 
+.BR \s-1FALSE\s+1 ).
+The window argument, \f2win\f1, is always ignored.
+If the terminfo
+capabilities \f4smm\f1 (meta_on) and \f4rmm\f1 (meta_off)
+are  defined for the terminal,
+\f4smm\f1 is sent to the terminal when 
+.BR meta (\f2win\f1,
+.BR \s-1TRUE\s+1)
+is called and \f4rmm\f1 is sent when 
+.BR meta (\f2win\f1,
+.BR \s-1FALSE\s+1 )
+is called.
+.PP
+The
+.B nodelay(\|)
+option causes
+.B getch(\|)
+to be a non-blocking call.  If no input is ready,
+.B getch(\|)
+returns
+.BR \s-1ERR\s+1 .
+If disabled (\f2bf\f1 is
+.BR \s-1FALSE\s+1 ),
+.B getch(\|)
+waits until a key is pressed.
+.PP
+While interpreting an input escape sequence,
+.B wgetch(\|)
+sets a timer while waiting for the next character.
+If \f4notimeout(\f2win\f1,
+.BR \s-1TRUE\s+1 )
+is called, then
+.B wgetch(\|)
+does not set a timer.
+The purpose of the timeout is to differentiate between sequences
+received from a function key and those typed by a user.
+.PP
+With the
+.B raw(\|)
+and
+.B noraw(\|)
+routines, the terminal is placed into or out of raw mode.
+Raw mode is similar to
+.B cbreak(\|)
+mode, in that characters typed are immediately
+passed through to the user program.
+The differences are that in raw mode, the interrupt, quit, suspend,
+and flow control characters are all passed through uninterpreted,
+instead of generating a signal.
+The behavior of the
+.SM BREAK
+key depends on other bits in the tty driver that are not set by
+.BR curses .
+.PP
+When the
+.B noqiflush(\|)
+routine is used, normal flush of input and
+output queues associated with the
+.BR \s-1INTR\s+1 ,
+.SB QUIT
+and
+.SB SUSP
+characters will not be done (see
+.BR termio (7)).
+When
+.B qiflush(\|)
+is called, the queues will be flushed when these
+control characters are read.
+.br 
+.ne 8
+.PP
+The
+.B timeout(\|)
+and
+.B wtimeout(\|)
+routines set blocking or non-blocking read for a given window.
+If \f2delay\f1 is negative, blocking read is used (that is,
+waits indefinitely for input).
+If \f2delay\f1 is zero, then non-blocking read is used
+(that is, read returns
+.SB ERR
+if no input is waiting).
+If \f2delay\f1 is positive, then read blocks for \f2delay\f1 milliseconds,
+and returns
+.SB ERR
+if there is still no input.
+Hence, these routines provide the same functionality as
+.BR nodelay(\|) ,
+plus the additional capability of being able to block for only \f2delay\fP
+milliseconds (where \f2delay\fP is positive).
+.PP
+.B curses
+does ``line-breakout optimization'' by looking for
+typeahead periodically while updating the screen.
+If input is found, and it is coming from a tty,
+the current update is postponed until
+.B refresh(\|)
+or
+.B doupdate(\|)
+is called again.
+This allows faster response to commands typed in advance.
+Normally, the input
+.SM FILE
+pointer passed to
+.BR newterm(\|) ,
+or
+.B stdin
+in the case that
+.B initscr(\|)
+was used, will be used to do this typeahead checking.
+The
+.B typeahead(\|)
+routine specifies that the file descriptor
+\f2fildes\f1
+is to be used to check for typeahead instead.
+If
+\f2fildes\f1
+is \-1, then no typeahead checking is done.
+.SH "RETURN VALUES"
+All routines that return an integer return
+.SB ERR
+upon failure and an integer value other than
+.SB ERR
+upon successful completion, unless otherwise noted
+in the preceding routine descriptions.
+.SH NOTES
+.PP
+The header \f4<curses.h>\f1 automatically includes the headers 
+\f4<stdio.h>\f1 and \f4<unctrl.h>\f1.
+.PP
+Note that
+.BR echo(\|) ,
+.BR noecho(\|) ,
+.BR halfdelay(\|) ,
+.BR intrflush(\|) ,
+.BR meta(\|) ,
+.BR nodelay(\|) ,
+.BR notimeout(\|) ,
+.BR noqiflush(\|) ,
+.BR qiflush(\|) ,
+.BR timeout(\|) ,
+and
+.B wtimeout(\|)
+may be macros.
+.SH SEE ALSO
+.BR curs_getch (3X),
+.BR curs_initscr (3X),
+.BR curses (3X),
+.BR termio (7)

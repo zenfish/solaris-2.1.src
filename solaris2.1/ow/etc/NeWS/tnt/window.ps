@@ -1,0 +1,3595 @@
+% Copyright (c) 1989, Sun Microsystems, Inc.  RESTRICTED RIGHTS LEGEND:
+% Use, duplication, or disclosure by the Government is subject to
+% restrictions as set forth in subparagraph (c)(1)(ii) of the Rights in
+% Technical Data and Computer Software clause at DFARS 52.227-7013 and
+% in similar clauses in the FAR and NASA FAR Supplement.
+%
+%      @(#) window.ps 1.180 92/09/03
+%
+% Simple OpenLook windows.
+%
+
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% ClassWindow
+
+/ClassWindow ClassBorderBag []
+classbegin
+
+    /Transparent	false def
+    /LabelFont		{BeginLocale locale_EmphasisFont EndLocale} def
+    /FooterFont		{BeginLocale locale_FooterFont EndLocale} def
+    /StatusFooterFont {
+	/locale self send dup /locale_InputDict null ?get	% lp ld
+	dup null eq {
+	    pop /locale_FooterFont get
+	}{
+	    /locale_StatusFooterFont get exch pop
+	} ifelse
+    } def
+
+    /Trackable?		true def
+    /Openable?		true def
+    /Frontable?		true def
+    /Helpable?		true def
+
+    /FocusNoticeable?	true def
+    /FocusForwardable?	true def
+
+    %% ClassWindow scaling properties stuff
+    /PropsPopup	null def
+
+    /ScaleSubwindows? { % - => bool
+	/SuperWindow promoted?
+	{ /ScaleSubwindows? SuperWindow send } 
+	{ /ScaleSubwindows? /framebufferof self send send } ifelse
+    } def
+
+    /ScaleReshape? { % - => bool
+	/ScaleReshape? /framebufferof self send send
+    } def
+
+    % Should this window's canvas be made using "newXcanvas"?
+    %
+    /MakeXCanvas?	true def
+
+    % Whether to drag a frame or the whole canvas when moving
+    %
+    /DragFrame?		true def
+
+%   /ForkFix?		true	    def
+
+    /Freezable?		true def
+
+    % The subwindows for a base window are stored in the SubWindows array.
+    % Each subwindow promotes a handle back to its base (super) window.
+    %
+    /SubWindows		nullarray def
+    /SuperWindow	{self} def
+
+    /SelectedWindows	growabledict def
+    /SlowFactor		.1 def
+
+    /ConstrainModifier	UserProfile /ConstrainModifier /Control ?get	def
+    /EdgeBump		12 def
+
+    % if true the switch click-to-type and followmouse header painting
+    /InvertFocusHighlighting?	false def
+    /ShowMoveGeometry?		false def
+
+    % Promoted when this is a root window, on first help event received
+    % by the window or one of its subcanvases or regions
+    /HelpWindow null def
+    /HelpOpened? false def
+    /NoHelp null def
+
+    % Window Layout Parameters.
+    /BorderEdge		6 def	% border to contain resize corners
+    /ReshapeSize	11 def	% the reshape "L" size
+    /BorderStroke	{Selected? {3}{2} ifelse} def
+
+    % These variables are included for compatability with old programs
+    % that stick decorations on the window.  You should not use them
+    % (or BorderEdge) but instead use the Inset procedures:
+
+    /HeaderGap 2 def
+    /HeaderHeight {LabelFont fontscale 1.3333 mul round 18 max} def
+    /HeaderDeltaY {NInset HeaderGap sub} def
+    /FooterGap 2 def
+    /FooterHeight {FooterFont fontscale 12 max} def
+    /StatusFooterHeight {StatusFooterFont fontscale 1.2 mul round} def
+
+    % Although not recommended, you can alter the dimensions of
+    % the edges by doing /setinsets and most of them will draw in
+    % "beautiful" ways:
+
+    /NInset {
+	BorderEdge
+	% Note: Label? is a shortcut for: Label? Pin? Close? or or
+	Label? {HeaderHeight 2 add add} if
+    } def
+
+    /EInset		BorderEdge def
+
+    /SInset {
+	BorderEdge
+	Footer? {FooterHeight 2 add add} if
+	StatusFooter? {
+	    StatusFooterHeight Footer? not {2 add} if add
+	} if
+    } def
+
+    /WInset		BorderEdge def
+
+    % the decorations are positioned into this rectangle:
+    /Closexwh {
+	BorderEdge 10 add % WInset max	% x
+	Close? {16 15}{28 14} ifelse	% x w h
+    } def
+    /CloseRect {
+	Closexwh
+	/size self send			% x w h W H
+	2 index NInset add 2 div sub 1 sub truncate	% x w h W y
+	4 1 roll pop			% x y w h
+    } def
+
+    % return the header 'clip rectangle' with adjustments given
+    /HeaderRect { % Wdelta Sdelta Edelta Ndelta => x y w h
+	3 index 3 index xysub	% replace e n delta with w h delta
+	/size self send		% dw ds de dn w h
+	BorderEdge exch		% dw ds de dn w x h
+	NInset sub		% dw ds de dn w x y
+	7 -2 roll xyadd		% de dn w x y
+	3 -1 roll BorderEdge 2 mul sub % de dn x y w
+	NInset BorderEdge sub	% de dn x y w h
+	6 -2 roll xyadd		% x y w h
+    } def
+
+    % Used by /place:
+    /PlaceDelta		{+10 -10} def
+
+    % Window State
+    /Focus?		false def
+    /Changed?		false def
+    /Pinned?		false def
+    /Selected?		false def
+    /CloseOrPinDepressed? false def
+
+    /ClickToType? { % - => bool
+	/currentmode ClassFocus send /ClickFocus eq
+    } def
+
+    % Window attributes.
+    %
+    % The 5 standard window attributes:
+    %	/Close?		True to allow closing the window
+    %	/Footer?	True to display a footer area
+    %	/Label?		True to display a label area
+    %	/Pin?		True to allow the window to stay up
+    %	/Reshape?	True to allow the window to be reshaped
+    %
+    % Table of default control usage by OpenLook.
+    %
+    %                  |Head |Foot |Shape|Close| Pin |Menu |Icon |
+    %   ---------------------------------------------------------
+    %   BaseWindow     |  +  |  ?  |  ?  |  +  |  -  |  B  |  +  |
+    %   ---------------------------------------------------------
+    %   PropertyWindow |  +  |  ?  |  ?  |  -  |  +  |  P  |  -  |
+    %   ---------------------------------------------------------
+    %   CommandWindow  |  +  |  ?  |  ?  |  -  |  +  |  P  |  -  |
+    %   ---------------------------------------------------------
+    %   HelpWindow     |  +  |  -  |  ?  |  -  |  +  |  P  |  -  |
+    %   ---------------------------------------------------------
+    %   NoticeWindow   |  -  |  -  |  -  |  -  |  -  |  -  |  -  |
+    %   ---------------------------------------------------------
+    %   IconWindow     |  -  |  -  |  -  |  -  |  -  |  B  |  -  |
+    %   ---------------------------------------------------------
+    %
+    %   Legend: +: yes, -: no, ?: optional, B: Base menu, P: Popup Menu
+    %
+    /Close?		false def
+    /Footer?		false def
+    /StatusFooter?	false def	% i18nl4
+    /Label?		false def
+    /Pin?		false def
+    /Reshape?		false def
+
+    % Data associated with attributes.  Promoted when used.
+    /Label		nullstring def
+    /LeftFooter		nullstring def
+    /RightFooter	nullstring def
+    /StatusFooter	nullstring def	% i18nl4
+    /UnZoomedSize	null def
+
+    %-%	    Class Variables
+
+    %	True when obtaining input should cause window to be raised to
+    %	the top.
+    /AutoRaise?	    	false	    	def
+
+    %	When /AutoRaise? is true, this variable specifies the delay between
+    %	obtaining the focus and raising the window.  The window will not
+    %	be raised unless it still has the focus after the delay.
+    /AutoRaiseDelay 	timeval    	def
+
+    %	When Icons are moved, should they snap to grid positions?
+    /SnapToGrid?    	false	    	def
+
+    %	What is the icon grid size?
+    %	(The value `13' comes from the OLGUIFS.)
+    /IconGridSize    	13  	    	def
+
+
+    %-%	    Methods
+
+% Defaults Database handling:
+
+    % Class Method
+    %	Check the defaults database to see if there any values of interest.
+    %
+    %	-  =>  -
+    /HandleDefaults { % -  =>  -
+	/OpenWindows.TitleFont /tnt.titleFont
+	/font /getvalue DefaultsService send {
+	    /LabelFont exch ModifyFont def
+	} if
+
+	/OpenWindows.DragWindow /tnt.dragWindow
+	/boolean /getvalue DefaultsService send {
+	    not /DragFrame? exch store
+	} if
+
+	/OpenWindows.DragThreshold /tnt.dragThreshold
+	/integer /getvalue DefaultsService send {
+	    /MoveThresh exch store
+	} if
+
+	/OpenWindows.EdgeMoveThreshold /tnt.edgeMoveThreshold
+	/integer /getvalue DefaultsService send {
+	    /EdgeBump exch cvi store
+	} if
+
+	/OpenWindows.InvertFocusHighlighting /tnt.invertFocusHighlighting
+	/boolean /getvalue DefaultsService send {
+	    /InvertFocusHighlighting? exch store
+	} if
+
+	/OpenWindows.ShowMoveGeometry /tnt.showMovegeometry
+	/boolean /getvalue DefaultsService send {
+	    /ShowMoveGeometry? exch store
+	} if
+
+	/OpenWindows.SnapToGrid /tnt.snapToGrid
+	/boolean /getvalue DefaultsService send {
+	    /SnapToGrid? exch store
+	} if
+
+	/OpenWindows.IconGridSize /tnt.iconGridSize
+	/integer /getvalue DefaultsService send {
+	    /IconGridSize exch store
+	} if
+
+	/OpenWindows.AutoRaise /tnt.autoRaise
+	/boolean /getvalue DefaultsService send {
+	    /AutoRaise? exch store
+	} if
+
+	/OpenWindows.AutoRaiseDelay /tnt.autoRaiseDelay
+	/integer /getvalue DefaultsService send {
+	    %	Microseconds to timeval
+	    0 exch timeval storetimeval
+	    /AutoRaiseDelay exch store
+	} if
+    } def
+
+% Initialization/Destruction:
+
+    % /new % client|null parent [colormap] => instance
+
+    % SubClasser
+    %	Set the window properties required by the ICCCM and OLXCI
+    %	Easily overrideable because the requirements are different
+    %	for pop-ups, menus, etc.  Most of the differences don't
+    %	really apply to us because we are doing our own window
+    %	management.
+    %
+    %	-  =>  -
+    /SetX11Properties {	% - => -
+	% Tell any X11 window manager to leave us alone.
+	% We really want it to give us colormap and keyboard focus
+	% events; but not to wrap a window around us and make us go
+	% through the ICCCM cruft for resizing, closing, unmapping,
+	% etc.; but there doesn't seem to be any ICCCM way to do
+	% that, so we go whole-hog.
+	%
+	self /OverrideRedirect true put
+
+	% Bogus WM_STATE property so that X11 clients will recognize
+	% that this is a top level window.
+	self /WM_STATE				% cv atom
+	8 string				% cv atom val
+	dup 0 1 putcard32			% cv atom val
+	dup 1  4 index /XID get putcard32	% cv atom val
+	/WM_STATE 32 xsetproperty		% -
+    } def
+
+    % Override
+    %	Create the canvas used by /NewObject.  To make the window
+    %	visible to X11 clients, we must use newXcanvas instead of
+    %	newcanvas.  To be recognized as a top level window for D&D,
+    %	etc., we must also set up the WM_STATE property.  To keep
+    %   olwm from reparenting us and causing all sorts of problems
+    %   with moving and resizing, we must set /OverrideRedirect
+    %
+    %   We also need to assign an XID.  Currently, all TNT clients
+    %   use the same X Client Id, but that should change once a
+    %   mechanism for automatically assigning unique X Client Ids
+    %   to each connection is designed.
+    %
+    %	ParentCanvas  colormap  =>  canvas
+    %	ParentCanvas		=>  canvas
+    /NewCanvas { % ParentCanvas [colormap] => canvas
+        MakeXCanvas? {
+	    /X11 3 0 findpackage beginpackage	    %++%
+		% /newXcanvas:   parent xid inputagent
+		%		     parent colormap resourceid inputagent
+		NewColormap /nextxid GlobalEventMgr send GlobalEventMgr
+		newXcanvas
+
+%		/SetX11Properties self send
+	    endpackage				    %--%
+	}{
+	    /NewCanvas super send
+	} ifelse
+    } def
+
+    % Override
+    %	Make a new instance of a base window.
+    %
+    %	REMIND:	This is only necessary because of the newXcanvas hack.
+    %		If that hack is not used, we can just inherit /NewObject
+    %		from ClassCanvas.
+    %
+    /NewObject { % ParentCanvas [colormap] => canvas
+	/NewObject super send
+
+	dup XCanvas? {
+	    /X11 3 0 findpackage beginpackage
+		% The DropInterestService thinks we are an X11 window,
+		% we don't really have to disillusion it, but it will
+		% improve it's performance by reducing the size of the
+		% Canvas array in it's interest...
+		%
+		% We do this after the /NewMagic to avoid a race condition
+		% that might leave us registered.  Note that this must be
+		% done before any _SUN_DRAGDROP_INTEREST property is set.
+		%
+		dup /removeclient DropInterestService send
+	    endpackage
+	} if
+    } def
+
+    % Override: Add the window client if non-null
+    %
+    /NewInit { % client|null => -
+	/NewInit super send
+	dup null eq {
+	    pop
+	}{
+	    /Center exch /addclient self send
+	} ifelse
+	/X11 3 0 findpackage beginpackage
+	    /SetX11Properties self send
+	endpackage
+	% set the locale of this window if client side parsed
+	% the command line args.
+	/tnt_ParseArgsLocale dup where {
+	    exch get /setlocale self send
+	}{pop} ifelse
+    } def
+
+    % Override
+    %
+    /destroy { % - => -
+	self XCanvas? {
+	    /X11 3 0 findpackage beginpackage		%++%
+		XID xfreeresource   % For newXcanvas hack:
+	    endpackage					%--%
+	} if
+	SelectedWindows self undef
+	SuperWindow self ne {
+	    self /removesubwindow SuperWindow send
+	    % /SuperWindow unpromote % not needed; done by remove above.
+	} if
+	SubWindows {/destroy exch send} forall
+	/SubWindows unpromote
+	/UnFreeze self send
+	/HelpWindow unpromote
+	/NoHelp unpromote
+	/destroy super send
+    } def
+
+    % Window attributes may be changed dynamically.  The five attributes are:
+    %     /Close? /Footer? /Label? /Pin? /Reshape?
+    % Example: To add a Footer:
+    %     /Footer? true /setattribute win send
+    %
+    /setattribute { % name bool => -
+	def
+	/invalidate self send
+    } def
+
+    % Return the value of one of the five window attributes
+    %
+    /attribute { % name => bool
+	cvx exec	% Don't use "load"; could be a proc!
+    } def
+
+    /setvisualstate { % state => -
+	/setvisualstate super send
+	/valid? self send /opened? self send Label? and and {
+	    [{true PaintHeader}] /PaintWindow self send
+	} if
+	VisualState /Active ne {
+	    /Freeze self send
+	}{
+	    /UnFreeze self send
+	} ifelse
+	SubWindows {
+	    dup /descendantof? ClassMenu send {
+		VisualState /setwinvisualstate 3 -1 roll send
+	    }{
+		VisualState /setvisualstate 3 -1 roll send
+	    } ifelse
+	} forall
+    } def
+
+% Menus:
+
+    /Menuable? true def
+
+    /Menu { % - => menu
+	/MakeWindowMenu WindowMenus /LFBFindMenu self send
+	/Menu 1 index promote
+    } def
+
+% For relaying out:
+
+    /adjustsize { % - => -
+	/preferredsize self send				% w' h'
+	/location self send /size self send exch pop add	% w' h' x ytop
+	2 index sub 4 2 roll /reshape self send
+    } def
+
+% Selection management:
+
+    % Add (true) or remove (false) me to the list of selected frames.
+    %
+    /SetSelected { % bool => -
+	% note: "SetSelected" rather than "setselection" to avoid sys name.
+	%
+	Selected? ne {
+	    /Selected? Selected? not def
+
+	    [/PaintSelected] /PaintWindow self send
+
+	    Selected? {
+		SelectedWindows
+		dup length 0 gt {
+		    % push one of the selected windows on the stack
+		    SelectedWindows {pop exit} forall
+		    /Parent get Parent ne {
+			/ClearSelected self send
+		    } if
+		} if
+		self soften dup put
+	    }{
+		SelectedWindows self undef
+	    } ifelse
+	} if
+    } def
+
+    % Set a clip for repainting the area affected by a selection transition.
+    % For compatability, used for icon redrawing below.
+    /SetSelectionRepaintingClip { % - => -
+	%% This makes select/deselect look good at all scales including
+	%% uneven scales
+	4 4 dxyforcepixel max 1 1 dxyforcepixel max
+	2 2 idtransform abs max 1 1 idtransform abs max xyadd neg
+	/bbox self send		% 3 x y w h
+	insetrect
+	4 copy rectpath		% 3 x y w h
+	insetrect		% x' y' w' h'
+%%	Label? {3 sub} if	% x' y' w' h''
+	rectpath eoclip		% -
+    } def
+
+    % Clear selected frames.  If sent to an instance, will not remove it.
+    %
+    /ClearSelected { % - => -
+	% We have to put the windows on the stack: removing them inside
+	% a forall over SelectedWindows would be modifying the forall
+	% array/dict; which, alas, is a very subtle PostScript bug.
+	SelectedWindows {pop} forall SelectedWindows length {
+	    dup self eq
+	    {pop}
+	    {
+		[ false /SetSelected 3 index ]
+		/sendmanager /eventmgr 4 -1 roll send send
+	    } ifelse
+	} repeat
+    } def
+
+    % Notice when the focus enters or leaves this window.
+    %
+    /HandleFocusNotice { % enter? => -
+	dup {Colormap installcolormap} if	% Install cmap if entered.
+	/SetFocus self send
+    } def
+
+% X11 Compatability:
+
+    %	Define the translation for a minimal _SUN_DRAGDROP_INTEREST structure.
+    %
+    /DragDropInterestStruct [
+	/Struct
+	44
+	11 dict dup begin
+	    /VersionNumber  [ /CARD32	 0   4 ]    def
+	    /SiteCount	    [ /CARD32	 4   4 ]    def
+	    /EventWindow    [ /WINDOW	 8   4 ]    def
+	    /SiteId	    [ /CARD32	12   4 ]    def
+	    /Flags	    [ /CARD32	16   4 ]    def
+	    /SiteListType   [ /CARD32	20   4 ]    def
+	    /RectCount	    [ /CARD32	24   4 ]    def
+	    /XLocation	    [ /CARD32	28   4 ]    def
+	    /YLocation	    [ /CARD32	32   4 ]    def
+	    /Width	    [ /CARD32	36   4 ]    def
+	    /Height	    [ /CARD32	40   4 ]    def
+	end
+    ] def
+
+    %	Define a dict to be converted into a _SUN_DRAGDROP_INTEREST structure.
+    %	The fields with constant default values are defined here, the others
+    %	are filled in in /FixDragDropInterest
+    %
+    /DragDropInterestDict 11 dict begin
+	/VersionNumber	    0	    def
+	/SiteCount	    1	    def
+	/SiteId		    1	    def
+	/Flags		    3	    def	    %-% We want all preview events
+	/SiteListType	    0	    def	    %-% Rect list.
+	/RectCount	    1	    def
+	/XLocation	    0	    def	    %-% Whole window is dropsite
+	/YLocation	    0	    def	    %-% Whole window is dropsite
+
+	currentdict
+    end def
+
+    %	Build (or remove) a _SUN_DRAGDROP_INTEREST property reflecting
+    %	valid dropsites so that X11 clients can find them
+    %
+    /FixDragDropInterest { % - => -
+	% Determine whether this canvas or any of it's children are Receptible
+	%
+	Receptible? dup not {		    % bool
+	    /descendants self send	    % false array
+	    {				    % false can
+		/Receptible? exch send	    % false bool
+		or			    % bool
+		dup { exit } if
+	    } forall			    % bool
+	} if				    % bool
+
+
+	/X11 3 0 findpackage beginpackage   %++%
+	    {
+		% For now, declare the entire window as a dropsite
+		%
+		self
+		/_SUN_DRAGDROP_INTEREST false XInternAtom	%  cv prop
+
+		gsave /framebufferof self send setcanvas
+		/size self send
+		grestore
+		DragDropInterestDict begin
+		    /EventWindow    self	def
+		    /Height	    exch cvi	def
+		    /Width	    exch cvi	def
+		    currentdict
+		end DragDropInterestStruct NeWStoX		% cv prop str
+
+		%   Prevent hanging reference
+		DragDropInterestDict /EventWindow undef
+
+		1 index 32 xsetproperty				%  -
+	    }{
+		% No receptible children (or self), zap the interest
+		%
+		self
+		/_SUN_DRAGDROP_INTEREST false XInternAtom
+		xdeleteproperty
+	    } ifelse
+	endpackage			    %--%
+    } def
+
+
+    % override
+    %	If the window is reshaped the dragdrop interest X11 property
+    %	will probably be wrong...
+    %
+    %	x  y  width  height  =>  -
+    /reshape {	%   x  y  width  height  =>  -
+	/reshape super send				    %  -
+
+	self /_SUN_DRAGDROP_INTEREST			    %  can name
+	/xcheckproperty /X11 3 0 findpackage send {	    %  -
+	    /FixDragDropInterest self send		    %  -
+	} if						    %  -
+    } def
+
+
+% Event management:
+
+    % Override: Activate subwindows if present.
+    %
+    /activate { % emgr => -
+	EventMgr null ne {pop}{
+	    /activate super send
+
+	    self XCanvas? {
+		% Register with X11 ClientMessage translator
+		/X11 3 0 findpackage beginpackage
+		    self /addclient ClientMessageTranslator send
+		endpackage
+	    } if
+
+	    SubWindows {
+		EventMgr /activate 3 -1 roll send
+	    } forall
+	} ifelse
+    } def
+
+    % Override: Deactivate subwindows if present.
+    %
+    /deactivate { % - => -
+	EventMgr null ne {
+	    /deactivate super send
+
+	    self XCanvas? {
+		% Deregister with X11 ClientMessage translator
+		/X11 3 0 findpackage beginpackage
+		    self /removeclient ClientMessageTranslator send
+		endpackage
+	    } if
+
+	    SubWindows {
+		/deactivate exch send
+	    } forall
+	} if
+    } def
+
+    % Freeze or UnFreeze (make it non-receptive or receptive) the window
+    % for events. Used during notification to partially deactivate
+    % a window.
+    %
+    /FreezeFilter dictbegin
+	/Damaged	{redistributeevent} def
+	/ClientMessage	//Damaged def
+	/LoseFocus	//Damaged def
+	/LoseSelection	//Damaged def
+	/PropertyNotify	//Damaged def
+	/Default	{pop} def
+    dictend def
+
+    /HandleFreeze { % event => -
+	dup /Name get FreezeFilter exch		% ev dict name
+	2 copy known not {pop /Default} if	% ev dict name
+	get exec
+    } def
+
+    /Freeze { % - => -
+	Freezable? {self /addclient FreezeService send} if
+    } def
+
+    /FreezeAll { % - => -
+	/Freeze self send
+	SubWindows {/FreezeAll exch send} forall
+    } def
+
+    /UnFreeze { % - => -
+	Freezable? {self /removeclient FreezeService send} if
+    } def
+
+    /UnFreezeAll { % - => -
+	/UnFreeze self send
+	SubWindows {/UnFreezeAll exch send} forall
+    } def
+
+% Placement:
+
+    % Place the window in a default location.
+    % Current style: if window already reshaped, use its current size,
+    % otherwise use its preferred size.
+    %
+    /place { % - => -
+	gsave Parent setcanvas
+	    10 dict dup begin
+		% Figure the position. If no position was specified, then
+		% use the next placement position (stored as a property of
+		% our parent).
+		/NextPlace? true def
+		/PlaceXY self send
+		/Y exch def
+		/X exch def
+
+		/reshaped? self send {
+		    /size self send false
+		}{
+		    /preferredsize self send true
+		} ifelse
+		/Resize? exch def				% w h
+		/H exch def /W exch def			%
+	    end /PlaceAux self send
+	grestore
+    } def
+
+    % This gets called in the context of the Parent canvas.
+    %
+
+    /PlaceAux { % placeinfodict => -
+	begin
+	    % Advance the next placement position, if the position
+	    % wasn't otherwise specified.
+	    NextPlace? {
+		% If the window doesn't fit completely within its parent
+		% due to automatic placement, then put this window in
+		% the upper left corner, resetting the placement position.
+		X Y H sub X W add Y			% x0 y0 x1 y1
+		4 -1 roll 0 lt 4 -1 roll 0 lt or {	% x1 y1 x0<0|y0<0
+		    pop pop true			% true
+		}{					% x1 y1
+		    /size Parent send			% x1 y1 w h
+		    3 -1 roll lt			% x1 w h<y1
+		    3 1 roll gt or			% h<y1|x1>w
+		} ifelse				% reinitialize?
+
+		{   % The window would go over the edge of its parent,
+		    % so move it to the upper left corner.
+		    /X 0 def
+		    /Y /size Parent send exch pop def
+		} if
+
+		% Set the next placement position.
+		%
+		/TNTPlaceXY [ X Y PlaceDelta xyadd ]
+		/setproperty Parent send
+	    } if
+
+	    % Move or reshape the window appropriatly.
+	    Resize? {
+		X Y H sub W H /reshape self send
+	    }{
+		X Y H sub /move self send
+	    } ifelse
+
+	end
+    } def
+
+    /PlaceXY { % - => x y
+	/properties Parent send
+	/TNTPlaceXY known not {
+	    /TNTPlaceXY [
+		0 /size Parent send exch pop
+	    ] /setproperty Parent send
+	} if
+	/TNTPlaceXY /property Parent send aload pop
+    } def
+
+%  Open, Pin & Zoom:
+
+    % Open this window and any subwindows it closed.
+    %
+    /open { % - => -
+	/opened? self send not {
+	    /totop self send
+	    /ToggleOpened self send
+	    /opensubwindows self send
+	    HelpWindow null ne
+	    HelpOpened? and {
+		/open HelpWindow send
+	    } if
+	} if
+    } def
+
+    % Close this window and any opened subwindows.
+    %
+    /close { % - => -
+	/opened? self send {
+	    /ToggleOpened self send
+	    Mapped not { false /SetSelected self send } if
+	    /closesubwindows self send
+	    HelpWindow null ne
+	    HelpOpened? and {
+		/close HelpWindow send
+	    } if
+	} if
+    } def
+
+    % Return whether or not the window is open.
+    %
+    /opened? { % - => bool
+	Mapped
+    } def
+
+    % Reverse whether or not the window is pinned.
+    %
+    /toggleopened { % - => -
+	/opened? self send {/close self send} {/open self send} ifelse
+    } def
+
+    % Factored for subclassing ease: just toggle my open/close state.
+    %
+    /ToggleOpened { % - => -
+	nullevent /_TrackCancel self send
+	Mapped {/unmap self send} {/map self send} ifelse
+    } def
+
+    % Pin this window.
+    %
+    /pin { % - => -
+	/Pinned? true def
+    } def
+
+    % Unpin this window.
+    %
+    /unpin { % - => -
+	/Pinned? false def
+	Mapped {
+	    /close self send
+	} if
+    } def
+
+    % Return whether or not the window is pinned.
+    %
+    /pinned? { % - => bool
+	Pinned?
+    } def
+
+    % Provide an interface to the /Changed? variable
+    %
+    /changed? { % - => bool
+	Changed?
+    } def
+
+    /setchanged { % bool => -
+	/Changed? exch promote
+    } def
+
+    % Reverse whether or not the window is pinned.
+    %
+    /togglepinned { % - => -
+	Pinned? {/unpin self send} {/pin self send} ifelse
+    } def
+
+    % Make the window full size.
+    %
+    /zoom { % - => -
+	/zoomed? self send not {
+	    gsave
+		Parent setcanvas
+		/UnZoomedSize [/bbox self send] def
+		UnZoomedSize 0 get 0 UnZoomedSize 2 get	% x 0 w
+		clippath pathbbox newpath		% x 0 w X Y W H
+		4 1 roll pop pop pop			% x 0 w H
+		/normalizesize self send
+		/totop self send
+		/reshape self send
+	    grestore
+	} if
+    } def
+
+    % Return the window to normal size.
+    %
+    /unzoom { % - => -
+	/zoomed? self send {
+	    gsave
+		Parent setcanvas
+		UnZoomedSize aload pop
+		/UnZoomedSize unpromote
+		/reshape self send
+	    grestore
+	} if
+    } def
+
+    % Return true if the window is currently full size.
+    %
+    /zoomed? { % - => bool
+	UnZoomedSize null ne
+    } def
+
+    % Reverse the full size - normal size state of the window.
+    %
+    /togglezoomed { % - => -
+	/zoomed? self send {/unzoom self send} {/zoom self send} ifelse
+    } def
+
+% Labels & Footers:
+
+    /setlabel { % str => -
+	/Label exch def
+	/valid? self send /opened? self send Label? and and {
+	    [{true PaintHeader}] /PaintWindow self send
+	} if
+    } def
+    /label { % - => str
+	/Label load
+    } def
+
+    /setfooter { % left right => -
+	/RightFooter exch def
+	/LeftFooter exch def
+	Footer? /opened? self send and {
+	    [{true /PaintFooter self send}] /PaintWindow self send
+	} if
+    } def
+    /footer { % - => left right
+	/LeftFooter load /RightFooter load
+    } def
+
+    /setstatusfooter { % item => -
+	/StatusFooter exch def
+	StatusFooter? /opened? self send and {
+	    [{true /PaintStatusFooter self send}] /PaintWindow self send
+	} if
+    } def
+    /statusfooter { % - => item
+	/StatusFooter load
+    } def
+
+% Subwindows:
+
+    % These methods manage "subwindows".  A window (the SuperWindow) can
+    % have associated with it some number of SubWindows.  SubWindows can be
+    % thought of as being in a hierarchy, with each non-leaf node being a
+    % SuperWindow and the branches being SubWindows.  The RootWindow is the
+    % SuperWindow that has no SuperWindow itself.  Behavior:
+    %   - Destroying a superwindow destroys its subwindows.
+    %   - Subwindows share the event manager of their superwindow.
+    %   - Activating/deactivating a superwindow does the same for its
+    %	  subwindows.
+    %   - Freezing/unfreezing a superwindow does the same for its subwindows.
+    %   - The /tofront & /toback methods operate on a window and its
+    %	  subwindows.
+
+    % Return the list of subwindows for this window.
+    %
+    /subwindows { % - => [window ...]
+	SubWindows
+    } def
+
+    % Add a subwindow to this window.  If this window is already
+    % activated, activate the subwindow.
+    %
+    /addsubwindow { % subwindow => -
+	/SubWindows SubWindows 2 index arrayappend def	% subwin
+
+	dup /SuperWindow self soften put		% -
+
+	EventMgr null ne {				% subwin
+	    EventMgr /activate 2 index send
+	} if						% subwin
+
+	/ScaleSubwindows? 1 index send {
+	    self /InheritTransform 2 index send
+	} if
+
+	pop
+    } def
+
+    % Remove this subwindow.  Deactivate the subwindow if it shares
+    % the superwindow's eventmgr.
+    %
+    /removesubwindow { % oldsubwindow => -
+	SubWindows 1 index arrayindex {			% subwin i
+	    % Copy needed because arraydelete operates on the array
+	    % directly.  This causes havoc in "forall" loops which
+	    % start walking off the end of the array!
+	    SubWindows dup length array copy		% subwin i array
+	    exch arraydelete				% subwin array
+	    dup length 0 eq {
+		pop /SubWindows unpromote
+	    }{
+		/SubWindows exch promote
+	    } ifelse					% subwin
+	    /eventmgr 1 index send /eventmgr self send eq {
+		/deactivate 1 index send
+	    } if					% subwin
+	    dup /OpenedBy undef				% subwin
+	    /SuperWindow undef				% -
+	}{pop} ifelse
+    } def
+
+    % Open all previously closed subwindows.
+    %
+    /opensubwindows { % - => -
+    % REMIND - known bug:  When subwindows are closed then reopened their
+    % front to back ordering is not maintained.
+	SubWindows {
+	    dup /OpenedBy known {
+		/open 1 index send
+		/OpenedBy undef
+	    }{pop} ifelse
+	} forall
+    } def
+
+    % Close all open subwindows, and mark them.
+    %
+    /closesubwindows { % - => -
+	SubWindows {
+	    /opened? 1 index send {
+		/close 1 index send
+		/OpenedBy self soften put
+	    }{pop} ifelse
+	} forall
+    } def
+
+    /RootWindow { % - => window
+	SuperWindow dup self ne {
+	    /RootWindow exch send
+	} if
+    } def
+
+
+% Painting:
+
+    % Paint just the window's frame, not including the client.
+    % REMIND: should this be part of border bag?
+    %
+    /paintwindow { % - => -; paint just the window area, not client
+	[/Paint] /PaintWindow self send
+    } def
+
+    % Have the window draw attention to itself: flash it.
+    %
+    /flashwindow { % - => -
+	{   4 {
+		/Selected? Selected? not def /Focus? Focus? not def
+		/paintwindow self send
+		[0 62500] sleep
+		/Selected? Selected? not def /Focus? Focus? not def
+		/paintwindow self send
+		[0 62500] sleep
+	    } repeat
+	} fork /ProcessName (Flasher!) put
+    } def
+
+    /Paint { % - => -
+	% Note: this does not optimize the no clients case.
+	BackgroundColor setcolor
+	0 0 SelfSize % /bbox self send
+%%	-1 5 1 roll insetrect  %% not necessary if border drawn?
+	/path self send
+	/clientlist self send {
+	    {Mapped {/bbox self send 1 5 1 roll insetrect /path self send} if}
+	    exch send
+	} forall
+	eofill
+
+	Label?	{false /PaintHeader self send} if
+	Footer?	{false /PaintFooter self send} if
+	StatusFooter? {false /PaintStatusFooter self send } if % i18nl4
+	/PaintBorder self send
+	/PaintReshapes self send
+    } def
+
+    /PaintWindow { % array => -
+	gsave /setdrawable self send
+	    {self send} forall
+	grestore
+    } def
+
+    /PaintBorder { % - => -
+	ForegroundColor BorderStroke /StrokeCanvas self send
+    } def
+
+    /PaintReshapes {
+	/opened? self send Reshape? and {
+	    false /NorthWest /PaintAReshape self send
+	    false /NorthEast /PaintAReshape self send
+	    false /SouthWest /PaintAReshape self send
+	    false /SouthEast /PaintAReshape self send
+	} if
+    } def
+
+    % REMIND: If we can switch to a font that doesn't have such bizarre
+    % origins on these characters, the x/y calculations can get simpler.
+    % Procedures do w h => x y chars
+    /ReshapeDict 4 dict dup begin
+	/NorthWest {exch pop 0 exch		(\130\131\132)} def
+	/NorthEast {exch ReshapeSize sub exch	(\133\134\135)} def
+	/SouthWest {pop pop 0 ReshapeSize	(\141\142\143)} def
+	/SouthEast {pop ReshapeSize sub ReshapeSize (\136\137\140)} def
+    end def
+
+    /PaintAReshape {	% down? corner => -
+	GraphicFont setfont
+	/size self send				% down? corner w h
+	ReshapeDict 4 -1 roll get exec		% down? x y chars
+	4 -1 roll				% x y chars down?
+	3D? {
+	    {BG2 BG0 BG3} {BG BG3 BG0} ifelse
+	}{
+	    {2DFG dup dup} {2DBG 2DFG dup} ifelse
+	} ifelse				% x y chars BG BG3 BG0
+	6 -3 roll {				% BG BG3 BG0 x y chars
+	    cvis				% BGx x y (c)
+	    2 index 2 index moveto
+	    4 -1 roll setcolor			% x y (c)
+	    show
+	} forall
+	pop pop
+    } def
+
+    % minimal update the selection:
+    /PaintSelected { % - => -
+	Selected? not {
+	    BackgroundColor 3 /StrokeCanvas self send
+	} if
+	/PaintBorder self send
+	/PaintReshapes self send
+	/opened? self send Label? and Focus? and
+	/ClickToType? self send InvertFocusHighlighting? eq and {
+	    Reshape? {ReshapeSize 1 add} {BorderEdge} ifelse
+	    /size self send	% x w h
+	    6 sub exch		% x y w
+	    2 index 2 mul sub	% x y w
+	    3 rectpath
+	    /BackgroundColor self send setcolor fill
+	    /PaintFocus self send
+	} if
+    } def
+
+    % Paint portions of the header:
+
+    /PaintHeader { % erase? => -
+	{
+	    0 0 1 1 /HeaderRect self send
+	    BackgroundColor setcolor rectpath fill
+	    ReshapeSize
+	    /size self send		% x w h
+	    BorderEdge sub exch		% x y w
+	    2 index 2 mul sub		% x y w
+	    BorderEdge 3 sub		% x y w h
+	    rectpath fill
+	} if
+	Focus?   {/PaintFocus self send} if
+	false /PaintLabel self send
+	Pin?     {Pinned? CloseOrPinDepressed? xor /PaintPin self send} if
+	Close?   {CloseOrPinDepressed? /PaintClose self send} if
+	/PaintState self send
+    } def
+
+    /PaintLabel { % erase? => -
+	/label self send
+	Close? Pin? or {
+	    Closexwh pop add WInset sub 2 add
+	}{2}ifelse 3 -2 0 /HeaderRect self send	% ? di x y w h
+	gsave % for clip
+	    4 copy rectpath clip		% ? di x y w h
+	    6 -1 roll {
+		LabelBackgroundColor setcolor clippath fill
+	    } if				% di x y w h
+	    LabelFont setfont
+	    LabelForegroundColor setcolor
+	    4 index DisplayItemSize		% di x y w h dw dh
+	    xysub 1 add 2 div truncate		% di x y x' y'
+	    exch 2.2 div 0 max exch		% di x y x' y'
+	    xyadd moveto			% di
+	    DisplayItemPaint			% -
+	grestore
+    } def
+
+    /PaintState { % - => -
+	VisualState /Active ne {
+	    0 2 0 1 /HeaderRect self send
+	    VisualState /Inactive eq {
+		BackgroundColor setcolor
+		StippleRect
+	    }{
+		LabelForegroundColor setcolor
+		Gray12Stipple 5 1 roll //rectpath StipplePath
+	    } ifelse
+	} if
+    } def
+
+    /PaintFocus { % - => -
+	/ClickToType? self send InvertFocusHighlighting? ne {
+	    0 2 0 1 /HeaderRect self send
+	    3D? {true PaintBox} {2DFG setcolor rectpath fill} ifelse
+	}{
+	    % top line:
+	    Reshape? {ReshapeSize 1 add} {BorderEdge} ifelse
+	    /size self send			      % x w h
+	    BorderStroke 3 add sub exch		      % x y w
+	    2 index 2 mul sub 0			      % x y w 0
+	    Focus? {PaintLine} {EraseLine} ifelse     % -
+
+	    % bottom line:
+	    0 1 0 0 /HeaderRect self send pop 0	      % x y w 0
+	    Focus? {PaintLine} {EraseLine} ifelse     % -
+	} ifelse
+    } def
+
+    /SetFocus { % bool => -    % Repaint the focus with minimal update:
+	Focus? ne {
+	    /Focus? Focus? not def
+	    /opened? self send Label? and {
+		/ClickToType? self send InvertFocusHighlighting? ne
+		{[{Focus? not PaintHeader}]}
+		{[/PaintFocus]} ifelse
+		/PaintWindow self send
+	    } if
+	    
+	    AutoRaise? {
+		AutoRaiseDelay timeval cmptimeval 1 eq {
+		    [ { Focus? { totop } if } self]
+		    currenttime AutoRaiseDelay timeval addtimeval
+		    /sendmanagerat eventmgr send
+		} {
+		    /totop self send
+		} ifelse
+	    } if
+	} if
+    } def
+
+    /LabelForegroundColor { % - => color
+	ForegroundColor
+	Focus? 3D? not and {
+	    /ClickToType? self send InvertFocusHighlighting? ne
+	    {pop BackgroundColor} if
+	} if
+    } def
+
+    /LabelBackgroundColor { % - => color
+	BackgroundColor
+	Focus? {
+	    /ClickToType? self send InvertFocusHighlighting? ne
+	    {pop 3D? {BG2} {2DFG} ifelse} if
+	} if
+    } def
+
+    /PaintPin { % pinned? => -
+	% REMIND: simplify!
+	GraphicFont setfont
+	{103} {100} ifelse
+	CloseRect
+	4 copy rectpath LabelBackgroundColor setcolor fill
+	exch pop add % i x y
+	3D? {
+%	    BG setcolor fill	% i x y
+	    BG0 setcolor 2 copy moveto 2 index cvis show
+	    BG2 setcolor 2 copy moveto 2 index 2 add cvis show
+	    BG3 setcolor moveto 1 add cvis show
+	}{
+%	    2DBG setcolor fill	% i x y
+	    /ClickToType? self send InvertFocusHighlighting? ne
+	    Focus? and {2DBG} {2DFG} ifelse setcolor moveto
+	    100 eq { (\23) } { (\24) } ifelse show
+	} ifelse
+
+    } def
+
+    /PaintClose { % down? => -
+	GraphicFont setfont
+	CloseRect exch pop add	% bool x y
+	3D? {
+	    3 copy moveto {BG3} {BG0} ifelse setcolor (\63) show
+	    3 copy moveto {BG0} {BG3} ifelse setcolor (\64) show
+	    3 copy moveto {BG2} {BG} ifelse setcolor (\65) show
+
+	    4 -4 xyadd
+
+	    2 copy moveto BG3 setcolor (\55) show
+	    2 copy moveto BG0 setcolor (\56) show
+	    2 copy moveto BG2 setcolor (\57) show
+	    pop pop pop
+	}{
+	    2DFG 2DBG
+	    /ClickToType? self send InvertFocusHighlighting? ne
+	    Focus? and {exch} if
+	    setcolor 2 index 1 add 2 index moveto (\164) show
+	    setcolor moveto { (\27) } { (\26) } ifelse show
+        } ifelse
+    } def
+
+    /PaintFooter { % erase? => -
+	/footer self send			% ? l r
+	2 copy nullstring ne exch nullstring ne or 3 index or {
+	    WInset 1 add BorderEdge 1 sub	% ? l r x y
+	    /size self send pop WInset sub EInset sub 2 sub % ? l r x y w
+	    SInset BorderEdge sub 1 add		% ? l r x y w h
+	    StatusFooter? {StatusFooterHeight sub 2 sub} if % i18nl4
+	    gsave % for clip
+		4 copy rectpath clip		% ? l r x y w h
+		7 -1 roll {
+		    BackgroundColor setcolor clippath fill
+		} if				% l r x y w h
+		FooterFont setfont
+		ForegroundColor setcolor
+		4 index dup null eq {pop 5 index} if
+		DisplayItemSize			% l r x y w h dw dh
+		xysub 2 div			% l r x y x' y'
+		3 index 6 1 roll xyadd		% l x r x' y'
+		dup 4 1 roll			% l x y' r x' y'
+		moveto DisplayItemPaint		% l x y'
+		moveto DisplayItemPaint		% -
+	    grestore
+	}{
+	    pop pop pop
+	} ifelse
+    } def
+
+    % i18nl4
+    /PaintStatusFooter { % erase? => -
+	/StatusFooter self send			% ? di
+	dup nullstring ne 2 index or {
+	    WInset 1 add			% ? di x
+	    SInset StatusFooterHeight sub 2 sub	% ? di x y
+	    /size self send pop WInset sub EInset sub 2 sub % ? di x y w
+	    StatusFooterHeight 2 add		% ? di x y w h
+	    gsave % for clip
+		4 copy rectpath clip		% ? di x y w h
+		6 -1 roll {
+		    BackgroundColor setcolor clippath fill
+		} if				% di x y w h
+		StatusFooterFont setfont
+		ForegroundColor setcolor
+		pop pop 2 add			% di x y
+		moveto DisplayItemPaint		% -
+	    grestore
+	}{
+	    pop pop
+	} ifelse
+    } def
+
+% Tracking:
+
+    /TrackStartInfo	nullproc def		% promoted to sets of values
+    /TrackDict		growabledict def	% global info for one operation
+
+    /TrackDictInit { % event => -
+	/Control /modifierdown? ClassKeyboard send exch		% c? ev
+	/Meta /modifierdown? ClassKeyboard send exch		% c? m? ev
+	/Shift /modifierdown? ClassKeyboard send exch		% c? m? s? ev
+	begin XLocation YLocation end				% c? m? s? x y
+	TrackDict begin
+	    /Y0 exch def /X0 exch def
+	    /Shift exch def /Meta exch def /Control exch def
+	    /Can currentcanvas def
+	    /HasMoved? false def
+	    /lastsize [/bbox self send] def
+	end
+    } def
+
+    /eraseoverlay { % - => -
+	TrackDict /Can get setcanvas erasepage
+    } def
+
+    /TrackCoords { % event => dx dy moved?
+	TrackDict begin
+	    Can setcanvas
+	    begin
+		XLocation X0 sub YLocation Y0 sub
+	    end							% dx dy
+	    2 copy abs MoveThresh ge exch abs MoveThresh ge or	% dx dy moved?
+	    HasMoved? or /HasMoved? exch def			% dx dy
+	    Control {						% dx dy
+		1 index abs 1 index abs gt			% dx dy axis?
+		{pop 0} {exch pop 0 exch} ifelse		% dx|0 0|dy
+	    } if						% dx dy
+	    Meta {
+		SlowFactor mul exch SlowFactor mul exch
+	    } if						% dx dy
+	    HasMoved?						% dx dy moved?
+	end
+    } def
+
+    /TrackCleanUp { % - => -
+	/TrackStartInfo unpromote
+	[ /PMH /PMW /PSH /PSW ] { unpromote } forall
+	false /inhibitfocus ClassFocus send
+	null grabcursor
+    } def
+
+    /PaintTheReshape { % boolean => -
+	/setdrawable self send
+	TrackStartInfo 3 -1 roll lt {
+	    lt {/SouthEast} {/SouthWest} ifelse
+	}{
+	    lt {/NorthEast} {/NorthWest} ifelse
+	} ifelse
+	/PaintAReshape self send
+    } def
+
+    /BBoxStart { % event => -
+	gsave
+	    true /inhibitfocus ClassFocus send
+	    /beye /findcursor self send grabcursor	% event
+	    Parent createoverlay setcanvas
+	    TrackDictInit				% -
+
+	    /size self send
+	    ScaleReshape?
+	    { 2 copy .1 mul exch .1 mul exch }
+	    { /minsize self send }
+	    ifelse		    	    	    	% sw sh mx mh
+	    [ /PMH /PMW /PSH /PSW ] { exch promote } forall
+
+	    /TrackStartInfo [
+		TrackDict begin X0 Y0 end
+		/FarthestCorner self send		% ... farX farY
+		2 copy /FarthestCorner self send	% ... nearX nearY
+	    ] cvx promote
+	    true /PaintTheReshape self send
+	grestore
+    } def
+
+    % Translate the current mouse-moved event into a shape for
+    % the window using the information cached in TrackCoords
+    % and limits set by minsize and normalizesize.
+    % This sets the canvas, so do a gsave/grestore around it.
+    /TrackBox { % event => x y w h
+	TrackStartInfo 5 -1 roll		% x1 y1 x0 y0 event
+	/TrackCoords self send pop xyadd	% x1 y1 x2 y2
+	1 index 4 index sub abs			% x1 y1 x2 y2 w
+	1 index 4 index sub abs			% x1 y1 x2 y2 w h
+	PMW PMH xymax				% x1 y1 x2 y2 w h
+
+        %% Constrained resizing if ScaleReshape is true:
+	ScaleReshape? {
+	    2 copy exch PSW div
+	    exch PSH div	            % x1 y1 x2 y2 w h w/sx h/sy
+	    2 copy sub abs 0.25 le
+	    {
+		min 3 1 roll pop pop        % x1 y1 x2 y2 s
+		dup PSW mul exch	    % x1 y1 x2 y2 s*sx s
+		PSH mul			    % x1 y1 x2 y2 s*sx s*sy
+	    } {
+		pop pop	    	    	    % x1 y1 x2 y2 w h
+	    } ifelse
+	}{
+	    /normalizesize self send	    % x1 y1 x2 y2 w h
+	} ifelse
+
+	% if original w,h were negative, subtract w,h from origin:
+	3 -1 roll 4 index lt {4 -1 roll 1 index sub 4 1 roll} if
+	3 -1 roll 4 index lt {4 -1 roll 2 index sub 4 1 roll} if
+    } def
+
+    % Paint a drag/reshape box into the overlay canvas.  Uses two
+    % paths inset because non-zero linewidths do not work in the
+    % overlay canvas!
+    /BBoxPath { % x y w h => -
+	pixelsize min dup .5 mul 6 2 roll	% d d x y w h
+	insetrect 4 copy /path self send	% d x y w h
+	insetrect /path self send
+    } def
+
+    /BBoxMotion { % event => -
+	gsave
+	    /TrackBox self send			% x y w h
+	    4 copy 4 array astore
+	    dup TrackDict begin
+		lastsize arraysequal? {
+		    pop pop pop pop pop
+		}{
+		    /lastsize exch def
+		    eraseoverlay
+		    BBoxPath stroke
+		} ifelse
+	    end
+	grestore
+    } def
+
+    /BBoxStop { % event => -
+	gsave
+	    /TrackBox self send			% x y w h
+	    eraseoverlay
+	    ScaleReshape? { 	    	    	% x y w h
+		/size self send exch 4 -1 roll exch div 3 1 roll div
+		/objectrotation self send
+		90 div round cvi 2 mod 1 eq { exch } if
+		/objectscale self send exch 4 -1 roll mul 3 1 roll mul
+		/setobjectscale self send /move self send
+	    }{
+		/bbox self send
+		4 index eq exch 5 index eq and {
+		    2 index eq exch 3 index eq and {
+			pop pop pop pop	% no change
+		    }{
+			pop pop /move self send % reflected about origin
+		    } ifelse
+		    false /PaintTheReshape self send
+		}{
+		    pop pop /reshape self send  % completely changed
+		} ifelse
+	    } ifelse
+	grestore
+	/TrackCleanUp self send
+    } def
+
+    /BBoxCancel { % event => -
+	pop gsave
+	    eraseoverlay
+	    false /PaintTheReshape self send
+	grestore
+	/TrackCleanUp self send
+    } def
+
+    /InReshapeArea? { % event => bool
+	begin XLocation YLocation 1 sub end	% X Y
+	/size self send				% X Y W H
+	4 copy					% X Y W H X Y W H
+	exch ReshapeSize dup add sub exch	% X Y W H X Y W-2s H
+	ReshapeSize 0 4 2 roll			% X Y W H X Y s 0 W-2s H
+	pointinrect? {				% X Y W H
+	    pop pop pop pop false		% false
+	}{					% x y w h
+	    4 copy				% X Y W H X Y W H
+	    ReshapeSize dup add sub		% X Y W H X Y W H-2s
+	    0 ReshapeSize 4 2 roll		% X Y W H X Y 0 s W H-2s
+	    pointinrect? {			% X Y W H
+		pop pop pop pop false		% false
+	    }{					% X Y W H
+		BorderEdge dup add dup xysub	% X Y W-2b H-2b
+		BorderEdge dup 4 2 roll		% X Y b b W-2b H-2b
+		pointinrect? not		% bool
+	    } ifelse
+	} ifelse
+    } def
+
+
+    /CloseStart { % event => -
+	/CloseMotion self send
+    } def
+
+    /CloseMotion { % event => -
+	gsave /setdrawable self send
+	    InCloseArea? CloseOrPinDepressed? ne {
+		/CloseOrPinDepressed? CloseOrPinDepressed? not promote
+		CloseOrPinDepressed?		% bool
+		Close? {
+		    PaintClose			%
+		}{
+		    Pinned? xor PaintPin	%
+		} ifelse
+	    } if
+	grestore
+    } def
+
+    /CloseStop { % event => -
+	CloseOrPinDepressed? {
+	    Close? {
+		pop
+		[{false PaintClose}] /PaintWindow self send
+		self /ExecuteDefault Menu send
+	    }{
+		% Check to see if /PinFromUser actually did a togglepinned.
+		% If it didn't, we annoy the user by repainting the pin in
+		% its original state (HAHAHA!).  The purpose of this is so
+		% the programmer could override /PinFromUser to not do a
+		% togglepinned (since it is a public method), and this
+		% code ensures that it will still look okay.
+		Pinned? exch
+		/PinFromUser self send
+		Pinned? eq
+		{ gsave /setdrawable self send Pinned? PaintPin grestore } if
+	    } ifelse
+	}{pop} ifelse
+	/CloseOrPinDepressed? unpromote
+    } def
+
+    /CloseCancel { % event => -
+	pop
+	CloseOrPinDepressed?
+	/CloseOrPinDepressed? unpromote {
+	    gsave /setdrawable self send
+		Close? {false PaintClose} {Pinned? PaintPin} ifelse
+	    grestore
+	} if
+    } def
+
+    /InCloseArea? { % event => bool
+	begin XLocation YLocation end		% X Y
+	CloseRect pointinrect?			% bool
+    } def
+
+    /MoveThresh		3	def
+    /WindowTracking?	false	def	% true if handling current track event
+
+    /HandleSingleClick { % event => -
+	/SelectFromUser self send
+    } def
+
+    /HandleDoubleClick { % event => -
+	Reshape? {
+	    /ZoomFromUser self send
+	}{
+	    pop
+	} ifelse
+    } def
+
+    /WatchMotion /Local def
+
+    % Private
+    %	Set window's /Cursor depending on whether the event occurred
+    %	within the resize corners or not.  (If the window even has
+    %	resize corners...)
+    %
+    %	This is only a separate method because it is used by both
+    %	the /EnterEvent and /MouseDragged cases in /HandleMotion.
+    %
+    %	event  =>  -
+    /?SetResizeCursor {
+	/opened? self send Reshape? and {	%  ev
+	    gsave /setdrawable self send	%  ev
+	    dup /InReshapeArea? self send	%  ev bool
+	    grestore				%  ev bool
+	    not 1 index /KeyState get {		%  ev bool item
+		%   Don't set the bull's-eye if a mouse button
+		%   is already down.
+		{
+		    /LeftMouseButton
+		    /MiddleMouseButton
+		    /RightMouseButton	{  true    }
+		    
+		    /Default		{  false    }
+		} case	    	    	    	%  ev bool bool'
+		
+		or				%  ev bool''
+	    } forall				%  ev bool
+	    
+	    {					%  ev
+		/Cursor null def		%  ev
+	    } {					%  ev
+		Cursor null eq {		%  ev
+		    /Cursor /beye /findcursor self send def
+		} if				%  ev
+	    } ifelse				%  ev
+	} if					%  ev
+    } def
+
+    % override
+    %	Look at all mouse motion, or enter/exit events to see
+    %	whether we need to to switch to/from the bulls-eye cursor
+    %	used for the resize corners.
+    %
+    %	event  =>  -
+    /HandleMotion { % event => -
+	dup /Name get {	    	    	    	    	%  ev
+	    /MouseDragged {   %  ev  =>  ev    	    	%  ev
+		/?SetResizeCursor self send		%  ev
+	    }						%  ev
+	    
+	    /EnterEvent {   %  ev  =>  ev    	    	%  ev
+		/?SetResizeCursor self send		%  ev
+
+		%   If the colormap isn't locked, and we are in Color-
+		%   Follows-Pointer mode, install this window's colormap
+		%   
+%%		ColorLocked not  ColorFocusMode /FollowPointer eq  and {
+		    Colormap installcolormap
+%%		} if
+	    }						%  ev
+	    
+	    /ExitEvent {    %  ev  =>  ev    	    	%  ev
+		/Cursor null def			%  ev
+	    }						%  ev
+	} case						%  ev
+
+	pop						%  -
+    } def
+
+    /ConstrainedToRegion?	true def
+
+    /TrackStart { % event => false | [/label...] true | /name true
+	gsave /setdrawable self send
+	    dup /TrackStart super send		% ev <trackarg> bool
+	    {					% ev trackarg
+		exch pop true			% trackarg true
+	    }{					% ev
+		/WindowTracking? true promote
+		dup /Name get PointButton eq {
+		    dup InReshapeArea? Reshape? and /opened? self send and {
+			/BBoxStart /BBoxMotion /BBoxStop /BBoxCancel
+		    }{
+			dup InCloseArea? Close? Pin? or and {
+			    /CloseStart /CloseMotion /CloseStop /CloseCancel
+			}{
+			    /ClickCount TrackService send 1 gt {
+				/NullNotifyProc /NullNotifyProc
+				/HandleDoubleClick /NullNotifyProc
+			    }{
+				/MoveStart /MoveMotion /MoveStop /MoveCancel
+			    } ifelse
+			} ifelse
+		    } ifelse
+		}{
+		    /NullNotifyProc /NullNotifyProc
+		    /HandleSingleClick /NullNotifyProc
+		} ifelse
+		TrackDict begin
+		    /Cancel exch def
+		    /Stop exch def /Motion exch def
+		end
+		% execute the /Start procedure
+		[ 3 1 roll self] /sendmanager eventmgr send
+		[/TrackStop /TrackMotion /TrackShift] true
+	    } ifelse
+	grestore
+    } def
+
+    /TrackMotion { % event => -
+	WindowTracking? {
+	    [exch TrackDict /Motion get self] /sendmanager eventmgr send
+	}{
+	    /TrackMotion super send
+	} ifelse
+    } def
+
+    /TrackShift { % event => -
+	WindowTracking? {
+	    dup /Name get exch					% name ev
+	    dup /Action get /DownTransition eq {true}{		% name ev
+		1 index /modifierdown? ClassKeyboard send
+	    } ifelse						% name ev bool
+	    exch TrackDict 4 2 roll put				% ev
+	    TrackDict /Motion get self send			% -
+	}{
+	    /TrackShift super send
+	} ifelse
+    } def
+
+    /TrackStop { % event => -
+	WindowTracking? {
+	    [exch /_TrackStop self] /sendmanager eventmgr send
+	}{
+	    /TrackStop super send
+	} ifelse
+    } def
+
+    /_TrackStop { % event => -
+	WindowTracking? {
+	    TrackDict /Stop get self send
+	    TrackDict cleanoutdict
+	    /WindowTracking? unpromote
+	}{pop} ifelse
+    } def
+
+    /TrackCancel { % event => -
+	WindowTracking? {
+	    [exch /_TrackCancel self] /sendmanager eventmgr send
+	}{
+	    /TrackCancel super send
+	} ifelse
+    } def
+
+    /_TrackCancel { % event => -
+	WindowTracking? {
+	    TrackDict /Cancel get self send
+	    TrackDict cleanoutdict
+	    /WindowTracking? unpromote
+	}{pop} ifelse
+    } def
+
+%=====================================================================%
+
+    /GeometryCanvas {
+	/GeometryCanvas /framebufferof self send send
+    } def
+
+    /MoveSelected? false def
+
+    /MoveStart { % event => -
+
+	true /inhibitfocus ClassFocus send
+	/basic /findcursor self send grabcursor
+	/MoveSelected? SelectedWindows self known store
+	gsave
+	    Parent {
+		dup /Parent get
+		dup globalroot eq {
+		    pop exit
+		}{
+		    exch pop
+		} ifelse
+	    } loop
+	    createoverlay setcanvas		% event
+	    TrackDictInit			% -
+	    MoveSelected? {
+		SelectedWindows { pop		% win
+		    /MoveStartSub exch send
+		} forall
+	    }{
+		/MoveStartSub self send
+	    } ifelse
+	grestore
+    } def
+
+    /MoveStartSub { % event => -
+	/TrackStartInfo [/location self send] cvx promote
+    } def
+
+
+
+    % private
+    % 	This method is called to handle mouse motion events when dragging
+    %	a window (or icon)
+    %
+    %	event  =>  -
+    /MoveMotion { % event => -
+	gsave		%++%
+	    /NormalizePosition self send    	    	    %  event
+	    dup /TrackCoords self send {    	    	    %  dx dy
+		eraseoverlay	     	    	    	    %  dx dy
+		MoveSelected? {				    %  dx dy
+		    SelectedWindows {			    %  dx dy win win
+			pop				    %  dx dy win
+			2 index 2 index			    %  dx dy w dx dy
+			/MoveMotionSub 4 -1 roll send	    %  dx dy
+		    } forall				    %  dx dy
+		    pop pop				    %  -
+		}{					    %  dx dy
+		    /MoveMotionSub self send		    %  -
+		} ifelse				    %  -
+		stroke					    %  -
+	    }{						    %  dx dy
+		% no motion yet
+		pop pop	    	    	    	    	    %  -
+	    } ifelse					    %  -
+
+	    ShowMoveGeometry? { ShowGeometry } { pop } ifelse
+	grestore    	%--%
+    } def
+
+    /ShowGeometry { % event => -
+	% REMIND: Should this have a /NormalizePosition?
+	/TrackCoords self send pop			% x y
+	TrackStartInfo xyadd				% x y
+	/ConstrainMotion self send			% x y
+	/size self send exch pop add 2 add		% x y
+	/setvalue GeometryCanvas send			% -
+    } def
+
+    /MoveMotionSub { % dx dy => -
+	TrackStartInfo xyadd
+	/ConstrainMotion self send
+	TrackDict /Shift get DragFrame? xor {
+	    /size self send BBoxPath
+	}{
+	    /DoMove self send
+	} ifelse
+    } def
+
+    % private
+    % 	This method is called when the mouse button is released after
+    %	moving a window.
+    %
+    %	event  =>  -
+    /MoveStop { % event => -
+	gsave	    %++%
+	    /NormalizePosition self send    	    	% event
+	    dup /TrackCoords self send {		% event dx dy
+		eraseoverlay
+		MoveSelected? {
+		    SelectedWindows { pop		% event dx dy win
+			2 index 2 index			% event dx dy win dx dy
+			/MoveStopSub 4 -1 roll send	% event dx dy
+		    } forall				% event dx dy
+		    pop pop				%
+		}{					% event dx dy
+		    /MoveStopSub self send		%
+		} ifelse				% event
+		pop
+	    }{						% event dx dy
+		pop pop
+		/HandleSingleClick self send
+	    } ifelse
+	grestore    %--%
+	
+	/TrackCleanUp self send
+	ShowMoveGeometry? { /unmap GeometryCanvas send } if
+    } def
+
+    /MoveStopSub { % dx dy => -
+	TrackStartInfo xyadd
+	/ConstrainMotion self send
+	/DoMove self send
+    } def
+
+    /MoveCancel { % event => -
+	pop
+	gsave
+	    eraseoverlay TrackDict /HasMoved? get {
+		MoveSelected? {
+		    SelectedWindows { pop
+			/MoveCancelSub exch send
+		    } forall
+		}{
+		    /MoveCancelSub self send
+		} ifelse
+	    } if
+	grestore
+	/TrackCleanUp self send
+	ShowMoveGeometry? { /unmap GeometryCanvas send } if
+    } def
+
+    /MoveCancelSub {  %	- => -
+        TrackStartInfo /DoMove self send
+    } def
+
+    /DoMove { % x y => -
+	currentcanvas gsave setcanvas /move self send grestore
+    } def
+
+
+    % private
+    % 	Possibly modify the coordinates to impose the hysterisis at
+    % 	the edge of the screen.
+    %
+    % 	x  y  =>  x  y
+    /ConstrainMotion {	%   x  y  =>  x  y
+	10 dict begin % tempdict
+	    /bbox Parent send rect2points
+	    /Top exch def /Right exch def /Bottom exch def /Left exch def
+	    /size self send /h exch def /w exch def
+	    dup Bottom lt {
+		Bottom 1 index sub EdgeBump le {
+		    pop Bottom
+		}{
+		    Bottom h sub EdgeBump add max
+		} ifelse
+	    }{
+		dup h add Top gt {
+		    dup h add Top sub EdgeBump lt {
+			pop Top h sub
+		    }{
+			Top EdgeBump sub min
+		    } ifelse
+		} if
+	    } ifelse
+	    exch
+	    dup Left lt {
+		Left 1 index sub EdgeBump le {
+		    pop Left
+		}{
+		    Left w sub EdgeBump add max
+		} ifelse
+	    }{
+		dup w add Right gt {
+		    dup w add Right sub EdgeBump lt {
+			pop Right w sub
+		    }{
+			Right EdgeBump sub min
+		    } ifelse
+		} if
+	    } ifelse
+	    exch
+	end % tempdict
+    } def
+
+
+    % SubClasser
+    % 	Adjust the position in the given event to account for any special
+    %	constraints on window position.  (E.g. icon grid )
+    %
+    %	event  =>  event
+    /NormalizePosition  nullproc  def	%   event  =>  event
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+    /HandleFront { % event => -
+	/Action get {
+	    /Back {false}
+	    /Front {true}
+	    /Toggle
+	    /Default {Obscured?}
+	} case
+	{
+	    /totop self send
+	}{
+	    /tobottom self send
+	} ifelse
+    } def
+
+    /HandleOpen { % event => -
+	dup /Action get {
+	    /Close {pop /close self send}
+	    /Open {pop /open self send}
+	    /Toggle
+	    /Default {/CloseFromUser self send}
+	} case
+    } def
+
+% Notify Procs:
+
+    % REMIND: Simplify!
+    %
+    % These are the procs called by the controls and menu items corresponding
+    % to various window attributes.  Each proc will be called with either
+    % a control or a menu instance or an event on the stack.  An event is
+    % passed in if the window itself is the "control".  This is done so that
+    % error handling can find a location to "zoom" the notifier.
+    % Removed from TNT1.0 set:
+    %	/ApplyNotify /ResetNotify /OpenNotify /UnZoomNotify /ReshapeNotify
+
+    /CloseFromUser { % ctl => -
+	pop /toggleopened self send
+    } def
+
+    /ZoomFromUser { % ctl => -
+	pop /togglezoomed self send
+    } def
+
+    /PinFromUser { % ctl => -
+	pop /togglepinned self send
+    } def
+
+    /RefreshFromUser { % ctl => -
+	% Note: damage used so that will work with non-TNT canvases
+	pop /damageall self send
+    } def
+
+    /BackFromUser { % ctl => -
+	pop /tobottom self send
+    } def
+
+    /SelectFromUser { % ctl => -
+	/Name get PointButton eq {
+	    /ClearSelected self send
+	    /totop self send
+	    true /SetSelected self send
+	}{
+	    Selected? not /SetSelected self send
+	} ifelse
+    } def
+
+    /QuitFromUser { % ctl => -
+	pop EventMgr /destroy self send /destroy exch send
+    } def
+
+    /PropsFromUser { % ctl => -
+	pop PropsPopup null eq
+	{ 
+	    /PropsPopup null /framebufferof self send
+	    /new ClassPropsPopup send promote
+	    PropsPopup /addsubwindow self send
+	    /place PropsPopup send
+	} if
+	currentcursorlocation
+	/size PropsPopup send 2 div exch 2 div exch xyadd
+	/size /framebufferof self send send xymin
+	/size PropsPopup send xysub 0 0 xymax
+	/move PropsPopup send /open PropsPopup send
+    } def
+
+    /OwnerFromUser { % ctl => -
+	pop /totop RootWindow send
+	/flashwindow RootWindow send
+    } def
+
+    /DismissFromUser { % ctl => -
+	pop /close self send
+    } def
+
+    /DismissAllFromUser { % ctl => -
+	/SubWindows SuperWindow send
+	dup length 0 eq {
+	    pop
+	    /DismissFromUser self send
+	}{
+	    { % ctl subwin
+		dup /Mapped get {
+		    1 index /DismissFromUser 3 -1 roll send
+		}{pop} ifelse
+	    } forall					% ctl
+	    pop
+	} ifelse
+    } def
+
+
+    % Retrieve the No Help notice for this window, creating if necessary.
+    %
+    /nohelp { % - => notice
+	NoHelp null eq {
+	    null /framebufferof self send
+	    /new ClassNoHelpNotice send
+	    /NoHelp 1 index promote		% notice
+	}{
+	    NoHelp
+	} ifelse
+    } def
+
+    % Scale GraphicFont to match size of Window
+    % REMIND: This method duplicates with ClassTextField.
+    % i18nl4
+    /ScaleGraphicFont { % - => -
+	/GraphicFont unpromote
+	LabelFont fontscale GraphicFont fontscale ne {
+	    null LabelFont fontscale null GraphicFont modifyfont
+	    /GraphicFont exch promote
+	} if
+    } def
+
+    % OVERRIDE-to give help on close box, pushpin, reshape corners
+    %
+    /helpkeyword  { % event => string
+	gsave /setdrawable self send
+	dup InReshapeArea? {			% event
+	    pop
+	    /opened? self send
+	    Reshape? and {(tnt.info:ResizeCorner)} {HelpKeyword} ifelse
+	}{					% event
+	    InCloseArea? {
+		Close? {
+		    (tnt.info:CloseButton)
+		}{
+		    Pin? {
+			(tnt.info:PushPin)
+		    }{
+			HelpKeyword
+		    } ifelse
+		} ifelse
+	    }{
+		HelpKeyword
+	    } ifelse
+	} ifelse
+	grestore
+	dup nullstring eq
+	/opened? self send not and {
+	    pop
+	    (tnt.info:Icon)
+	} if
+    } def
+
+    % When locale changes, unpromote all the cached values:
+    /LocaleChanged {
+	/LocaleChanged super send
+	/Menu unpromote
+    } def
+
+IncludeDemos? {
+    /demo { % - => window instance
+	/demo ClassBaseWindow send
+    } def
+} if
+
+classend def	    %-%	    ClassWindow
+
+ClassWindow /addclient DefaultsService send
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% ClassBaseWindow
+
+/ClassBaseWindow ClassWindow
+dictbegin
+    /Opened?		true def
+dictend
+classbegin
+    /Close?		{Opened?} def
+    /Footer?		{Opened?} def
+    /Label?		{Opened?} def
+    /Pin?		false def
+%    /Reshape?		{Opened?} def
+    /Reshape?		true def
+    /BorderStroke	{Selected? {3} {Opened? {2} {0} ifelse} ifelse} def
+
+    /OldParentMatrix /Matrix framebuffer send def
+
+    /IconFont           {BeginLocale locale_IconFont EndLocale} def
+    /IconLabelY		4 def
+    /IconLabel		null def
+    /IconClientXY	{0 0} def
+    /IconClientSize	{64 64} def
+    /IconImage {
+	/size eq {64 64}{
+
+	%% Extra special non-compliant but scalable default icon image:
+	gsave
+	currentpoint 16 add exch 31 add exch xyforcepixel translate
+	1 -1 moveto 21 19 lineto
+	-2 42 lineto -22 22 lineto
+	closepath gsave 1.0 setgray fill grestore stroke
+	-1 3 moveto 17 21 lineto
+	-1 39 lineto -19 21 lineto
+	.5 setgray fill
+	-2 37 moveto -12 27 lineto
+	-12 18 lineto -2 28 lineto
+	.63 setgray fill
+	0.0 setgray
+	0 2 moveto
+	18 20 lineto -1 39 lineto -19 21 lineto stroke
+	1.0 setgray 9 12 moveto -11 32 lineto stroke
+	0.0 setgray 8 12 moveto -10 30 lineto stroke
+	1.0 setgray
+	-11 12 moveto 8 31 lineto stroke
+	-10 12 moveto 8.4 30.4 lineto stroke
+	0.0 setgray
+	-10.4 10.6 moveto 9.4 30.4 lineto stroke
+	grestore
+
+	%% Boring old compatable icon image:
+%        gsave
+%	    currentpoint translate
+%	    1 setgray
+%	    % The icon below was reformatted from the output of IconEditor.
+%	    <
+%	    0000000000000000 0000000000000000 0000000000000000 0000000000000000
+%	    0000000200000000 0000000700000000 0000000F80000000 0000001FC0000000
+%	    0000003FE0000000 0000007FF0000000 000000FFF8000000 000001FFFC000000
+%	    000003FFFE000000 000007FFFF000000 00000FFFFF800000 00001FFFFFC00000
+%	    00003FFFFFE00000 00007FFFFFF00000 0000FFFFFFF80000 0001FFFFFFFC0000
+%	    0003FFFFFFFE0000 0007FFFFFFFF0000 000FFFFFFFFF8000 001FFFFFFFFFE000
+%	    001FFFFFFFFFF000 000FFFFFFFFFF800 0007FFFFFFFFF000 0003FFFFFFFFE000
+%	    0001FFFFFFFFC000 0000FFFFFFFF8000 00007FFFFFFF0000 00003FFFFFFE0000
+%	    00001FFFFFFC0000 00000FFFFFF80000 000007FFFFF00000 000003FFFFE00000
+%	    000001FFFFC00000 000000FFFF800000 0000007FFF000000 0000003FFE000000
+%	    0000001FFC000000 0000000FF8000000 00000007F0000000 00000003E0000000
+%	    00000003C0000000 0000000180000000 0000000000000000 0000000000000000
+%	    0000000000000000 0000000000000000 0000000000000000 0000000000000000
+%	    0000000000000000 0000000000000000 0000000000000000 0000000000000000
+%	    0000000000000000 0000000000000000 0000000000000000 0000000000000000
+%	    0000000000000000 0000000000000000 0000000000000000 0000000000000000
+%	    > dup
+%	    length 8 mul sqrt dup	% data w h
+%	    2 copy scale		% data w h
+%	    true []			% data w h true []
+%	    5 -1 roll			% w h false [] data
+%	    imagemask
+%
+%	    0 setgray
+%	    <
+%	    0000000000000000 0000000000000000 0000000000000000 0000000000000000
+%	    0000000200000000 0000000500000000 0000000880000000 0000001240000000
+%	    0000002720000000 0000004F90000000 0000009DC8000000 0000013AE4000000
+%	    0000027572000000 000004E8B9000000 000009D55C800000 000010A229C00000
+%	    0000265553200000 00004F28A7900000 00009D954DC80000 00013ACA9AE40000
+%	    0002756535720000 0004E8B26AB90000 0009D558D55C8000 0013A229AAAE6000
+%	    0019555355549000 000CA8A72AA91800 0006554D95523000 00032A9ACAA46000
+%	    000195356548C000 0000CA6AB2918000 000064D559230000 000031AAAC460000
+%	    00001B55548C0000 00000EAAA9180000 0000065552300000 0000032AA4600000
+%	    0000019548C00000 000000CA91800000 0000006523000000 0000003246000000
+%	    000000188C000000 0000000D18000000 0000000630000000 0000000260000000
+%	    00000003C0000000 0000000180000000 0000000000000000 0000000000000000
+%	    0000000000000000 0000000000000000 0000000000000000 0000000000000000
+%	    0000000000000000 0000000000000000 0000000000000000 0000000000000000
+%	    0000000000000000 0000000000000000 0000000000000000 0000000000000000
+%	    0000000000000000 0000000000000000 0000000000000000 0000000000000000
+%	    > dup
+%	    length 8 mul sqrt dup	% data w h
+%	    true []			% data w h true []
+%	    5 -1 roll			% w h false [] data
+%	    imagemask
+%
+%	    grestore
+	} ifelse
+    } def
+
+    /ClientCommandArgs	nullstring def
+
+    /NewInit { % - => -
+	/tnt_ParsedArgs where {
+	    tnt_ParsedArgs /ArgsDataDict exch promote
+	    /tnt_ParsedArgs undef
+	} if
+	/NewInit super send
+	/OldParentMatrix /Matrix Parent send def
+    } def
+
+    %
+    % Command Line Argument Parsing:
+    %
+    /ArgsDataDict   nulldict def
+    /ClientArgs	    [/Size /Font /FG /BG] def
+
+    /ArgsExecDict 20 dict dup begin
+	% The first few are only ever called when a client is added
+	% to the window.
+
+	/FG { % color => -
+	    {BackgroundColor /setcolors self send}
+	    /Center /client self send pop send
+	} def
+	/BG { % color => -
+	    {ForegroundColor exch /setcolors self send}
+	    /Center /client self send pop send
+	} def
+	/Font { % font => -
+	    /settextfont /Center /client self send pop send
+	} def
+	/Size { % [w h] => -
+	    {
+		/preferredsize exch [ exch aload pop	% w h
+		/minsize self send xymax
+		/TransformSize cvx
+		] cvx promote
+	    } /Center /client self send pop send
+	} def
+
+	% These operate on the window itself.
+	%
+	/Scale { % scale => -
+	    12 div dup /setobjectscale self send
+	} def
+	/Label { % label => -
+	    /setlabel self send
+	} def
+	/IconLabel { % label => -
+	    /seticonlabel self send
+	} def
+	/IconFont { % font => -
+	    /IconFont exch promote
+	} def
+	/IconPosition { % [x y] => -
+	    /IconXY exch dup aload pop
+	    /size Parent send exch pop exch sub
+	    70 sub % assumme this height...
+	    3 -1 roll astore cvx promote
+	} def
+	/Iconic { % bool => -
+	    {/close self send} {/open self send} ifelse
+	} def
+	/IconImage { % icon_string => -
+	    /seticonimage self send
+	} def
+
+    end def % ArgsExecDict
+
+    /ExecuteCommandLineArg { % name => -
+	ArgsDataDict 1 index 2 copy known {	% name dict name
+	    get ArgsExecDict 3 -1 roll get exec
+	}{
+	    pop pop pop
+	} ifelse
+    } def
+
+    /SaveYourselfHandler { % - => -
+	/X11 3 0 findpackage beginpackage
+	    self /WM_COMMAND
+		(% %) [/windowargs self send /clientargs self send exec]
+		sprintf
+		/STRING false XInternAtom 8 xsetproperty
+	endpackage
+    } def
+
+    /windowargs { % - => string
+    gsave
+	Parent setcanvas
+
+	ArgsDataDict /Command (echo) ?get % REMIND: Temp!
+
+	Opened? not {( -Wi) append} if
+
+	Opened? {/bbox self send}{BaseWindowBBox} ifelse TopLeftBBox pop pop
+	cvi exch cvi ( -Wp % %) sprintf append
+
+	/Center client {
+	    /size exch send cvi exch cvi ( -Ws % %) sprintf append
+	} if
+
+	Opened? not {
+	    /bbox self send TopLeftBBox pop pop
+	    cvi exch cvi ( -WP % %) sprintf append
+	}{
+	    /IconXY promoted? {
+		IconXY FullIconSize TopLeftBBox pop pop
+		cvi exch cvi ( -WP % %) sprintf append
+	    } if
+	} ifelse
+
+	ArgsDataDict /FG known {
+	    ( -Wf % % %) [
+		ArgsDataDict /FG get colorrgb 3 {255 mul cvi 3 1 roll} repeat
+	    ] sprintf append
+	} if
+	ArgsDataDict /BG known {
+	    ( -Wb % % %) [
+		ArgsDataDict /BG get colorrgb 3 {255 mul cvi 3 1 roll} repeat
+	    ] sprintf append
+	} if
+	ArgsDataDict /Scale known {
+	    ( -Wx %) [ArgsDataDict /Scale get 12 div] sprintf append
+	} if
+	ArgsDataDict /Label known {
+	    ArgsDataDict /Label get ( -Wl "%") sprintf append
+	} if
+	ArgsDataDict /IconImageFile known {
+	    ArgsDataDict /IconImageFile get ( -WI %) sprintf append
+	} if
+	ArgsDataDict /IconLabel known {
+	    ArgsDataDict /IconLabel get ( -WL "%") sprintf append
+	} if
+	ArgsDataDict /Font known {
+	    ArgsDataDict /Font get dup fontscale cvi exch /FontName get
+	    ( -Wt %-%) sprintf append
+	} if
+	ArgsDataDict /IconFont known {
+	    ArgsDataDict /IconFont get dup fontscale cvi exch /FontName get
+	    ( -WT %-%) sprintf append
+	} if
+
+    grestore
+    } def
+
+    /TopLeftBBox { % x y w h => x' y' w' h'
+	% fw, fh = framebuffer width and height
+	% x, w, and h are always unchanged
+	% y' = fh - (y + h) no matter which way we are going
+	/size Parent send
+	exch pop				% x y w h fh
+	4 -1 roll 2 index			% x w h fh y h
+	add sub 3 1 roll			% x y' w h
+    } def
+
+    /setclientargs { % string|proc => -
+	/ClientCommandArgs exch def
+    } def
+    /clientargs { % - => string|proc
+	/ClientCommandArgs load
+    } def
+
+    /XWMprotocols { % - => str
+	4 string dup 0 /WM_SAVE_YOURSELF false XInternAtom putcard32
+    } def
+    /XWMClientMachine { % - => str
+	OriginatingHost
+	{ getnamefromaddr } stopped pop
+    } def
+    /SetX11Properties {	% - => -
+	/SetX11Properties super send
+	self /WM_CLIENT_MACHINE /XWMClientMachine self send
+	    /STRING false XInternAtom 8 xsetproperty
+	/ArgsDataDict promoted? {
+	    self /WM_PROTOCOLS /XWMprotocols self send
+		/ATOM false XInternAtom 32 xsetproperty
+	} if
+    } def
+
+
+    % SubClasser
+    % 	Adjust the position in the given event to account for any
+    %	special constraints on window position.  (E.g. icon grid )
+    %
+    %	event  =>  event
+    /NormalizePosition {    %   event  =>  event
+	SnapToGrid?  /opened? self send not  and {    	    %  event
+	    gsave					    %  event
+	    framebuffer setcanvas  	    	    	    %  event
+
+	    dup begin
+		/XLocation  %++%			    %  ev /XL
+		    XLocation IconGridSize div		    %  ev /XL X
+		    0.5 add				    %  ev /XL X'
+		    cvi IconGridSize mul		    %  ev /XL x'
+		def	    	%--%
+
+		/YLocation  %++%			    %  ev /YL
+		    YLocation IconGridSize div		    %  ev /YL Y
+		    0.5 add				    %  ev /YL Y'
+		    cvi IconGridSize mul		    %  ev /YL y'
+		def	    	%--%
+	    end
+	    grestore					    %  event
+	} if						    %  event
+    } def
+
+
+    /place { % - => -
+	[/Scale /Label /IconImage /IconLabel /IconFont /IconPosition] {
+	    ExecuteCommandLineArg
+	} forall
+
+	ArgsDataDict /Position 2 copy known {	    % D /P
+	    gsave	    %++%
+		Parent setcanvas
+		growabledict begin
+		    /NextPlace? false def
+		    get aload pop
+		    /size Parent send exch pop exch sub
+		    /Y exch def /X exch def
+
+		    /Resize? true def
+		    /preferredsize self send
+		    /H exch def /W exch def
+		    currentdict
+		end /PlaceAux self send
+	    grestore	    %--%
+	}{
+	    pop pop
+	    /place super send
+	} ifelse
+
+	/Iconic ExecuteCommandLineArg
+    } def
+
+    /addclient { % name client => -
+	2 copy /addclient super send
+	null ne exch /Center eq and {	    % -
+	    ClientArgs {
+		ExecuteCommandLineArg
+	    } forall
+	} if
+    } def
+
+    /IconSize { % - => w h
+%	/Icon /client self send {
+%	    /size exch send
+%	}{
+	    /IconImage load DisplayItemSize
+	    dup 0 eq {
+		pop pop IconClientSize
+	    } if
+%	} ifelse
+	IconClientXY 2 mul exch 2 mul exch xyadd
+    } def
+
+    /FullIconSize { % - => w h
+	/IconSize self send 6 6 xyadd
+    } def
+
+
+    % Class Method
+    %	Check the defaults database to see if there are any entries of
+    %	interest to us...
+    %
+    %	-  =>  -
+    /HandleDefaults { % -  =>  -
+	/OpenWindows.IconFont /tnt.iconfont
+	/font /getvalue DefaultsService send {
+	    /IconFont exch store
+	} if
+
+	/OpenWindows.IconLocation /tnt.iconlocation
+	/lcname /getvalue DefaultsService send {
+	    IconNumToGridCell 1 index known {
+		/IconPlacement exch store
+	    }{
+		pop
+	    } ifelse
+	} if
+    } def
+
+    /IconPlacement	/bottom def
+    /IconGridMinHeight	76 def
+    /IconGridMinWidth	76 def
+
+    /GetIconBBox { % can => x y w h true || false
+	dup /IconXY known {
+	    begin IconXY FullIconSize end true
+	}{	% guess if canvas itself is an icon:
+	    false getbbox		% x y w h
+	    2 copy
+	    dup 100 le exch 25 gt and exch
+	    dup 100 le exch 25 gt and and {
+		true
+	    }{
+		pop pop pop pop false
+	    } ifelse
+	} ifelse
+    } def
+
+    /GetIconGrid { % canvas => YCells Dy XCells Dx
+	false getbbox 4 2 roll pop pop exch		% h w
+	dup IconGridMinWidth div cvi exch 1 index div	% h XCells Dx
+	3 -1 roll					% XCells Dx w
+	dup IconGridMinHeight div cvi exch 1 index div	% XCells Dx YCells Dy
+    } def
+
+    /IconNumToGridCell dictbegin % num => iX iY
+	/bottom {dup XCells mod exch XCells idiv} def
+	/top	{dup XCells mod exch XCells idiv YCells 1 sub exch sub} def
+	/left	{dup YCells idiv exch YCells mod YCells 1 sub exch sub} def
+	/right	{dup YCells idiv XCells 1 sub exch sub
+		 exch YCells mod YCells 1 sub exch sub} def
+    dictend def
+
+    /IconGridXYAdjust dictbegin % x y Dw Dh => x' y'
+	/bottom {pop pop} def
+	/top	{exch pop 0 exch xyadd} def
+	/left	//top def
+	/right	{xyadd} def
+    dictend def
+
+    /IconXY { % - => x y
+	dictbegin
+	    % Get the icon grid for this framebuffer (canvas parent).
+	    Parent GetIconGrid				% YCells Dy XCells Dx
+		/CellDeltaY exch def /YCells exch def
+		/CellDeltaX exch def /XCells exch def
+
+	    % Now calculate cell occupancy.  This is done by defining into
+	    % the current dict an integer which has two halves:
+	    %		xxyy
+	    % where xx is the x cell value: 0->XCells-1
+	    % and   yy is the y cell value: 0->YCells-1
+	    /children Parent send {			% can
+		GetIconBBox {				% x y w h
+		    2 index add exch 3 index add exch	% x y x1 y1
+		    3 index 1 index 3 index 5 index	% x y x1 y1 x y1 x1 y
+		    4 {
+			CellDeltaY div cvi exch
+			CellDeltaX div cvi 100 mul add
+			dup def
+		    } repeat
+		} if
+	    } forall					% -
+
+	    % Now look for the first free cell by calculating xxyy ints
+	    % in the correct order, stopping at the first "empty" value,
+	    % i.e. a xxyy value not known in the current dict.
+	    /CellNumToCellLoc IconNumToGridCell IconPlacement get def
+	    0 1 XCells YCells mul 1 sub {
+		CellNumToCellLoc /YCell exch def /XCell exch def
+		currentdict XCell 100 mul YCell add known not {exit} if
+	    } for
+	    XCell CellDeltaX mul YCell CellDeltaY mul		% x y
+	    CellDeltaX CellDeltaY /FullIconSize self send xysub	% x y Dw Dh
+	    IconGridXYAdjust IconPlacement get exec		% x' y'
+	end
+    } def
+
+    /PaintIcon { % - => -
+	3 3 translate
+	PaintIconBackground
+%	/Icon /client self send {pop}{
+	    PaintIconImage
+	    PaintIconLabel
+%	} ifelse
+	PaintIconBorder
+    } def
+
+    /PaintIconBackground { % - => -
+	3D? {/BackgroundColor Parent send} {/BackgroundColor self send} ifelse
+	/FillCanvas self send
+    } def
+
+    /PaintIconBorder { % - => -
+	Selected? {PaintBorder} if
+    } def
+
+    /PaintIconImage { % - => -
+	/IconImage load dup null eq {pop}{
+	    ForegroundColor setcolor IconFont setfont
+	    IconClientXY moveto
+	    DisplayItemPaint
+	} ifelse
+    } def
+
+    /PaintIconLabel { % - => -
+	/iconlabel self send dup null eq {pop}{
+	    ForegroundColor setcolor IconFont setfont
+	    FullIconSize pop % dspitm w
+	    1 index DisplayItemSize pop sub
+	    6 sub 2 div 4 max			% dspitm x
+	    IconLabelY				% dspitm x y
+	    moveto DisplayItemPaint
+	} ifelse
+    } def
+
+% Shared basewindow/iconwindow menu:
+
+    /WindowMenus growabledict def
+
+    /MakeWindowMenu { % - => menu
+	/Grid /framebufferof self send /new ClassMenu send
+	{   % C-locale text:  notifier key:	help key:
+	    { (Close)	    /CloseFromUser   (tnt.info:baseWindowMenuClose)   }
+	    { (Full Size)   /ZoomFromUser    (tnt.info:baseWindowMenuFull)    }
+	    { (Properties)  /PropsFromUser   null			      }
+	    { (Back)	    /BackFromUser    (tnt.info:baseWindowMenuBack)    }
+	    { (Refresh)	    /RefreshFromUser (tnt.info:baseWindowMenuRefresh) }
+	    { (Quit)	    /QuitFromUser    (tnt.info:baseWindowMenuQuit)    }
+	}{/sendtarget 2 index send} null
+	(Window) dup /GetLocalizedStrings self send dup 7 1 roll
+	% sdict menu {data} notifier helpstr title sdict
+	/buildTNTmenu 6 index send			% sdict menu
+%	2 /Inactive /setvisualstate 3 index send	% sdict menu
+
+	exch begin [					% menu
+	    [ 0 1 currentdict	(Open)  dup ?get
+				(tnt.info:baseWindowMenuOpen)
+		  currentdict	(Close) dup ?get
+				(tnt.info:baseWindowMenuClose)
+	    ]
+	    [ 1 0 currentdict	(Full Size)	dup ?get
+				(tnt.info:baseWindowMenuFull)
+		  currentdict	(Restore Size)	dup ?get
+				(tnt.info:baseWindowMenuRestore)
+	    ]
+	    [ 1 /Active ]
+	    [ /Label 1 null currentdict (Window) dup ?get ]
+	] end						% menu [statedata]
+	/setmenustatedata 2 index send			% menu
+    } def
+
+    /MenuInit { % invoker pos event menu => invoker' pos' event' menu'
+	Close? {
+	    gsave /setdrawable self send
+		1 index InCloseArea? {
+		    3 -1 roll pop /NorthWest 3 1 roll
+		    1 index begin
+%% OLScaling: Had to change to use /Coordinates because of a bug in the 
+%% NeWS server; otherwise it doesn't work correctly at 90 degrees rotation.
+			CloseRect pop pop 2 array astore
+			/Coordinates exch def
+		    end
+		    false
+		}{true} ifelse
+	    grestore
+	}{true} ifelse
+	Reshape? {/Active} {/Inactive} ifelse
+	/zoomed? self send
+	/opened? self send
+	/checkmenustate 5 index send
+    } def
+
+% Painting/Fixing:
+
+    /Paint { % - => -
+	Opened? {
+	    /Paint super send
+	}{
+	    /PaintIcon self send
+	} ifelse
+    } def
+
+    /PaintSelected { % - => -
+	Opened? {
+	    /PaintSelected super send
+	}{
+	    Selected? {
+		/PaintIconBorder self send
+	    }{
+		/SetSelectionRepaintingClip self send
+		/PaintIcon self send
+	    } ifelse
+	} ifelse
+    } def
+
+%    % Strictly speaking, these could be eliminated because the Border
+%    % canvases have been moved, thus should be no-ops.  Doing so could
+%    % be costly, however, if the app performs a lot of calcualtions
+%    % which get clipped!
+%
+%    /PaintChildren { % - => -
+%	Opened? {
+%	    /PaintChildren super send
+%	} if
+%    } def
+%
+%    /FixChildren { % - => -
+%	Opened? {
+%	    /FixChildren super send
+%	} if
+%    } def
+
+%% OLScaling
+    /setobjectscale {
+	PropsPopup null ne
+	{ 2 copy /UpdateScale PropsPopup send } if
+
+	/subwindows self send
+	{
+	    /ScaleSubwindows? 1 index send
+	    {
+		2 index 2 index /setobjectscale 3 index send
+		/CheckLocation 1 index send
+	    } if
+	    pop
+	} forall
+
+	/zoomed? self send
+	{
+	    /unzoom self send
+	    /setobjectscale super send
+	    /zoom self send
+	} {
+	    /setobjectscale super send
+	} ifelse
+    } def
+
+    /setobjectrotation {
+	PropsPopup null ne
+	{ dup /UpdateRotation PropsPopup send } if
+
+	/subwindows self send
+	{
+	    /ScaleSubwindows? 1 index send
+	    {
+		1 index /setobjectrotation 2 index send
+		/CheckLocation 1 index send
+	    } if
+	    pop
+	} forall
+
+	/zoomed? self send
+	{
+	    /unzoom self send
+	    /setobjectrotation super send
+	    /zoom self send
+	} {
+	    /setobjectrotation super send
+	} ifelse
+    } def
+
+    /PropagateMatrix {
+	/Matrix self send /OldWindowMatrix exch promote
+	/PropagateMatrix super send
+    } def
+
+    /CheckLocation {
+	/CheckLocation super send
+	Opened?
+	{ 
+	    /IconXY unpromote
+	} {
+	    %% This code is to make the window go to the right spot
+	    %% when it is reopened, otherwise it could be lost forever
+	    %% off the edge of the framebuffer.
+	    matrix currentmatrix BaseWindowBBox 
+
+	    %% Adjust the size relative to self
+	    Matrix setmatrix dtransform
+	    OldWindowMatrix setmatrix idtransform
+
+	    %% Adjust the size and position relative to parent
+	    OldParentMatrix setmatrix dtransform 4 2 roll dtransform 4 2 roll
+	    /Matrix Parent send setmatrix
+	    idtransform 4 2 roll idtransform 4 2 roll
+
+	    4 copy /ConstrainToParent self send
+	    { 4 2 roll 6 -2 roll pop pop } if
+	    4 array astore /BaseWindowBBox exch cvx promote
+	    setmatrix
+	} ifelse
+	/OldParentMatrix /Matrix Parent send promote
+    } def
+%% end OLScaling
+
+% Open/Close:
+
+    /opened? { % - => bool
+	Opened?
+    } def
+
+    /ToggleOpened { % - => -
+	nullevent /_TrackCancel self send
+	/Opened? Opened? not def
+	gsave
+	    Parent setcanvas
+	    Opened? {
+		/IconXY [/location self send] cvx def
+		BaseWindowBBox /reshape self send
+		/clientlist self send {/map exch send} forall
+%		/Icon /client self send {/unmap exch send} if
+		FocusForwardable? {self /reforward ClassFocus send} if
+	    }{
+		/reshaped? self send not {/place self send} if
+		/BaseWindowBBox [/bbox self send] cvx promote
+		/clientlist self send {/unmap exch send} forall
+		IconXY FullIconSize TransformSize /reshape self send
+%		/Icon /client self send {/map exch send} if
+	    } ifelse
+	grestore
+    } def
+
+    /Layout { % - => -
+	Opened? {
+	    /Layout super send
+	} if
+    } def
+
+% Icon interfaces:
+
+    /HexStringToIcon { % kwd string => w h | - <paint>
+	exch /size eq {
+	    length 8 mul sqrt dup
+	}{
+	    gsave
+		currentpoint translate
+		dup length 8 mul sqrt cvi dup
+		0 -1 2 index dup rectpath 1 setgray fill 0 setgray
+		2 copy scale
+		true [] [6 -1 roll] cvx imagemask
+	    grestore
+	} ifelse
+    } def
+
+    /seticonimage { % can|displayitem|hexstring => -
+	dup type /stringtype eq {[exch //HexStringToIcon /exec load] cvx} if
+%	dup dup isobject? exch type /canvastype eq and {
+%           /Icon 1 index /addclient self send
+%           Opened? {/unmap} {/map} ifelse 1 index send
+%	} if
+	/IconImage exch def
+        Opened? not {/paint self send} if
+    } def
+
+    /iconimage { % - => displayitem
+	/IconImage load
+    } def
+
+    /seticonlabel { % displayitem => -
+	/IconLabel exch def
+	Opened? not {/paint self send} if
+    } def
+
+    /iconlabel { % - => displayitem
+	/IconLabel load
+    } def
+
+% Icon over-rides:
+
+    /minsize { % - => w h
+	Opened? {/minsize super send} {FullIconSize TransformSize} ifelse
+    } def
+
+    /preferredsize { % - => w h
+	Opened? {/preferredsize super send} {FullIconSize TransformSize} ifelse
+    } def
+
+    /zoom { % - => -
+	Opened? not dup {/unmap self send /open self send} if
+	/zoom super send
+	{/map self send} if
+    } def
+
+    /unzoom { % - => -
+	Opened? not dup {/unmap self send /open self send} if
+	/unzoom super send
+	{/map self send} if
+    } def
+
+    /HandleDoubleClick { % event => -
+	Opened? {
+	    /HandleDoubleClick super send
+	}{
+	    /CloseFromUser self send
+	} ifelse
+    } def
+
+IncludeDemos? {
+
+    /demo { % - => window window
+    100 dict begin % localdict
+
+	% create the class of the client canvas:
+	/ClassMyCanvas ClassCanvas []
+	classbegin
+
+	    /Label {
+		BeginLocale
+		(Hello World) /tnt dgettext
+		EndLocale
+		/Label 1 index promote
+	    } def
+	    /LocaleChanged {
+		/Label unpromote
+		/LocaleChanged super send
+	    } def
+	    /NewInit {
+		/NewInit super send
+	    } def
+	    /TextFont /Helvetica-Bold findfont 36 scalefont def
+
+	    /BorderStyle /ChiselTop def
+
+	    /FG		0 0 1 rgbcolor def
+
+	    /Paint { % - => -
+		/Paint super send
+		ForegroundColor setcolor TextFont setfont
+		/size self send	2 div exch 2 div exch 10 sub
+		moveto Label CenterShow
+	    } def
+
+	    /minsize { % - => w h
+		gsave
+		    TextFont setfont
+		    Label false getbbox 4 2 roll pop pop 6 6 xyadd
+		grestore
+	    } def
+	    /preferredsize {/minsize self send 64 128 xyadd} def
+	classend def
+
+	/win
+	framebuffer /new ClassMyCanvas send
+	framebuffer /new ClassBaseWindow send
+	def
+
+	/BeginLocale win send
+	[(Error message!) /tnt dgettext 1 0 0 rgbcolor]
+	(State message) /tnt dgettext /setfooter win send
+	ClassName (% Demo) /tnt dgettext sprintf
+	/EndLocale win send
+
+	dup /setlabel win send
+	dup /seticonlabel win send
+	/new ClassEventMgr send
+	dup /ProcessName 4 -1 roll put
+	/place win send
+	/activate win send
+	/map win send
+
+	win dup
+    end % localdict
+    } def
+} if
+
+classend def
+
+ClassBaseWindow /addclient DefaultsService send
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% ClassPopupWindow
+
+/ClassPopupWindow ClassWindow []
+classbegin
+    /Close?		false def
+    /Footer?		false def
+    /Label?		true def
+    /Pin?		true def
+    /Reshape?		true def
+    /Pinned?		false def
+
+% Shared popup window menu:
+
+    /open {
+	/totop self send
+	/open super send
+    } def
+
+    /WindowMenus growabledict def
+
+    /MakeWindowMenu { % - => menu
+	/Grid /framebufferof self send /new ClassMenu send
+	{   % C-locale text:  notifier key:	help key:
+	    { (Dismiss)	    null	     (tnt.info:popupWindowMenuDismiss) }
+	    { (Back)	    /BackFromUser    (tnt.info:popupWindowMenuBack)    }
+	    { (Refresh)	    /RefreshFromUser (tnt.info:popupWindowMenuRefresh) }
+	    { (Owner?)	    /OwnerFromUser   (tnt.info:popupWindowMenuOwner)   }
+	}{/sendtarget 2 index send} null
+	(Window) dup /GetLocalizedStrings self send dup 7 1 roll
+	% sdict menu {data} notifier helpstr title sdict
+	/buildTNTmenu 6 index send	% sdict menu
+
+	0 /item 2 index send 0 get	% sdict menu (translated Dismiss string)
+	/Grid /framebufferof self send /new ClassMenu send
+	{   % C-locale text:  notifier key:	help key:
+	    { (This Window)  /DismissFromUser
+					(tnt.info:popupWindowMenuDismissThis) }
+	    { (All Pop-ups)  /DismissAllFromUser
+					(tnt.info:popupWindowMenuDismissAll)  }
+	}{/sendtarget 2 index send} null
+	(Window) 7 index
+	% sdict menu (Dismiss) submenu {data} notifier helpstr title sdict
+	/buildTNTmenu 6 index send		% sdict menu (Dismiss) submenu
+	null /setlabel 2 index send		% sdict menu (Dismiss) submenu
+	2 array astore 0 exch /replaceitem 3 index send		% sdict menu
+
+	exch begin [					% menu
+	    [ 0 0 currentdict	(Dismiss)	dup ?get
+				(tnt.info:popupWindowMenuDismiss)
+		  currentdict	(Cancel)	dup ?get
+				(tnt.info:popupWindowMenuCancel)
+	    ]
+	] end						% menu [statedata]
+	/setmenustatedata 2 index send			% menu
+    } def
+
+    /MenuInit { % invoker pos event menu => invoker' pos' event' menu'
+	Changed? /checkmenustate 2 index send
+    } def
+
+IncludeDemos? {
+    /demo { % - => window window
+    100 dict begin % localdict
+
+	/ClassMyPanel ClassPanel [] classbegin
+	    /LocaleChanged {
+		/LocaleChanged super send
+		BeginLocale
+		[
+		    (Include a label) /tnt dgettext
+		    (Include a close box) /tnt dgettext
+		    (Include a pin) /tnt dgettext
+		    (Include a footer) /tnt dgettext
+		    (Include resize corners) /tnt dgettext
+		] /setitemlist Checks send
+		[(Apply to this window) /tnt dgettext]
+		/setitemlist Button send
+		EndLocale
+	    } def
+	    /NewInit {
+		/NewInit super send
+		/Button /Grid self /new ClassButtons send promote
+		self /settarget Button send
+		/setats /setnotifier Button send
+		/Checks /Grid self /new ClassCheckBoxes send promote
+		[false 5 1] /setlayoutparameters Checks send
+		true /LocaleChanged self send
+		[0 2 4] /setvalue Checks send
+		/Checks Checks [/North {/North PARENT POSITION 20 sub}]
+		/addclient self send
+		/Button Button [/South {/South PARENT POSITION 20 add}]
+		/addclient self send
+	    } def
+	    /new {/Calculated exch /new super send} def
+
+	    /setats { % index button-instance => -
+		pop pop
+		/value Checks send
+		[false false false false false] exch	% [false...] [index...]
+		{ 1 index exch true put } forall	% [false|true...]
+		aload pop				% false|true ...
+		[/Reshape? /Footer? /Pin? /Close? /Label?] {
+		    exch /setattribute /Parent self send send
+		} forall
+		/paint /Parent self send send
+	    } def
+
+	    /BorderStyle /ChiselBox def
+
+	classend def
+
+	/popup
+	framebuffer /new ClassMyPanel send
+	framebuffer /new ClassPopupWindow send
+	def
+
+	/close {
+	    /close super send
+	    /destroy self send
+	} /installmethod popup send
+
+	/preferredsize {330 235 TransformSize} /installmethod popup send
+
+	/BeginLocale popup send
+	(Left Footer) /tnt dgettext
+	(Right Footer) /tnt dgettext
+	/setfooter popup send
+	ClassName (% Demo) /tnt dgettext sprintf
+	/EndLocale popup send
+
+	dup /setlabel popup send
+	/new ClassEventMgr send
+	dup /ProcessName 4 -1 roll put
+	/place popup send
+	/activate popup send
+        /map popup send
+
+	popup dup
+    end % localdict
+    } def
+} if
+classend def
+
+
+/ClassPropsPopup ClassPopupWindow []
+classbegin
+    /Reshape? false def
+    /ScaleChanged? false def
+    /RotationChanged? false def
+    /ScaleSubwindows? false def
+    /PropsTarget {SuperWindow} def
+    /PropsInstances nullarray def
+
+    /preferredsize {
+	/preferredsize super send 10 10 xyadd
+    } def
+
+    /addpropsinstance { % instance => -
+	PropsInstances exch soften arrayappend
+	/PropsInstances exch def
+    } def
+
+    /removepropsinstance { % instance => -
+	PropsInstances exch arrayindex
+	{
+	    PropsInstances exch arraydelete
+	    /PropsInstances exch def
+	} if
+    } def
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%% Sub-Classable procedures used by NewInit %%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+    /InitPanel { % - => -
+	/propsPanel
+	     /Calculated /framebufferof self send /new ClassPanel send
+	def
+    } def
+
+    /InitCheckBoxes { % - => -
+	[/propsCheckBoxes /scalePropsBox]
+	{ /Grid /framebufferof self send /new ClassCheckBoxes send def } forall
+
+	[
+	    (Rubber Windows)
+	    (Subwindows inherit scale)
+	] /setitemlist propsCheckBoxes send
+	[(Props window inherits scale)] /setitemlist scalePropsBox send
+
+	[propsCheckBoxes scalePropsBox]
+	{
+	    0 0 /setgaps 3 index send
+	    [true /itemlist 3 index send length 1]
+	    /setlayoutparameters 2 index send
+	    self /settarget 2 index send
+	    /ChangedCallback /setnotifier 2 index send
+	    pop
+	} forall
+
+	/propsCheckBoxes propsCheckBoxes
+	[/NorthWest {/NorthWest PARENT POSITION 10 -10 xyadd}]
+	/addclient propsPanel send
+	
+	/scalePropsBox scalePropsBox
+	[/NorthWest {/SouthWest PREVIOUS POSITION}]
+	/addclient propsPanel send
+    } def
+
+    /InitScale { % - => -
+	(Scale:) /framebufferof self send /new ClassLabel send
+	/slab exch [/NorthWest {/SouthWest PREVIOUS POSITION 0 25 xysub}]
+	/addclient propsPanel send
+
+	/scaleButtons
+	    /Grid /framebufferof self send /new ClassButtons send
+	def
+	[ (0.5) (0.8) (1.0) (4/3) (1.5) (2.0) (3.0) (4.0)]
+	/setitemlist scaleButtons send
+	self /settarget scaleButtons send
+	/ScaleButtonsCallback /setnotifier scaleButtons send
+	[true 2 4] /setlayoutparameters scaleButtons send
+	scaleButtons dup [/West {/East PREVIOUS POSITION 10 0 xyadd}]
+	/addclient propsPanel send
+
+	/xnumf /framebufferof self send /new ClassNumericField send def
+	/ynumf /framebufferof self send /new ClassNumericField send def
+	1 /setvalue xnumf send 1 /setvalue ynumf send
+	-20 20 /setrange xnumf send
+	-20 20 /setrange ynumf send
+	{ dup abs .1 lt { pop .1 } if }
+	dup /setnormalizer xnumf send
+	/setnormalizer ynumf send
+	0.1 /setdelta xnumf send
+	0.1 /setdelta ynumf send
+	self /settarget xnumf send
+	self /settarget ynumf send
+	/ScaleChangedCallback /setnotifier xnumf send
+	/ScaleChangedCallback /setnotifier ynumf send
+	xnumf /setnextfocus ynumf send
+	ynumf /setnextfocus xnumf send
+	/insertcharacter {
+	    /insertcharacter super send
+	    null null /ScaleChangedCallback /sendtarget self send
+	} /installmethod
+	3 copy xnumf send ynumf send
+
+	(X:) /framebufferof self send /new ClassLabel send
+	/xlab exch [/NorthWest {/SouthWest /slab POSITION 0 30 xysub}]
+	/addclient propsPanel send
+
+	xnumf dup [/SouthWest {/SouthEast PREVIOUS POSITION 8 0 xyadd}]
+	/addclient propsPanel send
+
+	(Y:) /framebufferof self send /new ClassLabel send
+	dup [/SouthWest {/SouthEast PREVIOUS POSITION 10 0 xyadd}]
+	/addclient propsPanel send
+
+	ynumf dup [/SouthWest {/SouthEast PREVIOUS POSITION 8 0 xyadd}]
+	/addclient propsPanel send
+
+	(Orientation:) /framebufferof self send /new ClassLabel send
+	/olab exch [/NorthWest {/SouthWest /xlab POSITION 0 20 xysub}]
+	/addclient propsPanel send
+
+	/orientationButtons
+	    /Grid /framebufferof self send /new ClassButtons send
+	def
+	[(Mirror X) (Mirror Y)] /setitemlist orientationButtons send
+	[true 1 2] /setlayoutparameters orientationButtons send
+	self /settarget orientationButtons send
+	/Flippy /setnotifier orientationButtons send
+	4 0 /setgaps orientationButtons send
+	orientationButtons dup [/West {/East PREVIOUS POSITION 10 0 xyadd}]
+	/addclient propsPanel send
+    } def
+
+    /InitRotate { % - => -
+	(Rotation:) /framebufferof self send /new ClassLabel send
+	/rlab exch [/NorthWest {/SouthWest /olab POSITION 0 20 xysub}]
+	/addclient propsPanel send
+
+	/rotateSettings 
+	    /Grid /framebufferof self send /new ClassSettings send
+	def
+	[(0) (90) (180) (270)] /setitemlist rotateSettings send
+	self /settarget rotateSettings send
+	/RotationChangedCallback /setnotifier rotateSettings send
+	/rotateSettings rotateSettings
+	[/West {/East PREVIOUS POSITION 10 0 xyadd}] /addclient propsPanel send
+    } def
+
+    /InitApplyButtons { % - => -
+	/applyButtons /Grid /framebufferof self send /new ClassButtons send def
+	[
+	    [(Apply) /ApplyProps]
+	    [(Cancel) /CancelProps]
+	    [(Defaults...) /PopupDefaults]
+	] /setitemlist applyButtons send
+	[true 1 3] /setlayoutparameters applyButtons send
+	self /settarget applyButtons send
+	0 /setdefault applyButtons send
+	6 0 /setgaps applyButtons send
+	applyButtons dup [/NorthWest {/SouthWest /rlab POSITION 0 25 xysub}]
+	/addclient propsPanel send
+    } def
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%% /NewInit	    	    	    	      %%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+    /NewInit {
+	/NewInit super send
+
+	/InitPanel self send
+	/InitCheckBoxes self send
+	/InitScale self send
+	/InitRotate self send
+	/InitApplyButtons self send
+
+	self /addpropsinstance /class self send send
+	/Center propsPanel /addclient self send
+    } def
+
+    /destroy {
+	self /removepropsinstance /class self send send
+	/destroy super send
+    } def
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%% Notifier methods   	    	      %%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+%% applyButtons
+    /ApplyProps { % item button => -
+	pop pop
+
+	/ApplyCheckBoxes self send
+
+	RotationChanged?
+	{
+	    /value rotateSettings send 0 get 90 mul
+	    /setobjectrotation PropsTarget send
+	    /CheckLocation PropsTarget send
+	} if
+
+	ScaleChanged?
+	{
+	    /value xnumf send /value ynumf send
+	    /setobjectscale PropsTarget send
+	    /CheckLocation PropsTarget send
+	} if
+
+	Pinned? not { /close self send } if
+	false /PropsSetChanged self send
+    } def
+
+    /ApplyCheckBoxes { % - => -
+	/value propsCheckBoxes send
+
+	dup 0 arraycontains?
+	PropsTarget /ScaleReshape? 3 -1 roll put
+
+	dup 1 arraycontains?
+	PropsTarget /ScaleSubwindows? 3 -1 roll put
+
+	/value scalePropsBox send length 0 gt
+	/ScaleSubwindows? exch promote
+    } def
+
+    /CancelProps { % item button => -
+	pop pop
+	/RevertStatus self send
+	Pinned? not { /close self send } if
+	false /PropsSetChanged self send
+    } def
+
+    /PopupDefaults { % item button => -
+	pop pop
+	/PopupProps /framebufferof self send send
+    } def
+
+%% scaleButtons
+    /ScaleButtonsCallback {
+	/item exch send
+	dup (4/3) eq
+	{ pop 4 3 div } { cvx exec } ifelse
+	dup /setvalue xnumf send
+	/setvalue ynumf send
+	null null ScaleChangedCallback
+    } def
+
+%% orientationButtons
+    /Flippy {
+	pop 0 eq
+	{xnumf} {ynumf} ifelse
+	/value 1 index send neg
+	/setvalue 3 -1 roll send
+	null null ScaleChangedCallback
+    } def
+
+%% Props changed callbacks
+    /ChangedCallback {
+	pop pop
+	true /PropsSetChanged self send
+    } def
+
+    /ScaleChangedCallback {
+	/ChangedCallback self send
+	/ScaleChanged? true promote
+    } def
+
+    /RotationChangedCallback {
+	/ChangedCallback self send
+	/RotationChanged? true promote
+    } def
+
+    /PropsSetChanged { % bool => -
+	dup /setchanged self send
+	{ /Active }
+	{ 
+	    /ScaleChanged? false promote
+	    /RotationChanged? false promote
+	    /Inactive
+	} ifelse
+	1 /visualstate applyButtons send 1 index ne
+	{ 1 exch /setvisualstate applyButtons send }
+	{ pop } ifelse
+    } def
+
+%% Used by ClassWindow to keep PropsWindow up to date
+    /UpdateCheckBoxes {
+	/RevertCheckBoxes self send
+    } def
+
+    /UpdateScale {
+	/setvalue ynumf send
+	/setvalue xnumf send
+    } def
+
+    /UpdateRotation {
+	90 div cvi 4 mod
+	[ exch ] /setvalue rotateSettings send
+    } def
+
+%% Overridden so that it becomes up to date, and set its label
+%% appropriately when it is opened.
+    /open { 
+	/AdjustLabel self send
+	/RevertStatus self send
+	false /PropsSetChanged self send
+	/open super send
+    } def
+
+    /AdjustLabel { % - => -
+	(Props: ) 
+	/label PropsTarget send
+	dup truetype
+	{
+	    /arraytype {
+		0 get dup truetype /stringtype ne
+		{ pop (BaseWindow) } if
+	    }
+	    /stringtype { }
+	    /Default { pop (BaseWindow) }
+	} case
+	append /setlabel self send
+    } def
+
+%% Reverts the props window to be consistent with its base window
+    /RevertStatus {
+	/RevertCheckBoxes self send
+
+	/objectrotation PropsTarget send 90 div cvi 4 mod
+	[ exch ] /setvalue rotateSettings send
+
+	/objectscale PropsTarget send
+	/setvalue ynumf send /setvalue xnumf send
+    } def
+
+    /RevertCheckBoxes { % - => -
+	[
+	    /ScaleReshape? PropsTarget send { 0 } if
+	    /ScaleSubwindows? PropsTarget send { 1 } if
+	]
+	/setvalue propsCheckBoxes send
+
+	[ScaleSubwindows? { 0 } if]
+	/setvalue scalePropsBox send
+    } def
+classend def
+
+
+/ClassFBPropsPopup ClassPropsPopup []
+classbegin
+    /PropsInstances nullarray def
+    /PropsTarget {/framebufferof self send} def
+
+%% Initialization overrides
+    /InitApplyButtons { % - => -
+	/applyButtons /Grid /framebufferof self send /new ClassButtons send def
+	[
+	    [(Apply) /ApplyProps]
+	    [(Cancel) /CancelProps]
+	] /setitemlist applyButtons send
+	[true 1 3] /setlayoutparameters applyButtons send
+	self /settarget applyButtons send
+	0 /setdefault applyButtons send
+	6 0 /setgaps applyButtons send
+	applyButtons dup [/NorthWest {/SouthWest /rlab POSITION 65 -25 xyadd}]
+	/addclient propsPanel send
+    } def
+
+    /InitCheckBoxes { % - => -
+	/propsCheckBoxes
+	    /Grid /framebufferof self send /new ClassCheckBoxes send
+	def
+
+	[
+	    (Rubber Windows)
+	    (Subwindows inherit scale)
+	] /setitemlist propsCheckBoxes send
+	0 2 /setgaps propsCheckBoxes send
+	[true 2 1] /setlayoutparameters propsCheckBoxes send
+	self /settarget propsCheckBoxes send
+	/ChangedCallback /setnotifier propsCheckBoxes send
+
+	/propsCheckBoxes propsCheckBoxes
+	[/NorthWest {/NorthWest PARENT POSITION 10 -10 xyadd}]
+	/addclient propsPanel send
+    } def
+
+%% CheckBoxes overrides
+    /ApplyCheckBoxes { % - => -
+	/value propsCheckBoxes send
+
+	dup 0 arraycontains?
+	PropsTarget /ScaleReshape? 3 -1 roll put
+
+	dup 1 arraycontains?
+	PropsTarget /ScaleSubwindows? 3 -1 roll put
+
+	/PropsInstances ClassPropsPopup send
+	{ 
+	    dup isinstance?
+	    { /UpdateCheckBoxes exch send }
+	    { pop } ifelse
+	} forall
+    } def
+
+    /RevertCheckBoxes { % - => -
+	[
+	    /ScaleReshape? PropsTarget send { 0 } if
+	    /ScaleSubwindows? PropsTarget send { 1 } if
+	]
+	/setvalue propsCheckBoxes send
+    } def
+
+%% Framebuffer label override
+    /AdjustLabel {
+	(Props: Framebuffer) /setlabel self send
+    } def
+classend def

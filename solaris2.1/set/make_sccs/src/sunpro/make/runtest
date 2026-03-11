@@ -1,0 +1,255 @@
+#! /bin/sh
+#
+# This is a self-contained set of tests for make.  They check for
+# make correctly complaining about makefile constructs that confuse
+# the NSE.
+#
+
+#
+# dotest() is a shell function that actually runs a test.
+# The variables that must be set for this function are:
+#
+# test_title	a textual description of this test
+# target	the name of the target to build
+# errfile	the name of the err file
+#
+# The makefile Makefile.nats should exist and include a way
+# to build $target.
+# If the test fails, then $errfile is left around.
+#
+# One optional variable is
+#
+# additional_args	a list of additional arguments to make
+#
+dotest()
+{
+	echo $test_title
+	$MAKE -f Makefile.nats -E $additional_args $target > $errfile 2>&1
+	nwarn=`grep 'NSE warning' $errfile | wc -l`
+	if [ $nwarn -eq 1 ]; then
+		echo Test passed
+		rm -f $errfile
+	else
+		echo ERROR: Test failed: see file $errfile
+		cp Makefile.nats Makefile.nats.$errfile
+		nfail=`expr $nfail + 1`
+	fi
+	echo 
+	additional_args=
+}
+
+MAKE=`pwd`/make
+nfail=0
+export MAKE
+rm -f .make.state.lock
+
+#
+# Do recursive tests.
+#	1) cd $(ARCH); where ARCH is a shell environment variable
+#	2) cd $(ARCH); where ARCH = `arch`
+#	3) cd `arch`; complain about backquotes
+#	4) cd .;  complain about dot
+#	5) cd . is implicit
+#	6) cd $(ARCH); where ARCH is defined on the command-line
+#
+
+mkdir `arch`
+cd `arch`
+cat <<END > Makefile
+all:
+	@echo build all
+END
+cd ..
+
+#
+# Test for cd $(ARCH) where ARCH is a shell environment variable
+#
+ARCH=`arch`
+export ARCH
+cat <<END > Makefile.nats
+targ1:	FRC
+	cd $(ARCH); $(MAKE)
+FRC:
+END
+test_title='Test for cd $(ARCH); where ARCH is a shell env variable'
+target=targ1
+errfile=errs.1
+dotest
+ARCH=
+
+#
+# Test for cd $(ARCH); where ARCH = `arch`
+# 
+cat <<'END' > Makefile.nats
+ARCH=`arch`
+targ2:	FRC
+	cd $(ARCH); $(MAKE)
+FRC:
+END
+test_title='Test for cd $(ARCH); where ARCH = `arch`'
+target=targ2
+errfile=errs.2
+dotest
+
+#
+# Test for cd `arch`
+#
+cat <<'END' > Makefile.nats
+targ3:	FRC
+	cd `arch`; $(MAKE)
+FRC:
+END
+test_title='Test for `arch`'
+target=targ3
+errfile=errs.3
+dotest
+
+#
+# Test for cd .
+#
+cat <<'END' > Makefile.nats
+targ4:	FRC
+	cd .; $(MAKE) -f Makefile.recursive.nats ok
+FRC:
+END
+cat <<END > Makefile.recursive.nats
+ok:	FRC
+	cd `arch`; \$(MAKE)
+FRC:
+END
+test_title='Test for cd .'
+target=targ4
+errfile=errs.4
+dotest
+rm -f Makefile.recursive.nats
+
+#
+# Test for implicit cd .
+#
+cat <<'END' > Makefile.nats
+targ5:	FRC
+	$(MAKE) -f Makefile.recursive.nats ok
+FRC:
+END
+cat <<END > Makefile.recursive.nats
+ok:	FRC
+	cd `arch`; \$(MAKE)
+FRC:
+END
+test_title='Test for implicit cd .'
+target=targ5
+errfile=errs.5
+dotest
+rm -f Makefile.recursive.nats
+
+#
+# Test for cd $(ARCH); where ARCH is defined on cmdline
+#
+cat <<'END' > Makefile.nats
+targ6:	FRC
+	cd $(ARCH); $(MAKE)
+FRC:
+END
+test_title='Test for cd $(ARCH); where ARCH is defined on cmdline'
+target=targ6
+errfile=errs.6
+additional_args="ARCH=`arch`"
+dotest
+
+#
+# Test for an SCCS file as a dependency
+#
+if [ -d SCCS -a -f SCCS/s.sccs_dep.c ]; then
+	rm -f SCCS/s.sccs_dep.c
+fi
+rm -f sccs_dep.c
+echo 'main() { printf("sccs_dep\n"); }' > sccs_dep.c
+sccs create sccs_dep.c > /dev/null
+rm -f ,sccs_dep.c
+cat <<'END' > Makefile.nats
+sccs.dep:	SCCS/s.sccs.dep
+END
+test_title='Test for SCCS dependency'
+target=sccs.dep
+errfile=errs.7
+dotest
+rm -f sccs_dep.c SCCS/s.sccs_dep.c
+rmdir SCCS
+
+#
+# Test for a makefile with a backquote in filename.
+#
+echo 'main() { printf("backquote\n"); }' > backquote-`arch`.c
+cat <<'END' > Makefile.nats
+backquote:	backquote-prog-`arch`.c
+	cc -o backquote-prog backquote-prog-`arch`.c
+END
+test_title='Test for backquotes in filename'
+target=backquote
+errfile=errs.8
+dotest
+rm -f backquote-`arch`.c backquote-`arch`
+
+#
+# Test for setting a make variable on the command line
+# where the variable affects the dependencies.
+#
+echo 'main() { printf("cmdmarco\n"); }' > cmdmacro.c
+cat <<'END' > Makefile.nats
+cmdmacro:	$(CMDMACRO_OBJS)
+	cc -o cmdmacro $(CMDMACRO_OBJS)
+END
+test_title='Test for cmdline macros affecting dependencies'
+target=cmdmacro
+errfile=errs.9
+additional_args='CMDMACRO_OBJS=cmdmacro.o'
+dotest
+rm -f cmdmacro.c cmdmacro cmdmacro.o
+
+#
+# Test for wildcards in dependencies
+#
+touch sccs_dep.1 backquote.1 cmdmacro.1
+cat <<'END' > Makefile.nats
+wildcards:	*.1
+	@echo *.1
+END
+test_title='Test for wildcards in dependencies'
+target=wildcards
+errfile=errs.10
+dotest
+rm -f sccs_dep.1 backquote.1 cmdmacro.1
+
+#
+# Tests for possibly derived source files.
+# A source file depends upon another file, but there is no rule to build it.
+#
+cat <<'END' > derived_src.c
+#include "derived_src.h"
+main() 
+{ 
+	printf("derived source\n"); 
+}
+END
+cat <<'END' > Makefile.nats
+foo:	derived_src.c
+	cc -o foo derived_src.c
+derived_src.c:	derived_src.h
+END
+test_title='Test for a derived source file depending upon another file and no rule to build it'
+target=derived_src
+errfile=errs.11
+dotest
+rm -f derived_src.c derived_src.h derived_src
+
+#
+# Give the results
+#
+rm Makefile.nats
+rm `arch`/Makefile `arch`/.make.state
+rmdir `arch`
+if [ $nfail -eq 0 ]; then
+	echo All tests passed
+else
+	echo $nfail tests failed
+fi

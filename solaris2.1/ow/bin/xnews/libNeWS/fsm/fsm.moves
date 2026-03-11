@@ -1,0 +1,183 @@
+S0 initmoves
+  LCOMMENT (initial) storemove
+  LWHITE (0,0) storemove % nop
+  LPERCENT (1,0) storemove % nop
+  LLPAREN (3,6) storemove % start string
+  LLBRACE (0,18) storemove % start array
+  LRBRACE (0,19) storemove % finish array
+  LLANGLE (7,0) storemove % nop
+  [ LRPAREN LRANGLE ] (0,7) storemove % syntaxerror
+  [ LLBRACKET LRBRACKET ] (0,2) storemove % got identifier
+  LSLASH (9,3) storemove % copy
+  LDEC (18,3) storemove % copy
+  [ LPLUS LMINUS ] (14,3) storemove % copy
+  LDOT (17,3) storemove % copy
+  LMAGIC (10,21) storemove % start magic
+  LEOF (0,1) storemove % quit
+  (2,3) fillmoves % copy
+S0 drawmoves
+
+S1 initmoves
+  LCOMMENT (gobble comment) storemove
+  [ LLF LCR LEOF ] (0,0) storemove % nop
+  (1,0) fillmoves % nop
+S1 drawmoves
+
+S2 initmoves
+  LCOMMENT (gobble word) storemove
+  [ LWHITE LEOF ] (0,4) storemove % got object
+  [ LDELIM LMAGIC ] (0,5) storemove % unputc, got object
+  (2,3) fillmoves % copy to buffer
+S2 drawmoves
+
+S3 initmoves
+  LCOMMENT (gobble string) storemove
+  LLPAREN (3,8) storemove % increment count
+  LRPAREN (3,9) storemove % decrement count, finish string if negative
+  LBSLASH (4,10) storemove % if exec from string then copy else nop
+  LEOF (0,7) storemove % syntaxerror
+  (3,3) fillmoves % copy to buffer
+S3 drawmoves
+
+S4 initmoves
+  LCOMMENT (handle string escape) storemove
+  LLOWER (3,11) storemove % translate escape character
+  [ LLF LCR ] (3,0) storemove % nop
+  LOCT (5,3) storemove % copy
+  LEOF (0,7) storemove % syntaxerror
+  (3,3) fillmoves % copy
+S4 drawmoves
+
+S5 initmoves
+  LCOMMENT (handle octal escape 1) storemove
+  LOCT (6,3) storemove % copy
+  LEOF (3,13) storemove % convert octal character
+  (3,12) fillmoves % unputc, convert octal character
+S5 drawmoves
+
+S6 initmoves
+  LCOMMENT (handle octal escape 2) storemove
+  LOCT (3,14) storemove % convert octal character
+  LEOF (3,13) storemove % convert octal character
+  (3,12) fillmoves % unputc, convert octal character
+S6 drawmoves
+
+S7 initmoves
+  LCOMMENT (gobble hex string 0) storemove
+  LWHITE (7,0) storemove % nop
+  LHEX (8,3) storemove % copy
+  LRANGLE (0,15) storemove % finish string
+  LEOF (0,7) storemove % syntaxerror
+  (0,7) fillmoves % syntaxerror
+S7 drawmoves
+
+S8 initmoves
+  LCOMMENT (gobble hex string 1) storemove
+  LWHITE (8,0) storemove % nop
+  LHEX (7,16) storemove % convert hex character
+  LRANGLE (7,17) storemove % unput, copy 0, convert hex character
+  LEOF (0,7) storemove % syntaxerror
+  (0,7) fillmoves % syntaxerror
+S8 drawmoves
+
+S9 initmoves
+  LCOMMENT (gobble slashes) storemove
+  LSLASH (9,3) storemove % copy
+  LEOF (2,0) storemove % nop
+  (2,20) fillmoves % unputc
+S9 drawmoves
+
+S10 initmoves
+  LCOMMENT (gobble magic token) storemove
+  LEOF (0,7) storemove % syntaxerror
+  (10,22) fillmoves % gobble magic token
+S10 drawmoves
+
+S14 initmoves
+  LCOMMENT (sign) storemove
+  LDEC (15,3) storemove % copy
+  LDOT (17,3) storemove % copy
+  LEOF (2,0) storemove % nop
+  [ LWHITE LDELIM LMAGIC ] (2,20) storemove % unputc
+  (2,20) fillmoves % unputc
+S14 drawmoves
+
+S15 initmoves
+  LCOMMENT (signed integer) storemove
+  LDEC (15,3) storemove
+  [ Le LE ] (21,3) storemove
+  LDOT (16,3) storemove
+  [ LWHITE LEOF ] (0,23) storemove
+  [ LDELIM LMAGIC ] (0,26) storemove
+  (2,20) fillmoves % unputc
+S15 drawmoves
+
+S16 initmoves
+  LCOMMENT (real without exp.) storemove
+  LDEC (16,3) storemove
+  [ Le LE ] (21,3) storemove
+  [ LWHITE LEOF ] (0,24) storemove
+  [ LDELIM LMAGIC ] (0,27) storemove
+  (2,20) fillmoves % unputc
+S16 drawmoves
+
+S17 initmoves
+  LCOMMENT (possible signed decimal) storemove
+  LDEC (16,3) storemove
+  LEOF (2,0) storemove % nop
+  [ LWHITE LDELIM LMAGIC ] (2,20) storemove % unputc
+  (2,20) fillmoves % unputc
+S17 drawmoves
+
+S18 initmoves
+  LCOMMENT (unsigned integer) storemove
+  LDEC (18,3) storemove
+  [ Le LE ] (21,3) storemove
+  LHASH (19,3) storemove
+  LDOT (16,3) storemove
+  [ LWHITE LEOF ] (0,23) storemove
+  [ LDELIM LMAGIC ] (0,26) storemove
+  (2,20) fillmoves % unputc
+S18 drawmoves
+
+S19 initmoves
+  LCOMMENT (radix prefix) storemove
+  [ LDEC LLOWER LUPPER ] (20,3) storemove
+  LEOF (2,0) storemove % nop
+  [ LWHITE LDELIM LMAGIC ] (2,20) storemove % unputc
+  (2,20) fillmoves % unputc
+S19 drawmoves
+
+S20 initmoves
+  LCOMMENT (radix integer) storemove
+  [ LDEC LLOWER LUPPER ] (20,3) storemove
+  [ LWHITE LEOF ] (0,25) storemove
+  [ LDELIM LMAGIC ] (0,28) storemove
+  (2,20) fillmoves % unputc
+S20 drawmoves
+
+S21 initmoves
+  LCOMMENT (real with exp. prefix) storemove
+  LDEC (23,3) storemove
+  [ LPLUS LMINUS ] (22,3) storemove
+  LEOF (2,0) storemove % nop
+  [ LWHITE LDELIM LMAGIC ] (2,20) storemove % unputc
+  (2,20) fillmoves % unputc
+S21 drawmoves
+
+S22 initmoves
+  LCOMMENT (real with exp. prefix and sign) storemove
+  LDEC (23,3) storemove
+  LEOF (2,0) storemove % nop
+  [ LWHITE LDELIM LMAGIC ] (2,20) storemove % unputc
+  (2,20) fillmoves % unputc
+S22 drawmoves
+
+S23 initmoves
+  LCOMMENT (real with exp.) storemove
+  LDEC (23,3) storemove
+  [ LWHITE LEOF ] (0,24) storemove
+  [ LDELIM LMAGIC ] (0,27) storemove
+  (2,20) fillmoves % unputc
+S23 drawmoves
+

@@ -1,0 +1,200 @@
+.\" @(#)getnetconfig.3n 1.24 92/05/21 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.nr X
+.TH getnetconfig 3N "14 Oct 1991"
+.SH NAME
+getnetconfig, setnetconfig,  endnetconfig, getnetconfigent, freenetconfigent, nc_perror, nc_sperror \- get network configuration database entry
+.SH SYNOPSIS
+.B #include <netconfig.h>
+.LP
+.BI "struct netconfig *getnetconfig(void *" "handlep" );
+.LP
+.B "void *setnetconfig(void);"
+.LP
+.BI "int endnetconfig(void *" "handlep" );
+.LP
+.BI "struct netconfig *getnetconfigent(const char *" "netid" );
+.LP
+.BI "void freenetconfigent(struct netconfig *" "netconfigp" );
+.LP
+.BI "void nc_perror(const char *" "msg" );
+.LP
+.B "char *nc_sperror(void);"
+.SH DESCRIPTION
+.IX "network configuration database entry" "getnetconfig" "" "\(em \fLgetnetconfig\fP"
+.IX "network configuration database entry" "setnetconfig" "" "\(em \fLsetnetconfig\fP"
+.IX "network configuration database entry" "endnetconfig" "" "\(em \fLendnetconfig\fP"
+.IX "network configuration database entry" "getnetconfigent" "" "\(em \fLgetnetconfigent\fP"
+.IX "network configuration database entry" "freenetconfigent" "" "\(em \fLfreenetconfigent\fP"
+.IX "network configuration database entry" "nc_perror" "" "\(em \fLnc_perror\fP".IX "network configuration database entry" "nc_sperror" "" "\(em \fLnc_sperror\fP"
+.LP
+The library routines described on this page 
+are part of the Network Selection component.
+They provide the application access to
+the system network configuration database, 
+.BR /etc/netconfig .
+In addition to the routines for accessing the 
+.B netconfig
+database, Network Selection includes the environment variable
+.SB NETPATH
+(see
+.BR environ (5))
+and the 
+.SB NETPATH
+access routines described in
+.BR getnetpath (3N).
+.P
+.B getnetconfig(\|)
+returns a pointer to the
+current entry in the 
+.B netconfig
+database, formatted as a
+.BR "struct netconfig" .
+Successive calls will return successive 
+.B netconfig
+entries in the
+.B netconfig
+database.
+.B getnetconfig(\|)
+can be used to search the entire 
+.B netconfig
+file.
+.B getnetconfig(\|)
+returns 
+.SM NULL
+at the end of the file. 
+.I handlep
+is the handle obtained through
+.BR setnetconfig(\|) .
+.P
+A call to
+.B setnetconfig(\|)
+has the effect of ``binding'' to or
+``rewinding'' the
+.B netconfig
+database.
+.B setnetconfig(\|)
+must be called before the first call to
+.B getnetconfig(\|)
+and may be called at any other time.
+.B setnetconfig(\|)
+need \f2not\f1 be called before a call to 
+.BR getnetconfigent(\|) .
+.B setnetconfig(\|)
+returns a unique handle to be used by
+.B getnetconfig(\|) .
+.P
+.B endnetconfig(\|)
+should be called when processing is complete to release resources for reuse.
+.I handlep
+is the handle obtained through
+.BR setnetconfig(\|) .
+Programmers should be aware, however, that the last call to
+.B endnetconfig(\|)
+frees all memory allocated by
+.B getnetconfig(\|)
+for the
+\f4struct netconfig\fP data structure.
+.B endnetconfig(\|)
+may not be called before
+.BR setnetconfig(\|) .
+.P
+.B getnetconfigent(\|)
+returns a pointer
+to the \f4struct netconfig\f1 structure corresponding
+to \f2netid\f1.
+It returns 
+.SM NULL
+if \f2netid\f1 is invalid
+(that is, does not name an entry in the \f4netconfig\f1 database).
+.P
+.B freenetconfigent(\|)
+frees the netconfig structure pointed to by \f2netconfigp\f1
+(previously returned by
+.BR getnetconfigent(\|) ).
+.PP
+.B nc_perror(\|)
+prints a message to the standard error indicating why any of the
+above routines failed.
+The message is prepended with the string
+.I msg
+and a colon.
+A
+.SM NEWLINE
+is appended at the end of the message.
+.PP
+.B nc_sperror(\|)
+is similar to 
+.B nc_perror(\|)
+but instead of sending the message
+to the standard error, will return a pointer to a string that
+contains the error message.
+.PP
+.B nc_perror(\|)
+and
+.B nc_sperror(\|)
+can also be used with the
+.SB NETPATH
+access routines defined in
+.BR getnetpath (3N).
+.SH RETURN VALUES
+.B setnetconfig(\|)
+returns a unique handle to be used by
+.BR getnetconfig(\|) .
+In the case of an error, 
+.B setnetconfig(\|)
+returns 
+.SM NULL
+and 
+.B nc_perror(\|)
+or
+.B nc_sperror(\|)
+can be used to print the reason for failure.
+.LP
+.B getnetconfig(\|)
+returns a pointer to the current entry in the
+.B netconfig(\|)
+database, formatted as a 
+.B struct netconfig.
+.B getnetconfig(\|)
+returns 
+.SM NULL
+at the end of the file, or upon failure. 
+.LP
+.B endnetconfig(\|)
+returns \f40\f1 on success and \f4\-1\f1 on failure
+(for example, if
+.B setnetconfig(\|)
+was not called previously).
+.LP
+On success, 
+.B getnetconfigent(\|)
+returns a pointer to the 
+.B struct netconfig
+structure corresponding to
+.IR netid ;
+otherwise it returns 
+.SM NULL\s0.
+.SH WARNINGS
+.LP
+.B nc_sperror(\|)
+returns a pointer to
+a string which contains the error message.
+.RS
+.ft 3
+Warning:
+.B nc_sperror(\|)
+.ft 3
+returns a pointer to static data that is
+overwritten on each call.
+.ft 1
+.RE
+.SH SEE ALSO
+.BR getnetpath (3N),
+.BR netconfig (4),
+.BR environ (5)
+.LP
+.TZ NETP
+.br
+.TZ RSAG

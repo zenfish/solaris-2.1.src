@@ -1,0 +1,256 @@
+.\" @(#)colltbl.1m 1.28 92/08/13 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.ds e' \o"e\(ga"
+.TH colltbl 1M "24 Feb 1992"
+.SH NAME
+colltbl \- create string collation routines
+.SH SYNOPSIS
+\f3colltbl\f1 [ \f2file\f1 ]
+.SH DESCRIPTION
+.IX "colltbl" "" "\fLcolltbl\fP \(em create collation database"
+The
+.B colltbl
+command reads locale specifications for collation order from
+.IR file ,
+then creates a shared library composed of four functions:
+.BR strxfrm (3C),
+.BR wsxfrm (3I),
+.BR strcoll (3C),
+and
+.BR wscoll (3I).
+.\"The first two transform their first argument into their second argument,
+.\"yielding strings that can be compared directly using
+.\".BR memcmp (3C)
+.\"or
+.\".BR strcmp (3C),
+.\"or
+.\".BR wscmp (3I)
+.\"for wide strings.
+The last two transform their arguments and perform the comparison directly.
+If no input file is supplied,
+.B colltbl
+reads from standard input.
+.LP
+The name of the output file is the value you assign to the keyword
+.B codeset
+in
+.IR file .
+The superuser should install this file as
+.BR /usr/lib/locale/\f2locale\f3/LC_COLLATE/coll.so .
+It must be readable and executable by user, group, and other.
+Application programs consult this file when the
+.B LC_COLLATE
+environment is set appropriately, after having called
+.BR setlocale (3C).
+.LP
+The \f3colltbl\f1 command can support languages whose collating
+sequence can be completely described by the following cases:
+.IP \(bu 4
+Ordering of single characters within the codeset.
+For example, in English \f3B\f1 is sorted after \f3A\f1,
+but before \f3C\f1 and \f3D\f1.
+.IP \(bu 4
+Equivalence class definition.
+A collection of characters is defined to have the same primary sort value.
+For example, in Finnish the letters French \f3V\f1 and \f3W\f1 compare equal.
+Both come after \f3U\f1 but before \f3X\f1.
+.IP \(bu 4
+Ordering of double characters in the collation sequence.
+For example, in Spanish \f3ch\f1 is collated after \f3c\f1,
+and \f3l\f1 is collated after \f3ll\f1.
+.IP \(bu 4
+Ordering of one character as if it consists of two characters.
+For example, in German the "es-zet" \f3\(ss\f1 is sorted as if it were \f3ss\f1.
+This is a special instance of the case below.
+.IP \(bu 4
+Substitution of one character string with another character string.
+For example, spelled-out numbers, month and day names, and so forth,
+can be transformed so that they sort correctly.
+.IP \(bu 4
+Null character mapping,
+so that certain characters in the codeset are ignored during collation.
+For example, if "\f3-\f1" were ignored during collation, then the
+strings \f3re-locate\f1 and \f3relocate\f1 would compare equal.
+.IP \(bu 4
+Secondary ordering between characters.  In the case where two
+characters are sorted together in the collation sequence, (that is,
+they have the same "primary" ordering),
+there is sometimes a secondary
+ordering that is used if two strings are identical except for
+characters that have the same primary ordering.
+For example, in French, the letters \f3e\f1 and \f3\*(e'\f1 have the same
+primary ordering but \f3e\f1 comes before \f3\*(e'\f1 in the secondary
+ordering.
+Thus the word \f3lever\f1 would be ordered before \f3l\*(e'ver\f1,
+but \f3l\*(e'ver\f1 would be sorted before \f3levitate\f1.
+(Note that if \f3e\f1 came before \f3\*(e'\f1 in the primary ordering,
+then \f3l\*(e'ver\f1 would be sorted after \f3levitate\f1.)
+.SH USAGE
+The specification file consists of three types of statements:
+.IP "1." 4
+\f3codeset  \f2filename\f1
+.IP
+\f2filename\f1 is the name of the output file to be created by
+\f3colltbl\f1.
+.IP "2." 4
+\f3order is  \f2order_list\f1
+.IP
+\f2order_list\f1 is a list of symbols, separated by semicolons,
+that defines the collating sequence.  The special symbol \f3...\f1
+is short-hand for symbols that are lexically sequential.  For example,
+.RS
+     \f3order is	a;b;c;d;...;x;y;z\f1
+.RE
+.IP
+specifies the list of lower_case letters.
+Of course, this could be further shortened to \f3a;...;z\f1.
+Note that symbols surrounding \f3...\f1 must single character symbols;
+parentheses or braces are not allowed.
+.IP
+A symbol can be up to two bytes in length and can be represented
+in any one of the following ways:
+.RS
+.IP \(bu 4
+the symbol itself (for example, \f3a\f1 for the lower-case letter \f3a\f1),
+.IP \(bu 4
+in octal representation (for example, \f3\\141\f1 or \f30141\f1 for the letter
+\f3a\f1), or
+.IP \(bu 4
+in hexadecimal representation (for example, \f3\\x61\f1 or \f30x61\f1 
+for the letter \f3a\f1).
+.RE
+.IP
+Any combination of these may be used as well.
+.IP
+The backslash character, \f3\\\f1 , is used for continuation.
+No characters are permitted after the backslash character.
+.IP
+Symbols enclosed in parenthesis are assigned the same primary ordering
+but different secondary ordering.  Symbols enclosed in curly 
+brackets are assigned only the same primary ordering.
+For example,
+.RS
+.nf
+.ft 3
+     order is	a;b;c;ch;d;(e;\*(e');f;...;z;\e
+		{1;...;9};A;...;Z
+.ft 1
+.fi
+.RE
+.IP
+In the above example, \f3e\f1 and \f3\*(e'\f1 are assigned the
+same primary ordering and different secondary ordering, digits 1 
+through 9 are assigned the same primary ordering and no secondary ordering.
+Only primary ordering is assigned to the remaining symbols.
+Notice how double letters can be specified in the collating
+sequence (letter \f3ch\f1 comes between \f3c\f1 and \f3d\f1).
+.IP
+If a character is not included in the \f3order is\f1 statement
+it is excluded from the ordering and will be ignored during
+sorting.
+.IP "3." 4
+\f3substitute \f2string\f1 \f3with \f2repl\f1
+.IP
+The \f3substitute\f1 statement substitutes
+the string \f2pattern\f1 with the string \f2repl\f1.
+This can be used, for example, 
+to provide rules to sort abbreviated month names numerically:
+.RS
+.nf
+.ft 3
+     substitute "Jan" with "01"
+     substitute "Feb" with "02"
+		...
+     substitute "Dec" with "12"
+.ft 1
+.fi
+.RE
+.IP
+A simpler use of the \f3substitute\f1 statement mentioned above
+is to substitute one character with two characters,
+as with the substitution of \f3ss\f1 for \f3\(ss\f1 in German.
+.IP
+Null character mapping can also be performed with \f3substitute\f1, as follows:
+.RS
+.nf
+.ft 3
+     substitute "-" with ""
+.ft 1
+.fi
+.RE
+.PP
+The \f3substitute\f1 statement is optional.
+The \f3order is\f1 and \f3codeset\f1 statements are required.
+.PP
+Any lines in the specification file with a \f3#\f1 in the
+first column are treated as comments and are ignored.
+Empty lines are also ignored.
+.SH EXAMPLE
+The following example shows the collation specification 
+required to support a hypothetical telephone book sorting
+sequence. 
+.PP
+The sorting sequence is defined by the following rules:
+.IP "a."
+Upper and lower case letters must be sorted together, but upper
+case letters have precedence over lower case letters.
+.IP "b."
+All special characters and punctuation must be ignored.
+.IP "c."
+Digits must be sorted as their alphabetic counterparts
+(\f30\f1 as \f3zero\f1, \f31\f1 as \f3one\f1).
+.IP "d."
+The \f3CH\f1, \f3Ch\f1, \f3ch\f1 combinations must be collated between
+\f3C\f1 and \f3D\f1.
+.IP "e."
+\f3V\f1 and \f3W\f1, \f3v\f1 and \f3w\f1 must be collated together.
+.PP
+The input specification file to \f3colltbl\f1 should contain:
+.RS
+.nf
+.ft 3
+     codeset	telephone
+     order is	(A;a);(B;b);(C;c);(CH;Ch;ch);(D;d);(E;e);(F;f);(G;g);\e
+		(H;h);(I;i);(J;j);(K;k);(L;l);(M;m);(N;n);(O;o);(P;p);\e
+		(Q;q);(R;r);(S;s);(T;t);(U;u);{V;W};{v;w};(X;x);(Y;y);(Z;z)
+     substitute "0" with "zero"
+     substitute "1" with "one"
+     substitute "2" with "two"
+     substitute "3" with "three"
+     substitute "4" with "four"
+     substitute "5" with "five"
+     substitute "6" with "six"
+     substitute "7" with "seven"
+     substitute "8" with "eight"
+     substitute "9" with "nine"
+.fi
+.ft 1
+.RE
+.SH FILES
+.TP 16
+\f3/usr/lib/locale/\f2locale\f3/LC_COLLATE/coll.so\f1
+shared library containing collation routines for \f2locale\f1
+.TP 16
+\f3/opt/SUNWspro/bin/cc\f1
+or any C compiler that supports these options:
+.nf
+\-O	to optimize code
+\-K pic	to generate position independent code
+\-G	to output dynamically linked library
+\-o	to specify output filename
+.fi
+.SH "SEE ALSO"
+.BR memory (3C),
+.BR setlocale (3C),
+.BR strcoll (3C),
+.BR strxfrm (3C),
+.BR wscoll (3I),
+.BR wsxfrm (3I),
+.BR environ (5)
+.SH NOTES
+.LP
+Do not change files under the C locale,
+as this could cause undefined or nonstandard behavior.
+.\"	@(#)colltbl.1
+.\"	.Ee

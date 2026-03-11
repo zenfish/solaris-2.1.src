@@ -1,0 +1,966 @@
+%	@(#)libjot.ps 1.4 92/10/05 
+%
+%
+%	Copyright (c) 1990-91 Sun Microsystems, Inc.
+%
+
+true setshared
+
+/NeWS 3 0 findpackage beginpackage
+/TNTCore 3 0 findpackage beginpackage
+/TNT 3 0 findpackage beginpackage
+
+/libjot 50 dict dup begin
+    /PackageType    1 def
+    /PackageName    /libjot def
+    /MajorVersion   1 def
+    /MinorVersion   1 def
+
+
+/RankMap 6 dict dup begin
+    /PrimarySelection	0 2 copy exch def def
+    /SecondarySelection	1 2 copy exch def def
+    /ShelfSelection	2 2 copy exch def def
+end def
+
+/ClassJotSelection [ClassTextSelection] []
+classbegin
+    /NewInit {
+	/NewInit super send
+	Holder self /addclient ObsoleteService send
+    } def
+
+    /HandleObsoleteTarget {
+	/unsetselection self send
+	/HandleObsoleteTarget super send
+    } def
+
+    /RequestedValue null def
+
+    /CanRenderAs 4 dict dup begin
+	/ContentsAscii { % oldval => newval
+	    pop self RequestedValue /Request Holder send
+	} def
+	/ContentsRtf /ContentsAscii load def
+	/SelectionObjsize /ContentsAscii load def
+	/JotID { pop /JotID Holder send } def
+    end def
+
+    /SingleRequest { % oldval key => newval
+	/RequestedValue 1 index promote
+	/SingleRequest super send
+	/RequestedValue unpromote
+    } def
+
+    % This selection is probably being copied to the clipboard.
+    %
+    /Checkpoint { % rank => selection
+    	/ShelfSelection ne {
+	    console (libjot: warning: jot can only checkpoint Shelf selections.\n) fprintf
+	    null					% null
+	} {
+	    Rank /Checkpoint Holder send		% selection
+	} ifelse
+    } def
+
+classend def
+
+/ClassJotText ClassObject []
+classbegin
+    %%%% CAUTION:  These must correspond to the definitions in
+    %%%% lib/libjot/selection.c
+    %%%%
+    /ContentsAscii	0 def	    % request ascii contents
+    /ContentsRtf	1 def	    % request rtf
+    /SelectionObjsize	2 def	    % request selection length
+
+    /RequestName	null def    % request of selection
+    /Requester		null def    % selection being requested
+    /IncrStartValue	null def    % value returns from incr start
+				    % when it returns false
+
+    /RankMap		dup load def
+    /JotID		-1 def
+
+%    /wiresend {
+%	console (Jot: Wiresend called: tag = %, #args = %\n)
+%	    [ 4 index 6 index length ] fprintf
+%	//wiresend exec
+%    } def
+
+    /NewInit { % JotID token => -
+	/NewInit super send			% JotID token
+	JotTags exch /setwireclient self send	% JotID
+	/JotID exch promote
+    } def
+
+    /wiresendnotoken { % <wire-send args> => -
+	false /setwiresendtoken self send
+	wiresend
+	true /setwiresendtoken self send
+    } def
+
+    /DeSelect { % selection => -
+	[ exch /Rank get RankMap exch get ] /DESELECT self wiresendnotoken
+    } def
+
+    /Request { % selection request => value
+	/RequestName exch promote
+	/Requester 1 index promote		    % selection
+	/Rank get RankMap exch get		    % rankno
+	RequestName load			    % rankno typeno
+	2 array astore /REQUEST self wiresendsync   % value
+	/RequestName unpromote
+	/Requester unpromote
+    } def
+
+    /DeleteSelection { % rank => -
+	[ RankMap 3 -1 roll get ] /DELETESELECTION self wiresendnotoken
+    } def
+
+    /Checkpoint { % src-rank => selection
+	[ RankMap 3 -1 roll get ] /CHECKPOINT self wiresendsync
+    } def
+
+    % Make sure that this JotText instance owns the selection of
+    % rank rankno.
+    %
+    /OwnSelection { % rankno => -
+	RankMap exch get			    % rank
+	dup getselection dup null ne {		    % rank <sel>
+	    dup /Holder get self ne {		    % rank <sel>
+		pop true			    % rank true
+	    } {
+		pop pop false			    % false
+	    } ifelse
+	} {
+	    pop true				    % rank true
+	} ifelse
+
+	{					    % rank
+	    self /new ClassJotSelection send	    % selection
+	    /setselection exch send		    % -
+	} if
+    } def
+
+    /incrstart { % size => bool
+	RequestName Requester /IncrementStart /sendtarget Requester send {
+	    true
+	} {
+	    [ exch ] /wireresume self send false
+	} ifelse
+    } def
+    
+    /incrstop { % - => -
+	RequestName Requester /IncrementStop /sendtarget Requester send
+	[ exch ] /wireresume self send
+    } def
+
+    /incrappend { % string => -
+	RequestName Requester /IncrementAppend /sendtarget Requester send
+    } def
+
+    % We've already determined that we and the Holder of sel are handled
+    % by the same Jot instance, so we just send the relevant information
+    % up the wire to let Jot do the transfer internally.  Namely, the X/Y
+    % of the event, and the id's of the two holders, and the rank of the
+    % selection.
+    %
+    % We're executing in the context of the receiving holder.  That token
+    % will be automatically sent up the wire.  We went the other one up
+    % the wire explicitely.
+    %
+    /dointernaltransfer { % ev sel canvas => bool
+	3 1 roll exch dup /Name get {			    % cv sel ev
+	    /MoveToCaret /CopyToCaret { pop -1 -1 }	    % cv sel X Y
+	    /Default { /EventToXY 3 index send }	    % cv sel X Y
+	} case
+	3 -1 roll dup /Rank get RankMap exch get exch	    % cv X Y rank sel
+	/Holder get /wireToken exch send		    % cv X Y R DestTok
+	5 -1 roll /wireToken exch send			    % X Y R DT CV
+	5 array astore /INTERNALTRANSFER self wiresendsync  % -
+    } def
+
+classend def
+
+/ClassJotCanvas ClassTextCanvas []
+classbegin
+
+% Canvas Initialization:
+
+    /BG			    1 dup dup rgbcolor def
+    /Keyable?		    true def
+    /Receptible?	    true def
+
+    % These are necessary because of copyarea stupidity
+    /Transparent	    false def
+    /Mapped		    true def
+
+    /Absolute		    0 def	% scrollbar motions
+    /Line		    1 def
+    /Page		    2 def
+    /Document		    3 def
+    /HereToTop		    4 def
+    /TopToHere		    5 def
+    /scrollbar		    null def
+
+    /DownTransition	    1 def	% Jot_BUTTONDOWN
+    /UpTransition	    2 def	% Jot_BUTTONUP
+    /MouseDragged	    3 def	% Jot_MOUSEDRAGGED
+
+    %	Map to integer for communication with the client-side
+    /Jot_SELECTBUTTON	    1 def
+    /Jot_MOUSEDRAGGED	    2 def
+
+    /StylesMap 5 dict dup begin
+	/Default	0 def
+	/UnderScore	1 def
+	/StrikeThru	2 def
+	/Underscore	1 def
+	/StrikeThrough	2 def
+    end def
+
+    /PointsDict 5 dict dup begin
+	/LowEnd	    0 def
+	/HighEnd    1 def
+	/NearEnd    2 def
+	/FarEnd	    3 def
+	/AtPoint    4 def
+    end def
+    /QuerySelectionStart?   false def
+
+    /RankMap	dup load def
+
+    /RightShift	        /RightShift /keyforsymbol ClassKeyboard send def
+    /LeftShift	        /LeftShift /keyforsymbol ClassKeyboard send def
+
+    /MouseButton    null def
+
+    /Caret	    null def	    % promoted when needed
+    /JotID	    -1 def
+
+    /setjotid { % id => -
+	/JotID exch promote
+    } def
+
+% Class utility methods:
+%
+    /wiresendnotoken { % <wire-send args> => -
+	false /setwiresendtoken self send
+	wiresend
+	true /setwiresendtoken self send
+    } def
+
+    /EventToXY { % event => x y
+	currentcanvas exch			% cv event
+	self setcanvas
+	begin
+	    XLocation YLocation			% cv x y
+	end
+	3 -1 roll setcanvas
+    } def
+
+% Overrides:
+%
+    /NewInit { % - => -
+        /NewInit super send		%
+	/Caret /MakeCaret self send promote
+    } def
+
+    /destroy {
+	/framebufferof self send setcanvas	% remove self from GC
+	/destroy super send
+    } def
+
+    /booltoint { % bool => 1|0
+	{ 1 } { 0 } ifelse
+    } def
+
+    %
+    % Keyboard input.
+    %
+    /ShiftState	0 def
+
+    %
+    % Warning: These must correspond to the constants in jot/view.h
+    %
+    /ShiftBitsDict 4 dict dup begin
+	/Shift	    1 def
+	/Control    2 def
+	/Meta	    4 def
+	/Stop	    0 def	    % just a kludge to mask out STOP key
+    end def
+
+    /JotShiftKey [
+	growabledict dup {
+	    /LeftShift keyforsymbol	/Shift
+	    /RightShift keyforsymbol	/Shift
+	    /LeftControl keyforsymbol	/Control
+	    /RightControl keyforsymbol	/Control
+	    /LeftMeta keyforsymbol	/Meta
+	    /RightMeta keyforsymbol 	/Meta
+	    UserProfile /StopKey dup ?get keyforsymbol /Stop
+	} /buildkeydict ClassKeyboard send
+    ] nulldict /addsuite KeyService send
+
+    /InitShiftState { % event => -
+	/ShiftState 0 promote				% ev
+	[ (Shift) (Control) (Meta) ] {			% ev (key)
+	    2 copy (Left) exch append cvn		% ev (key) ev (LKey) 
+		/modifierdown? ClassKeyboard send	% ev (key) ev B
+	    exch pop					% ev (key) B
+	    2 index (Right) 3 index append cvn		% ev (key) B ev (RKey)
+		/modifierdown? ClassKeyboard send	% ev (key) B ev B
+		exch pop				% ev (key) B B
+	    or {					% ev (key)
+		cvn ShiftBitsDict exch get
+		ShiftState or /ShiftState exch promote
+	    } {						% ev (key)
+		pop					% ev
+	    } ifelse
+	} forall
+	pop						% -
+    } def
+	
+    /CheckModifier { % event (prefix) => down?
+	1 index /Name get 32 string cvs append cvn
+	    /modifierdown? ClassKeyboard send exch pop
+    } def
+	
+    /CheckShiftOf { % event => -
+	dup (Left) CheckModifier
+	1 index (Right) CheckModifier or {
+	    pop
+	} {
+	    /Name get ShiftBitsDict exch get not ShiftState and
+	    /ShiftState exch promote
+	} ifelse
+    } def
+
+    /JotShiftKey { % event => -
+	dup /Name get /Stop eq {		% ev
+	    pop					% -
+	} {
+	    /Name get ShiftBitsDict exch get
+		ShiftState or			% shiftstate
+	    /ShiftState exch promote		% -
+	} ifelse
+    } def
+
+    /JotShiftKeyUp { % event => -
+	dup /Name get /Stop eq {
+	    pop
+	} {
+	    CheckShiftOf
+	} ifelse
+    } def
+
+    /KeyStart { % ev => names true
+	InitShiftState			    % -
+	true /ChangeState Caret call
+	[/JotShiftKey /JotShiftKeyUp /ComposedChar /StandardKey
+	 /NumPadKey /ArrowString /FunctionString] true
+    } def
+
+    /KeyStop { % event => -
+	pop
+	false /ChangeState Caret call
+    } def
+
+    /StandardKey { % event => -
+	begin
+	    Name type /integertype eq {
+		Name SendChar
+	    } if
+	end
+    } def
+
+    /NumPadKey /StandardKey load def
+    /ComposedChar /StandardKey load def
+
+    /FunctionString { % event => -
+	/Name get SendString
+    } def
+    /ArrowString /FunctionString load def
+
+    /SendChar { % char => -
+	ShiftState 0 eq {
+	    [exch] /KBD_TAG
+	} {
+	    [ShiftState 3 -1 roll] /KBD_SHIFT_TAG
+	} ifelse
+	self wiresend
+    } def
+
+    /SendString { % string => -
+	ShiftState 0 eq {
+	    [exch dup length exch] /KBD_STRING_TAG
+	} {
+	    [ShiftState 3 -1 roll dup length exch]
+	    /KBD_SHIFT_STRING_TAG
+	} ifelse
+	self wiresend
+    } def
+
+    % Caret display:
+    /call { % <args> /method object => <result>
+	begin
+	    cvx exec
+	end
+    } def
+
+    /GraphicFont	/OLGlyph findfont 14 scalefont def
+    /ActiveGlyph	<d0> def
+    /InactiveGlyph	<d1> def
+    /FocusPending?	false def
+    /XorCaret { % x y => -
+	/XorCaret Caret call
+    } def
+	
+    /MakeCaret {
+	growabledict dup begin
+	    /Visible?	    false def	    % currently displayed?
+	    /X		    0 def	    % last X position
+	    /Y		    0 def	    % last Y position
+	    /Glyph	    null def	    % either active or inactive
+	    /Xoffset	    -1 def	    % not defined yet
+
+	    /Draw { % - => -
+		/Visible? Visible? not def
+		Valid? {
+		    GraphicFont setfont
+		    currentrasteropcode currentpixel
+			6 setrasteropcode XORPixel setpixel
+			X Xoffset add Y moveto Glyph show
+		    setpixel setrasteropcode
+		} if
+	    } def	
+
+	    /SetGlyph { % active? => -
+		currentfont exch
+		    GraphicFont setfont
+		    /Glyph exch {ActiveGlyph} {InactiveGlyph} ifelse def
+		    /Xoffset Glyph stringwidth pop 2 div neg def
+		setfont
+	    } def
+
+	    /NewState {
+		PendingState ChangeState
+		/FocusPending? unpromote
+	    } def
+
+	    /ChangeState { % active? => -
+		ProcessingDamage? {
+		    /FocusPending? true promote
+		    /PendingState exch def
+		} {
+		    Visible? {
+			gsave
+			    self setcanvas
+			    Draw
+			    SetGlyph
+			    Draw
+			grestore
+		    } {
+			SetGlyph
+		    } ifelse
+		} ifelse
+	    } def
+
+	    /XorCaret { % x y => -
+		/Y exch def
+		/X exch def
+		Draw
+	    } def
+
+	    false ChangeState	    % inactive initially
+	end
+    } def
+
+    % SELECTIONS and MOUSE EVENTS:
+    %
+    % The C side stores ranks as numbers.  They are called ranknos.  The
+    % postscript stores ranks as names, e.g., /PrimarySelection.  They are
+    % called ranks on the postscript side.  The RankMap variable maps
+    % ranks to ranknos and ranknos to ranks.
+    %
+
+    /SetMouseButton { % event => -
+    	/Name get
+	dup PointButton  eq { pop /Jot_SELECTBUTTON } if
+	dup AdjustButton eq { pop /Jot_MOUSEDRAGGED } if
+	/MouseButton exch store
+    } def
+
+    /RankToRankno { % rank => rank-no
+	RankMap exch get
+    } def
+
+    /RanknoToRank /RankToRankno load def % rankno => rank
+
+    /InitiateSelection { % event selection tag => -
+	[ 3 -1 roll begin			% ev tag [
+	    MouseButton load			% ev tag [ mb
+	    Rank RankToRankno			% ev tag [ mb rank
+	    Level PendingDelete? booltoint	% ev tag [ mb rank L pd?
+	    Style StyleToStyleno		% ev tag [ mb rank L pd? S
+	  end
+	  8 -1 roll /EventToXY self send	% tag [ mb rank L pd? S X Y
+	]					% tag [args]
+	exch self wiresend
+    } def
+
+    /AdjustSelection { % event tag => -
+	[ 3 -1 roll /EventToXY self send ] exch self wiresendnotoken
+    } def
+
+    /posname-to-posnum { % name => num
+	PointsDict exch get
+    } def
+
+    /StyleToStyleno { % style => num
+	StylesMap exch get
+    } def
+
+    /SelectionStart { %  event selection  =>  bool
+	1 index /SetMouseButton self send
+	dup /Pin get /AtPoint eq { /SELECT_DOWN } { /ADJUST_DOWN } ifelse
+	    /InitiateSelection self send
+	true
+    } def
+
+    /SelectionAdjust { %  event selection  =>  --
+	pop /ADJUST_DRAG /AdjustSelection self send
+    } def
+
+    /SelectionStop { %  event selection  =>  --
+	% Only attach insertion points on primary selections.
+	%
+	dup /Rank get /PrimarySelection eq {
+	    dup /InsertionPoint get 	    	    % ev sel ip
+	    3 copy pop	    	    	    	    % ev sel ip ev sel
+	    [ 3 1 roll				    % ev sel ip [ ev sel
+	      /Rank get RankToRankno exch	    % ev sel ip [ rank ev
+	      /EventToXY self send		    % ev sel ip [ rank X Y
+	      5 -1 roll posname-to-posnum	    % ev sel [ rank X Y pos
+	    ] /ATTACH-INSERTION-POINT self wiresend % ev sel
+	} if
+	pop /ADJUST_STOP /AdjustSelection self send
+    } def
+
+    /SelectionContext { %  event selection => /SelectedObject | /UnselectedObject
+	dup null ne {
+	    /Rank get RankToRankno exch			    % rank ev
+	    /EventToXY self send			    % rank X Y
+	    [ 4 1 roll ]				    % [args]
+	    /INSELECTION self wiresendsync		    % bool
+	    { /SelectedObject } { /UnselectedObject } ifelse
+	} {
+	    pop pop /UnselectedObject
+	} ifelse
+    } def
+
+    /CurrentText { % selection => text
+	[] /DRAGTEXT self wiresendsync
+    } def
+
+    /Dragging? false def
+
+    /DragStart { % event selection => -
+	/Dragging? true promote
+	/DragStart super send
+    } def
+
+    /DragStop { % event selection => -
+	/Dragging? unpromote
+	/DragStop super send
+    } def
+
+    /SelectionCancel { % selection => -
+	Dragging? {
+	    pop /Dragging? unpromote
+	} {
+	    /SelectionCancel super send
+	} ifelse
+    } def	    
+
+    % Ask client whether or not it wishes to start a selection at
+    % this location.
+    %
+    /DecideSelectionStart { % event => bool
+	[ exch /EventToXY self send ]
+	/SELECTION_QUERY_START self wiresendsync
+    } def
+
+    /NewSelection { %  event rank  =>  selection
+	QuerySelectionStart? Trackable? not and {
+	    1 index /DecideSelectionStart self send
+	} {
+	    true
+	} ifelse
+	{
+	    Holder /new ClassJotSelection send exch pop
+	} {
+	    pop pop null
+	} ifelse
+    } def
+
+    /ContentsAscii  0 def
+    /ContentsRtf    1 def
+
+    /QueryType { % selection => query-name
+	/CanRenderAs exch send /ContentsRtf known {
+	    /ContentsRtf
+	} {
+	    /ContentsAscii
+	} ifelse
+    } def
+
+    % HandleReception is called when a selection event is dropped on
+    % a JotCanvas.  The first thing we do is see if we're trying to
+    % do a jot => jot transfer, where the two jots are actually the
+    % instance of Jot.  If that's the case, we return true indicating
+    % everything's OK, and then send a message up the wire saying
+    % which to jot canvases to transfer between.
+    %
+    % The second thing we do is begin the transfer,
+    % indicating that we are to be the target for any incremental
+    % requests, should they occur.  Then we try to figure out
+    % whether to ask for /ContentsAscii or /ContentsRtf.
+    %
+    % Then we send an initial reception event up the wire, which
+    % indicates whether or not to move the caret to where the
+    % pointer is, or just to leave it alone.  The client will enter
+    % into a notifier loop expecting nothing but selection events
+    % for a while.  The selection events will be a series of INSERT
+    % events, followed by a final DONE event.  To make sure no other
+    % input events occur during this transfer, tracking and
+    % selections are turned off in this canvas for the duration of
+    % the selection transfer.
+    %
+    % If /IncrementStop is never called, then the client-side will
+    % timeout and turn tracking and selections back on for us.  Of
+    % course, who knows what the state of the world will be if the
+    % selection is not successfully transfered.  That might mean
+    % that the initial /query never returns, but I hope not.
+    %
+
+    /HandleReception { % event selection => bool
+	self /begintransfer 2 index send		    % ev sel
+	/JotID /query 2 index send not { -1 } if	    % ev sel id
+	JotID  eq {					    % ev sel
+	    dup 3 1 roll				    % sel ev sel
+	    self /dointernaltransfer Holder send	    % sel bool
+	    /endtransfer 3 -1 roll send			    % -
+	} {						    % ev sel
+	    {
+		false /settrackable self send
+		false /setselectable self send
+		exch					    % sel ev
+
+		dup /Name get {				    % sel ev
+		    /MoveToCaret /CopyToCaret { pop -1 -1 } % sel X Y
+		    /Default { /EventToXY self send }	    % sel X Y
+		} case
+
+		2 index /QueryType self send dup 4 1 roll   % sel type X Y type
+		load [ 4 1 roll ] /RECEPTION self wiresend  % sel type
+		
+		/query 2 index send {			    % sel <result>
+		    dup /WasIncremental eq {		    % sel <result>
+			pop					    % sel
+		    } {					    % sel str
+			/IncrAppend self send		    % sel
+		    } ifelse
+		    true				    % sel true
+		} {					    % sel <result>
+		    pop false				    % sel false
+		} ifelse				    % sel bool
+		/IncrStop self send			    % sel bool
+		/endtransfer 3 -1 roll send		    % -
+		true /settrackable self send
+		true /setselectable self send
+	    } fork					    % process
+	    /ProcessName (JotSelectionProcess) put	    % -
+	} ifelse
+	true						    % true; consume event
+    } def
+    
+%    /wiresend {
+%	console (Jot: Wiresend called: tag = %, #args = %\n)
+%	    [ 4 index 6 index length ] fprintf
+%	//wiresend exec
+%    } def
+
+    /IncrAppend { % string => -
+	[ exch dup length exch ]			% [len str]
+	    /INCRAPPEND self wiresend			% -
+    } def
+
+    /IncrStop { % - => -
+	[] /INCRSTOP self wiresend			% -
+    } def
+
+    /IncrementStart {	%   size  target  selection  =>  true
+	pop pop pop true			    % true; yes, send data
+    } def
+
+    /IncrementAppend {	%   string  target  selection  =>  -
+	pop pop /IncrAppend self send			% -
+    } def
+
+    % Stop the INCR selection, and return /WasIncremental to the
+    % original /query so it knows it doesn't have to do anything.
+    %
+    /IncrementStop {	%   request  selection  =>  value
+	pop pop /WasIncremental
+    } def
+
+    % Mouse events.  Since it's not possible to track and make a
+    % selection at the same time, how we notify the C application of
+    % mouse events depends on whether or not we are going to be making a
+    % selection.  The JotCanvas is not trackable unless the C client is
+    % interested in mouse events.  Since TrackStart is called before
+    % NewSelection is called, TrackStart has to decide whether or not a
+    % selection is going to be made.  In particular, if the C client has
+    % not specified that it wants to decide whether or not to start the
+    % selection, the instance variable /QuerySelectionStart? is false,
+    % and so /TrackStart knows that a selection will eventually be made,
+    % and it lets the client side handle the mouse events itself.  If
+    % /QuerySelectionStart? is true, then it's TrackStart which queries
+    % the client side about beginning the selection, and if it doesn't
+    % want to, /TrackStart returns true and tracks the mouse.
+
+    /SendMouseEvent { % event action => -
+	[ MouseButton load			    % ev act [ but
+	  4 2 roll load exch			    % [ but act ev
+	  /EventToXY self send			    % [ but act X Y
+	] /MOUSE_EVENT self wiresend		    % -
+    } def
+
+    /TrackMotion { % event => -
+	dup /Name get /SendMouseEvent self send
+    } def	    
+
+    /TrackStart { % event => array true | false
+	dup /SetMouseButton self send
+	QuerySelectionStart? {
+	    dup /DecideSelectionStart self send		% ev bool
+	} {
+	    Selectable?
+	} ifelse
+	not {						% ev	
+	    dup /Action get /SendMouseEvent self send	% -
+	    [ /TrackMotion /TrackStop ] true		% array true
+	} {						% ev
+	    pop false					% false
+	} ifelse
+    } def
+
+    /TrackStop { % event => -
+	dup /Action get /SendMouseEvent self send
+	/MouseButton null store
+    } def
+
+
+    % SCROLLING:  Modify the scrollbar with our /HandleMotion,
+    % and inform the client side that there is a scrollbar to
+    % handle.
+    %
+    /setscrollbar { % sbar => -
+	dup null eq {			    % sbar
+	    pop /scrollbar unpromote	    % -
+	} {
+	    /scrollbar exch soften promote  % -
+	} ifelse
+	[ scrollbar null ne {1} {0} ifelse ] /SCROLLINIT_TAG self wiresend
+
+	scrollbar null ne {
+	    /Scroll /setnotifier scrollbar send
+	    /Scroll /setpreviewer scrollbar send
+	    /HandleMotion { % event => -
+		/motion self send {
+		    /TopAnchor { pop -1 /Document }
+		    /BottomAnchor { pop 1 /Document }
+		    /ElevatorUp { pop -1 /Line }
+		    /ElevatorDown { pop 1 /Line }
+		    /PageUp { pop -1 /Page }
+		    /PageDown { pop 1 /Page }
+		    /Previous {
+			pop PreviousLow /Absolute
+			1 index /setvalue self send
+		    }
+		    /HereToTop /TopToHere {
+			/motion self send
+		    }
+		    /ElevatorDrag {
+			/EventToValue self send
+			/Absolute
+			1 index /setvalue self send
+		    }
+		} case
+		[ 3 1 roll ]
+	    } /installmethod scrollbar send
+	} if
+    } def
+
+    % Called by the scrollbar when a scrolling request is made.
+    % When motion-name is /Absolute <arg> is a buffer position.
+    % Otherwise, motion-name is either /HereToTop or /TopToHere
+    % and <arg> is the event, which we can NOW interpret in our
+    % own coordinate space.
+    %
+    /Scroll { % [ <arg> motion-name] sbar => -
+	pop aload pop
+	dup /HereToTop eq 1 index /TopToHere eq or {
+	    exch gsave
+		self setcanvas
+		begin YLocation end
+	    grestore
+	    exch			% Y motion-name
+	} if
+	load				% value motion-num
+	[ 3 1 roll ] /SCROLLBAR_TAG self wiresend
+    } def
+
+% OVERRIDES:
+
+    /HandleDamage { % event => -
+	% Make sure all parents are valid to insure they do not immediately
+	% reshape me as part of the Fix recursion.  This avoids double repaints
+	% of opaque children of opaque canvases.
+	%
+	% This next line stolen from ClassCanvas.
+	%
+	/parents self send arrayreverse {/?validate exch send} forall
+	/?validate self send
+	pop [ ] /DAMAGE_TAG self wiresend
+    } def
+
+    /EraseCanvas { % - => -
+	gsave
+	    self setcanvas
+	    BG FillCanvas
+	grestore
+    } def
+
+    /ProcessingDamage? false def
+
+    /DamageStart { % - => -
+	gsave
+	    self setcanvas
+	    damagepath emptypath {
+		0 0 moveto
+	    } if
+	    pathbbox clipcanvas				% x1 y1 x2 y2
+	    BG FillCanvas				% x1 y1 x2 y2
+	    /ProcessingDamage? true promote		% x1 y1 x2 y2
+
+	    % caret not visible because we just BG fillcanvas'd
+	    %
+	    Caret /Visible? false put			% x1 y1 x2 y2
+	    [ 5 1 roll exch pop				% [ x1 y1 y2
+	      3 -1 roll pop				% [ y1 y2
+	    ] /DAMAGESTART self wiresendnotoken
+    } def
+
+    /DamageEnd { % bool => -
+	    /FixChildren self send
+	    newpath clipcanvas
+	grestore
+	/ProcessingDamage? unpromote
+	FocusPending? {
+	    /NewState Caret call
+	} if
+    } def
+
+    /reshape { % x y w h => -
+	4 copy /reshape super send
+	[ 3 1 roll ] /RESHAPE_TAG self wiresend
+	pop pop
+    } def
+
+    /validate { % - => -
+	/validate super send
+	/CalculateXorPixel self send
+	[1] /VALID self wiresend
+    } def
+
+    /invalidate { % - => -
+	/invalidate super send
+	[0] /VALID self wiresend
+    } def
+
+    /Paint { % - => -
+	clippath extenddamageall newpath
+    } def
+
+    /setcolors { % BG FG => -
+	/setcolors super send			    % -
+	/CalculateXorPixel self send
+    } def
+
+    /CalculateXorPixel {    % - => -
+	gsave
+	    self setcanvas
+	    [ 
+	      [BG FG] {				    % [ <colors>
+		[ exch colorrgb ]
+		{
+		    255 mul cvi
+		} forall
+	      } forall				    % [ <hsb> <hsb>
+	      BG setcolor currentpixel		    % [ <hsb> <hsb> bgp
+	      FG setcolor currentpixel		    % [ <hsb> <hsb> bgp fgp
+	      xor				    % [ <hsb> <hsb> xorp
+	      /XORPixel 1 index promote
+	    ] /COLORS self wiresend
+	grestore
+    } def
+
+    /ShiftDown? { % event => bool
+	[LeftShift RightShift] /modifierdown? ClassKeyboard send
+	exch pop
+    } def
+
+    /HandleFind { % event => -
+	begin
+	    [
+		Action dup null eq {
+		    pop /ShelfSelection getselection
+		} if					% mark selection
+		dup null ne {
+		    /Rank get dup 3 1 roll		% rank mark rank
+		    RankToRankno			% rank mark rankno
+		    currentdict /ShiftDown? self send {
+			0
+		    } {
+			1
+		    } ifelse				% rank mark rankno dir
+		} {
+		    pop
+		} ifelse
+	    ] /FINDSELECTION self wiresend		% rank
+	    /SecondarySelection eq {			% -
+		/destroy Action send
+	    } if
+	end
+    } def
+
+    /HandleUndo { % event => -
+	/ShiftDown? self send {1} {0} ifelse	    % undo|redo
+	[ exch ] /UNDO self wiresend
+    } def
+
+    /HandleAgain { % event => -
+	pop
+	[ ] /AGAIN self wiresend
+    } def
+
+classend def
+
+currentdict /RankMap undef
+
+end definepackage
+
+endpackage endpackage endpackage

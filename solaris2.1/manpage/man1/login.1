@@ -1,0 +1,252 @@
+.\" @(#)login.1 1.23 92/09/26 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright (c) 1988 Sun Microsystems, Inc. - All Rights Reserved.
+.nr X
+.TH login 1 "26 Sep 1992"
+.SH NAME
+login \- sign on to the system
+.SH SYNOPSIS
+.B login
+[
+.BR \-h " \|| " \-r
+] [
+.BI \-d " device"
+] [ 
+.I name
+[ 
+.I environ
+\|.\|.\|. ] ]
+.SH AVAILABILITY
+.LP
+SUNWcsu
+.SH DESCRIPTION
+.IX "login command" "" "\fLlogin\fP \(em sign on to the system"
+The
+\f4login\fP
+command
+is used at the beginning of each terminal session
+and allows you to identify yourself to the system.
+It will be invoked
+by the system when a connection
+is first established.
+It is invoked by the system when a previous user has
+terminated the initial shell by typing a
+\f4cntrl-d\f1
+to indicate an end-of-file.
+.PP
+If
+\f4login\fP
+is invoked as a command it must replace the initial
+command interpreter.
+This is accomplished by typing:
+.sp .5
+.in +.5i
+\f4exec login\f1
+.sp .5
+.in -.5i
+from the initial shell.
+.PP
+\f4login\fP
+asks for your user name (if it is not supplied as an argument), and if
+appropriate, your password.
+Echoing is turned off (where possible) during the typing of your password,
+so it will not appear on the written record of the
+session.
+.PP
+If there are no lower-case characters in the first line of
+input processed, \f4login\fP assumes the connecting TTY is
+an upper-case-only terminal and sets the port's
+.BR termio (7)
+options to
+reflect this.
+.PP
+If you make any mistake in the login procedure,
+the message:
+.sp .5
+.in +.5i
+\f4Login incorrect\f1
+.sp .5
+.in -.5i
+is printed
+and a new login prompt will appear.
+If you make five incorrect login attempts, all five may be
+logged in \f4/var/adm/loginlog\f1 (if it exists)
+and the TTY line will be dropped.
+.PP
+If you do not complete the login successfully within a
+certain period of time (for example,
+one minute), you are likely to be silently disconnected.
+.PP
+After a successful login, accounting files are updated, the 
+\f4/etc/profile\f1
+script is executed, the time you last logged in is printed, 
+\f4/etc/motd\f1 is printed,
+the user-\s-1ID\s+1, group-\s-1ID\s+1, 
+supplementary group list,
+working directory, and command interpreter
+(usually \f4sh\fP)
+are initialized,
+and the file
+\f4\&.profile\f1
+in the working directory is executed, if it exists.
+The name of the command interpreter is
+\f4\-\f1
+followed by the last component of the interpreter's path name
+(for example,
+\f4\-sh\f1).
+If this field in the password file is empty,
+then the default command interpreter,
+\f4/usr/bin/sh\f1
+is used.
+If this field is
+*,
+then
+the named directory becomes the root directory,
+the starting point for path searches for path names beginning with a
+\f4/\f1.
+At that point 
+\f4login\fP
+is re-executed at the new level which must have
+its own root structure,
+including
+\f4/var/adm/login\f1
+and
+\f4/etc/passwd\f1.
+.PP
+.br
+.ne 5
+The basic
+.I environment
+is initialized to:
+.PP
+.RS
+\f4\s-1HOME\s+1=\f2your-login-directory\fP
+.br
+\f4\s-1LOGNAME\s+1=\f2your-login-name\fP
+.br
+\f4\s-1PATH\s+1=/usr/bin\f1
+.br
+.ne 5
+\f4\s-1SHELL\s+1=\f2last-field-of-passwd-entry\fP
+.br
+\f4\s-1MAIL\s+1=/var/mail/\f2your-login-name\fP
+.br
+\f4\s-1TZ\s+1=\f2timezone-specification\fP
+.RE
+.sp 1v
+The environment may be expanded or modified by supplying additional
+arguments to
+\f4login\f1,
+either at execution time or when
+\f4login\fP
+requests your login name.
+The arguments may take either the form
+.I xxx
+or
+.I xxx=yyy.
+Arguments without an equal sign are placed
+in the environment as:
+.sp .5
+.in +.5i
+\f4L\f2n\f1=xxx
+.sp .5
+.in -.5i
+where
+.I n
+is a number starting at 0 and is incremented each time
+a new variable name is required.
+Variables containing an
+\f4=\f1
+are placed in the environment without modification.
+If they
+already appear in the environment, then they replace the older
+value.
+There are two exceptions.
+The variables
+\f4\s-1PATH\s+1\f1
+and
+\f4\s-1SHELL\s+1\f1
+cannot be changed.
+This prevents people, logging into restricted
+shell environments, from spawning secondary shells which are not
+restricted. 
+\f4login\fP
+understands simple single-character quoting conventions.
+Typing a
+backslash
+in front of a character quotes it and allows the inclusion of such
+characters as spaces and tabs.
+.SH OPTIONS
+.TP 10
+.BI \-d " device"
+.B login
+accepts a
+device option, \f2device\fP.
+\f2device\fP is taken to
+be the path name of the TTY port \f4login\fP is to operate on.
+The use of the device option can be expected to
+improve \f4login\fP performance,
+since \f4login\fP will not need to call
+.BR ttyname (3C).
+.SH FILES
+.PD 0
+.TP 20
+.B /var/adm/utmp
+accounting
+.TP
+.B /var/adm/wtmp
+accounting
+.TP
+.BI /var/mail/ your-name
+mailbox for user
+.I your-name
+.TP
+.B /var/adm/loginlog
+record of failed login attempts
+.TP
+.B /etc/motd
+message-of-the-day
+.TP
+.B /etc/passwd
+password file
+.TP
+.B /etc/profile
+system profile
+.TP
+.B \&.profile
+user's login profile
+.TP
+.B /var/adm/lastlog
+time of last login
+.PD
+.SH "SEE ALSO"
+.BR mail (1),
+.BR sh (1),
+.BR newgrp (1M),
+.BR su (1M),
+.BR loginlog (4),
+.BR passwd (4),
+.BR profile (4),
+.BR environ (5)
+.SH DIAGNOSTICS
+.PP
+.TP 20
+.B login incorrect
+The user name or the password cannot be matched.
+.HP
+\f4No shell\f1, \f4cannot open password file\f1, or \f4no directory:
+consult a system engineer\f1.
+.br
+.tr ~"
+.TP
+\f4No utmp entry. You must exec ~login~ from the lowest level ~sh~\f1
+You attempted to execute
+.B login
+as a command without using
+the shell's
+.B exec
+internal command or from a shell
+other than the initial shell.
+.tr ~~
+.\"	@(#)login.1	6.2 of 9/2/83
+.\".Ee

@@ -1,0 +1,906 @@
+% @(#)jed.ps 1.40 92/09/01 Copyright 1990-91 Sun Microsystems
+%
+% This file is a product of Sun Microsystems, Inc. and is provided for
+% unrestricted use provided that this legend is included on all tape
+% media and as a part of the software program in whole or part.  Users
+% may copy or modify this file without charge, but are not authorized to
+% license or distribute it to anyone else except as part of a product
+% or program developed by the user.
+% 
+% THIS FILE IS PROVIDED AS IS WITH NO WARRANTIES OF ANY KIND INCLUDING THE
+% WARRANTIES OF DESIGN, MERCHANTIBILITY AND FITNESS FOR A PARTICULAR
+% PURPOSE, OR ARISING FROM A COURSE OF DEALING, USAGE OR TRADE PRACTICE.
+% 
+% This file is provided with no support and without any obligation on the
+% part of Sun Microsystems, Inc. to assist in its use, correction,
+% modification or enhancement.
+% 
+% SUN MICROSYSTEMS, INC. SHALL HAVE NO LIABILITY WITH RESPECT TO THE
+% INFRINGEMENT OF COPYRIGHTS, TRADE SECRETS OR ANY PATENTS BY THIS FILE
+% OR ANY PART THEREOF.
+% 
+% In no event will Sun Microsystems, Inc. be liable for any lost revenue
+% or profits or other special, indirect and consequential damages, even
+% if Sun has been advised of the possibility of such damages.
+% 
+% Sun Microsystems, Inc.
+% 2550 Garcia Avenue
+% Mountain View, California  94043
+
+/INITC { % win canvas => - 
+    dictbegin
+	/cv exch def
+	/win-id exch def
+
+	0 0 0 rgbcolor 1 1 1 rgbcolor /setcolors cv send
+
+	/sbar framebuffer /new ClassJedScrollbar send def
+	sbar /setscrollbar cv send
+
+	true /setmenuable cv send
+	cv /settarget sbar send
+	cv JedGetFBMenu /setmenu cv send
+
+	/win cv framebuffer /new ClassJedBaseWindow send def
+	/DefaultPlacement sbar send sbar /addclient win send
+
+	/button_panel /Calculated framebuffer /new ClassPanel send def
+	false /setfocusforwardable button_panel send
+
+	/JedMenuButtons /Calculated framebuffer /new ClassMenuButtons send def
+	[ 0 /item JedMenu send [ /West { /West PARENT POSITION } ]
+	  1 1 /itemcount JedMenu send 2 sub {
+	    /item JedMenu send
+	    [/West { /East PREVIOUS POSITION 10 0 xyadd } ]
+	  } for
+	] /setitemlist JedMenuButtons send
+
+	JedMenuButtons dup [/West {/West PARENT POSITION }]
+	    /addclient button_panel send
+	JedBuildAboutButton
+	dup [/West { /East PREVIOUS POSITION 12 0 xyadd}]
+	    /addclient button_panel send
+
+	/preferredsize {
+	    /preferredsize super send
+	    15 add
+	} /installmethod button_panel send
+
+	/setborderstyle /understands? button_panel send {
+	    /ChiselTop /setborderstyle button_panel send
+	} if
+
+	/-North- button_panel /addclient win send
+	win /Footer? false put
+	2 2 1 1 /setgaps win send
+	win /settarget JedMenuButtons send
+
+	win-id true /wire_settoken win send
+	JedEventMgr /activate win send
+
+	win
+    end
+    /JedWindow exch def
+} def
+
+/JedGetFBMenu { % drawable => menu
+    /JedBuildMenu load JedMenuCache /FBFindMenu 4 -1 roll send
+    userdict /JedMenu 2 index put
+} def
+
+/MenuNotifyProc {
+    { % index menu => -
+	JedMenuTag tagprint
+	/item exch send dup type /arraytype eq {
+	    0 get
+	} if
+	typedprint
+    }
+} def
+
+/ExtrasMenu /Grid framebuffer /new ClassMenu send def
+
+/ClassJedBaseWindow [ClassBaseWindow ClassWireClient] []
+classbegin
+    /Edge 6 def
+
+    /QuitFromUser { % ctl => -
+	JedMenuTag tagprint (Quit) typedprint
+    } def
+
+    /Paint {
+	/Paint super send
+	Opened? {
+	    /Center /client self send {
+		-.5 /bbox 3 -1 roll send insetrect
+		rectpath 0 setlinewidth 0 setgray stroke
+	    } if
+	} if
+    } def
+
+    /PaintIcon {
+	% Paint the background, and the picture of the page
+	%
+	0 0 /size self send rectpath /BackgroundColor Parent send setcolor fill
+	Edge Edge 64 64 Edge dup add sub exch Edge 20 add sub exch
+	rectpath 1 setgray gsave fill grestore FG setcolor stroke
+
+	% Paint some fake lines of text on the page
+	%
+	gsave
+	    Edge 5 add dup translate
+	    0 3 44 {
+		0 exch moveto
+		[3 random 4 mul add round cvi 2] random 5 mul round cvi setdash
+		28 0 rlineto stroke
+	    } for
+	grestore
+
+	% Now paint "Jed" on an angle, and with the letters squished a little.
+	%
+	gsave
+	    26 9 translate 65 rotate 0 0 moveto
+	    /Times-BoldItalic findfont 40 scalefont setfont (j) show
+	    currentpoint exch 2 sub exch moveto (e) show
+	    currentpoint exch 4 sub exch moveto (d) show
+	grestore
+	
+	% Finally, paint the icon label up the right hand side.
+	% If it is too long truncate the leading characters.
+	%
+	/LucidaSans findfont 12 scalefont setfont
+	64  Edge sub 2 add 0 translate 90 rotate
+	64 Edge sub /IconLabel load /DisplayItemSize self send pop sub 0 moveto
+	/IconLabel load /DisplayItemPaint self send	
+	/PaintIconBorder self send
+    } def
+
+classend def
+
+/change_view_size { % canvas w h => -
+    /size 3 index send exch pop			% cv w h oh dh
+    2 copy sub 5 1 roll pop			% dh cv w h
+    /preferredsize [ 4 2 roll ] cvx
+	/installmethod 4 -1 roll send		% dh
+    /location JedWindow send 3 -1 roll sub	% -
+	/preferredsize JedWindow send
+	/reshape JedWindow send
+} def
+
+/ClassJedScrollbar ClassVScrollbar [/start_tag]
+classbegin
+    % Don't start a timer.  Instead, inform the client side that
+    % we're starting a repeat, and let the client handle it.  This
+    % saves a ton of round trips.  Also, this is only really an
+    % issue for line scrolling.  Page scrolling is fast enough.  So,
+    % when HitType is PageUp or PageDown we just do a super send and
+    % let the normal scrollbar repeating handle the repeating.
+    %
+    % Later versions of this should send the ScrollDelay and ScrollThresh
+    % up the wire so that the server and client sides are in sync.
+    %
+    /BeginAutoRepeat { % - => -
+	HitType /PageUp eq HitType /PageDown eq or {
+	    /BeginAutoRepeat super send
+	} {
+	    start_tag tagprint
+	    HitType /ElevatorUp eq { -1 } { 1 } ifelse
+	    typedprint
+	} ifelse
+    } def
+
+    /EndAutoRepeat { % - => -
+	HitType /PageUp eq HitType /PageDown eq or {
+	    /EndAutoRepeat super send
+	} {
+	    start_tag 1 add tagprint
+	} ifelse
+	flush
+    } def
+
+    /SetTag { % tag => -
+	/start_tag exch def
+    } def
+
+classend def
+
+/ClassJedFontCanvas ClassCanvas [/valuetag /resettag]
+classbegin
+    /Keyable? true def
+
+    /TextString (Text) def
+    /FontName	/LucidaSans def
+    /FontSize	8 def
+    /FaceCode	/R def
+    /FaceCodes	[ FaceCode ] def
+    /Underline? false def
+    /StrikeThru? false def
+    /H		.8 def
+    /S		1 def
+    /B		1 def
+    /TextColor	H S B hsbcolor def
+
+% Client-side interface.
+    /settags { % apply reset => -
+	/resettag exch def
+	/valuetag exch def
+    } def
+
+    /diffparameters {
+	pop pop
+	1 /sendparameters self send
+    } def
+
+    /newparameters {
+	pop pop
+	0 /sendparameters self send
+    } def
+
+    /sendparameters { % - => -
+	valuetag tagprint typedprint
+	[FontName 256 string cvs FontSize FaceCode 3 string cvs
+	 Underline? { 1 } { 0 } ifelse
+	 StrikeThru? { 1 } { 0 } ifelse
+	 gsave
+	    TextColor setcolor [ currentrgbcolor ] {
+		255 mul round cvi
+	    } forall
+	 grestore
+	] { typedprint } forall
+    } def	 
+
+    /restoreparameters { % index buttongroup => -
+	resettag tagprint
+    } def
+
+% Keyboard input.
+%
+    /KeyStart { % event => names true
+	pop
+	[/StandardKey] true
+    } def
+
+    /StandardKey { % event => -
+	(\025) 0 get 1 index /Name get eq {
+	    /TextString nullstring promote
+	    pop
+	} {
+	    /Name get cvis TextString exch append /TextString exch promote
+	} ifelse
+	/NewText self send
+    } def
+
+% Canvas painting.
+%
+    /cshow { % string => -
+	dup stringbbox				% string x y w h
+	2 {2 div neg exch } repeat		% string x y xoff yoff
+	4 2 roll xysub
+	rmoveto currentpoint 2 index show	% string x y
+	Underline? {
+	    3 copy moveto stringwidth rlineto stroke
+	} if
+	StrikeThru? {				% string x y
+	    moveto stringbbox			% x y w h
+	    2 div 0 exch rmoveto		% x y w
+	    0 rlineto stroke			% x y
+	    pop pop				% -
+	} {
+	    pop pop pop
+	} ifelse
+    } def
+
+    /update {
+	gsave
+	    self setcanvas
+	    /PaintText self send
+	grestore
+    } def
+
+    /Paint { % - => -
+	/Paint super send
+	FG BorderStroke /StrokeCanvas self send
+	/PaintText self send
+    } def
+
+    /NewText {
+	gsave
+	    self setcanvas
+	    2 /bbox self send insetrect rectpath clip BG setcolor fill
+	    /PaintText self send
+	grestore
+    } def
+
+    /PaintText { 
+	2 /bbox self send insetrect rectpath clip newpath
+	/size self send 2 {2 div exch} repeat moveto
+	TextColor setcolor
+	TextFont setfont
+	TextString /cshow self send
+    } def
+
+% Notification from hsb sliders, font selector, style selector,
+% font size selector.
+%
+    % This is the only method that has incestuous knowledge of
+    % of any of the other controls involved.
+    %
+    /NewFont { % - => -
+	FaceCode FontName /lookupfont FontManager send not {
+	    FontName
+	} if
+	findfont FontSize scalefont /settextfont self send
+	/NewText self send
+    } def
+
+    /newsize { % value numeric => -
+	pop
+	/FontSize exch promote
+	/NewFont self send
+    } def
+
+    /newfamily { % value menu => -
+	/item exch send 0 get
+	/setnewfamily self send
+    } def
+
+    /setnewfamily { % name => -
+	dup /setvalue /CurrentFontLabel /SendClient FontPanel send
+	cvn /FontName exch promote
+	/FaceCodes FontName /facecodes FontManager send promote
+	/NewFont self send
+    } def
+
+    /newH { % value slider => -
+	pop
+	/H exch 255 div promote
+	/NewColor self send
+    } def
+
+    /newS { % value slider => -
+	pop
+	/S exch 255 div promote
+	/NewColor self send
+    } def
+
+    /newB { % value slider => -
+	pop
+	/B exch 255 div promote
+	/NewColor self send
+    } def
+    
+    /NewColor { % - => -
+	/TextColor H S B hsbcolor promote
+	/update self send
+    } def
+
+    /StyleDict 4 dict dup begin
+	0 { (B) append } def
+	1 { (I) append } def
+	2 { /Underline? true promote } def
+	3 { /StrikeThru? true promote } def
+    end def
+
+    /newstyle { % value setting => -
+	/Underline? unpromote
+	/FaceCode unpromote
+	/StrikeThru? unpromote
+	exch pop				% setting
+	/value exch send dup length 0 eq {	% value
+	    pop /FaceCode unpromote		% -
+	} {					% value
+	    () exch {				% facecode index
+		StyleDict exch get exec		% facecode
+	    } forall				
+	    /FaceCode exch promote		% -
+	} ifelse
+	/NewFont self send
+    } def
+
+classend def
+
+/Jed_create_font_popup { % apply_tag reset_tag open_tag => -
+    3 1 roll						% OT AT RT
+    /FontPanel framebuffer /new ClassJedFontPanel send def
+							% OT AT RT 
+    /settags /FontDisplay /SendClient FontPanel send	% OT
+
+    /FontPopup FontPanel framebuffer
+	/new ClassJedPopupWindow send def		% OT
+    /opentag exch /promote FontPopup send		% -
+    /Footer? false /setattribute FontPopup send
+
+    /open {
+	/open super send
+	opentag tagprint
+	1 typedprint
+    } /installmethod FontPopup send
+
+    /close {
+	/close super send
+	opentag tagprint
+	0 typedprint
+    } /installmethod FontPopup send
+
+    /place FontPopup send
+    FontPopup /addsubwindow JedWindow send
+    JedEventMgr /activate FontPopup send
+} def
+
+/Jed_set_control_and_notify { % value controlname => -
+    /client FontPanel send /undefined assert	    % value control
+    2 copy /setvalue exch send			    % value control
+    /notifier 1 index send			    % value control notifier
+    /ExecuteNotifier 3 -1 roll send
+} def
+
+/Jed_set_font_popup { % name B I U STRIKE fontsize r g b => -
+    gsave
+	3 {255 div 3 -1 roll} repeat rgbcolor setcolor
+	[currenthsbcolor] aload pop 3 {255 mul 3 -1 roll} repeat
+    grestore
+    /Brightness Jed_set_control_and_notify
+    /Saturation Jed_set_control_and_notify
+    /Hue Jed_set_control_and_notify
+    /SizeNumeric Jed_set_control_and_notify
+    4 array astore
+    [ exch 0 1 3 {		    % mark array index
+	2 copy get { exch } { pop } ifelse
+      } for	pop
+    ] /StyleSetting Jed_set_control_and_notify
+    /setnewfamily /FontDisplay /SendClient FontPanel send
+} def
+
+/ClassJedPopupWindow ClassPopupWindow nullarray
+classbegin
+    /WatchMotion    /Crossing def
+    /RestoreFocus?  true def
+    /PreviousFocus  null def
+    /WarpX	    null def
+    /WarpY	    null def
+
+    /WarpCursor { % - => -
+	/Center /client self send {	    % client
+	    /WarpCursor? 1 index send {	    % client
+		currentcursorlocation	    % client x y 
+		/WarpY exch promote	    % client x
+		/WarpX exch promote	    % client
+		/warpcursor exch send	    % -
+	    } {				    % client
+		/location 1 index send	    % client x y
+		/size 4 -1 roll send	    % x y w h
+		exch pop add		    % x y+h
+		setcursorlocation	    % -
+	    } ifelse
+	} if
+    } def		
+
+    % Warp the cursor back to where it was before
+    % we warped it into the popup.
+    %
+    /UnwarpCursor { % - => -
+	WarpX null ne {
+	    gsave
+		/framebufferof self send setcanvas
+		WarpX WarpY setcursorlocation
+	    grestore
+	    /WarpX unpromote
+	    /WarpY unpromote
+	} if
+    } def
+
+    % Open the popup, remember the current input focus and cursor
+    % location.
+    %
+    % REMIND: This calls paint while the thing is still unmapped in
+    % order to get everything layed out correctly.
+    %
+    /open { 
+	/RestoreFocus? unpromote
+	Valid? not {
+	    /paint self send
+	} if
+	/open super send
+	/PreviousFocus currentinputfocus promote
+	/WarpCursor self send
+	self setinputfocus
+	self /reforward ClassFocus send
+    } def
+
+    /close { % - => -
+	RestoreFocus? {
+	    /UnwarpCursor self send
+	    PreviousFocus setinputfocus
+	} if
+	/PreviousFocus unpromote
+	/close super send
+    } def
+
+    /HandleMotion { % ev => -
+	/Name get /ExitEvent eq {
+	    /RestoreFocus? false promote
+	} if
+    } def
+
+classend def
+
+/Jed_build_file_popup { % name label button-label tag => -
+    framebuffer /new ClassJedFilePanel send		% name label panel
+    framebuffer /new ClassJedPopupWindow send 3 1 roll	% popup name label
+    /setlabel 3 index send				% popup name
+    1 index /addsubwindow JedWindow send		% popup name
+    /place 2 index send					% popup name
+    JedEventMgr /activate 3 index send			% popup name
+    /setfile { % dir file => -
+	/Center /client self send {
+	    /setfile exch send
+	} {
+	    pop pop
+	} ifelse
+    } /installmethod 4 index send
+    exch def
+} def
+
+/ClassJedRuler ClassCanvas
+dictbegin
+    /Width	0 def
+    /Height	0 def
+    /XorPixel	0 def
+dictend
+classbegin
+    /GlyphFont /ZapfDingbats findfont 12 scalefont def
+    /Trackable? true def
+
+    % Some ruler dimensions.
+    %
+    /InchTickLength	25 def
+    /EighthTickLength	10 def
+    /QuarterTickLength	15 def
+    /HalfTickLength	20 def
+    /8.5in		8.5 72 mul def
+
+    % Objects that are promoted as needed.
+    %
+    /TrackingObject null def	    % Object we're currently tracking
+    /KnownObjects   nulldict def
+
+    /EventToXY { % event => -
+	gsave
+	    self setcanvas
+	    begin XLocation YLocation end
+	grestore
+    } def
+
+    /NewInit { % - => -
+	/NewInit super send
+	/MakeObjects self send
+    } def
+
+    /Paint {
+	/Paint super send
+	ForegroundColor 1 /StrokeCanvas self send
+	/PaintRuler self send
+	/LabelRuler self send
+	/PaintObjects self send
+    } def
+
+    /PaintTicks { % offset interval length => -
+	3 1 roll Width {			% length X
+	    Height moveto 0 1 index neg rlineto	% length
+	} for
+	pop
+    } def
+
+    /PaintRuler {
+	0 Height moveto Width 0 rlineto
+	0 72 InchTickLength PaintTicks
+	72 8 div dup 2 mul EighthTickLength PaintTicks
+	72 4 div 36 QuarterTickLength PaintTicks
+	36 72 HalfTickLength PaintTicks
+	ForegroundColor setcolor
+	stroke
+    } def
+
+    /LabelRuler {
+	TextFont setfont
+	Height 25 sub				% Y
+	2 72 Width {				% Y X
+	    2 copy exch moveto			% Y X
+	    72 div cvi 3 string cvs show	% Y
+	} for
+    } def
+
+    % There are three indents: first, left, right.  The shape of a
+    % paragraph can be defined by these three parameters.  A graphical
+    % representation of this is as follows:
+    %
+    %	----------------------------------------------------------
+    %	|                                                        |
+    %	+                                                        |
+    %	|                                                        |
+    %	-------                                                  |
+    %	      |                                                  +
+    %	      |                                                  |
+    %	      +                                                  |
+    %	      |                                                  |
+    %	      |                                                  |
+    %	      ----------------------------------------------------
+    %
+    % The plus signs are resize handles.  The top portion represents
+    % the first indent of the paragraph, and the lower portion is
+    % always twice as high as the above portion.  The plus is always
+    % in the middle on the right handle side, since there is only
+    % one indent for that side.
+    %
+    % The user can grab any one of these handles.
+
+    /NewIndents { % - => indents object
+	growabledict begin
+	    /HandleSize		4 def
+	    /First		72 def
+	    /Left		36 def
+	    /Right		8.5in def
+	    /TrackingEdge	null def
+
+	    /Validate { % - => -
+		/Top		Height InchTickLength 5 add sub def
+		/Bottom		5 def
+		/TotalHeight	Top Bottom sub def
+		/LineHeight	TotalHeight 3 div def
+	    } def
+
+	    /Paint {
+		Valid? {
+		    currentrasteropcode
+			6 setrasteropcode
+			XorPixel setpixel
+
+			First Top moveto
+			Right First sub 0 rlineto
+			0 Bottom Top sub rlineto
+			Left Right sub 0 rlineto
+			0 Top LineHeight sub Bottom sub rlineto
+			First Left sub 0 rlineto
+			closepath stroke
+			PaintResizeHandles
+		    setrasteropcode
+		} if
+	    } def
+
+	    /Erase {
+		Paint
+	    } def
+
+	    /CoordsDict 3 dict dup begin
+		/First {First 1 add Top LineHeight 2 div sub} def
+		/Left {Left 1 add Bottom LineHeight add} def
+		/Right {Right HandleSize sub TotalHeight 2 div Bottom add} def
+	    end def
+
+	    /RelatedFieldsDict 3 dict dup begin
+		/Left /LeftField def
+		/Right /RightField def
+		/First /FirstField def
+	    end def
+
+	    /PaintResizeHandles { %
+		CoordsDict /First get exec PaintHandle
+		CoordsDict /Left get exec PaintHandle
+		CoordsDict /Right get exec PaintHandle
+	    } def
+
+	    /PaintHandle { % x y => -
+		0 HandleSize 2 div xysub
+		HandleSize dup rectpath fill
+	    } def
+
+	    /LocateHit { % x y => -
+		[/First /Left /Right] { % x y N
+		    3 copy CoordsDict exch get exec % x y N x y X Y
+		    0 HandleSize 2 div xysub	    % x y N x y X Y
+		    HandleSize dup		    % x y N x y X Y W H
+		    pointinrect? {		    % x y N
+			/TrackingEdge exch def	    % x y
+			/TrackingObject currentdict promote
+		    } {				    % x y N
+			pop			    % x y
+		    } ifelse
+		} forall pop pop		    % -
+	    } def
+
+	    /Move { % X => -
+		Erase
+		dup TrackingEdge exch def
+		TrackingEdge /Right eq {
+		    8.5in exch sub
+		} if
+		Paint
+		XToInches 100 mul cvi 100 div
+		6 string cvs /setvalue
+		    RelatedFieldsDict TrackingEdge get
+		    /SendClient RulerPanel send
+	    } def
+
+	    /SetIndents { % left right first => -
+		TrackingEdge 4 1 roll
+		[/First /Right /Left] {
+		    /TrackingEdge exch def
+		    Move
+		} forall
+		/TrackingEdge exch def
+	    } def
+	currentdict end
+    } def	    
+
+    /SetIndents { % left right first => -
+	gsave
+	    self setcanvas
+	    /SetIndents /Indents /SendObject self send
+	grestore
+    } def
+
+    /XToInches { % X => inches
+	72 div
+    } def
+
+    /InchesToX { % X => inches
+	72 mul
+    } def
+
+    /MakeObjects { %
+	/KnownObjects growabledict def
+	KnownObjects begin
+	    /Indents NewIndents def
+	end
+    } def
+
+    /call { % <args> /method obj => <return>
+	begin cvx exec end
+    } def
+
+    /SendObject { % <args> /method obj-name => <return>
+	KnownObjects exch get begin
+	    cvx exec
+	end
+    } def
+
+    /PaintObjects {
+	KnownObjects {	    % key obj
+	    /Paint exch call
+	    pop
+	} forall
+    } def
+
+    /LocateHit { % event => -
+	/EventToXY self send 2 copy		% x y x y
+	KnownObjects {				% x y x y key obj
+	    exch pop /LocateHit exch call
+	    2 copy
+	} forall pop pop pop pop		% -
+    } def
+
+    /TrackStart { % event =-> -
+	dup /LocateHit self send
+	TrackingObject null eq {
+	    pop [] true
+	} {
+	    /TrackMotion self send
+	    [/TrackMotion /TrackStop] true
+	} ifelse
+    } def
+
+    /TrackMotion { % event => -
+	/EventToXY self send pop		% X
+	gsave
+	    self setcanvas
+	    /Move TrackingObject call
+	grestore
+    } def
+
+    /TrackStop { % event => -
+	pop
+	/TrackingObject unpromote
+    } def
+
+    /validate {
+	/validate super send
+	/size self send /Height exch def /Width exch def
+	KnownObjects begin
+	    /Validate Indents call
+	end
+	gsave
+	    /XorPixel ForegroundColor setcolor currentpixel
+		BackgroundColor setcolor currentpixel xor def
+	grestore
+    } def
+
+    /minsize {72 72} def
+
+    /preferredsize {8.5in 72} def
+
+classend def
+
+/Jed_init_ruler_popup { % open_tag => -
+    /RulerPanel framebuffer /new ClassJedRulerPanel send def
+    /RulerPopup RulerPanel framebuffer /new ClassJedPopupWindow send def
+    RulerPopup /addsubwindow JedWindow send
+    /Ruler framebuffer /new ClassJedRuler send def
+    /North Ruler /addclient RulerPopup send
+    JedEventMgr /activate RulerPopup send
+    /place RulerPopup send
+} def
+
+/set_ruler_popup { % [catalogue] ruler left right first linestyle => -
+    1 array astore /setvalue /LineStyleSetting /SendClient RulerPanel send
+    /SetIndents Ruler send
+    {
+	exch /setitemlist self send
+	1 array astore /setvalue self send
+	/paint self send
+    } /Center /client /CatalogueBag /SendClient RulerPanel send pop send
+} def
+
+/Jed_create_printer_popup { % printer label tag => -
+    /print_panel exch framebuffer /new ClassJedPrintPanel send def
+    /print_popup print_panel framebuffer /new ClassJedPopupWindow send def
+    print_popup /addsubwindow JedWindow send
+    /Reshape? false /setattribute print_popup send
+    /setlabel print_popup send
+    /setprinter print_panel send
+    JedEventMgr /activate print_popup send
+    /place print_popup send
+} def
+
+/JedLocaleManager ClassObject []
+classbegin
+    /Locales    growabledict def		% known locales
+
+% Class methods:
+%
+    /createlocale { % name => -
+	growabledict Locales 3 1 roll put
+    } def
+
+    /localeknown { % name => -
+	Locales exch known
+    } def
+
+    /getlocale { % name => locale-dict
+	Locales exch get
+    } def
+
+    % Copy locale information into userdict
+    %
+    /copylocale { % name => -
+	userdict begin Locales exch get { def } forall end
+    } def
+classend def
+
+/JedBuildAboutPopup { % jc => - 
+    dictbegin
+	/cv exch def
+
+	/WarpCursor? { false } /installmethod cv send
+
+	/preferredsize {
+	    8 72 mul 5 72 mul
+	} /installmethod cv send
+
+	0 0 0 rgbcolor 1 1 1 rgbcolor /setcolors cv send
+
+	/sbar framebuffer /new ClassVScrollbar send def
+	sbar /setscrollbar cv send
+	cv /settarget sbar send
+
+	/win cv framebuffer /new ClassJedPopupWindow send def
+	win /addsubwindow JedWindow send
+	/DefaultPlacement sbar send sbar /addclient win send
+	0 1 0 0 /setgaps win send
+
+	/pin win send
+	JedEventMgr /activate win send
+	/place win send
+
+	win
+    end
+} def

@@ -1,0 +1,70 @@
+.\" @(#)rfuadmin.1m 1.24 92/09/19 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.nr X
+.TH rfuadmin 1M "5 Jul 1990"
+.SH NAME
+rfuadmin \- Remote File Sharing notification shell script
+.SH SYNOPSIS
+\f3/etc/rfs/rfuadmin \f2message remote_resource \f1[\f2seconds\f1]
+.SH DESCRIPTION
+.IX "rfuadmin" "" "\fLrfuadmin\fP \(em notification shell script"
+.IX "RFS" "notification shell script" "" "notification shell script \(em \fLrfuadmin\fP"
+.IX "network" "RFS notification shell script" "" "RFS notification shell script \(em \fLrfuadmin\fP"
+.IX "unmount, forced" "RFS notification shell script" "RFS notification shell script \(em \fLrfuadmin\fP"
+The \f3rfuadmin\f1 administrative shell script responds to unexpected
+Remote File Sharing events,
+such as broken network connections and forced unmounts,
+picked up by the \f3rfudaemon\f1 process.  This command is not intended
+to be run directly from the shell.
+.LP
+The response to messages received by \f3rfudaemon\f1 can be tailored to suit the
+particular system by editing the \f3rfuadmin\f1 script.
+The following paragraphs describe the arguments passed to
+\f3rfuadmin\f1 and the responses.
+.sp
+.TP 10
+.BI disconnect \0remote_resource
+A link to a remote resource has been cut.  \f3rfudaemon\f1
+executes \f3rfuadmin\f1, passing it the message \f3disconnect\f1 and
+the name of the disconnected resource. 
+\f3rfuadmin\f1 sends this message to all terminals using
+.BR wall (1M):
+.sp
+\f2remote_resource\f3 has been disconnected from the system.\f1
+.sp
+Then it executes
+.BR fuser (1M)
+to kill all processes using the
+resource, unmounts the resource 
+to clean up the kernel, and
+starts \f3rmount\f1 to try to remount the resource.
+.TP 10
+.BI fumount \0remote_resource
+A remote server machine has forced an unmount of a resource
+a local machine has mounted.  The processing is similar to processing
+for a disconnect.
+.TP 10
+.BI fuwarn \0remote_resource\0seconds
+This message notifies \f3rfuadmin\f1 that a
+resource is about to be unmounted.  \f3rfudaemon\f1 sends this script the
+\f3fuwarn\f1 message, the resource name, and the number of seconds in which
+the forced unmount will occur.
+\f3rfuadmin\f1 sends this message to all terminals:
+.sp
+\f2r1emote_resource\f3 is being removed from the system in \f2#\f3 seconds.
+.PD
+.SH "SEE ALSO"
+.BR fumount (1M),
+.BR fuser (1M),
+.BR rfstart (1M),
+.BR rfudaemon (1M),
+.BR rmount (1M),
+.BR wall (1M)
+.SH "BUGS"
+The console must be on when Remote File Sharing is running.
+If it's not, \f3rfuadmin\f1 will hang when it tries to write to 
+the console (\f3wall\f1) and recovery from disconnected resources
+will not complete.
+.\"	@(#)rfuadmin.1m	6.3 of 9/2/83
+.\"	.Ee

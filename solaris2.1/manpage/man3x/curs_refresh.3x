@@ -1,0 +1,143 @@
+.\" @(#)curs_refresh.3x 1.16 92/05/21 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.\" ident	"@(#)svid_ti:ti_lib/curs_refresh	1.5"
+.nr X
+.TH curs_refresh 3X "3 Jul 1990"
+.SH NAME
+curs_refresh, refresh, wrefresh, wnoutrefresh, doupdate, redrawwin, wredrawln \- refresh curses windows and lines
+.SH SYNOPSIS
+.LP
+.B
+#include <curses.h>
+.LP
+.B
+int refresh(void);
+.LP
+.BI "int wrefresh(\s-1WINDOW\s+1 *" "win" );
+.LP
+.BI "int wnoutrefresh(\s-1WINDOW\s+1 *" "win" );
+.LP
+.B
+int doupdate(void);
+.LP
+.BI "int redrawwin(\s-1WINDOW\s+1 *" "win" );
+.LP
+.ig IG
+.\" no such interface in curses.h v 1.45; notified ss 2/21/89, if not earlier
+wredrawwin(WINDOW *win);
+.IG
+.LP
+.BI "int wredrawln(\s-1WINDOW\s+1 *" "win" ,
+.BI "int " "beg_line" ,
+.BI "int " "num_lines" );
+.SH DESCRIPTION
+.IX "curses windows and lines, refresh" "curs_refresh" "" "\(em \fLcurs_refresh\fP"
+.IX "curses windows and lines, refresh" "refresh" "" "\(em \fLrefresh\fP"
+.IX "curses windows and lines, refresh" "wrefresh" "" "\(em \fLwrefresh\fP"
+.IX "curses windows and lines, refresh" "wnoutrefresh" "" "\(em \fLwnoutrefresh\fP"
+.IX "curses windows and lines, refresh" "doupdate" "" "\(em \fLdoupdate\fP"
+.IX "curses windows and lines, refresh" "redrawwin" "" "\(em \fLredrawwin\fP"
+.IX "curses windows and lines, refresh" "wredrawln" "" "\(em \fLwredrawln\fP"
+The
+.B refresh(\|)
+and
+.B wrefresh(\|)
+routines
+(or
+.B wnoutrefresh(\|)
+and
+.BR doupdate(\|) )
+must be called to get any output on the terminal,
+as other routines merely manipulate data structures.
+The routine
+.B wrefresh(\|)
+copies the named window to the physical terminal screen,
+taking into account what is already there in order to do optimizations.
+The
+.B refresh(\|)
+routine is the same,
+using \f4stdscr\f1 as the default window.
+Unless
+.B leaveok(\|)
+has been enabled, the physical cursor of the terminal is left at the location
+of the cursor for that window.
+.PP
+The
+.B wnoutrefresh(\|)
+and
+.B doupdate(\|)
+routines allow multiple updates with more efficiency than
+.B wrefresh(\|)
+alone.
+In addition to all the window structures,
+.B curses
+keeps two data structures representing the terminal screen:
+a physical screen, describing what is actually on the screen,
+and a virtual screen, describing what the programmer wants to have on the screen.
+.PP
+The routine
+.B wrefresh(\|)
+works by first calling
+.BR wnoutrefresh(\|) ,
+which copies the named window to the virtual screen,
+and then calling
+.BR doupdate(\|) ,
+which compares the virtual screen to the physical
+screen and does the actual update.
+If the programmer wishes to output several windows at once,
+a series of calls to
+.B wrefresh(\|)
+results in alternating calls to
+.B wnoutrefresh(\|)
+and
+.BR doupdate(\|) ,
+causing several bursts of output to the screen.
+By first calling
+.B wnoutrefresh(\|)
+for each window, it is then possible to call
+.B doupdate(\|)
+once, resulting in only one burst of output, with fewer total
+characters transmitted and less CPU time used.
+If the \f2win\fP argument to
+.B wrefresh(\|)
+is the global variable
+\f4curscr\fP, the screen is immediately cleared and repainted from
+scratch.
+.PP
+The
+.B redrawwin(\|)
+routine indicates to
+.B curses
+that some screen lines are corrupted
+and should be thrown away before anything is written over them.
+These routines could be used for programs such as editors,
+which want a command to redraw some part of the screen or the entire screen.
+The routine
+.B redrawln(\|)
+is preferred over
+.B redrawwin(\|)
+where a noisy communication line exists and redrawing the entire window
+could be subject to even more communication noise.
+Just redrawing 
+several lines offers the possibility that they would show up
+unblemished.
+.SH "RETURN VALUES"
+All routines return the integer
+.SB ERR
+upon failure and an integer value other than
+.SB ERR
+upon successful completion.
+.SH NOTES
+.PP
+The header \f4<curses.h>\f1 automatically includes the headers 
+\f4<stdio.h>\f1 and \f4<unctrl.h>\f1.
+.PP
+Note that
+.B refresh(\|)
+and
+.B redrawwin(\|)
+may be macros.
+.SH SEE ALSO
+.BR curs_outopts (3X),
+.BR curses (3X)

@@ -1,0 +1,1828 @@
+% Copyright (c) 1989, Sun Microsystems, Inc.  RESTRICTED RIGHTS LEGEND:
+% Use, duplication, or disclosure by the Government is subject to
+% restrictions as set forth in subparagraph (c)(1)(ii) of the Rights in
+% Technical Data and Computer Software clause at DFARS 52.227-7013 and
+% in similar clauses in the FAR and NASA FAR Supplement.
+%	@(#)Xselection.ps 23.44 92/08/28
+%	Xselect.ps:	ClassXSelection: semantic machinery for X11 selections
+%	Copyright (c) 1989 Sun Microsystems, Inc.
+
+
+%   First we add a translation to the general translation database.
+%   We could just keep this as an internal translation like several of
+%   the others below, but it is usefull enough that it might as well
+%   be available to applications.
+
+%   Translate a selection reference.
+%   Note that NeWStoX may have the side-effect of registering a
+%   previously unregistered NeWS selection.
+%
+%   X11:    Atom - selection name
+%   NeWS:   Selection object
+%
+/SELECTION [
+    /Simple
+    {
+	{ setselection Rank } exch send	    	    %  name
+	false XInternAtom			    %  atom
+	4 string dup  0  4 -1 roll  putcard32	    %  string
+    }
+    {	0 getcard32  XGetAtomName  /getselection ClassSelection send  }
+] addtranslation
+
+
+% ---------------------------------------------------------------------------
+
+% Now a couple of very useful utilities
+
+%%   Convert an integer array to a string, four bytes per int.
+%%
+%%   array  =>  string
+%/cvas32 {   %	array  =>  string
+%    dup length 4 mul string	    %  array string
+%    0 3 -1 roll {		    %  string index value
+%	3 copy putcard32	    %  string index value
+%	pop 1 add		    %  string index'
+%    } forall			    %  string index'
+%    pop				    %  string
+%} ?def
+
+%   Debugging version of xchangeproperty
+%
+%   canvas  property  value  type  format  mode  =>  -
+/xChangeProperty {	%   canvas  property  value  type  format  mode  =>  -
+    false {
+	console (Setting property % to (%)\n\tt<)   %  cv pr vl t f m file str
+	[				%  cv pr vl t fmt m file str mark
+	    7 index ?XGetAtomName	%  cv pr vl t fmt m file str mark nm
+	    7 index
+	] fprintf			%  cv pr vl t fmt mode
+
+	console	 4 index  writehexstring    	    %  cv pr vl tp fmt mode
+	console (>\n) writestring		    %  cv pr vl tp fmt mode
+
+	console (\tType = % <%>, format = %, mode = %\n) [
+	    5 index dup ?XGetAtomName		    %  ... mrk type name
+	    6 index				    %  ... mrk type name name'
+	    6 index				    %  ... mrk type nm nm' md
+	] fprintf				    %  cv pr vl tp fmt mode
+
+	console flushfile			    %  cv pr vl tp fmt mode
+    } if					    %  cv pr vl tp fmt mode
+
+    xchangeproperty				    %  -
+} def
+
+
+%   Debugging version of xsetproperty
+%
+%   Note that X11 applications can specify Prepend, Replace, or Append when
+%   setting properties; but NeWS only gets Replace.  Append is specified in
+%   the INCR selection protocol because it is robust against race conditions.
+%   Since these race conditions don't occur if both applications correctly
+%   follow the protocol; we won't worry about them here.
+%
+%   canvas  property  value  type  format  =>  -
+/xSetProperty {	%   canvas  property  value  type  format  =>  -
+    false {
+	console (Setting property % to (%)\n\tt<)   %  cv pr vl t fmt file str
+	[				    %  cv pr vl t fmt file str mark
+	    6 index ?XGetAtomName	    %  cv pr vl t fmt file str mark nm
+	    6 index
+	] fprintf			    %  cv pr vl t fmt
+	
+	console	 3 index  writehexstring
+	console (>\n) writestring
+	
+	console (\tType = % <%>, format = %\n) [
+	    4 index dup ?XGetAtomName 5 index
+	] fprintf
+
+	console flushfile
+    } if
+    
+    /Replace xchangeproperty
+} def
+
+
+%   Convert an atom (int) into a name, if possible.
+%
+%   int	 =>  name
+%   int	 =>  int
+/?XGetAtomName {    %	int  =>	 name
+    dup type /integertype eq {
+	dup XGetAtomName		    %  int name|null
+	dup null ne { exch } if
+	pop				    %  int|name
+    } if
+} def
+
+
+% Return the framebuffer for this canvas
+/Xframebufferof {   %	canvas	=>  framebuffer
+    {	    	    	    	    	% can
+	dup /Parent get			% can parent'
+	dup globalroot eq {pop exit} if
+	exch pop
+    } loop
+} def
+
+
+
+%   Given an X canvas, or the XID of a canvas; return the canvas as
+%   an object.  If it wasn't an object already, make it an instance
+%   of ClassXCanvas.  If given an XID, and xlookupid fails, just
+%   return the original integer.
+%
+%   canvas  =>  XCanvas
+%   int     =>  XCanvas
+%   int     =>  int    	    	% if xlookupid fails
+/XLookupCanvas {    %   int|canvas  =>  XCanvas
+    dup type /integertype eq {	    	    	    	    %  int
+	dup xlookupid {					    %  int canvas
+	    exch pop					    %  canvas
+	} if						    %  int|canvas
+    } if
+    dup type /canvastype eq {  				    %  canvas
+	dup isinstance? not {				    %  canvas
+	    /new ClassXCanvas send			    %  XCanvas
+	    SharedEventMgr /activate 2 index send
+	} if					    	    %  XCanvas
+    } if						    %  XCanvas|int
+} def
+
+
+% ---------------------------------------------------------------------------
+
+/TNTCore 3 0 findpackage beginpackage
+
+%   Copy a reference to the global selection database object into this
+%   package so that we don't need the TNTCore package to reference it.
+%   
+/SelectionRegistry {
+    %	There seems to be some sequencing problem that prevents us from
+    %	referencing this directly during X11 package definition...
+    %
+    /TNTCore 3 0 findpackage beginpackage
+    SelectionRegistry
+    endpackage
+} def
+
+
+% ---------------------------------------------------------------------------
+%   Class definitions
+%
+
+/ClassXSelection ClassSelection dictbegin
+    /XSelection?	true 	def
+    /Process		null	def
+
+    %	True if /IncrementStart has to issue a ConvertSelection first.
+    %
+    %	This kludge is necessary because of the ICCCM semantics.  If
+    %	one of the elements of a MULTIPLE selection prompts an INCR
+    %	response the requestor must be prepared to recognize the
+    %	PropertyNotify instead of waiting for the SelectionNotify.
+    %	But if it was a single request, it should wait for the
+    %	SelectionNotify.
+    %
+    /AutoNotify?	false	def
+
+    %	True if an auto notify has been performed.
+    /AutoNotified?  	false	def
+
+
+dictend classbegin
+    
+    %-%	    Class Variables and Defaults
+    
+    %	True if /IncrementStart has to issue a ConvertSelection first.
+    %
+    %	This kludge is necessary because of the ICCCM semantics.  If
+    %	one of the elements of a MULTIPLE selection prompts an INCR
+    %	response the requestor must be prepared to recognize the
+    %	PropertyNotify instead of waiting for the SelectionNotify.
+    %	But if it was a single request, it should wait for the
+    %	SelectionNotify.
+    %
+    /AutoNotify?	false	def
+
+    %	True if an auto notify has been performed.
+    /AutoNotified?  	false	def
+
+
+
+    /XSelectionMonitor createmonitor def
+    /XSelectionTimeout createevent dup begin
+	/Name /XSelectionTimeout def
+    end def
+
+
+    % ----------------------------------------------------------------------
+    % 	Event structure conversion descriptions
+    % 
+
+    %	Selection Notify xEvent:
+    %	This comes in as a /ClientMessage, but it isn't even the right size...
+    %
+    %	    INT8	    type;   	    	    	    	    	[0.0]
+    %	    INT8	    format; 	    	    	    	    	[0.1]
+    %	    INT16   	    sequenceNumber; 	(filled in by server)	[0.2-3]
+    %	    TIMESTAMP	    time; 	    	    	    	    	[1]
+    %	    WINDOW	    requestor; 	    	(_SUN_DRAGDROP_TRIGGER)	[2]
+    %	    ATOM	    selecton name;    	(data[0])   	    	[3]
+    %	    ATOM   	    target;	    	(data[1])   	    	[4]
+    %	    ATOM   	    property;  	    	( (x<<16) | y )	    	[5]
+    %
+    %
+    /SelectionNotifyStruct [
+	/Struct
+	24
+	10 dict dup begin
+	    /Type		[ /CARD8    	 0	1 ] 	def
+	    /Format		[ /CARD8    	 1	1 ] 	def
+	    % /Sequence		[ /CARD16   	 2	2 ] 	def
+	    /Time		[ /TIMESTAMP   	 4	4 ] 	def
+	    /Requestor		[ /WINDOW     	 8	4 ] 	def
+	    /SelectionName	[ /ATOM   	12	4 ] 	def
+	    /Target		[ /ATOM		16	4 ] 	def
+	    /Property		[ /ATOM		20	4 ] 	def
+	end
+    ] def
+
+
+    % ----------------------------------------------------------------------
+    % 	Selection conversion info
+    %
+
+    
+    % Private
+    %	List all known targets which should -NOT- be executed by the
+    %	clipboard function to get the data.  (Things that shouldn't
+    %	show up in the CanRenderAs dict.)  This is used when the X
+    %	application doesn't respond to _SUN_AVAILABLE_TYPES.
+    %
+    /XPsuedoTargets [
+	/MULTIPLE
+	/_SUN_LENGTH_TYPE
+	/_SUN_SELECTION_END
+	/_SUN_SELN_CONTENTS_PIECES	% ???
+	/_SUN_SELN_DO_FUNCTION		% ???
+	/_SUN_SELN_END_REQUEST		% ???
+	/_SUN_SELN_YIELD		% ???
+	/TARGETS
+    ] def
+    
+    % Private
+    %	Mapping between X11 selection Ranks and NeWS selection keywords
+    %
+    /XNeWSselectionmap dictbegin
+	/PRIMARY	    /PrimarySelection	def
+	/SECONDARY	    /SecondarySelection def
+	/CLIPBOARD	    /ShelfSelection 	def
+    dictend def
+
+
+    % Private
+    %	Map a NeWS type name into a triple containing the default
+    %	conversion type, and the X11 window property type and format.
+    %
+    /DefaultConversions dictbegin
+	/booleantype	    [ /BOOL 	/CARD8	    8   ]   def
+	/integertype	    [ /INTEGER	/INTEGER    32	]   def
+	/nametype	    [ /ATOM	/ATOM	    32	]   def
+	/nulltype	    [ /NULL	/NULL	    8	]   def
+	/stringtype	    [ /STRING8	/STRING	    8	]   def
+	/canvastype	    [ /WINDOW	/WINDOW	    32	]   def
+	/colormaptype	    [ /COLORMAP	/COLORMAP   32	]   def
+	/cursortype	    [ /CURSOR	/CURSOR	    32	]   def
+	/fonttype	    [ /FONT	/FONT	    32	]   def
+	/visualtype	    [ /VISUALID	/VISUAL     32	]   def
+    dictend def
+
+
+    %	The following dictionaries are filled in by the /AddTarget function.
+
+    %	The TargetToRequest dict maps each X11 target name into a NeWS/TNT
+    %	request name, or a bit of executable postscript code.
+    %
+    /TargetToRequest dictbegin
+    dictend def
+
+
+    %	The TargetType dict maps each X11 target name into a proc that will
+    %	leave an X window property type (name) and format (int).
+    %
+    /TargetType dictbegin
+    dictend def
+
+
+    %	The RequestToTarget dict maps each NeWS/TNT request name into either
+    %	an X11 target name or an executable.
+    %
+    /RequestToTarget dictbegin
+    dictend def
+
+
+    %	The RequestType dict maps each NeWS/TNT request name into a conversion
+    %	type definition suitable for use with XtoNeWS or NeWStoX.
+    %
+    /RequestType dictbegin
+    dictend def
+
+
+    % Private
+    % 	Define a complete target<->request definition by updating the
+    % 	above dictionaries.
+    %
+    % 	Target is one of:
+    % 	    nametype	    	The name of the X11 selection target.
+    %	    executable		A NeWS fragment to execute when converting
+    %				the TNT request - used where there is no
+    %				direct X11 equivalent (/Encoding)
+    %				(Request must be a nametype.)
+    %
+    % 	Request is one of:
+    % 	    nametype	    	The name of the NeWS/TNT selection request.
+    %	    executable		A NeWS fragment to execute when converting
+    %				the X11 target - used where there is no
+    %				direct TNT equivalent (i.e. TARGETS), or
+    %				where some additional checking must be done
+    %				first (i.e. TASK.)
+    %				[ Executed only within /ConvertValidSelection ]
+    %				(Target must be a nametype.)
+    %
+    %	Proc is a NeWS fragment that takes no parameters, and leaves an
+    %	X11 window property type name and format on the stack.
+    %
+    %	Conversion is one of:
+    %	    executable	    	A NeWS fragment that will return a conversion
+    %				type suitable for use with NeWStoX/XtoNeWS.
+    %				The fragment has the form `bool => type';
+    %				where the bool will be true if converting
+    %				the property return value, and false if
+    %				converting the old value.
+    %	    type		Any type name or description recognized by
+    %				NeWStoX/XtoNeWS.
+    %
+    %	target  request  proc  conversion  =>  -
+    /AddTarget {    %	target  request  proc  conversion  =>  -
+	4 dict begin
+	    /Conversion	exch	def
+	    /Proc	exch	def
+	    /Request	exch	def
+	    /Target	exch	def
+
+	    %	We need to use `/foo load' below to keep from trying
+	    %	to execute them if they are procs.
+
+	    /Target load type /nametype eq {
+		TargetToRequest Target	    /Request load   ?put
+		TargetType	Target	    /Proc    load   ?put
+	    } if
+
+	    /Request load type /nametype eq {
+		RequestToTarget Request	    /Target     load	?put
+		RequestType	Request	    /Conversion load    ?put
+	    } {
+		RequestType 	Target	    /Conversion	load	?put
+	    } ifelse
+	end
+    } def
+
+
+    % ----------------------------------------------------------------------
+    % 	Define various well-known target/request translations
+    % 
+
+
+    /TARGETS {
+	/AllRequests selection send 	    %  dict
+	[
+	    exch {
+		pop
+		RequestToTarget exch dup ?get
+	    } forall
+	]		    %  name_array
+    } { /ATOM 32 } [ /Array 4 /ATOM ]
+    AddTarget
+
+
+    /_SUN_SELECTION_ERROR {
+	/success? false store
+	nullstring
+    } { /NULL 8 } [ /Simple {} { pop /FailedReception } ] AddTarget
+    
+    /_SUN_AVAILABLE_TYPES {
+	/CanRenderAs selection send 	    %  dict
+	[
+	    exch {
+		pop
+		RequestToTarget exch dup ?get
+	    } forall
+	]		    %  name_array
+    } { /ATOM 32 } [ /Array 4 /ATOM ] AddTarget
+
+    /_SUN_SELECTION_END {
+	success? /endtransfer selection send
+	()
+    } { /NULL 8 } /NULL AddTarget
+    
+    /PROCESS /Process {
+	% REMIND:   Fill in with proc to select /TEXT or /INTEGER
+    } {
+	% REMIND:   Fill in with proc to select /INTEGER or /STRING8
+    } AddTarget
+    
+    /TASK /Task {
+	% REMIND:   Fill in with proc to select /TEXT or /INTEGER
+    } {
+	% REMIND:   Fill in with proc to select /INTEGER or /STRING8
+    } AddTarget
+    
+    /_SUN_ALTERNATE_TRANSPORT_METHODS
+    /AlternateTransportMethods
+    { /ATOM 32 }
+    [ /Array 4 /ATOM ]
+    AddTarget
+    
+    /TEXT /ContentsText {
+	% REMIND:	Change to obtain encoding
+	/TEXT
+	8
+    } /STRING8 AddTarget
+
+    /INSERT_SELECTION /InsertSelection { /NULL 8 } [
+	/Struct
+	8
+	2 dict dup begin
+	    /Selection   [ /SELECTION   0   4 ] 	def
+	    /Target	 [ /ATOM    	4   4 ]  	def
+	end
+    ] AddTarget
+    
+    /POSTSCRIPT	/ContentsPostScript { /POSTSCRIPT 8 } /POSTSCRIPT AddTarget
+    /_SUN_ENUMERATION_COUNT /EnumerationCount { /INTEGER 32 } /CARD32 AddTarget
+    /_SUN_LOAD /LoadSelection { /ATOM 32 } /SELECTION AddTarget
+    
+    /_SUN_LENGTH_TYPE	/LengthAsType	   { /INTEGER  32 }
+    { { /CARD32 } { /ATOM } ifelse }
+    AddTarget
+
+    %	This is apparently XView specific - it doesn't seem to be documented
+    %	anywhere.  It appears to be a request to the owner to de-register
+    %	the selection.  We will never generate this from NeWS, but we must
+    %	handle it because XView won't clear secondary selections itself.
+    %
+    /_SUN_SELN_YIELD	{   %	-  =>  value
+	/unsetselection selection send
+	true
+    } { /BOOL 32 } /BOOL
+    AddTarget
+
+
+    %	Another apparent undocumented XView target.
+    %	This one seems to be the equivalent (inverse) of the TNT
+    %	/DeleteSource? instance variable.  We could ignore it, but
+    %	it looks like XView ignores the `delete' flag in the DRAGDROP_TRIGGER
+    %	message...
+    %
+    %	Just to make life more interesting, we can't define a /DeleteSource?
+    %	method in ClassXSelection that queries this target because there are
+    %	too many places we depend upon being able to reference it directly as
+    %	an instance variable - if it exists at all.
+    %
+    /_SUN_SELN_IS_READONLY {
+	{
+	    /SelectionIsReadOnly? understands? {
+		%   /SelectionIsReadOnly? only exists if the transfer was
+		%   via a drop.  It is created specifically to satisfy
+		%   this request because XView ignores the `delete' flag
+		%   in the dragdrop trigger.
+		%   
+		SelectionIsReadOnly?
+	    } {
+		DeleteSource? not
+	    } ifelse
+	} selection send
+    } { /BOOL 32 } /BOOL
+    AddTarget
+
+    
+    %	Standard targets taken from the ICCCM
+    %
+    /BACKGROUND	    	/BackgroundColor   { /COLOR    32 } /CARD32   AddTarget
+    /BACKGROUND	    	/BackgroundPixel   { /INTEGER  32 } /CARD32   AddTarget
+    /BITMAP 	    	/Bitmap	    	   { /BITMAP   32 } /BITMAP   AddTarget
+    /CHARACTER_POSITION	/CharacterPosition { /INTEGER  32 } /SPAN     AddTarget
+    /CLIENT_WINDOW	/ClientWindow	   { /WINDOW   32 } /CANVAS   AddTarget
+    /COLORMAP		/Colormap	   { /COLORMAP 32 } /COLORMAP AddTarget
+    /COLUMN_NUMBER	/ColumnNumber	   { /INTEGER  32 } /SPAN     AddTarget
+    /STRING		/ContentsAscii	   { /STRING    8 } /STRING8  AddTarget
+    /DELETE		/DeleteContents	   { /NULL      8 } /NULL     AddTarget
+    /DRAWABLE		/Drawable	   { /DRAWABLE 32 } /DRAWABLE AddTarget
+    /FOREGROUND		/ForegroundColor   { /COLOR    32 } /CARD32   AddTarget
+    /FOREGROUND		/ForegroundPixel   { /INTEGER  32 } /CARD32   AddTarget
+    /LINE_NUMBER	/LineNumber	   { /INTEGER  32 } /SPAN     AddTarget
+    /LIST_LENGTH	/ListLength	   { /INTEGER  32 } /CARD32   AddTarget
+    /PIXMAP		/Pixmap		   { /PIXMAP   32 } /PIXMAP   AddTarget
+    /CLASS		/ResourceClass	   { /STRING    8 } /STRING8  AddTarget
+    /LENGTH		/SelectionObjsize  { /INTEGER  32 } /CARD32   AddTarget
+
+    %	Some notes on MULTIPLE -vs- INCR semantic interactions, as told
+    %	by David Rosenthall (time progresses from top to bottom)
+    %
+    %	Requestor   	    	    	Owner
+    %
+    %	Sends conversion request for
+    %	target MULTIPLE, the oldvalue
+    %	of the specified property is
+    %	an array of atom pairs each
+    %	pair specifying a target, and
+    %	a property.  The property
+    %	-MUST- be specified.
+    %	    	    	    	    	Recieves conversion request and
+    %					begins processing targets one at
+    %					a time.  As each target value is
+    %					determined, the appropriate property
+    %					value is set.
+    %
+    %	Recieves PropertyNotify for
+    %	each property as it is set.
+    %
+    %	    	    	    	    	When a value must be transmitted
+    %	    	    	    	    	incrementally, the property is
+    %					set to type INCR, and the value is
+    %					set to a minimum total value size.
+    %					>>In TNT, a /IncrementStart is sent
+    %
+    %	Recieves PropertyNotify and
+    %	notices that the property is
+    %	of type INCR.  Deletes the
+    %	property.
+    %
+    %	    	    	    	    	Recieves PropertyNotify (deleted)
+    %					for the property.  Re-creates the
+    %					property by appending the first
+    %					chunk of data.
+    %					>>TNT: Returns from /IncrementStart,
+    %					>>sends /IncrementAppend
+    %
+    %	Recieves PropertyNotify,
+    %	retrieves data, and deletes
+    %	the property.
+    %
+    %	    	    	    	    	Recieves PropertyNotify (deleted),
+    %	    	    	    	    	Re-creates property with next chunk
+    %					of data
+    %					>>TNT: Returns from /IncrementAppend
+    %					>>sends another one.
+    %
+    %	...
+    %	    	    	    	    	...
+    %
+    %	...
+    %	    	    	    	    	Re-creates zero length property to
+    %					indicate that all data has been
+    %					transmitted.  Goes on to next element
+    %					of MULTIPLE request.
+    %					>>TNT: Returns from /IncrementAppend
+    %					>>sends /IncrementStop
+    %
+    %	    	    	    	    	When all MULTIPLE targets have been
+    %					processed, sets the property specified
+    %					in the original conversion request to
+    %					an array of atom pairs, each pair
+    %					specifying an target and either the
+    %					property in which the value was placed,
+    %					or NULL to indicate that the target
+    %					could not be processed.
+    %
+    %	    	    	    	    	Sends SelectionNotify.
+    %
+    /MULTIPLE {
+	requestor property GetPropAndType pop  	%  str
+	/MultProp 1 index def		    	%  str
+	[ /Array 4 /ATOM ] XtoNeWS	    	%  array
+
+	%   If one of the requests of a MULTIPLE selection requires an
+	%   INCR response the requestor must be prepared to key off of
+	%   the property notify instead of waiting for a SelectionNotify
+	selection /AutoNotify? false put
+
+
+	%   The ICCCM semantics for the MULTIPLE target requires
+	%   sequential execution.  If all of the targets were guaranteed
+	%   to have simple translations to TNT requests, we could just
+	%   construct a single /RequestSequence request and send it off.
+	%   We have no such guarantees, so we must send each target
+	%   individually...
+	%
+	5 dict begin
+	    /NamePairs exch def
+	    
+	    0  2  NamePairs length 1 sub  {
+		/Index	    exch    	    	    	 	def
+		/Target	    NamePairs Index get	         	def
+		/Request    Target XNeWSGetRequest  	    	def
+		/Property   NamePairs Index 1 add get		def
+
+		/Request load xcheck {
+		    %	The target translated into some special action
+		    %	instead of a simple /request keyword.
+		    %
+		    Request
+		} {
+		    %	The target translated into a simple /request keyword.
+		    
+		    %	Pick up the old value from the property (if it exists)
+		    %	construct a /request, send it off, and get the result.
+		    %
+		    1 dict dup Request 	    	    	    % dict dict req
+		    requestor Property GetPropAndType	    % d d r str type
+		    % REMIND: Extend to use type if Request not registered
+		    pop					    % d d r str
+		    dup length 0 gt {			    % d d r str
+			RequestType Request dup ?get XtoNeWS    % d d r any
+		    } {					    % d d r str
+			pop null			    % d
+		    } ifelse
+		    put					    % requestdict
+
+		    %	Let the canvas know what property the /Increment*
+		    %	methods should use.
+		    %
+		    Property Target Request selection /setwindowproperty
+		    requestor XLookupCanvas send
+		    
+		    /request selection send		    % resultdict
+		    Request get				    % result
+		} ifelse
+		    
+		%   Now check for error returns, since they are handled
+		%   differently for X.
+		%   
+		dup {
+		    /UnknownRequest {
+			pop
+			NamePairs  Index 1 add  null    put
+			MultProp   Index 1 add  0	putcard32
+		    }
+		    
+		    /FailedReception  {
+			pop
+			/success? false store
+			NamePairs  Index 1 add  null    put
+			MultProp   Index 1 add  0	putcard32
+		    }
+
+		    /Incremental {
+			pop
+		    }
+		    
+		    /Default        {   	    	    %  value
+			%
+			%   Convert the data and put it on the requestor's
+			%   X11 window property list.
+			%
+			requestor Property 3 -1 roll   	    % cv prop val
+			RequestType Target known {
+			    %   This is a well-known target/request,
+			    %   we have conversion type and property
+			    %   type/format info.
+			    %
+			    RequestType Target get
+			    dup xcheck { true exec } if % cv prop val conv
+			    NeWStoX		      	    % cv prop valstr
+			    
+			    TargetType Target { Target 8 } ?get
+			    exec   	    	      	    % cv pr val typ fmt
+			} {
+			    %   The target isn't registered, see if we
+			    %   have a default conversion based on the
+			    %   NeWS object type - if not assume that
+			    %   no translation is possible and return NULL
+			    %
+			    DefaultConversions  1 index type
+			    [ /NULL /NULL 8 ] ?get	    % cv pr val array
+			    
+			    aload pop   	    	    % ...val ct typ fmt
+			    4 2 roll NeWStoX   	    	    % ...typ fmt valstr
+			    3 1 roll		    	    % ...valstr typ fmt
+			} ifelse
+			
+			xSetProperty		    	    % -
+		    }
+		} case
+	    } for
+	end
+
+	%   The return value for the MULTIPLE target is the (modified)
+	%   NamePairs array.
+	%   
+	MultProp
+
+	% REMIND: Fix above to create MultProp as an array...
+	[ /Array 4 /ATOM ] XtoNeWS
+    } { /ATOM 32 }  [ /Array 4 /ATOM ]
+    AddTarget
+
+    % ----------------------------------------------------------------------
+    %	More Class Variables
+    % 
+
+    % Private
+    % 	This event is expressed as an interest in /DoRequest, which then
+    % 	enters an awaitevent loop.  When a matching event is recieved,
+    % 	there will already be a request dict and count on the stack.
+    %
+    %
+    /SelectionNotifyInterest 	createevent begin
+	/Name 3 dict dup begin
+	    /XSelectionTimeout {	%  rdict n event  =>  rdict n
+		% we have recieved a timeout.  Print an error and exit
+		% the loop
+		/Interest get revokeinterest
+		console (XSelection timeout: % requests left\n)
+		[3 index] fprintf
+		pop
+		exit
+	    } def
+	    
+	    /SelectionNotify {	    	    	%  rdict n event
+		%  
+		%   If this ever happens, it means that the server has
+		%   been fixed, and the /ClientMessage hack below
+		%   can be removed.
+
+		% No need to keep anybody waiting.
+		dup /Synchronous get { unblockinputqueue } if
+		
+		%   
+		% modify the request dict appropriately by ripping
+		% the event apart.
+		%
+		dup /Action get
+		SelectionNotifyStruct	%  rdict n event str array
+		XtoNeWS begin	  	    		%  rdict n event
+		    Target null ne {			%  rdict n event
+			% see if we got the translation correct
+			2 index	    			%  rdict n event rdict
+
+			% NOTE:	This depends upon there being a simple
+			%   	mapping back from the target to the original
+			%   	request (rather than an executable).
+			%   	If this assumption turns out to be false,
+			%   	it may be necessary to build a back-translation
+			%   	dict in /DoRequest.
+			%   	(Note second back-trans. in else proc below.)
+			%   
+			TargetToRequest Target dup ?get	% ...ev rd request
+			dup type /nametype ne { pop Target } if
+
+			dup 3 1 roll			% ...ev req rd req
+			known not {    	        	% rdict n ev req
+			    pop				% rdict n ev
+			} {	    	        	% rdict n ev req
+			    Property null eq {     	% rdict n ev req
+				pop /UnknownRequest 	% rdict n ev data
+			    } {		    		% rdict n ev req
+				Requestor Property /GetPropAndType self send
+				/Encoding exch def	% rd n ev req data
+				    
+				Encoding /INCR eq { % rd n ev req data
+				    % NOTE: Don't use self send here
+				    %   SendIncr expects an extra dict
+				    %   to be open (but doesn't know
+				    %   about the SelectionNotify dict.)
+				    SendIncr		% rd n ev data'
+				} {			% rd n ev req data
+				    %	If the property is more than 64k long,
+				    %	we want to use the /Increment mechanism
+				    Requestor Property
+				    xlengthofproperty 65536 ge {
+					pop	      	% rd n ev req
+
+					%   rd n ev req
+					Requestor Property xlengthofproperty
+					1 index self /IncrementStart
+					/sendtarget self send {
+					    %   rd n ev req
+					    Requestor Property
+					    GetLongProperty {
+						1 index self /IncrementAppend
+						/sendtarget self send
+					    } forall
+
+					    %	rd n ev req
+					    self /IncrementStop
+					    /sendtarget self send
+					} { 	    	% rd n ev req val
+					    exch pop
+					} ifelse    	% rd n ev data
+				    } {	    	    	% rd n ev req data
+					%   Nope, it's short enough.  See if
+					%   it should be translated.
+
+					RequestType 2 index
+					% ..ev req data dic req
+					{
+					    %   Leave a conversion proc on the
+					    %   stack.  Normally a conversion
+					    %   proc has the form:
+					    %   	bool  =>  type
+					    %   but in this case, we know more
+					    %   about what will be on the stack
+					    %   when it is called...
+					    %
+					    %   req data bool => req data conv
+					    {
+						pop 1 index 	% req dat req
+						gettranslation	% rq dat conv
+						dup null eq {	% rq dat null
+						    pop /STRING8    % rq dat /S
+						} {	    % rq dat conv
+						    0 get   % rq dat type
+						} ifelse    % rq dat type
+					    }
+					} ?get 	    	% rd n ev req data conv
+					
+					dup xcheck { true exch exec } if
+					XtoNeWS	    	% rd n ev req data
+					exch pop	% rd n ev data
+				    } ifelse		% rd n ev data
+				} ifelse		% rd n ev data
+			    } ifelse	    		% rd n ev data
+			    
+			    3 index 	    	    	% rd n ev data rd
+			    TargetToRequest Target dup ?get % ... data rd req
+			    dup type /nametype ne { pop Target } if
+			    3 -1 roll put	        % rdict n event
+			} ifelse			% rdict n event
+		    } if		    		% rdict n event
+		end
+		
+		exch 1 sub			    	% rdict event n
+		dup 0 eq {
+		    % We have all the results we were expecting...
+		    % 
+		    pop
+		    /Interest get revokeinterest
+		    exit    	    	    	    	% rdict
+		} {
+		    exch pop		    	    	% rdict n
+		} ifelse
+	    } def
+	    
+	    /ClientMessage { %  rdict n event =>  rdict n
+		% This is pretty bogus.  It isn't really a /ClientMessage,
+		% it's a /SelectionNotify, but the server is putting the
+		% wrong name in the event...
+		%	    	...We can tell it's a /SelectionNotify by
+		% checking the first byte for 31 (0x1f).
+		% 
+		dup				%  rdict n event event
+		/Action get			%  rdict n event str
+		0 get				%  rdict n event 0byte
+		16#7F and
+		16#1F ne {			%  rdict n event
+		    % Oops, it was a real /ClientMessage - pass it on
+		    % to anybody who really wants it.
+		    % 
+		    redistributeevent
+		} {				%  rdict n event
+		    dup /Interest get	    	%  rdict n event interest
+		    /Name get			%  rdict n event dict
+		    /SelectionNotify get	%  rdict n event proc
+		    exec			%  rdict n
+		} ifelse
+	    } def
+	end def
+	
+	/Canvas null def
+	currentdict
+    end def 	    %-% /SelectionNotifyInterest
+
+    
+    % ----------------------------------------------------------------------
+    %	Defaults
+    %
+
+    % ----------------------------------------------------------------------
+    % 	Class Methods
+    %
+
+    
+    %
+    % convert between X11 atoms and NeWS keywords for the appropriate classes
+    %
+    /XNeWSGetSelection {	    % fixed => kwd
+	?XGetAtomName
+	XNeWSselectionmap exch dup ?get
+    } def
+    
+    /NeWSXGetSelection {	    % kwd => int
+	XNeWSselectionmap {		% kwd key val
+	    dup 3 index eq {		% kwd key val
+		3 -1 roll pop pop	% key
+		exit
+	    } {				% kwd key val
+		pop pop
+	    } ifelse			% kwd
+	} forall			% kwd | key
+
+	% REMIND:   This may no longer be necessary
+	false XInternAtom		% int
+    } def
+
+
+    % Private
+    % 	Given a target atom (integer or name), return the associated
+    % 	request name (or executable)
+    %
+    % 	int | name  =>  name' | proc
+    /XNeWSGetRequest {		    %  fixed => kwd
+	?XGetAtomName		    %  name
+	TargetToRequest exch dup ?get
+    } def
+    
+    
+    % Private
+    %	Sends an X SelectionRequest event to self
+    %
+    /SendSelectionRequest { %  ts requestor prop target sel  =>	 --
+	createevent begin
+	    /Name /SelectionRequest def
+	    dup isinstance? { /Rank exch send } if	    % ts rq pr tgt rank
+	    dup type /nametype eq { NeWSXGetSelection } if  % ts rq pr tgt atom
+	    /Action exch def				    % ts rq pr tgt
+	    /Canvas Holder def
+	    
+	    % Ensure that property and target are xid integers -
+	    % this should not be necessary once bug/rfe #1059248
+	    % is fixed
+	    % 
+	    exch dup type /integertype ne { false XInternAtom } if
+	    exch dup type /integertype ne { false XInternAtom } if
+	    
+	    4 array astore /ClientData exch def		    % -
+	    
+	    % /TimeStamp lasteventtime def
+	    /TimeStamp  ClientData 0 get  def
+	    
+	    currentdict
+	end
+	dup /Process Process put
+	
+	sendevent					%  event
+    } def
+
+    
+    % Private
+    %	Sends an X SelectionNotify event to the input agent for
+    %	the requestor window.
+    %
+    /SendSelectionNotify { %  ts requestor prop target sel  =>	--
+	createevent begin
+	    /Name /SelectionNotify def
+
+	    dup isinstance? { /Rank exch send } if
+	    dup type /nametype eq { NeWSXGetSelection } if
+	    /Action exch def			    % ts req prop tgt
+	    
+	    3 -1 roll /Canvas exch def		    % ts prop tgt
+
+	    /Process  Canvas /XOwner get  def
+
+	    3 array astore			    % array
+	    %	The server insists on internal (integer) forms...
+	    [ exch { dup type /nametype eq { false XInternAtom } if } forall ]
+	    /ClientData exch def    		    % -
+
+	    currentdict
+	end
+	sendevent   % writeXevent flush
+    } def
+    
+    
+    % Private
+    % 	Return an X11 window property value and type
+    %
+    % 	REMIND:	Properties can be longer than the maximum string length.
+    %		We don't have any good way to communicate this back to
+    %		our caller though...
+    %
+    %	canvas  property  =>  string  type
+    /GetPropAndType {
+	2 copy xlengthofproperty    65535 min	%  cv prop length
+	string 0 exch				%  cv prop start string
+	xgetproperty {	    	    	    	%  string type format remaining
+	    pop pop				%  string type
+	    ?XGetAtomName
+
+	    %	Minimize physical data
+	    exch dup length string copy exch	%  string  type
+	} { 	    	    	    	    	%  -
+	    () /NULL				%  string  type
+	} ifelse
+    } def
+
+
+    % Private
+    % 	Return an X11 window property as an array of strings, each
+    % 	less than or equal to 16k long.
+    %
+    % 	canvas  name  =>  array
+    /GetLongProperty {  %	canvas  name  =>  array
+	[   	    	    	    	    	    	%  can nm mark
+	    3 1 roll					%  mark can nm
+	    2 copy xlengthofproperty			%  mark can nm int
+	    0  16384  3 -1 roll  {			%  ... can nm i
+		3 copy pop 3 -1 roll			%  ... can nm can nm i
+		16384 string xgetproperty {		%  ...nm str typ fmt rm
+		    pop pop pop				%  ... can nm str
+		} {					%  ... can nm
+		    console
+		    (SNARK! Error data for property % from %\n)
+		    [ 3 index 5 index ] fprintf
+
+		    console flushfile
+
+		    ()	    	    	    	    	%  ... can nm str
+		} ifelse				%  ... can nm str
+		3 1 roll		       	    	%  ... str can nm
+	    } for					%  mark ... str can nm
+	    
+	    pop pop 	    	    	    	    	%  mark str ... str'
+	]						%  array
+    } def
+
+
+    % Private
+    %	Translate an INCR response into /Increment* method invocations.
+    %	Called only from within the /SelectionNotify handler.
+    %
+    %	request  str  =>  result
+    /SendIncr {	%   request str  =>  result
+	1 SetLocalDicts
+
+	/CARD32 XtoNeWS	    	    	    	    %  req size
+	1 index self				    %  req size req sel
+	/IncrementStart /sendtarget self send {	    %  req
+	    %	We only want to process the /PropertyNotify events,
+	    %	so we have to fork off a separate process to do it
+	    %	in, then wait for it to finish.
+	    %
+	    %	Note that this  assumes that the send context
+	    %	will remain intact across the fork...
+	    %
+	    {	    	    	    	    	    	    % req
+		currentprocess /ErrorDetailLevel 2 put	    % req
+		
+		currentprocess /ProcessName 	    %++%    % req proc /PN
+		    2 index dup length string cvs	    % req proc /NP str
+		    ( INCR translator) append		    % req proc /PN str'
+		put	    	    	    	    %--%    % req
+		
+		%   REMIND: 	This really ought to have a timeout...
+		createevent dup begin
+		    /Name	    1 dict dup begin
+			/PropertyNotify	{   %  req event => req|val
+			    dup /Synchronous get { unblockinputqueue } if
+			    /ClientData get /NewValue eq {	%  req
+				Requestor Property xlengthofproperty 0 gt {
+				    Requestor Property	    	%  req rqr pr
+				    /GetLongProperty self send {    % req str
+					%  req str
+					1 index  self  /IncrementAppend
+					/sendtarget self send	%  req
+				    } forall			%  req
+				    
+				    Requestor Property xdeleteproperty
+				} {	      	    	    	%  req
+				    % Empty data means transfer is finished.
+ 
+				    Requestor Property xdeleteproperty
+				    dup self /IncrementStop 	% req sel /IS
+				    /sendtarget self send	% val
+
+				    % Get out of the awaitevent loop
+				    exit      	    	    	% val
+				} ifelse
+			    } if
+			} def
+		    end def
+
+		    %	Look for property as both nametype and atom so that
+		    %	it doesn't matter which the server uses.
+		    /Action	    [ Property dup false XInternAtom ]	def
+
+		    /Canvas	    Requestor				def
+		end 	    	    	    	    %  req event
+		expressinterest			    %  req
+
+		Requestor Property xdeleteproperty
+		{ awaitevent } loop 	    	    %  value
+	    } fork exch pop waitprocess		    %  value
+	} {   	    	    	    	    	    %  req value
+	    exch pop				    %  value
+	} ifelse				    %  value
+    } def
+    
+    
+    % Private
+    % 	This is the guts of /request.  It handles TNT requests sent to this
+    %	X selection.
+    %
+    %	Yes, I know that this routine is ugly.  Sigh...
+    %
+    /DoRequest { %  request  =>	 response
+	currentprocess /ProcessName (XSelection request Transient) put
+	currentprocess /ErrorDetailLevel 2 put
+%	currentprocess /Stdout console put
+	currentprocess /Stderr console put
+	%currentprocess /errordict errordict put
+	count 1 roll
+	count 1 sub { pop } repeat
+
+	/X11 3 0 findpackage beginpackage
+	
+	%
+	% for every piece of information requested by the requestor,
+	% send a SelectionRequest event to the X client and wait for
+	% the replies.
+	%
+	0   	    	    	    	    	%  rdict n
+	1 index  {				%  rdict n key oldval
+	    % REMIND: Put oldval into property if not null.
+	    pop					%  rdict n key
+	    currenttime				%  rdict n key ts
+
+	    %	Find a suitable top-level window to hang the properties on.
+	    Target type /canvastype eq {    	%  rdict n key ts
+		Target				%  rdict n key ts tgt
+		{				%  rdict n key ts tgt
+		    dup /WM_STATE xcheckproperty {
+			exit			%  rdict n key ts tgt
+		    } if			%  rdict n key ts tgt
+
+		    dup /Parent get 	    	%  rdict n key ts tgt parent
+		    dup globalroot eq { pop exit } if
+		    exch pop			%  rdict n key ts parent
+		} loop				%  rdict n key ts requestor
+	    } {
+		Holder Xframebufferof		%  rdict n key ts req
+	    } ifelse
+	    
+	    3 -1 roll				%  rdict n ts req key
+	    dup false XInternAtom exch		%  rdict n ts req prop key
+	    RequestToTarget exch dup ?get	%  rdict n ts req prop trgt
+	    Rank NeWSXGetSelection		%  rdict n ts req prop trgt sel
+	    /SendSelectionRequest self send	%  rdict n
+	    1 add				%  rdict n'
+	} forall				%  rdict n
+	
+	% send a timeout event to ourselves.  It will arrive
+	% (numrequests/10) minutes in the future
+	XSelectionTimeout dup begin
+	    /Process currentprocess soften def
+	    /TimeStamp 6 3 index mul 0
+	    timeval storetimeval currenttime timeval addtimeval def
+	end sendevent
+
+	% REMIND:   Investigate clashes
+	%   Determine whether this will fail if multiple TNT apps
+	%   request X11 selection data at the same time
+	
+	%   We make a copy of the SelectionNotifyInterest to prevent
+	%   reference loops that might make this process hang around
+	%   as a zombie.
+	SelectionNotifyInterest createevent copy
+	dup /Priority ClientMessageTranslator /Priority get 1 add put
+	expressinterest
+	unblockinputqueue
+
+	%   A few targets are intended to be taken together, but that semantic
+	%   information isn't known by this routine; so we depend upon order
+	%   and state changes (ugh.)  For exmaple:
+	%
+	%   To properly handle FOREGROUND and BACKGROUND targets, it is
+	%   necessary for the COLORMAP target to set the current colormap.
+	%   
+	gsave	    	    %++%
+	    { awaitevent } loop			%  response
+	grestore	    %--%
+	
+	% recall our timeout event
+	XSelectionTimeout recallevent
+	XSelectionTimeout /Process null put
+	currentprocess /Interests get { revokeinterest } forall
+	
+	%
+	% if there are dict entries that we haven't filled, mark as Unknown
+	%
+	dup {					%  response key val
+	    null eq {				%  response key
+		1 index exch /UnknownRequest put	%  response
+	    } {
+		pop
+	    } ifelse				%  response
+	} forall
+	
+	endpackage	%-% X11
+    } def   	%-% /DoRequest		
+    
+
+    %
+    % this will be a request coming from another PostScript (NeWS) process,
+    % *NOT* a X11 client.  X11 clients will use /convertXselection.
+    %
+    % NeWS <= X11
+    %
+    /request { %  request  =>  response
+	% REMIND: add a timeout to this monitor.
+	%
+	XSelectionMonitor {
+	    /DoRequest load fork waitprocess
+	    exch pop
+	} monitor
+    } def
+    
+    
+    % ----------------------------------------------------------------------
+    % 	General overrides
+    %
+    
+    /NewInit { % rank holder => -; initialize new instance
+	/NewInit super send
+	/Process currentprocess def
+
+	% Boilerplate
+	%   This value is set in the /ConvertValidSelection method,
+	%   before anyone should be looking for it - but I'm a paranoid...
+	% 
+	%   The /SelectionNotify event needs to have the timestamp
+	%   that was passed in to us.  That's no problem when we
+	%   are generating it, but we need to make the value more
+	%   generally availiable so that ClassXCanvas can find it
+	%   when it emits the notification.
+	%
+	/ConvertRequestTime	timeval	promote
+
+    } def
+    
+    /Deselect { %  -- => --
+	% send SelectionClear to X client
+	createevent dup begin
+	    /Name /SelectionClear def
+	    /Action Rank
+	    /NeWSXGetSelection self send def
+	    /Canvas Holder def
+	    % if we are being deselected, then somebody is changing the 
+	    % selection ownership NOW
+	    /ClientData lasteventtime def
+	    /TimeStamp lasteventtime def
+	end
+	dup /Process Process put
+	sendevent
+    } def
+
+
+    % override
+    %	Return a dict whose keys are the valid (rendering) targets.
+    %
+    %	-  =>  dict
+    /CanRenderAs {  %	-  =>  dict
+	1 dict dup begin
+	    /_SUN_AVAILABLE_TYPES null def
+	end					% dict
+	/request self send			% dict'
+	/_SUN_AVAILABLE_TYPES get
+
+	dup /UnknownRequest eq {    	    	% /UnknownRequest
+	    pop					% -
+	    1 dict dup begin
+		/TARGETS null def
+	    end					% dict
+	    /request self send			% dict'
+	    /TARGETS get			% string|/UR
+	    dup /UnknownRequest eq {		% /UR
+		pop				% -
+		0 dict				% dict
+	    } {					% array
+		dup length dict			% array dict
+		exch {				% dict name
+		    dup null ne {		% dict name
+			%   Filter out known action targets and translate
+			%   target names to request names when known.
+			XPsuedoTargets 1 index arraycontains? not {
+			    TargetToRequest 1 index null ?get	% d nm nm'|proc
+			    dup type /nametype eq {		% d name name'
+				exch	       	% dict name' name
+			    } if		% dict Name Name'
+			    pop			% dict Name
+			    2 copy null put	% dict Name
+			} if
+		    } if	    	    	% dict Name
+		    pop				% dict
+		} forall			% dict
+	    } ifelse				% dict
+	} {   	    	    	    	    	% array
+	    dup length dict			% array dict
+	    exch {				% dict name
+		dup null eq {			% dict null
+		    pop				% dict
+		} {				% dict null
+		    %	Keep all targets; but translate the names to
+		    %	request names when known.
+		    TargetToRequest 1 index null ?get	% dict name name'|proc
+		    dup type /nametype eq {	% dict name name'
+			exch			% dict name' name
+		    } if			% dict Name Name'
+		    pop				% dict Name
+		    1 index exch null put	% dict
+		} ifelse
+	    } forall				% dict
+	} ifelse				% dict
+    } def
+
+
+    % override
+    % 	Return a dict whose keys are all the valid targets for this selection
+    %
+    % 	-  =>  dict
+    /AllRequests {  % 	-  =>  dict
+	1 dict dup begin
+	    /TARGETS null def
+	end /request self send	    	    	    %  dict
+	/TARGETS get				    %  string | /UnknownRequest
+
+	dup /UnknownRequest eq {		    %  /UnknownRequest
+	    pop					    %  -
+	    0 dict				    %  dict
+	} {					    %  array
+	    dup length dict			    %  array dict
+	    exch {				    %  dict name
+		dup null eq {			    %  dict null
+		    pop				    %  dict
+		} {				    %  dict name
+		    TargetToRequest 1 index null ?get    %  dict nm name'|proc
+		    dup type /nametype eq {	    %  dict name name'
+			exch			    %  dict name' name
+		    } if			    %  dict Name Name'
+		    pop				    %  dict Name
+		    1 index exch null put	    %  dict
+		} ifelse			    %  dict
+	    } forall				    %  dict
+	} ifelse				    %  dict
+    } def
+    
+
+    % override
+    % 	Find out whether the selection data shoud be deleted
+    % 	after a successful transfer.  This method checks an
+    % 	undocumented target used by XView.  If that target
+    % 	doesn't exist, check for a /QuickMove? instance variable
+    % 	(created for secondary selections in /newXselection.)
+    % 	If that doesn't exist either, default to false.
+    %
+    % 	-  =>  bool
+    /DeleteSource? { 	%   -  =>  bool
+	/_SUN_SELN_IS_READONLY /query self send {   %  string
+	    /BOOL XtoNeWS not			    %  bool
+	} {					    %  -
+	    self /QuickMove? false ?get		    %  bool
+	} ifelse				    %  bool
+    } def
+    
+
+    % override
+    %	Set the cursor to indicate whether the dragged object is
+    %	over neutral area, a valid drop site, or an invalid drop
+    %	site.  A null parameter indicates neutral area, a canvas
+    %	parameter will always be Receptible.
+    %
+    %	Since the X11 client is handling the cursor change via X11
+    %	library calls, we need to prevent ClassSelection from changing
+    %	the cursor too.
+    %
+    %	event canvas  =>  -
+    %	event null    =>  -
+    /SetDragCursor {	%   event  canvas|null	=>  -
+	pop pop
+    } def
+    
+    
+    % public/subclasser
+    %	Acknowledge that the selection transfer request has been received.
+    %
+    %	-  =>  -
+    /acknowledgedrop {	%   -  =>  -
+	/_SUN_DRAGDROP_ACK /query self send { pop } if
+	/acknowledgedrop super send
+    } def
+    
+    
+    % Subclasser Method
+    %	Handle cleanup after a selection transfer completes.
+    %	The bool indicates whether the transfer was successfull or not.
+    %
+    %   We have to completely override /endtransfer because we need
+    %   to send the (generic) /DeleteContents before the (X specific)
+    %   /_SUN_SELECTION_END.
+    %   
+    %	bool  =>  -
+    /endtransfer {	%   bool  =>  -
+	DeleteSource? and {
+	    /DeleteContents /query self send { pop } if
+	} if
+
+	Transient? {
+	    /_SUN_SELECTION_END /query self send { pop } if
+	} if
+
+	
+
+	Transient? { /destroy self send } if
+
+	/Target null store
+	/TransferInProgress? unpromote
+    } def
+    
+    
+    % override
+    %	XView does it's own shelving, and the stuff returned by the TARGETS
+    %	target isn't suitable for a simple Checkpoint based clipboard, so
+    %	we will return null to indicate Checkpoint failure.
+    %
+    %	rank  =>  selection
+    /Checkpoint {   %	rank  =>  selection
+	pop null
+    } def
+    
+
+    % ----------------------------------------------------------------------
+    % 	Class-specific methods
+    %
+    
+    /newXselection { % cv rank old-sel	=>  sel
+	pop		    				%  cv rank
+	dup 3 -1 roll /new ClassXSelection send		%  rank sel
+	1 index /SecondarySelection eq {		%  rank sel
+	    dup /Transient? true put			%  rank sel
+	    
+	    dup /QuickMove?	    	    	    	%  r sel sel /DS? can
+	    rootcanvases 0 get	    	    	    	%  ... sel /DS? can
+	    /_SUN_QUICK_SELECTION_KEY_STATE		%  ... sel /DS? can pr
+	    GetPropAndType pop /ATOM XtoNeWS		%  ... sel /DS? can nam
+	    /MOVE eq					%  ... sel /DS? bool
+	    put						%  rank sel
+	} if						%  rank sel
+
+	exch 1 index /setselection SelectionRegistry send   %  sel
+    } def
+    
+    %
+    % this method should only be invoked upon the class.  It sets the
+    % selection, X style
+    %
+    /setXselection { %	timestamp owner rank selection	=>  --
+	% are we setting the selection to None?
+	2 index null eq {				%  ts cv rank sel
+	    pop						%  ts cv rank
+	    /clearselection SelectionRegistry send	%  ts cv
+	    pop pop					%  --
+	} {						%  ts cv rank sel
+	    dup null ne					%  ts cv rank sel bool
+	    { dup /XSelection? known } { false } ifelse	%  ts cv rank sel bool
+	    { dup /Process get currentprocess eq } { false } ifelse
+	    {	    	    	    	    	    	%  ts cv rank sel
+		exch pop    			      	%  ts cv sel
+		dup 3 1 roll	    			%  ts sel cv sel
+		/changeholder SelectionRegistry send	%  ts sel
+	    } {			    		    	%  ts cv rank sel
+		newXselection			    	%  ts sel
+	    } ifelse
+
+	    /Time 3 -1 roll put	    			%  --
+	} ifelse
+    } def
+    
+
+    % Private
+    %	This method will get invoked in an instance of an X selection.
+    %	It is used as an optimization to speed up X11<=>X11 selections.
+    %
+    %	X11 <= X11
+    %
+    /convertXselection { % ts requestor prop target sel	 =>  --
+	/SendSelectionRequest self send
+    } def
+    
+    
+    % private
+    %	Handle an X11 ConvertSelection request - corresponds to a NeWS/TNT
+    %	/request (actually closer to /SingleRequest)
+    %
+    %	<< An X11 app requesting data from a TNT selection. >>
+    % 
+    %	This method is invoked only from /convertselection.  It was
+    %	split out for clarity, and because it may be forked into
+    %	a separate process.
+    %
+    %
+    %	timestamp  requestor  prop  target  Xselatom  selection  =>  -
+    /ConvertValidSelection { % ts requestor prop target Xselatom selection => -
+	currentprocess /ErrorDetailLevel 2 put
+	currentprocess /ProcessName (X Convert Selection Transient) put
+
+	10 dict begin
+	    /selection	exch ?XGetAtomName  def %-% The selection to convert
+	    /Xselatom	exch	    	    def	%-% X11 name of the selection
+	    /target	exch ?XGetAtomName  def	%-% Target (request) to convert
+	    /Request	target XNeWSGetRequest	def
+	    /property	exch ?XGetAtomName  def	%-% Property to put result on
+	    /requestor	exch		    def %-% Window to put property on
+	    /timestamp	exch		    def %-% When did it ask?
+	    /success?	true		    def %-% Assume success
+
+	    selection /ConvertRequestTime timestamp put
+
+	    property null eq {
+		/property target def
+	    } if
+
+	    /RequestName    	    %++%
+		/Request load
+		dup type /nametype ne { pop target } if
+	    def		      	    %--%
+
+	    %	Let the canvas know what property the /Increment*
+	    %	methods should use.
+	    %
+	    property target RequestName selection /setwindowproperty
+	    requestor XLookupCanvas send
+	    selection /AutoNotify?   true  put
+	    selection /AutoNotified? false put
+	    
+	    {	    	    	    %-% Begin stopped
+		%   First obtain a result value from the (TNT) selection.
+		%   
+		/Request load dup xcheck {
+		    exec    	    	    	%  val
+		} { 	    	    	    	%  name
+		    %	Create a request dict
+		    1 dict		        %  name request_dict
+
+		    %	Set the old val to the current property value.
+		    2 copy exch	    	    	%  name rdict rdict name
+		    requestor  property  GetPropAndType pop  put
+
+		    %	The selection is likely to expect the TNT package
+		    %	to have been loaded...
+		    %
+		    /TNT 3 0 findpackage
+		    beginpackage    %++%
+			%   Let the selection know what object to send any
+			%   /Increment* methods to.
+			%
+			requestor XLookupCanvas /begintransfer selection send
+		    
+			%	Send the request and get a result
+			/request selection send	%  name result_dict
+			exch get		%  val
+		    endpackage	    %--%
+		} ifelse    	    	    	%  val
+
+
+		%   Now check for error returns, since they are handled
+		%   differently for X.
+		%   
+		dup {
+		    /UnknownRequest {
+			    pop			%  -
+			    /property null def
+			}
+
+		    /FailedReception  {
+			pop
+			/success? false store
+		    }
+
+		    /Incremental {
+			pop
+		    }
+		    
+		    /Default	    {	    	%  val
+			%
+			%   Convert the data and put it on the requestor's
+			%   X11 window property list.
+			%
+			requestor property 3 -1 roll   	% cv prop val
+			RequestType RequestName known {
+			    %	This is a well-known target/request, we have
+			    %	conversion type and property type/format info.
+			    %
+			    RequestType RequestName get
+			    dup xcheck { true exec } if	% cv prop val convtype
+			    NeWStoX		      	% cv prop valstr
+
+			    TargetType target { target 8 } ?get % cv pr val pr
+			    exec   	    	      	% cv pr valstr typ fmt
+			} {
+			    %	The target isn't registered, see if we
+			    %	have a default conversion based on the
+			    %	NeWS object type - if not assume that
+			    %	no translation is possible and return NULL
+			    %
+			    DefaultConversions
+			    1 index type
+			    [ /NULL /NULL 8 ] ?get
+			    
+			    aload pop		        % cv pr val ct typ fmt
+			    4 2 roll NeWStoX   	    	% cv pr typ fmt valstr
+			    3 1 roll			% cv pr valstr typ fmt
+			} ifelse			% cv pr valstr typ fmt
+
+			xSetProperty	    	    	% -
+		    }
+		} case
+	    } stopped {
+		currentprocess /$error get
+		dup null ne {
+		    /message get
+		    console exch
+		    writestring
+		} {
+		    pop
+		} ifelse
+		
+		/property null def
+	    } if
+	    
+	    timestamp requestor property target selection
+	end
+	
+	%
+	% send a SelectionNotify to this X11 client
+	%
+	AutoNotified? not {
+	    /SendSelectionNotify self send
+	} if
+    } def
+    
+    
+    %
+    % this method should only get invoked on the Class.	 It will build
+    % request dict, get the current selection, and pass a SelectionNotify
+    % back to the same X11 client that invoked it.  It will also get invoked
+    % when nobody holds the selection.
+    %
+    %  X11 <= NeWS
+    %
+    /convertselection { % ts requestor prop target Xselatom selection  =>  --
+	dup null eq {
+	    pop 3 -1 roll pop
+	    null 3 1 roll			    %  ts requestor p t s
+	    /SendSelectionNotify self send	    %  --
+	} {			% ts requestor prop target Xselatom selection
+	    /ConvertValidSelection    load
+	    fork    	    	    	    	    % ts r p tgt Xsel sel proc
+	    7 { pop } repeat			    % -
+	} ifelse				    %  --
+    } def
+
+
+    % public
+    % 	Let XView, et. al. know what kind of Quick selection we are doing.
+    % 	State parameter is /MOVE, or /DUPLICATE.
+    %
+    % 	name  =>  -
+    /SetQuickType { %	name  =>  -
+	rootcanvases 0 get  	    	    	    %  name cv
+	/_SUN_QUICK_SELECTION_KEY_STATE		    %  name cv prop
+
+	3 -1 roll				    %  cv prop atom
+	/ATOM NeWStoX				    %  cv prop string
+
+	/ATOM 32 xSetProperty			    %  -
+    } def
+    
+classend def		%-%	ClassXSelection
+
+endpackage % /TNTCore
+
+
+% ---------------------------------------------------------------------------
+% X specific utilities for getting into, and out of, ClassXSelection.
+% These all require the /TNTCore package on the stack.
+%
+% These are executed directly from the server via the DoIt interest
+% in the X11 client process.
+%
+
+%   Get the selection owner for a given rank.  Returns null iff there
+%   is no selection registered under the given rank.
+%
+%   Xatom  =>  XCanvas
+%   Xatom  =>  null
+/X11-GetSelectionOwner { %  Xatom => canvas
+    /NeWS 3 0 findpackage beginpackage	    	%++%
+	currentprocess /InRecursiveParser? true put
+	
+	/XNeWSGetSelection ClassXSelection send		%  rank
+	/getselection SelectionRegistry send		%  selection
+	dup null ne {
+	    /Holder get dup type /canvastype eq {		%  canvas
+		% If the Holder of the selection is a NeWS
+		% canvas, find the closest parent which X11
+		% can recognize.
+		%
+		% Note that framebuffers and NeWS canvases created
+		% via newXcanvas are correctly classed as X11
+		% canvases for this purpose.
+		%
+		{
+		    dup XCanvas? { exit } if
+		    /Parent exch send
+		} loop
+	    } {						% holder
+		% If there is no holder, or the holder isn't a
+		% canvas, use the primary framebuffer.
+		%
+		pop rootcanvases 0 get
+	    } ifelse					%  cv
+	} if
+    endpackage	    % NeWS		    %--%
+} def
+
+% set the selection owner for a given rank
+/X11-SetSelectionOwner { %  timestamp canvas Xatom  =>	--
+    /NeWS 3 0 findpackage beginpackage	    	%++%
+	/TNTCore 3 0 findpackage beginpackage   %++%
+	    currentprocess /InRecursiveParser? true put
+	    
+	    /XNeWSGetSelection ClassXSelection send	%  ts cv rank
+	    dup /getselection SelectionRegistry send	%  ts cv rank sel
+	    dup null ne {
+		%
+		% the new timestamp must be ge the existing
+		% selections timestamp, and le currenttime
+		%
+		dup /Time get 4 index cmptimeval 1 ne	%  ts cv rank sel bool
+		4 index currenttime cmptimeval 1 ne and {   %  ts cv rank sel
+		    /setXselection ClassXSelection send
+		} {
+		    pop pop pop pop			%  --
+		} ifelse
+	    } {
+		/setXselection ClassXSelection send
+	    } ifelse
+	endpackage  % TNTCore		    %--%
+    endpackage	    % NeWS		    %--%
+} def
+
+/X11-ConvertSelection { %  timestamp requestor prop target selatom  =>  --
+    /NeWS 3 0 findpackage beginpackage	    	%++%
+	/TNTCore 3 0 findpackage beginpackage   %++%
+	    currentprocess /InRecursiveParser? true put
+	    
+	    dup /XNeWSGetSelection ClassXSelection send	%  ... trgt sel rank
+	    /getselection SelectionRegistry send	%  ... trgt sel selinst
+	    dup null ne {
+		% REMIND:   This really should check the timestamp...
+		
+		dup /XSelection? known {	%  ts req prop trgt sel selinst
+		    % X client holds the selection
+		    /convertXselection exch send	%  --
+		} {					%  ... selinst
+		    % somebody else holds the selection;
+		    % get it and tell the client
+		    /convertselection ClassXSelection send
+		} ifelse
+	    } {					%  ts req prop trgt sel selinst
+		% nobody holds the selection; tell the client
+		/convertselection ClassXSelection send
+	    } ifelse
+	endpackage  % TNTCore		    %--%
+    endpackage	    % NeWS		    %--%
+} def
+
+%
+%   X specific events that each X interpreter will express interest upon
+%
+%   There is a global pre-child interest on the framebuffer (or globalroot?)
+%   maintained by the server to handle certain events for X clients.  If
+%   we want to be able to send these events from NeWS and have them properly
+%   delivered to the X application, we need to list them here so that a
+%   specific interest will be created for each in the X listener process.
+%
+%   Note that when sending these events, it is necessary to fill in the
+%   /Process key in the event...
+%
+/XSelectionInterests 4 dict begin
+    /SelectionRequest	dup def
+    /SelectionClear	dup def
+    /SelectionNotify	dup def
+    currentdict
+end def

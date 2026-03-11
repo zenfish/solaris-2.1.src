@@ -1,0 +1,235 @@
+
+
+     Shapes RASTER attributes to support X11/NeWS multibuffering
+
+		     William Sweeney
+
+		     SCCS Id @(#)shapes.txt	1.1 91/01/03
+
+
+This note contains drafts for descriptions of the RASTER attributes added
+to Shapes to support Hardware Multibuffering.
+
+The attributes were added to support 2 styles of multibuffering, Quadro
+style double buffering (fast in-place copy) and MPG multibuffering. Some
+attributes that came out of the Quadro work have also been adopted for
+the MPG work, some haven't.
+
+The consistency between the interfaces of the two styles could be improved
+with a couple of simple changes.
+
+1.  Modify the Quaddro RAS_DB_SIBLING implementation to follow the extended
+    semantics. That is, set all appropriate attributes on raster to match
+    those of the sibling (RAS_DIM, RAS_ORG, RAS_CLIP_AREA), and to complete
+    the list by setting RAS_DB_SIBLING of the argument to point back to the
+    raster. The multibuffering code currently performs these steps explicitly.
+
+2.  Fix up the names so that they allow for more than two buffers.
+    For example, RAS_DOUBLE_BUFFERED --->> RAS_MULTI_BUFFERED.
+
+
+---
+
+NAME
+    RAS_BUFFER
+
+DESCRIPTION
+    The buffer number for the raster. Not valid for MPG devices.
+
+RETURNED VALUE
+    Integer (one bit)
+
+SEE ALSO
+    RAS_SCR_VISIBLE_BUFFER
+
+---
+
+NAME
+    RAS_BUFFER_COUNT
+
+DESCRIPTION
+    Specifies the number of buffers in use by the RASTER. Valid only for
+    MPG rasters.
+
+    When set certain other values associated with the RASTER may change,
+    for example, window id.
+    
+RETURNED VALUE
+    Integer
+
+SEE ALSO
+    RAS_BUFFER_INFO
+    RAS_MPG
+    RAS_VISUAL_INDEX
+    RAS_VISUAL_INFO
+
+---
+
+NAME
+    RAS_BUFFER_INFO
+
+DESCRIPTION
+    Specifies the number of buffers supported by the raster. Valid only
+    for MPG rasters. This attribute cannot be set explicitly. It is
+    a function of the visual and the device.
+    
+RETURNED VALUE
+    Integer
+
+X11/NeWS USAGE
+    The X11 multibuffering code checks this attribute to determine whether
+    MPG multibuffering is supported on the raster.
+
+SEE ALSO
+    RAS_BUFFER_COUNT
+    RAS_MPG
+    RAS_VISUAL_INDEX
+    RAS_VISUAL_INFO
+
+---
+
+NAME
+    RAS_BUFFER_DISPLAY
+
+DESCRIPTION
+    Sets the buffer that is to be displayed for the raster.
+    Valid only for MPG devices.
+
+RETURNED VALUE
+    Integer
+
+SEE ALSO
+    RAS_BUFFER_COUNT
+    RAS_BUFFER_WRITE
+
+---
+
+NAME
+    RAS_BUFFER_READ
+
+DESCRIPTION
+    Sets the buffer to be used for any operations that read from the raster.
+    On some devices, setting RAS_BUFFER_READ is equivalent to setting
+    RAS_BUFFER.
+
+RETURNED VALUE
+    Integer
+
+SEE ALSO
+    RAS_BUFFER_COUNT
+    RAS_BUFFER_WRITE
+
+---
+
+NAME
+    RAS_BUFFER_WRITE
+
+DESCRIPTION
+    Sets the buffer to be used for any operations that write to the raster.
+    On some devices, setting RAS_BUFFER_WRITE is equivalent to setting
+    RAS_BUFFER.
+
+RETURNED VALUE
+    Integer
+
+SEE ALSO
+    RAS_BUFFER_COUNT
+    RAS_BUFFER_INFO
+    RAS_BUFFER_READ
+
+---
+
+NAME
+    RAS_DB_SIBLING - should be renamed RAS_MB_SIBLING
+
+DESCRIPTION
+    Pointer to the next sibling raster in a circular linked list of
+    multibuffered rasters.
+
+    When RAS_DIM, RAS_ORG, or RAS_CLIP_AREA are set on any of the siblings
+    in a list, the changes are propagated to all of the rasters in the list.
+
+    When RAS_DOUBLE_BUFFERED of any raster in the list is set to
+    RAS_DOUBLE_BUFFERED_OFF the list of siblings is destroyed.
+    
+    On an MPG device, the raster is added to the end of the list of
+    siblings of the argument (if any). In addition, all operations
+    necessary to make the raster a proper sibling of the argument are
+    performed.  For example, RAS_VISUAL_INDEX, RAS_MPG->wid, RAS_BUFFER_COUNT,
+    RAS_DIM, RAS_ORG, and RAS_CLIP_AREA (if ras_clip_area_set) are set
+    to the values of the argument RASTER.
+
+RETURNED VALUE
+    RASTER
+
+SEE ALSO
+    RAS_DOUBLE_BUFFERED
+    RAS_MPG
+
+---
+
+NAME
+    RAS_DOUBLE_BUFFERED - should be renamed RAS_MULTI_BUFFERED.
+
+DESCRIPTION
+    Indicates that the raster is part of a window that is multibuffered.
+    When cleared the chain of sibling rasters is destroyed.
+
+    When set on an MPG device, RAS_WIN_GRAB is disabled.
+    
+RETURNED VALUE
+    RAS_DOUBLE_BUFFERED_ON
+    RAS_DOUBLE_BUFFERED_OFF
+
+SEE ALSO
+    RAS_DB_SIBLING
+    RAS_SCR_DB_RAS_COUNT
+
+---
+
+NAME
+    RAS_SCR_DB_RAS_COUNT - should be RAS_SCR_MB_RAS_COUNT
+
+DESCRIPTION
+    The number of rasters on the raster's screen that are multibuffered.
+
+RETURNED VALUE
+    Integer
+
+X11/NeWS USAGE
+    If this attribute is non-zero, the clip shape of the raster is kept
+    up to date.
+
+SEE ALSO
+    RAS_DOUBLE_BUFFERED
+
+---
+
+NAME
+    RAS_SCR_HAS_HDB
+
+DESCRIPTION
+    Non-zero if the raster's screen supports Quaddro style hardware
+    double buffering.
+
+RETURNED VALUE
+    Integer
+
+SEE ALSO
+
+---
+
+NAME
+   RAS_SCR_VISIBLE_BUFFER
+
+DESCRIPTION
+   The number of the buffer currently being displayed on the screen of a
+   raster. Not valid for MPG devices.
+
+RETURNED VALUE
+   Integer
+
+SEE ALSO
+   RAS_BUFFER
+
+---

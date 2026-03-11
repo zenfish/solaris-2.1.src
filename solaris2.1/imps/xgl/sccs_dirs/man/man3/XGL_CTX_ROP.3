@@ -1,0 +1,143 @@
+.\" @(#)XGL_CTX_ROP.3 2.13 92/10/22 SMI;
+.so man3/xgl.macs
+.TH XGL_CTX_ROP 3 "7 December 1992" "XGL Release 3.0" "XGL Graphics Library"
+.SH NAME
+XGL_CTX_ROP \- defines the Raster operation (\s-1ROP\s0)
+.SH SYNOPSIS
+.nf
+.B "#include\ <xgl/xgl.h>"
+.LP
+.B "Xgl_ctx		ctx;"
+.LP
+.Bs "xgl_object_set(ctx, " XGL_CTX_ROP ", Xgl_rop_mode, 0);"
+.br
+.Bs "xgl_object_get(ctx, " XGL_CTX_ROP ", Xgl_rop_mode *);"
+.br
+.fi
+.SH DESCRIPTION
+.\" indexing
+.IX XGL_CTX_ROP
+.IX Attribute XGL_CTX_ROP
+.\" also index on other Primary index terms
+.IX Raster XGL_CTX_ROP
+.IX Rendering XGL_CTX_ROP
+.LP
+This attribute defines the Raster operation (\s-1ROP\s0) for
+the Context \fIctx\fP.
+A \s-1ROP\s0 specifies how the \fIsource\fP and \fIdestination\fP
+pixels are logically combined to produce the result written to
+the Destination Raster.
+All \s-1XGL\s0 graphics primitives are rendered
+using this logical operation to combine the source
+and destination information.
+For primitive operations, the \fIsource\fP is the set of
+pixels comprising the graphics primitive (for example,
+the pixels along a line produced by the
+.BR xgl_\%multipolyline (3)
+call), and the \fIdestination\fP
+is the Raster associated with the current Context.
+.LP
+The source, destination, and plane_mask are
+combined, using the algorithm shown below, to yield
+the new destination pixel values.
+For each bit in each pixel of the destination drawable,
+the following expression defines whether that bit is set.
+.IP
+((rop(\fIsrc\fP,\fIdst\fP) \s-2AND\s0 (plane_mask \s-2AND\s0 (color map size-1)))
+\s-2OR\s0 (\fIdst\fP \s-2AND\s0 (\s-2NOT\s0 (plane_mask \s-2AND\s0 (color map size-1))))
+.IP
+where \fIsrc\fP = source from user
+.br
+           \fIdst\fP = pixel value in frame buffer
+.IP
+This is done in hardware for accelerated window rasters.
+.LP
+The options available for this attribute are shown below
+along with the corresponding logical operation:
+.TP
+\s-2XGL_ROP_CLEAR\s0
+Clear destination \-
+\fIresult = 0 (i.e. all bits are reset to 0)\fP
+.TP
+\s-2XGL_ROP_SET\s0
+Set destination \-
+\fIresult = -1 (i.e. all bits are set to 1)\fP 
+.TP
+\s-2XGL_ROP_COPY\s0
+Copy source to destination \-
+\fIresult = source\fP
+.TP
+\s-2XGL_ROP_COPY_INVERTED\s0
+Copy 1's complement of source to destination \-
+\fIresult = !source\fP
+.TP
+\s-2XGL_ROP_INVERT\s0
+Invert destination \-
+\fIresult = !dest\fP
+.TP
+\s-2XGL_ROP_AND\s0
+\s-2AND\s0 source and destination \-
+\fIresult = source & dest\fP
+.TP
+\s-2XGL_ROP_AND_REVERSE\s0
+For each bit set in the destination, clear the source and 
+write the source to the destination \-
+\fIresult = source & (!dest)\fP
+.bp
+.TP
+\s-2XGL_ROP_AND_INVERTED\s0
+For each bit set in the source, erase destination \-
+\fIresult = (!source) & dest\fP
+.TP
+\s-2XGL_ROP_NAND\s0
+\s-2NAND\s0 source with destination \-
+\fIresult = !(source & dest)\fP
+.TP
+\s-2XGL_ROP_OR\s0
+\s-1OR\s0 source with destination \-
+\fIresult = source | dest\fP
+.TP
+\s-2XGL_ROP_OR_REVERSE\s0
+Replace the destination with the \s-1OR\s0 of the source and 
+the 1's complement of the destination \-
+\fIresult = source | (!dest)\fP
+.TP
+\s-2XGL_ROP_OR_INVERTED\s0
+\s-2OR\s0 of the destination with the 1's complement of the source \-
+.br
+\fIresult = !(source) | dest\fP
+.TP
+\s-2XGL_ROP_NOR\s0
+\s-2NOR\s0 source with destination \-
+\fIresult = !(source | dest)\fP
+.TP
+\s-2XGL_ROP_XOR\s0
+Exclusive \s-2OR\s0 source with destination \-
+\fIresult = source ^ dest\fP
+.TP
+\s-2XGL_ROP_EQUIV\s0
+For each bit in source and destination that are equivalent, 
+set the bit in the destination.
+For those that are not equivalent, clear the destination \-
+.br
+\fIresult = !(source ^ dest)\fP
+.TP
+\s-2XGL_ROP_NOOP\s0
+Do nothing \-
+\fIresult = dest\fP
+.LP
+The default value is \s-2XGL_ROP_COPY\s0.
+.LP
+This attribute is pushed by
+.BR xgl_\%context_\%push (3) .
+.SH "SEE ALSO"
+.nf
+.BR xgl_\%object_\%set (3)
+.BR xgl_\%object_\%get (3)
+.BR xgl_\%context_\%push (3)
+.fi
+.LP
+.BR \s-2XGL_\%CTX_\%PLANE_\%MASK (3)\s0
+.LP
+.SH NOTE
+For accelerated \s-1RGB\s0 devices, refer to your accelerator guide.

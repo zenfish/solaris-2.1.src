@@ -1,0 +1,101 @@
+.\" @(#)crypt.3c 1.17 92/05/21 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.nr X
+.TH crypt 3C "13 Jul 1990"
+.SH NAME
+crypt, setkey, encrypt \- generate encryption
+.SH SYNOPSIS
+.LP
+.B
+#include <crypt.h>
+.LP
+.BI "char *crypt(const char *" "key" ,
+.BI "const char *" "salt" );
+.LP
+.BI "void setkey(const char *" "key" );
+.LP
+.BI "void encrypt(char *" "block" ,
+.BI "int " "edflag" );
+.SH DESCRIPTION
+.IX "password encryption" "crypt" "" "\(em \fLcrypt\fP
+.IX "password encryption" "setkey" "" "\(em \fLsetkey\fP
+.IX "password encryption" "encrypt" "" "\(em \fLencrypt\fP
+.IX "encryption, password" "crypt" "" "\(em \fLcrypt\fP
+.IX "encryption, password" "setkey" "" "\(em \fLsetkey\fP
+.IX "encryption, password" "encrypt" "" "\(em \fLencrypt\fP
+.B crypt(\|)
+is the password encryption function.
+It is based on a one-way encryption algorithm with
+variations intended (among other things) to frustrate use of hardware
+implementations of a key search.
+.PP
+.I key\^
+is the input string to encrypt, for instance, a user's typed password.
+Only the first eight characters are used; the rest are ignored.
+.I salt\^
+is a two-character string chosen from the
+set [\f4a-zA-Z0-9.\/\fP];
+this string is used to perturb the hashing algorithm in one of 4096
+different ways, after which the input string
+is used as the key to repeatedly encrypt a constant string.
+The returned value points to the encrypted input string.
+The first two characters of the return value are the \f2salt\fP itself.
+.PP
+The
+.B setkey(\|)
+and
+.B encrypt(\|)
+functions provide (rather primitive)
+access to the actual hashing algorithm.
+The argument of
+.B setkey(\|)
+is a character array of length 64 containing only the characters
+with numerical value 0 and 1.
+This string is divided into groups of 8,
+the low-order bit in each group is ignored;
+this gives a 56-bit key that is set into the machine.
+This is the key that will be used
+with the hashing algorithm to encrypt
+the string
+.I block\^
+with the
+.B encrypt(\|)
+function.
+.PP
+The \f2block\fP argument of
+.B encrypt(\|)
+is a character array of length 64
+containing only the characters with
+numerical value 0 and 1.
+The argument array is modified in place
+to a similar array
+representing the bits of the argument after having been
+subjected to the hashing algorithm using the key set by
+.BR setkey(\|) .
+The argument \f2edflag\fP, indicating decryption
+rather than encryption, is ignored;
+use
+.B encrypt(\|)
+in
+.B libcrypt(\|)
+(see
+.BR crypt (3X))
+for decryption.
+.SH "RETURN VALUES"
+If \f2edflag\f1 is set to anything
+other than zero,
+\f4errno\f1 will be set to
+.BR \s-1ENOSYS\s+1 .
+.SH SEE ALSO
+.BR login (1),
+.BR passwd (1),
+.BR crypt (3X),
+.BR getpass (3C),
+.BR passwd (4)
+.SH NOTES
+The return value for \f4crypt\fP
+points to static data that are overwritten
+by each call.
+.\"	@(#)crypt.3c	6.2 of 10/20/83
+.\".Ee

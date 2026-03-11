@@ -1,0 +1,699 @@
+.\("	@(#) ClassInterest.doc 1.4 89/06/02
+.\("	DRAFT: Not for distribution; this interface is not yet final.
+Using ClassKeyboard and ClassInterest to get keyboard (and other) events
+
+ClassKeyboard is not expected to be instantiated -- it merely serves as a
+repository of information and utility functions dealing with the keyboard
+connected to the server.  Documentation appears in Appendix A of this paper.
+
+Instances of ClassInterest are events that may be "expressed" (turned into
+interests) by handing them to a ClassEventMgr, or by calling their /activate
+method.  Raw ClassInterest objects may also be handed directly to the
+expressinterest primitive.  However, most subclasses of ClassInterest need to
+perform various side effects when they are expressed; therefore it is
+recommended that clients always express ClassInterests via either /activate
+or ClassEventMgr.  ClassInterests are always of the executable-match style --
+they should be paired with an awaitevent-loop of the form
+	{awaitevent} loop
+rather than
+	{awaitevent ...process the received event...} loop
+
+Typically, such an interest will include one or more "callback" procedures
+provided by the client to process events as they are matched.
+
+Very simple provisions are made in these classes for the simplest forms of
+keyboard use; see the next section.  More sophisticated use involves deeper
+understanding of these classes, and is addressed in succeeding sections.
+
+The section on Taxonomy should also be of interest (ahem) to clients who
+wish to write new event-trackers unrelated to keyboard events.  E.g., the
+mouse-down event over a control (such as a button) might match a Notify
+interest that triggers Dependents to track the mouse and watch for the
+button-up event.
+
+
+Vanilla Keyboard Clients
+
+Clients who desire only to see ASCII characters off the standard typing
+array of the keyboard, in the usual shift combinations (Control, Shift,
+and CapsLock) are vanilla keyboard clients.  Clients who meet all those
+criteria except they also want Meta shift-keys are only slightly fancier.
+A simple interface is provided for each of these groups:
+
+Vanilla:
+    %  Start an event manager
+    /em [] /new ClassEventMgr send def
+    %  Create an interest in keyboard events
+    /ki //callback Canvas /defaultkeys ClassKeysInterest send def
+    %  Add the keyboard interest to the event manager
+    [ki] /addclients em send
+    %  callback will now be called on every keypress which sends a
+    %	character to this client.
+
+French Vanilla:
+    %  Start an event manager
+    /em [] /new ClassEventMgr send def
+    %  Create an interest in keyboard events
+    /ki //callback Canvas /metakeys ClassKeysInterest send def
+    %  Add the keyboard interest to the event manager
+    [ki] /addclients em send
+    %  callback will now be called on every keypress which sends a
+    %	character to this client; if the Meta key is down, the character
+    %	will be ORed with X80.
+
+Yes, they really do differ in only one word, the substitution of /metakeys
+for /defaultkeys in the second line of code.  If this is all you need,
+rejoice and use it in good health.  If your requirements involve other
+shift combinations, other keys, notification of UpTransitions, or other
+esoterica, read on.
+
+
+Taxonomy
+
+The class hierarchy for the keyboard-related classes looks like this:
+
+	Object
+	  ClassKeyboard
+	  ClassInterest
+	    ClassNotifyInterest
+	      ClassFocusSelfInterest
+	      ClassFocusSubtreeInterest
+	      ClassEnterSelfInterest
+	      ClassEnterSubtreeInterest
+	    ClassDependentInterest
+	      ClassShiftInterest
+	      ClassKeysInterest
+
+There are 2 direct subclasses of ClassInterest -- ClassNotifyInterest and
+ClassDependentInterest.  They are inter-related.
+
+A ClassNotifyInterest instance is normally expressed at all times, and
+restricted to some canvas.  It matches notifications that a client has gotten
+or lost some interesting state, for instance, that it has become the keyboard
+focus.  When it receives such a notification, the notify interest in turn
+activates its Dependent interests, which in the case of keyboard focus means
+that interests in particular keys get expressed.
+
+A ClassDependentInterest instance is an interest dependent on some Notify
+interest.  The keyboard mechanism uses two kinds of Dependent interests -- ClassShiftInterest and ClassKeysInterest -- which are in turn inter-related.
+
+A ClassShiftInterest, when activated by its Notify interest, attends to
+transitions on particular keys identified as shift keys in a given context.
+There may be multiple Shift interests associated with a single Notify
+interest, if different keys are to be modified by different sets of shift
+keys.  (For example, function keys might ignore the Shift and Caps keys,
+unlike standard characters.)
+
+A ClassKeysInterest refers to events directly interesting to the client (such
+as standard ASCII character keys), and contains callback procedures provided
+by the client to handle such events.  Like a Shift interest, it is only
+expressed when activated by a Notify interest.  The main added feature of a
+Keys interest is that it has a /update method that causes the interest to
+modify itself based on an externally provided state.  The default behavior is
+that /update takes an integer and modifies the Name field of the interest
+based on that integer, as follows.
+
+When a Shift interest is activated, and again whenever the state of the shift
+keys changes, it reports the shift state to each of its associated Keys
+interests.  Each Keys interest uses the shift state to index into an array of
+dicts, and stores the selected dict into its Name field.  The array of dicts
+is precomputed such that the dict corresponding to a particular shift state
+will map keystations into ASCII characters according to that shift state.
+The result is that most keystrokes are converted directly into ASCII
+characters without having to examine the shift state on each keystroke; the
+additional work for handling shift keys is done only when the shift keys
+themselves change state.
+
+A Notify interest is generally specific to a canvas, but the Shift interest
+and Keys interest are not -- they are global, to support click-to-type.
+The Keys interest is also normally exclusive.
+
+Because there is use for a Shift interest which is active at all times, a
+mechanism is provided for generating an "independent" Shift interest, which
+is a Dependent interest with a null NotifyInterest.  It should be expressed
+as a global (PreChild on the root) interest, so that it doesn't miss any
+shift-key transitions.  One such interest for the GlobalUIEventManager
+probably suffices.
+
+The four subclasses of ClassNotifyInterest are preset to activate their
+Dependents on certain triggering events.  Each of the classes takes a single
+argument (a canvas) to its /new method.
+
+    ClassFocusSelfInterest activates its dependents when the given canvas
+    becomes the input focus, and deactivates them when the canvas loses
+    the input focus.  (The interest watches for abstract focus events; the
+    actual user actions that cause those events to be generated are
+    determined by the particular UI installed on the system.)
+
+    ClassFocusSubtreeInterest activates its dependents when the canvas or
+    any of its descendants becomes the input focus.
+
+    ClassEnterSelfInterest activates its dependents when the mouse pointer
+    is inside the canvas.
+
+    ClassEnterSubtreeInterest activates its dependents when the mouse
+    pointer is inside the canvas or any of its descendants.
+
+ClassFocusSelfInterest has one additional side effect: When it is activated,
+it also calls addfocusclient to tell the global focus manager that the canvas
+is interested in being sent focus events.  If the canvas is a ClassCanvas,
+the FocusSelf interest calls /setkeyconsumer (which in turn calls
+addfocusclient).  The FocusSelf interest likewise takes care of removing the
+canvas as a focus client when the interest is deactivated.  Note that the
+other three subclasses do NOT register the canvas as a focus client.
+
+
+Methods
+
+This section summarises the interesting methods of these various classes.
+Two other data structures are crucial to the understanding of keyboard
+processing in the subclasses of ClassInterest:
+
+A ShiftDict is a dictionary that specifies how a shift-state is computed from
+a set of keys; it associates device-keycodes to a bit in the shift state, or
+to some procedure that does more complicated state-maintenance.  This is a
+little tricky; if you're going to build your own ShiftDict, see the full
+description below.
+
+A Map is a dict that carries some set of keycodes to values such as
+characters.  At any time a Keys interest is active, its Name field will
+contain such a map.
+
+Each Keys interest has an associated set of Maps: an array of 2^n dicts,
+where n is the number of bits in the shift-state.  If a shift-key transition
+is detected, the map corresponding to the new shift-state is stored into the
+Name field; this is how different values are reported for the same key
+depending on shift-state.
+
+    ClassInterest:
+
+	canvas action name	/new =>			interest
+    Create a new instance of the class.
+
+			--	/interest =>		interest
+    Analogous to /canvas in ClassCanvas; obtains the NeWS interest that
+    corresponds to the ClassInterest.  (Currently this is "self", but
+    clients may use this method to isolate themselves in case the
+    implementation changes.)
+    
+    		     event	/activate =>		--
+    Express the interest.  Redundant (but safe) if already expressed.  If the
+    Process field in the interest is non-null, the interest is expressed for
+    that process; otherwise it is expressed for the current process.  The
+    event argument is present because some subclasses require it, and callers
+    may not know whether this particular interest belongs to such a class.
+    If no useful event is available to hand to /activate, use nullevent.
+
+			--	/deactivate =>		--
+    Revoke the interest.  No-op if the interest has not been expressed.
+    
+    		 	--	/Active? =>		bool
+    Has this interest been activated (expressed)?
+    
+    			--	/destroy =>		--
+    Automatically nulls out the Name, Action, and Canvas fields, to
+    facilitate garbage collection.
+
+	ClassNotifyInterest:
+
+		     event	/NotifyIn =>		--
+    Activate all Dependent interests of this Notify interest.  Generally
+    called as part of an executable match in the Notify interest, so the
+    triggering event is on the stack.
+    
+    		     event	/NotifyOut =>		--
+    Deactivate all Dependents.  No-op if they have not been activated.
+    
+			--	/TestTrigger =>		bool
+    Tests whether the triggering event for this interest has already
+    occurred.  This is for when the Notify itself is activated, when it
+    wants to determine if it should immediately activate its Dependents.
+    The default implementation for /TestTrigger is just to return 'false';
+    it is overridden by subclassers.
+
+		     value	/finddependent =>	Dependent true
+		     			       =>	false
+    Find the Dependent interest (if any) registered using the given value.
+    (See /adddependent, below.)  The /addsuite method in a Keys interest
+    uses this method to avoid creating two identical Shift interests.
+
+	ClassDependentInterest:
+
+   any Nint canvas action name	/new =>			Dint
+       null canvas action name	/new =>			Dint
+    If a non-null Notify interest is provided, the Dependent interest is
+    automatically registered with the Nint, in which case the "any" argument
+    must be provided for use with /adddependency.
+
+		  any Nint	/adddependency =>	--
+    Make this interest dependent on a specified Notify interest.  The
+    Dependent is first disconnected from its current Notify, if any.  The
+    "any" is a value that can later be used to obtain the Dependent from the
+    Notify using /finddependent.  If this Dependent is a Shift interest, it
+    calls /adddependency for its associated Keys interests so that they will
+    all be activated by the same Notify interest.
+
+			--	/removedependency =>	--
+    Disconnect this interest from its current Notify, if any.  If this
+    interest is a Shift interest, it calls /removedependency for its Keys
+    interests as well.
+
+	ClassShiftInterest:
+	
+			--	/destroyempty =>	--
+    Destroy this Shift interest if it has no associated Keys interests.
+    
+    			--	/shiftstate =>		int
+    Return the current shift state of this interest.
+
+		      name	/modifierdown? =>	bool
+    Return whether a given modifier is down, according to this interest.
+    The argument is a name evaluated by sending it to the interest.  Usually
+    the name is a class variable.  ClassShiftInterest defines class variables
+    for these common shift names:  /Shift, /Caps, /Control, /Meta.
+
+		      proc	/DefineShifts =>	--
+    CLASS UTILITY:  This is a fairly hairy utility; vanilla clients should
+    ignore it.  See the hairy example near the end of this document.
+    
+	ClassKeysInterest:
+	
+      downproc upproc maps shiftdict	/new =>		interest
+    The usual interest fields are hard-wired -- Name is initially null, to be
+    updated when we hear from our Shift interest; Canvas is null because Keys
+    interests are always global, etc.  The client-supplied parameters are
+    instead: A proc to be called when a key is seen to go down (null if
+    none), another proc for keys going up, an array of 2^n keymap dicts, and
+    a shiftdict to be used when building the Shift interest.  The keymaps and
+    shiftdict can be null to get the corresponding defaults.  Note that
+    unwanted downprocs and upprocs should be null, not nullproc, for maximum
+    efficiency.
+
+		      Sint	/addshift =>		--
+    Link this interest with a particular Shift interest.  The Keys is first
+    disconnected from its current Shift, if any.  The Shift will tell us
+    which Notify to hook up to (by calling /adddependency).
+
+			--	/removeshift =>		--
+    Disconnect this interest from its current Shift, if any.
+    
+    		       int	/update =>		--
+    Update this interest based on our Shift's new state.  The Keys interest
+    selects the specified dict from the "maps" array supplied to /new, and
+    stores the dict into the interest's Name field.
+    
+    			--	/shiftstate =>		int
+    Return the current shift state of our associated Shift interest.  This
+    method is provided for clients who let the Keys interest create the
+    Shift (using the methods below), so the client has no handle by which
+    to ask the Shift directly.
+    
+		notify-int	/addsuite =>		--
+    Add a Keys interest to the structure under a given Notify interest.
+    If the Notify already has a Shift interest that uses the shift dict
+    given to the Keys' /new method, the Keys is added to that Shift.
+    Otherwise a new Shift interest is created and added to the Notify,
+    and the Keys is added to the new Shift.
+
+			--	/removesuite =>		--
+    Unlink a Keys interest from its Notify/Shift structure.  If this leaves
+    the Shift with no Keys, the Shift is destroyed.
+    
+    	   downproc canvas	/defaultkeys =>		Nint
+    CLASS METHOD:  This creates a Notify interest in input focus on the
+    given canvas, and also a Keys interest with the given downproc and no
+    upproc, using the default keymaps and shift dict.  The Keys' /addsuite
+    is called to create the Shift interest and hook everything together,
+    and the NOTIFY interest (not the Keys) is returned.  Thus, /defaultkeys
+    is often called in a ClassCanvas's /MakeInterests method.
+    
+    	   downproc canvas	/metakeys =>		Nint
+    CLASS METHOD:  Same as /defaultkeys, except it always includes the Meta
+    shift keys rather than using the default specified via the UserProfile
+    /MetaKeys? boolean.
+
+
+How Characters Get Reported
+
+All the above plays together in the following fashion:
+
+A client starts an eventmanager, and gives it a defaultkeys interest
+to manage:
+	/em [] /new ClassEventMgr send def
+	/ni //myProcessChar can /defaultkeys ClassKeysInterest send def
+	[ni] /addclients em send
+
+/defaultkeys performs the following magic:
+  1)	A Notify interest in focus directly in the client's canvas is created:
+		can /new ClassFocusSelfInterest send
+	This is special to /defaultkeys and /metakeys -- ordinary Keys
+	interests do not create their own Notify interests.
+
+  2)	A Keys interest is created using the default keymaps, and a dict
+	in its Action field which causes execution of the client's callback
+	when a DownTransition is received on any of the specified keys.
+
+  3)	A Shift interest in the default set of shift keys is created.
+
+The three interests are chained together, and the Notify interest is returned.
+When the ClassFocusSelfInterest is activated, it in turn declares the client
+canvas (can) to be a focus client:
+		can addfocusclient  -or-  true /setkeyconsumer can send
+(The latter is used if the canvas is a ClassCanvas.  /setkeyconsumer in turn
+calls addfocusclient.)  ClassFocusSelfInterest also calls removefocusclient
+(or false /setkeyconsumer) when deactivated.
+
+Sometime later, the user performs an action that assigns the focus to can
+(e.g., clicks in the window).  A focus notification event is sent, and it
+matches ni.
+
+Executable-match code in ni loops over its Dependents, sending /activate
+with the event to each.  (In this case, there are two: the anonymous Keys interest and Shift interest created by /defaultkeys.)
+
+The Shift interest's /activate method computes its shiftstate based on the
+event's KeyState, expresses the Shift interest, and sends /update with the
+shiftstate to each of its Keys interests.  (There is only one of these: the
+one created by /defaultkeys.)
+
+The Keys interest's /update method uses the shiftstate to select an
+appropriate dict from its Maps and stores that in its Name field.
+
+Now a key-down on any of the standard keys will match the Keys interest; the
+dict in the Name field will translate the keycode to the appropriate
+character (in the case selected by the current shift-state), and the NeWS
+event mechanism will automatically store the translated value back into the
+event (NOT the interest).  The dict in the Action field then causes the
+client's callback to be called with the translated event on the stack.
+
+If a shift-key transition comes through while these interests are active,
+executable-match code in the Shift interest recomputes its shift-state,
+and sends the new value with /update to the Keys, thus updating the
+translation dict in its Name field.
+
+
+Non-Standard Uses
+
+First, a silly but simple example of non-standard usage.  Suppose you want to
+have a pinball game that uses the shift keys to control the flippers.  Thus
+you want to be notified of both down and up transitions on the shift keys,
+and don't care about any other keys.  Moreover, you want to be notified
+directly about the shift keys, rather than having them modify the treatment
+of other keys.
+
+Here is the complete PostScript for implementing the canvas, suitable for
+psh'ing.  The discussion that follows will center on the keyboard-related
+aspects.
+
+------------------------------------------------------------------
+% flippers.ps: creates a canvas that (when it has the focus) flips flippers
+% based on the state of the shift keys.
+
+/FlipperCanvas ClassCanvas dictbegin
+	/Left false def
+	/Right false def
+dictend
+classbegin
+
+    % Give this canvas a 0-1 0-1 coordinate system.
+    /Transform { % x y w h => x' y' w' h
+	4 2 roll	% w h x y
+	translate	% w h
+	scale		% -
+	0 0 1 1
+    } def
+
+    /PaintCanvas {
+	FillColor /FillCanvas self send
+	.2 .5 moveto .25 Left .1 -.1 ifelse rlineto
+	.8 .5 moveto -.25 Right .1 -.1 ifelse rlineto
+	.025 setlinewidth StrokeColor setcolor stroke
+    } def
+    
+    /KeyMap dictbegin
+    	/LeftShift /keyforsymbol ClassKeyboard send	/Left	def
+    	/RightShift /keyforsymbol ClassKeyboard send	/Right	def
+    dictend def
+        
+    /MakeInterests {
+    	/MakeInterests super send
+    	
+    	self soften /new ClassFocusSelfInterest send	% Nint
+    	dup
+    	
+    	[true /KeyEvent] self soften buildsend
+    	[false /KeyEvent] self soften buildsend
+    	[KeyMap] nulldict /new ClassKeysInterest send	% Nint Nint Kint
+    	dup /Exclusivity false put
+    	
+    	/addsuite exch send				% Nint
+    } def
+    
+    /KeyEvent {	% event bool => -
+    	exch /Name get exch def
+	/paint self send
+    } def
+
+classend def
+
+/fc FlipperCanvas nullarray framebuffer /newdefault ClassBaseFrame send def
+
+(Flippers) /setlabel fc send
+/activate fc send
+/reshapefromuser fc send
+/map fc send
+
+/fc null def
+
+------------------------------------------------------------------
+
+All the keyboard stuff is concentrated in the methods /MakeInterests and /KeyEvent, and the /KeyMap dictionary.
+
+/KeyMap is defined using ClassKeyboard to translate the symbolic names
+/LeftShift and /RightShift into the keystations specific to the user's
+hardware.  The dictionary maps the key corresponding to /LeftShift into the
+name /Left, and similarly for /Right.
+
+In /MakeInterests, the canvas first creates a FocusSelf interest, which will
+trigger whenever this canvas has the focus.  (Again, when this interest is
+expressed -- which is done automatically as part of /activate to the
+ClassFrame -- it will register the canvas as a focus client.)  Then it
+creates a Keys interest and hangs it off the FocusSelf interest (using
+/addsuite), so the Keys interest will be active when and only when the canvas
+has the focus.
+
+The Keys interest itself is fairly simple.  Since it is not using any shifts
+as "modifier keys", it uses nulldict as its shiftdict.  (Note that this is
+not the same as using null, which would result in the Keys using a default
+shiftdict.)  The maps array has only a single map in it, since the shift
+state will always be zero.  The map is the /KeyMap dict, which matches events
+involving the two shift keys.
+
+Thus, while this canvas has the focus, any transitions on the shift keys will
+match the Keys interest.  The Name field in the event will be updated to
+contain either /Left or /Right.  Then the Action (DownTransition or
+UpTransition) will cause either the downproc or the upproc to be called.
+These procs were constructed via buildsend (defined in util.ps); they put a
+bool on the stack to indicate the direction of the transition, then call
+/KeyEvent to extract the Name (/Left or /Right) from the event and store the
+bool into the named instance variable.
+
+[NOTE: There should probably be one more intermediate example here.  E.g.,
+something that uses /defaultkeys to get a standard keyset and then adds some
+function key interests by calling /addsuite (using the same Notify interest
+that was returned by /defaultkeys).]
+
+Finally, here's a particularly hairy example.  Suppose you don't want the
+standard keys, but rather you want to see the F3 thru F7 function keys, going
+up as well as down, and (on them) you have the following requirements for
+shift-key processing:
+    -	you don't care about the state of Shift or Caps
+    -	you do want to distinguish Meta and Control
+    -	Meta should be treated as a locking shift key --
+	push it once, it's on; push it again, it's off
+Not only that, but you want these keys to "follow the mouse" --
+they should be delivered to you whenever the cursor is in your window,
+regardless of the focus.
+
+This example will exercise most of the grundgier details of ClassInterest &
+ClassKeyboard, so we'll just work it through all the way, with commentary.
+
+First, assume you've established an event manager as before, either by
+creating it explicitly or by making your canvas a client of a BaseFrame.
+So the next step is to arrange a Notify interest which is triggered
+by having the cursor in your window's subtree (independent of the focus):
+
+	/fni can /new ClassEnterSubtreeInterest send def
+
+The keys we're interested in will have different keycodes on different
+keyboards (or may not exist at all), so we need to ask ClassKeyboard's help
+in building a basic keymap.  We can do so using a utility that exists in
+ClassShiftInterest (even though we're using it here to define the keymap for
+our Keys interest).  There is a bug in the Beta version of the utility such
+that it cannot be called directly (due to conflicts with the send mechanism's
+use of the dict stack), so we have to load/exec it; sigh.
+
+	/fkeys0 dictbegin
+	    {   /FunctionF3 keyforsymbol /FunctionF3
+		/FunctionF4 keyforsymbol /FunctionF4
+		/FunctionF5 keyforsymbol /FunctionF5
+		/FunctionF6 keyforsymbol /FunctionF6
+		/FunctionF7 keyforsymbol /FunctionF7
+	    } ClassShiftInterest /DefineShifts get exec
+	dictend def
+
+On a type-3 keyboard, this defines the following dict:
+
+		28424:	/FunctionF3
+		28426:	/FunctionF4
+		28428:	/FunctionF5
+		28430:	/FunctionF6
+		28432:	/FunctionF7
+
+This gives us a dict for translating unshifted function keys.  Suppose we
+want Control to override Meta -- if control is down, it doesn't matter
+whether Meta is on or off.  Then we need two more maps, which can be built
+conveniently from fkeys0:
+
+	/fkeysC dictbegin
+	    fkeys0 {
+		(Ctrl) exch dup length string cvs append cvn def
+	    } forall
+	dictend def
+
+	/fkeysM dictbegin
+	    fkeys0 {
+		(Meta) exch dup length string cvs append cvn def
+	    } forall
+	dictend def
+
+(If we wanted the Control-Meta combination to be distinct, we'd need
+one more dict; as it is, we'll re-use fkeysC.)
+
+Finally, we assemble these into a Maps array, for which Meta flips the
+1-bit of the shift-state, and Control the 2-bit:
+
+	/fkeymaps [
+	    fkeys0 fkeysM fkeysC fkeysC
+	] def
+
+That completes the Maps array.  But we also need a non-standard ShiftDict,
+to accommodate our differences from the default:
+
+	/fshiftdict dictbegin
+	    {	/LeftMeta keyforsymbol
+	    			{ 1 /LockChange 2 index /Interest get send }
+		/RightMeta keyforsymbol
+	    			{ 1 /LockChange 2 index /Interest get send }
+		/Control keyforsymbol	  2
+	    } ClassShiftInterest /DefineShifts get exec
+	dictend def
+
+This gets a little heavy; reference to the code for ClassShiftInterest
+may prove helpful here.
+
+As advertised, the Meta keys tweak the 1-bit, and Control the 2-bit.  The
+Shift interest handles simple on/off shift keys automatically; if the value
+associated with the key is an int (as is the "2" for /Control), the bit gets
+turned on/off depending on the new state of the key.  (If more than one key
+controls the same bit, e.g., /LeftShift and /RightShift, then the bit is on
+if either key is down.)  If the value is not an integer, it should be an
+executable array that computes some off-to-the-side information and then
+stores 0 in the Name of the event.
+
+LockChange is a utility in ClassShiftInterest, which maintains up to 16 bits
+of locking-shift-state.  It maintains the state on a per-window basis;
+converting it to have global effect is left as an exercise to the reader.
+(Hint: try demoting LockState from an instance- to a class- variable.) The
+executable matches on /LeftMeta and /RightMeta extract the Shift interest
+from the event and send the /LockChange method to it, giving "1" as the lock
+bit being changed.  LockChange also handles storing 0 into the Name field as
+mentioned above.
+
+OK, that's all the set-up.  What's needed now is to actually create some
+interests using these dicts, and make them available to the eventmanager:
+
+	/fki //myFKeyProc dup		% down AND up, remember?
+	  fkeymaps fshiftdict
+	    /new ClassKeysInterest send	% create a new KeysInterest
+	def
+	fni /addsuite fki send		% get it built into an interest tree
+	
+We then pass fni back as part of a /MakeInterests method, or hand it directly
+to an em (and call addfocusclient) as in the vanilla examples.
+
+That's it.
+
+Appendix A (psdoc keyboard.ps)
+
+Class: /ClassKeyboard                                     SuperClass: Object
+
+Defaults:
+
+Class variables:
+
+Methods:
+ 
+External utilities for building keytables
+ 
+/keyStation     n  /keyStation  n
+ 
+                add the keyboard's device # to a key number
+ 
+/toChar         str  /toChar  c
+ 
+                extract the numeric value of the first character in a string
+                          CAUTION: doesn't work for chars > 8 bits
+ 
+/toControl      c  /toControl  c
+ 
+                convert an ascii character to its Control-shifted equivalent
+                         CAUTION: doesn't validate its arg
+ 
+/toControlChar  str  /toControlChar  c
+ 
+                extract the first char from a string & return its Control-
+                shifted numeric value. 
+                         CAUTIONs above apply.
+ 
+/toLower        c  /toLower  c
+ 
+                /toLower: converts an upper-case ascii letter to lower-case
+                          CAUTION: doesn't validate its arg
+ 
+/keyforsymbol   name | character | string  /keyforsymbol  keycode | null
+ 
+                return the keycode for the key which bears a given keysymbol 
+                if it exists, else null.  Keysymbol may be a name, a character,
+                or a 1-character string. 
+ 
+/classforkey    keycode  /classforkey  keyclass | null
+ 
+                return the keyclass of some keysym associated with the
+                given keycode, if any exists; else null.
+                    CAUTION: keysyms are n:1 with keycodes, so
+                             results are not completely determinate
+
+
+Internal utilities
+    General data definitions,
+    here because they use the procedures defined above
+
+build the Meta keymaps from their ascii equivalents iff needed
+
+/ascii000M      --  /ascii000M  dict
+
+/asciiC00M      --  /asciiC00M  dict
+
+/ascii0S0M      --  /ascii0S0M  dict
+
+/ascii00LM      --  /ascii00LM  dict
+
+/FKeyNames      --  /FKeyNames  dict
+
+                return the appropriate FKeyNames depending on
+                UserProfile's MetaKeys?
+
+/FKeyStrings    --  /FKeyStrings  dict
+
+                return the appropriate FKeyStrings depending on
+                UserProfile's MetaKeys?

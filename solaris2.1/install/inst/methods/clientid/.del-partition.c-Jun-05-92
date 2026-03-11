@@ -1,0 +1,278 @@
+/*      Copyright (c) 1991 Sun Microsystems, Inc.  All Rights Reserved.
+        Sun considers its source code as an unpublished, proprietary
+        trade secret, and it is available only under strict license
+        provisions.  This copyright notice is placed here only to protect
+        Sun in the event the source is deemed a published work.  Dissassembly,
+        decompilation, or other means of reducing the object code to human
+        readable form is prohibited by the license agreement under which
+        this code is provided to the user or company in possession of this
+        copy.
+
+        RESTRICTED RIGHTS LEGEND: Use, duplication, or disclosure by the 
+        Government is subject to restrictions as set forth in subparagraph 
+        (c)(1)(ii) of the Rights in Technical Data and Computer Software 
+        clause at DFARS 52.227-7013 and in similar clauses in the FAR and 
+        NASA FAR Supplement.
+ */
+
+#ident	 "@(#).del-partition.c-Jun-05-92 1.2 91/08/30 SMI"
+
+/*
+ * This module provides several routines for dealing with partition and disk
+ * specifications. See "partition.h" for a additional details on the makeup
+ * of a partition spec.
+ */
+
+#include	<ctype.h>
+#include	<limits.h>
+#include	<stdio.h>
+#include	"partition.h"
+
+#ifndef		TRUE
+#define		TRUE	1
+#define		FALSE	0
+#endif
+
+
+/*LINTLIBRARY*/
+
+/*
+ * This routine takes a pointer to a string and a pointer to a partition
+ * structure, breaks the text of the partition spec into its constituent
+ * values and places the values into the partition structure. A partition
+ * spec is described in detail in partition.h. This routine returns TRUE
+ * if the partition spec looked good, FALSE if not. Either or both of the
+ * target and slice fields may be omitted from a spec, which result in
+ * NO_TARGET or NO_SLICE being placed in their respective value fields.
+ */
+int
+partname_break(
+	char		*part_spec,	/* Partition spec, of form c0t0d0s0 */
+	partition	*part_val)	/* 4-component partition structure */
+{
+	register char	*psp;		/* Roving pointer to partition spec */
+	char		tag;
+	int		c_val, t_val, d_val, s_val;
+
+	psp = part_spec;
+
+	/*
+	 * Pick up controller spec, of the form "c0", where the 0 can be
+	 * any digit. Actually, we also allow "c125", although I suspect
+	 * we'll never see more than one digit.
+	 */
+	tag = *psp++;
+	if ((tag != PART_CONTROLLER) || (! isdigit(*psp)))
+		return (FALSE);
+	c_val = *psp++ - '0';
+	while (isdigit(*psp))
+		c_val = (c_val * 10) + (*psp++ - '0');
+
+	/*
+	 * Pick up target spec, of the form "t0", where the 0 can be any
+	 * number. The target may be omitted, which results in a "NO_TARGET"
+	 * value being returned.
+	 */
+	tag = *psp++;
+	t_val = NO_TARGET;
+	if (tag == PART_TARGET) {
+		t_val = *psp++ - '0';
+		while (isdigit(*psp))
+			t_val = (t_val * 10) + (*psp++ - '0');
+		tag = *psp++;
+	}
+
+	/*
+	 * Pick up disk spec, of the form "d0". Not optional.
+	 */
+	if ((tag != PART_DISK) || (! isdigit(*psp)))
+		return (FALSE);
+	d_val = *psp++ - '0';
+	while (isdigit(*psp))
+		d_val = (d_val * 10) + (*psp++ - '0');
+
+	/*
+	 * Pick up slice spec, of the form "s0". If omitted, use NO_SLICE
+	 */
+	tag = *psp++;
+	s_val = NO_SLICE;
+	if (tag == PART_SLICE) {
+		s_val = *psp++ - '0';
+		while (isdigit(*psp))
+			s_val = (s_val * 10) + (*psp++ - '0');
+		tag = *psp++;
+	}
+
+	/*
+	 * Nothing can be remaining in the string
+	 */
+	if (tag != '\0')
+		return (FALSE);
+	else {
+		/*
+		 * Fill in fields of partition structure
+		 */
+		CONTROLLER(part_val) = c_val;
+		TARGET(part_val) = t_val;
+		DISK(part_val) = d_val;
+		SLICE(part_val) = s_val;
+		return (TRUE);
+	}
+}
+
+
+/*
+ * Given a pointer to a filled-in partition structure, this routine returns
+ * a pointer to the name of the corresponding disk. Used internally to avoid
+ * problems with static arrays. Call disk_name externally.
+ */
+static char	isdisk_name[64];
+
+static char *
+idisk_name(partition *part_p)
+{
+	if (part_p->p_target == NO_TARGET) {
+		sprintf(isdisk_name, "%c%d%c%d",
+			PART_CONTROLLER,
+			CONTROLLER(part_p),
+			PART_DISK,
+			DISK(part_p));
+	} else {
+		sprintf(isdisk_name, "%c%d%c%d%c%d",
+			PART_CONTROLLER,
+			CONTROLLER(part_p),
+			PART_TARGET,
+			TARGET(part_p),
+			PART_DISK,
+			DISK(part_p));
+	}
+
+	return (isdisk_name);
+}
+
+
+/*
+ * Given a pointer to a filled-in partition structure, this routine returns
+ * a pointer to the name of the corresponding disk.
+ */
+static char	sdisk_name[64];
+
+char *
+disk_name(partition *part_p)
+{
+	sprintf(sdisk_name, idisk_name(part_p));
+	return (sdisk_name);
+}
+
+
+/*
+ * This routine returns a pointer to a static area containing the name
+ * of the partinfo database file corresponding to the partition or disk
+ * described in the partition data structure. The partinfo file name
+ * is the partifo directory followed by "disk." followed by the controller/
+ * target/disk spec in "c0t0d0" form, "c0d0" if the target is omitted.
+ */
+static char	partinfo[PATH_MAX];
+
+char *
+partinfo_file(partition	*part_p)
+{
+	sprintf(partinfo, "%s/%s%s",
+		PARTINFO_DIR,
+		PARTINFO_HDR,
+		idisk_name(part_p));
+	return (partinfo);
+}
+
+
+/*
+ * Given a pointer to a filled-in partition structure, this routine returns
+ * a pointer to the name of the corresponding partition. This function is the
+ * approximate inverse of the partname_break function.
+ */
+static char	spart_name[64];
+
+char *
+partition_name(partition *part_p)
+{
+	if (part_p->p_target == NO_TARGET) {
+		sprintf(spart_name, "%c%d%c%d%c%d",
+			PART_CONTROLLER,
+			CONTROLLER(part_p),
+			PART_DISK,
+			DISK(part_p),
+			PART_SLICE,
+			SLICE(part_p));
+	} else {
+		sprintf(spart_name, "%c%d%c%d%c%d%c%d",
+			PART_CONTROLLER,
+			CONTROLLER(part_p),
+			PART_TARGET,
+			TARGET(part_p),
+			PART_DISK,
+			DISK(part_p),
+			PART_SLICE,
+			SLICE(part_p));
+	}
+
+	return (spart_name);
+}
+
+
+/*
+ * This routine returns a pointer to a static area containing the name
+ * of the /dev entry corresponding to the disk described in the partition
+ * data structure.
+ */
+static char	part_dev[PATH_MAX];
+
+char *
+partition_devname(partition *part_p)
+{
+	sprintf(part_dev, "/dev/dsk/%s%c%d",
+		idisk_name(part_p),
+		PART_SLICE,
+		SLICE(part_p));
+	return (part_dev);
+}
+
+
+#ifdef		TESTPROG
+/*
+ * In order to test the parsing ability of the partname_break routine, compile
+ * as follows:
+ *
+ *	cc -o partition -DTESTPROG partition.c
+ *
+ * Then run it with partition specs on the command line:
+ *
+ *	partition c0t0d0s0 c0q1d0s0
+ */
+main(int argc, char *argv[])
+{
+	partition	part;
+	int		i;
+
+	i = 1;
+	while (i < argc) {
+		if (partname_break(argv[i], &part)) {
+			printf("Success: \"%s\"\n", argv[i]);
+			printf("   Cont: %d\n   Targ: %d\n",
+				CONTROLLER(&part), TARGET(&part));
+			printf("   Disk: %d\n   Part: %d\n",
+				DISK(&part), SLICE(&part));
+			if (TARGET_OMITTED(&part))
+				printf("   Target omitted\n");
+			if (SLICE_OMITTED(&part))
+				printf("   Slice omitted\n");
+			printf("   Partinfo: %s\n", partinfo_file(&part));
+			printf("   Partition: %s\n", partition_name(&part));
+			printf("   Disk: %s\n", disk_name(&part));
+			printf("   Device: %s\n", partition_devname(&part));
+		} else {
+			printf("Failed:  \"%s\"\n", argv[i]);
+		}
+		i++;
+	}
+}
+#endif

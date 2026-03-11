@@ -1,0 +1,379 @@
+.\" @(#)sd.7 1.60 92/10/08 SMI;
+.TH sd 7 "8 Oct 1992"
+.SH NAME
+sd \- driver for SCSI disk devices
+.SH SYNOPSIS
+.BI sd@ target , lun : partition
+.SH DESCRIPTION
+.IX "sd driver" "" "\fLsd\fP \(em driver for SCSI disk devices" ""
+.IX "drivers" "driver for SCSI disk devices" "" "driver for SCSI disk devices \(em \fLsd\fP"
+.IX "SCSI disk devices" "driver" "" "driver \(em \fLsd\fP"
+.LP
+This driver handles embedded
+.SM SCSI-2
+and
+.SM CCS\s0-compatible
+.SM SCSI
+disk drives,
+CD-ROM drives,
+and the Emulex 
+.SM MD\s021 
+disk controller for
+.SM ESDI
+drives.
+.LP
+The type of disk drive is determined using the
+.SM SCSI
+inquiry command and reading the volume label stored
+on block 0 of the drive.
+The volume label describes the disk geometry and partitioning; it must
+be present or the disk cannot be mounted by the system.
+.LP
+The block-files access the disk using the system's normal
+buffering mechanism and are read and written without regard to
+physical disk records.  There is also a \*(lqraw\*(rq interface
+that provides for direct transmission between the disk
+and the user's read or write buffer.
+A single read or write call usually results in one I/O operation;
+raw I/O is therefore considerably more efficient when
+many bytes are transmitted.
+The names of the block files are found in
+.BR /dev/dsk ;
+the names of the raw files are found in
+.BR /dev/rdsk .
+.LP
+I/O requests (such as 
+.BR lseek (2))
+to the
+.SM SCSI
+disk must have an offset that is a multiple of 512 bytes
+(\s-1DEV_BSIZE\s0), or the driver returns an 
+.SM EINVAL
+error.  If the transfer length is not a multiple of 512 bytes,
+the transfer count is rounded up by the driver.
+.LP
+Partition
+.B 0
+is normally used for the root file system on a disk,
+partition
+.B 1
+as a paging area (for example,
+.BR swap ),
+and partition
+.B 2
+for backing up the entire disk.
+Partition
+.B 2
+normally maps the entire disk and may also be used
+as the mount point for
+secondary disks in the system.
+The rest of the disk is normally partition
+.BR 6 .
+For the primary disk, the user file system is located here.
+.SS "CD-ROM Drive Support"
+.LP
+.SB CD-ROM 
+is a removable read-only direct-access device.
+.SB CD-ROM
+drives are designed to work with any disk that meets the Sony-Philips
+\*(lqred-book\*(rq or \*(lqyellow-book\*(rq documents.
+They can read 
+.SB CD-ROM 
+data disks, digital audio disks (Audio
+.SM CD\s0's)
+or combined-mode disks, with a mix of audio and data tracks.
+This driver supports the 
+.SM SONY CDU\s0-8012
+.SB CD-ROM 
+drive controller and other
+.SB CD-ROM 
+drives which have the same 
+.SM SCSI
+command set as the 
+.SM SONY CDU\s0-8012.
+The type of 
+.SB CD-ROM 
+drive is determined using the 
+.SM SCSI
+inquiry command.
+.LP
+A 
+.SB CD-ROM 
+disk is singled sided containing approximately
+540 mega-bytes of data or 74 minutes of audio.
+.LP
+When the device is first opened, the 
+.SB CD-ROM
+drive's eject button will be disabled, preventing the manual removal
+of the disk) until the last
+.BR close (2)
+is called.
+.LP
+There is no volume label stored on the 
+.SB CD-ROM\f1 .
+The disk geometry and partitioning information is always the same.
+If the 
+.SB CD-ROM
+is in 
+.SM ISO
+9660 or
+.B High Sierra Disk
+format, it can be mounted as a file system.
+.SH FILES
+.PD 0
+.TP 20
+.BI /dev/dsk/c n t n d n\f4s\f2n\f1
+block files
+.TP
+.BI /dev/rdsk/c n t n d n\f4s\f2n\f1
+raw files
+.PD
+.LP
+where:
+.RS 5
+.PD 0
+.TP
+.BI c n
+controller
+.I n
+.TP
+.BI t n
+SCSI target id
+.I n
+(0-6)
+.TP
+.BI d n
+SCSI LUN
+.I n
+(0-7)
+.TP
+.BI s n
+partition
+.I n
+(0-7)
+.PD
+.RE
+.SH SEE ALSO
+.BR format (1M),
+.BR mount (1M),
+.BR lseek (2),
+.BR read (2),
+.BR write (2),
+.BR directory (3C),
+.BR driver.conf (4),
+.BR vfstab (4),
+.BR vme (4),
+.BR cdio (7),
+.BR dkio (7)
+.LP
+.I "ANSI Small Computer System Interface-2 (SCSI-2)"
+.LP
+.I "Emulex \s-1MD\s021"
+.I "Disk Controller Programmer Reference Manual"
+.SH DIAGNOSTICS
+.nf
+.ft 3
+.nf
+sd?:  sdtimer: I/O request timeout
+.fi
+.ft 1
+.in +5m
+A tape I/O operation has taken too long to complete.
+A device or host adapter failure may have occurred.
+.LP
+.nf
+.ft 3
+.nf
+sd?:  sdtimer: can't abort request
+.fi
+.ft 1
+.in +5m
+The driver is unable to find the request in the disconnect queue
+to notify the device driver that it has failed.
+.LP
+.nf
+.ft 3
+.nf
+sd?:  no space for inquiry data
+sd?:  no space for disk label
+.fi
+.ft 1
+.in +5m
+The driver was unable to get enough space for temporary
+storage.  The driver is unable to open the disk device.
+.LP
+.nf
+.ft 3
+.nf
+sd?:  <%s>
+.fi
+.ft 1
+.in +5m
+The driver has found a
+.SM SCSI
+disk device and opened it
+for the first time.  The disk label is displayed to 
+notify the user.
+.LP
+.nf
+.ft 3
+.nf
+sd?:  \s-1SCSI\s+1 bus failure
+.fi
+.ft 1
+.in +5m
+A host adapter error was detected.  The system may need to be rebooted.
+.LP
+.nf
+.ft 3
+.nf
+sd?:  single sector I/O failed
+.fi
+.ft 1
+.in +5m
+The driver attempted to recover from a transfer by
+writing each sector, one at a time, and failed.
+The disk needs to be reformatted to map out
+the new defect causing this error.
+.LP
+.nf
+.ft 3
+.nf
+sd?:  retry failed
+sd?:  rezero failed
+.fi
+.ft 1
+.in +5m
+A disk operation failed.  The driver first tries to recover
+by retrying the command, if that fails, the driver rezeros
+the heads to cylinder 0 and repeats the retries.
+A failure of either the retry or rezero operations
+results in these warning messages; the error recovery
+operation continues until the retry count is exhausted.
+At that time a hard error is posted.
+.LP
+.nf
+.ft 3
+.nf
+sd?:  request sense failed
+.fi
+.ft 1
+.in +5m
+The driver was attempting to determine the cause of an
+I/O failure and was unable to get more information.
+This implies that the disk device may have failed.
+.LP
+.nf
+.ft 3
+.nf
+sd?:  warning, abs. block %d has failed %d times
+.fi
+.ft 1
+.in +5m
+The driver is warning the user that the specified block has failed
+repeatedly.   
+.LP
+.nf
+.ft 3
+.nf
+sd?:  block %d needs mapping
+sd?:  reassigning defective abs. block %d
+.fi
+.ft 1
+.in +5m
+The specified block has failed repeatedly and may soon
+become an unrecoverable failure.  If the driver does not
+map out the specified block automatically, it is recommend
+that the user correct the problem.
+.LP
+.nf
+.ft 3
+.nf
+sd?:  reassign block failed
+.fi
+.ft 1
+.in +5m
+The driver attempted to map out a block having excessive soft
+errors and failed.  The user needs to run format and
+repair the disk.
+.LP
+.nf
+.ft 3
+.nf
+sd?%c: cmd how blk %d (rel. blk %d)
+       sense key(0x%x): %s, error code(0x%x): %s
+.fi
+.ft 1
+.in +5m
+An I/O operation
+.RB ( cmd ),
+encountered an error condition at absolute block
+.RB ( "blk %d" ),
+partition
+.RB ( sd?%c: ),
+or relative block
+.RB ( "rel. block%d" ).
+The error recovery operation
+.BR ( how )
+indicates whether it
+.IR retry 'ed, 
+.IR restored ,
+or 
+.IR failed .
+The
+.B sense key
+and
+.B error code
+of the error are displayed for diagnostic purposes.
+The absolute
+.B blk
+of the the error is used for mapping out the defective
+block.  The 
+.B rel. blk
+is the block (sector) in error, relative to the beginning of
+the partition involved.  This is useful for using
+.BR fsck (1M)
+to repair a damaged file structure on the disk.
+.LP
+.ft 3
+.nf
+sd?:  SCSI transport failed: reason 'xxxx': {retrying|giving up}
+.fi
+.ft 1
+.in +5m
+The host adapter has failed to transport a command to the target for
+the reason stated. The driver will either retry the command or, ultimately,
+give up.
+.LP
+.ft 3
+.nf
+sd?:  disk not responding to selection
+.fi
+.ft 1
+.in +5m
+The target disk isn't responding. You may have accidentally kicked a power
+cord loose.
+.LP
+.ft 3
+.nf
+sd?:  disk ok
+.fi
+.ft 1
+.in +5m
+The target disk is now responding again.
+.LP
+.ft 3
+.nf
+sd?:  disk offline
+.fi
+.ft 1
+.in +5m
+The driver has decided that the target disk is no longer there.
+.LP
+.SH BUGS
+.LP
+These disk drivers assume that you do not have removable media drives, and
+also that in order to operate normally, a valid SunOS disk label must be
+in sector zero.
+.LP
+A logical block size of 512 bytes is required for non-CD devices.

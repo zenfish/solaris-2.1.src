@@ -1,0 +1,578 @@
+.\" @(#)environ.5 1.26 92/05/21 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.nr X
+.TH environ 5 "3 Jul 1990"
+.SH NAME
+environ \- user environment
+.SH DESCRIPTION
+.IX "user environment" "environ" "" "\(em \fLenviron\fP"
+.IX "environ" "" "\fLenviron\fP \(em user environment"
+.IX "environment variables" "HOME" 
+.IX "environment variables" "LANG"
+.IX "environment variables" "LC_COLLATE"
+.IX "environment variables" "LC_CTYPE"
+.IX "environment variables" "LC_MESSAGES"
+.IX "environment variables" "LC_MONETARY"
+.IX "environment variables" "LC_NUMERIC"
+.IX "environment variables" "LC_TIME"
+.IX "environment variables" "MSGVERB"
+.IX "environment variables" "SEV_LEVEL"
+.IX "environment variables" "NETPATH"
+.IX "environment variables" "PATH"
+.IX "environment variables" "TERM"
+.IX "environment variables" "TZ"
+When a process begins execution, 
+.BR exec
+routines make available an array of strings called the
+environment (see
+.BR exec (2)).
+By convention, these strings have the form \f2variable=value\f1, 
+for example, \f4PATH=/sbin:/usr/sbin\f1.
+These environmental variables provide a way to make
+information about a program's environment available to programs.
+The following environmental variables can be used by
+applications and are expected to be set in the target run-time environment.
+.PP
+.TP 12
+\f4HOME\f1
+The name of the user's login directory, set by
+.BR login (1)
+from the password file
+(see
+.BR passwd (4)).
+.TP
+\f4LANG\f1
+The string used to specify localization information that
+allows users to work with different national conventions.
+The
+.BR setlocale (3C)
+function looks for the
+\f4LANG\f1
+environment variable
+when it is called with \f4""\fP as the
+.I locale
+argument. 
+\f4LANG\f1
+is used as the default locale if the corresponding
+environment variable for a particular category is unset.
+.sp .5
+For example, when
+.BR setlocale (\^)
+is invoked as
+.sp .25
+	\f4setlocale(LC_CTYPE, "")\fP,
+.sp .25
+.BR setlocale (\^)
+will query the
+\f4LC_CTYPE\f1
+environment variable first to see if it is set and non-null.
+If
+\f4LC_CTYPE\f1
+is not set or null,
+then
+.BR setlocale (\^)
+will check the
+\f4LANG\f1
+environment variable to see if it is set and non-null.
+If both
+\f4LANG\f1
+and
+\f4LC_CTYPE\f1
+are unset or null,
+the default
+\f4C\f1
+locale will be used to set the
+\f4LC_CTYPE\f1
+category.
+.sp .5
+Most commands will invoke
+.sp .25
+	\f4setlocale(LC_ALL, "")\fP
+.sp .25
+prior to any other processing.
+This allows the command to be used with different national conventions
+by setting the appropriate environment variables. 
+.sp .5
+The following environment variables are supported
+to correspond with each category of
+.BR setlocale (3C):
+.RS
+.TP 15
+\f4LC_COLLATE\f1
+This category specifies the collation sequence being used. 
+The information corresponding to this category is stored in a database 
+created by the
+.BR colltbl (1M)
+command.  
+This environment variable affects
+.BR strcoll (3C)
+and
+.BR strxfrm (3C).
+.TP
+\f4LC_CTYPE\f1
+This category specifies character classification, character conversion,
+and widths of multibyte characters.
+The information corresponding to this category is stored
+in a database created by the
+.BR chrtbl (1M)
+command. 
+The default
+\f4C\f1
+locale corresponds to the 7-bit
+.SM ASCII
+character set. 
+This environment variable is used by
+.BR ctype (3C),
+.BR mbchar (3C),
+and many commands;
+for example:
+.BR cat (1),
+.BR ed (1),
+.BR ls (1),
+and
+.BR vi (1).
+.TP
+\f4LC_MESSAGES\f1
+This category specifies the language of the message database being used.
+For example, an application may have one message database
+with French messages, and another database with German messages.
+Message databases are created by the
+.BR mkmsgs (1)
+command.
+This environment variable is used by
+.BR exstr (1),
+.BR gettxt (1),
+.BR gettxt (3C),
+and
+.BR srchtxt (1).
+.TP
+\f4LC_MONETARY\f1
+This category specifies the monetary symbols and delimiters used for a particular
+locale. 
+The information corresponding to this category is stored in a database created
+by the
+.BR montbl (1M)
+command.
+This environment variable is used by
+.BR localeconv (3C).
+.TP
+\f4LC_NUMERIC\f1
+This category specifies the decimal and thousands delimiters.
+The information corresponding to this category is stored in a database 
+created by the
+.BR chrtbl (1M)
+command.
+The default
+\f4C\f1
+locale corresponds to \f4"."\fP as the decimal delimiter and no thousands delimiter.
+This environment variable is used by
+.BR localeconv (3C), 
+.BR printf (3S),
+and
+.BR strtod (3C).
+.TP
+\f4LC_TIME\f1
+This category specifies date and time formats.
+The information corresponding to this category is stored
+in a database specified in
+.BR strftime (4).
+The default
+\f4C\f1
+locale corresponds to U.S. date and time formats.
+This environment variable is used by
+many commands and functions;
+for example:
+.BR at (1),
+.BR calendar (1),
+.BR date (1),
+.BR strftime (3C),
+and
+.BR getdate (3C).
+.RE
+.TP
+\f4MSGVERB\f1
+Controls which standard format message components
+\f4fmtmsg\f1 selects when messages are displayed to
+.BR stderr
+(see 
+.BR fmtmsg (1) 
+and 
+.BR fmtmsg (3C)).
+.TP
+\f4SEV_LEVEL\f1
+Define severity levels and associate and print strings
+with them in standard format error messages
+(see 
+.BR addseverity (3C), 
+.BR fmtmsg (1), 
+and 
+.BR fmtmsg (3C)).
+.TP 12
+\f4NETPATH\f1
+A colon-separated list of network identifiers.
+A network identifier is a character string used by the
+Network Selection
+component of the system to provide application-specific default
+network search paths.
+A network identifier must consist of non-\s-1NULL\s+1
+characters and must have a length of at least 1.
+No maximum length is specified.
+Network identifiers are normally chosen
+by the system administrator.
+A network identifier is also the first field in
+any
+\f4/etc/netconfig\f1
+file entry.
+\f4NETPATH\f1
+thus provides a link into the
+\f4/etc/netconfig\f1
+file and the information about a network contained in that network's entry.
+\f4/etc/netconfig\f1
+is maintained by the system administrator.
+The library routines described in
+.BR getnetpath (3N)
+access the
+\f4NETPATH\f1
+environment variable.
+.TP
+\f4NLSPATH\fP
+Contains a sequence of templates which
+.BR catopen (3C)
+uses when attempting to locate message catalogs.
+Each template consists of
+an optional prefix,
+one or more substitution fields,
+a filename and an optional suffix.
+.sp0.5
+For example:
+.sp0.5
+.ft 3
+.nf
+	NLSPATH="/system/nlslib/%N.cat"
+.fi
+.ft 1
+.sp0.5
+.br
+.ne4
+defines that
+\f4catopen\fP(\|)
+should look for all message catalogs in the
+directory
+\f4/system/nlslib\fP,
+where the catalog name should be constructed from the
+.I name
+parameter passed to
+\f4catopen\fP(\|),
+\f4%N\fP,
+with the suffix \f4.cat\fP.
+.IP
+Substitution fields consist of a
+\f4%\fP
+symbol, followed by a single-letter keyword.
+The following keywords are currently defined:
+.sp .5
+.\" === troff version of table ============
+.if n .ig IG
+.ps -1
+.vs -1
+.TS
+center, box;
+l l.
+%N	T{
+The value of the \f2name\fP parameter passed to
+\f4catopen\fP(\|).
+T}
+%L	The value of \f4LANG\fP.
+%l	The language element from \f4LANG\fP.
+%t	The territory element from \f4LANG\fP.
+%c	The codeset element from \f4LANG\fP.
+%%	A single \f4%\fP character.
+.TE
+.br
+.ps +1
+.vs +1
+.DT
+.IG
+.\" === end troff version ======
+.\" ====nroff version ==========
+.if t .ig IG
+.cs R 20
+.nf
+
+%N	The value of the \f2name\fP parameter passed to
+	\f4catopen\fP(\|).
+%L	The value of \f4LANG\fP.
+%l	The language element from \f4LANG\fP.
+%t	The territory element from \f4LANG\fP.
+%c	The codeset element from \f4LANG\fP.
+%%	A single \f4%\fP character.
+
+.cs R
+.DT
+.fi
+.IG
+.\" === end nroff version ======
+.sp .5
+An empty string is substituted if the specified value is not
+currently defined.
+The separators ``\f4_\fP'' and ``\f4.\fP'' are not included in
+\f4%t\fP and \f4%c\fP
+substitutions.
+.IP
+Templates defined in
+\f4NLSPATH\fP
+are separated by colons (\f4:\fP).
+A leading colon or two adjacent colons (\f4::\fP) is equivalent to
+specifying \f4%N\fP.
+.sp0.5
+For example:
+.sp0.5
+.ft 3
+.nf
+	NLSPATH=":%N.cat:/nlslib/%L/%N.cat"
+.fi
+.ft 1
+.sp0.5
+indicates to
+\f4catopen\fP(\|)
+that it should look for the requested message catalog in
+\f2name\fP,
+\f2name\f4.cat\f1
+and
+\f4/nlslib/$LANG/\f2name\fP.cat\f1.
+.TP
+\f4PATH\f1
+The sequence of directory prefixes that
+.BR sh (1),
+.BR time (1),
+.BR nice (1),
+.BR nohup (1),
+etc.,
+apply in searching for a file known by an incomplete path name.
+The prefixes are separated by colons
+\f1(\f4\^:\^\f1).
+.BR login (1)
+sets
+\f4PATH\*S=/usr/bin\f1.
+For more detail, see 
+.BR sh (1).
+.TP
+\f4TERM\f1
+The kind of terminal for which output is to be prepared.
+This information is used by commands, such as
+.\" .BR mm (1)
+.\" or
+.BR vi (1),
+which may exploit special capabilities of that terminal.
+.TP
+\f4TZ\f1
+Time zone information.
+The contents of the environment variable named 
+.SB TZ
+are used by the functions
+.BR ctime (3C),
+.BR localtime (\|)
+(see
+.BR ctime (3C)),
+.BR strftime (3C)
+and
+.BR mktime (3C)
+to override the default timezone.
+If the first character of
+.SB TZ
+is a colon (\f4:\f1), the behavior
+is implementation defined, otherwise 
+.SB TZ 
+has the form:
+.sp .5
+.ft2
+std\f4\|\fPoffset\fP\|[\|\fPdst\fP\|[\|\fPoffset\fP\|],\|[\|\fPstart\fP\|[\|/\fPtime\fP\|],\|\fPend\fP\|[\|/\fPtime\fP\|]\|]\|]
+.ft1
+
+.TP
+\f2std\fP\ and\ \f2dst\fP
+Three or more bytes that are the designation for the standard
+(\f2std\f1)
+and daylight savings time
+(\f2dst\f1)
+timezones.  Only
+.I std
+is required. If
+.I dst
+is missing, then daylight savings time does not apply in this locale.
+Upper- and lower-case letters are allowed.  Any characters
+except a leading colon (\f4:\fP), digits, a comma (\f4,\fP), a minus 
+(\f4\-\fP)
+or a plus (\f4+\fP) are allowed.
+.TP
+\f2offset\fP
+Indicates the value one must add to the local time to arrive at
+Coordinated Universal Time.  The offset has the form:
+.sp .5
+.ft2
+hh\f4\|[\|:\|\fPmm\fP\|[\|:\|\fPss\fP\|]\|]
+.ft
+.sp .5
+.IP
+The minutes
+.RI ( mm )
+and seconds
+.RI ( ss )
+are optional.  The hour
+.RI ( hh )
+is required and may be a single digit.  The
+.I offset
+following
+.I std
+is required.  If no
+.I offset
+follows
+.I dst ,
+daylight savings time is assumed to be one hour ahead of standard time.
+One or more digits may be used; the value is always
+interpreted as a decimal number.  The hour must be between 0
+and 24, and the minutes (and seconds) if present between 0 and
+59.  Out of range values may cause unpredictable behavior.  If preceded
+by a ``\-'', the timezone is east of the Prime Meridian;
+otherwise it is west (which may be indicated by an optional
+preceding ``\f2+\fP'' sign).
+.TP
+\f2start\fP/\f2time\fP,\|\f2end\fP/\f2time\fP
+Indicate when to change to and back from daylight savings time, where
+.I start/time
+describes when the change from standard time to daylight savings time occurs, and
+.I end/time
+describes when the change back happens.  Each
+.I time
+field describes when, in current local time, the change is made.
+.IP
+The formats of
+.I start
+and
+.I end
+are one of the following:
+.RS
+.TP
+\f4J\fP\f2n\fP
+The Julian day
+.I n
+(1 \(<=
+.I n
+\(<= 365).
+Leap days are not counted.  That is, in all years, February 28 is
+day 59 and March 1 is day 60.  It is impossible to refer to the occasional
+February 29.
+.TP
+\f2n\fP
+The zero-based Julian day
+(0 \(<=
+.I n
+\(<= 365).
+Leap days are counted,
+and it is possible to refer to
+February 29.
+.TP
+\f4M\fP\f2m.n.d\fP
+The
+.IR d \uth\d
+day,
+(0 \(<=
+.I d
+\(<= 6) of week
+.I n
+of month
+.I m
+of the year
+(1 \(<=
+.I n
+\(<= 5, 1 \(<=
+.I m
+\(<= 12), where week 5 means ``the last
+.IR d -day
+in month
+.IR m ''
+which may occur in either the fourth or the fifth week).
+Week 1 is the first week in which the 
+.IR d \uth\d
+day occurs.
+Day zero is Sunday.
+.RE
+.IP
+Implementation specific defaults are used for 
+.I start
+and
+.I end
+if these optional fields are not given.
+.IP
+The
+.I time
+has the same format as
+.I offset
+except that no leading sign (``\f2\-\fP'' or ``\f2+\fP'') is allowed.
+The default, if
+.I time
+is not given is 02:00:00.
+.LP
+Further names may be placed in the environment by
+the
+\f4export\^\f1
+command and
+.IR name = value
+arguments in
+.BR sh (1),
+or by
+.BR exec (2).
+It is unwise to conflict with
+certain shell variables that are frequently exported by
+\f4\&.profile\f1
+files:
+\f4MAIL\f1\*S,
+\f4PS1\f1\*S,
+\f4PS2\f1\*S,
+\f4IFS\f1\*S
+(see
+.BR profile (4)).
+.SH SEE ALSO
+.BR cat (1),
+.BR date (1),
+.BR ed (1),
+.BR fmtmsg (1),  
+.BR login (1),
+.BR ls (1),
+.BR mkmsgs (1),
+.BR nice (1),
+.BR nohup (1),
+.BR sh (1),
+.BR sort (1),
+.BR time (1),
+.BR vi (1),
+.BR chrtbl (1M),
+.BR colltbl (1M),
+.BR montbl (1M),
+.BR exec (2),
+.BR addseverity (3C),
+.BR catopen (3C),
+.BR ctime (3C),
+.BR ctype (3C),
+.BR fmtmsg (3C),
+.BR getdate (3C),
+.BR getnetpath (3N),
+.BR gettxt (3C),
+.BR localeconv (3C),
+.BR mbchar (3C),
+.BR mktime (3C),
+.BR printf (3S),
+.BR strcoll (3C),
+.BR strftime (3C),
+.BR strtod (3C),
+.BR strxfrm (3C),
+.BR netconfig (4),
+.BR passwd (4),
+.BR profile (4),
+.BR strftime (4),
+.BR timezone (4)
+.\" .sp .2
+.\" .BR mm (1)
+.\"	@(#)environ.5	6.2 of 9/6/83
+.\"Ee

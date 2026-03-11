@@ -1,0 +1,281 @@
+.\" @(#)scsi_slave.9f 1.18 92/09/17 SMI; new for 5.0
+.TH scsi_slave 9F "17 Sep 1992"
+.SH NAME
+scsi_slave \- utility for SCSI target drivers to establish the presence of a target
+.SH SYNOPSIS
+.B #include <sys/scsi/scsi.h>
+.LP
+.BI "int scsi_slave(struct scsi_device *" devp ",
+.BI "int (*" callback ")(void));"
+.SH ARGUMENTS
+.TP 10
+.I "devp"
+Pointer to a
+.BR scsi_device (9S)
+structure.
+.TP 10
+.I "callback"
+Pointer to a callback function,
+.SB NULL_FUNC
+or
+.BR \s-1SLEEP_FUNC\s0 .
+.SH "INTERFACE LEVEL"
+.LP
+SPARC architecture specific (SPARC DDI).
+.SH DESCRIPTION
+.IX "scsi_slave" "" "\fLscsi_slave\fP \(em utility for SCSI target drivers to establish the presence of a target"
+.LP
+.B scsi_slave(\|)
+checks for the presence of a
+.SM SCSI
+device.
+Target drivers use this function in their
+.BR probe (9E)
+routine.
+.B scsi_slave(\|)
+determines if the device is present by using
+.B TEST UNIT READYs
+followed by an
+.B INQUIRY.
+The scsi inquiry data is returned in the
+.IR sd_inq
+member of the
+.BR scsi_device (9S)
+pointed to by
+.I devp.
+This information can be used to determine if the target driver
+has probed the correct SCSI device type.
+.\".LP
+.\".B scsi_slave(\|)
+.\"checks for the existence of a
+.\".SM SCSI
+.\"device.
+.\"It performs the majority of testing functions normally
+.\"required when a target driver's
+.\".IB prefix probe
+.\"entry point is called (see
+.\".BR probe (9E)).
+.\".LP
+.\"To establish a target,
+.\".BR scsi_slave(\|) :
+.\".TP 3
+.\"\(bu
+.\"Allocates
+.\"iopb memory for the
+.\".B scsi_inquiry
+.\"structure (if this has not already been allocated)
+.\"using
+.\".BR ddi_iopb_alloc (9F)
+.\"and calls
+.\".BR scsi_pktalloc (9F)
+.\"to request a packet. If these allocations fail,
+.\".BR scsi_slave(\|)
+.\"returns
+.\".BR \s-1SCSIPROBE_NOMEM\s0 .
+.\".TP
+.\"\(bu
+.\"Calls
+.\".BR makecom_g0(\|)
+.\"(see
+.\".BR makecom (9F))
+.\"to build a
+.\".SB TEST UNIT READY
+.\"command, and calls
+.\".BR scsi_poll (9F)
+.\"to run the command in polled mode.
+.\"This first command should establish
+.\"whether a target is present and if so, should clear the initial unit attention
+.\"condition.
+.\"If this target does not responded,
+.\".SB SCSIPROBE_NORESP
+.\"is returned. If it responds
+.\"but does not complete the command,
+.\".SB SCSIPROBE_FAILURE
+.\"is returned.
+.\"If no errors occur, the
+.\".SB TEST UNIT READY
+.\"command is executed again.
+.\"This provides an opportunity for host adapter
+.\"drivers to negotiate synchronous transfer period and offset
+.\"using an extended synchronous transfer request message.
+.\"The target either rejects synchronous mode by
+.\"sending a reject message or it returns an extended message with the
+.\"same or different offset and transfer period.
+.\"Note that an extended message may always be sent regardless of the
+.\".SM SCSI
+.\"options or the capability of the target set by
+.\".B scsi_ifsetcap(\|)
+.\"(see
+.\".BR scsi_ifgetcap (9F)).
+.\"If asynchronous mode capability has been set for a particular target, an
+.\"extended message with zero offset and transfer period is sent.
+.\".TP
+.\"\(bu
+.\"Calls
+.\".BR ddi_iopb_alloc (9F)
+.\"to allocate
+.\".SB REQUEST SENSE
+.\"data buffer
+.\".RB ( \s-1SENSE_LENGTH\s0 )
+.\"and then calls
+.\".B scsi_resalloc(\|)
+.\"(see
+.\".BR scsi_pktalloc (9F))
+.\"to request more resources.
+.\"If the allocations fail,
+.\".SB SCSIPROBE_NOMEM
+.\"is returned.
+.\".TP
+.\"\(bu
+.\"Calls
+.\".B makecom_g0(\|)
+.\"to build a polled extended
+.\".SB REQUEST SENSE
+.\"command, and if the second
+.\".SB TEST UNIT READY
+.\"command receives a
+.\".SB CHECK
+.\"condition, it calls
+.\".BR scsi_poll (9F)
+.\"to run the
+.\".SB REQUEST SENSE
+.\"command. If
+.\".SB REQUEST SENSE
+.\"fails,
+.\".SB SCSIPROBE_FAILURE
+.\"is returned.
+.\"The
+.\".SB REQUEST SENSE
+.\"data is not interesting and is discarded.
+.\"In the absence of any failure, it is established
+.\"that a device exists but the type of device still has to be determined
+.\"using the
+.\".SB INQUIRY
+.\"command.
+.\".TP
+.\"\(bu
+.\"Calls
+.\".BR scsi_dmaget (9F)
+.\"to request
+.\".SM DMA
+.\"resources for the
+.\".B scsi_inquiry
+.\"structure, and clears the
+.\".B inquiry
+.\"structure.
+.\"Again, if the allocation fails,
+.\".SB SCSIPROBE_NOMEM
+.\"is returned.
+.\".br
+.\".ne 5
+.\".TP
+.\"\(bu
+.\"Calls
+.\".B makecom_g0(\|)
+.\"to build an
+.\".SB INQUIRY
+.\"command, and calls
+.\".BR scsi_poll (9F)
+.\"to run the command.
+.\"If a
+.\".SB CHECK
+.\"condition is returned from the
+.\".SB INQUIRY
+.\"command, the routine assumes that the target device is a non-CCS
+.\".SM SCSI
+.\"target and it returns
+.\".BR \s-1SCSIPROBE_NONCCS\s0.
+.\"Otherwise,
+.\".SB SCSIPROBE_EXISTS
+.\"is returned. The field pointed to by
+.\".B sd_inq
+.\"in the
+.\".B scsi_device
+.\"structure contains valid
+.\".SB SCSI INQUIRY
+.\"data.
+.\".TP
+.\"\(bu
+.\"Frees all allocated resources by calling
+.\".B ddi_iopb_free(\|)
+.\"and
+.\".B scsi_resfree(\|)
+.\"(see
+.\".BR ddi_iopb_alloc (9F)
+.\"and
+.\".BR scsi_pktalloc (9F)).
+.\".LP
+.I callback
+indicates what the allocator routines should do when
+.SM DMA
+resources are not available:
+.RS 3
+.TP 15
+.SB NULL_FUNC
+Do not wait for resources.
+Return a
+.SM NULL
+pointer.
+.TP
+.SB SLEEP_FUNC
+Wait indefinitely for resources.
+.TP
+Other Values
+.I callback
+points to a function which is called when resources may become available.
+.I callback
+.B must
+return either
+.B 0
+(indicating that it attempted to allocate
+a
+.SM DMA
+mapping but failed to do so, again), in which case
+it is put back on a list to be called again later, or
+.B 1
+indicating either success
+in allocating
+.SM DMA
+resources or indicating that it no longer
+cares for a retry.
+.SH "RETURN VALUES"
+.LP
+.BR scsi_slave(\|)
+returns:
+.TP 25
+.SB SCSIPROBE_NOMEM
+No space available for structures.
+.TP 25
+.SB SCSIPROBE_EXISTS
+Device exists and inquiry data is valid.
+.TP 25
+.SB SCSIPROBE_NONCCS
+Device exists but inquiry data is not valid.
+.TP 25
+.SB SCSIPROBE_FAILURE
+Polled command failure.
+.TP 25
+.SB SCSIPROBE_NORESP
+No response to
+.SB TEST UNIT READY.
+.SH CONTEXT
+Refer to
+.BR scsi_pktalloc (9F)
+for details on the usage of callbacks.
+.B scsi_slave(\|)
+is normally called from the target's
+.BR probe (9E)
+routine.
+.SH SEE ALSO
+.BR probe (9E),
+.BR ddi_iopb_alloc (9F),
+.BR makecom (9F),
+.BR scsi_dmaget (9F),
+.BR scsi_ifgetcap (9F),
+.BR scsi_pktalloc (9F),
+.BR scsi_poll (9F),
+.BR scsi_device (9S)
+.LP
+.I "ANSI Small Computer System Interface-2 (SCSI-2)"
+.LP
+.TZ DRIVER

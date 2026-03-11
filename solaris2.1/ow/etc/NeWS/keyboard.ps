@@ -1,0 +1,1561 @@
+% Copyright (c) 1989, Sun Microsystems, Inc.  RESTRICTED RIGHTS LEGEND:
+% Use, duplication, or disclosure by the Government is subject to
+% restrictions as set forth in subparagraph (c)(1)(ii) of the Rights in
+% Technical Data and Computer Software clause at DFARS 52.227-7013 and
+% in similar clauses in the FAR and NASA FAR Supplement.
+%	@(#) keyboard.ps 23.21 92/05/06
+
+%    keyboard.ps: basic definitions for ClassKeyboard
+%
+%	Copyright (c) 1988 Sun Microsystems Inc.
+
+/ClassKeyboard ClassObject []
+classbegin
+
+% Data:
+
+    % The following method will be replaced with a no-op when the server
+    % is changed to generate keycodes rather than scancodes.
+    %
+    /KeycodeToNeWSEvent {16#6F00 add MinKeyCode sub 1 add} def
+
+    % Build a set of keymaps and a corresponding shiftdict incorporating
+    % Shift, CapsLock, Control, and ModeSwitch (Altgraph).  There are only
+    % 10 distinct combinations, based on the assumptions that Shift+Caps is
+    % the same as Shift, and Control+Caps is the same as Control.
+    %
+    /buildsuite { % name|dict => [keymaps] shiftdict
+    	dup type /dicttype ne {SymSubsets exch get} if
+    	% REMIND: Currently assumes the subset maps syms to 8-bit integers
+    	% (so we can use arrays to map them to upper/lower case)
+	devicedict (/dev/kbd) get begin
+	    dictbegin
+	    	/Subset exch def
+	    	/ToLower 256 array def
+	    	/ToUpper 256 array def
+	    	0 1 255 {
+	    	    ToLower 1 index dup put
+	    	    ToUpper exch dup put
+	    	} for
+	    	16#41 1 16#5a {
+	    	    ToLower 1 index dup 16#020 add put
+	    	    ToUpper exch dup 16#020 add exch put
+	    	} for
+	    	16#c0 1 16#de {
+	    	    ToLower 1 index dup 16#020 add put
+	    	    ToUpper exch dup 16#020 add exch put
+	    	} for
+	    	% create the ten dictionaries as two sets of five
+	    	{/Normal /Altgraph} {
+	    	    dictbegin
+	    	    	{/N /S /L /C /CS} {growabledict def} forall
+	    	    dictend def
+	    	} forall
+	    	Normal /GetSyms {
+	    	    Syms 0 get Syms 1 get
+	    	} put
+	    	Altgraph /GetSyms {
+	    	    Syms 2 get dup 0 eq {
+	    	    	pop Syms 0 get Syms 1 get
+	    	    }{
+	    	    	Syms 3 get
+	    	    } ifelse
+	    	} put
+		/MapWidth
+		    KeySymMap length MaxKeyCode MinKeyCode sub 1 add idiv
+		def
+	    	/Expand nullproc def
+	    	MapWidth 4 lt {
+	    	    /Expand {[0 0 0 0] append} def
+	    	} if  % proc to ensure that we have at least 4 syms in array
+	    	MinKeyCode 1 MaxKeyCode {
+	    	    KeySymMap MapWidth dup 3 index
+	    	    MinKeyCode sub mul exch getinterval
+	    	    Expand /Syms exch def		% keycode
+	    	    KeycodeToNeWSEvent /Key exch def	% -
+		    [Normal Altgraph] {
+		    	begin
+		    	GetSyms				% unshifted shifted
+		    	dup 0 ne {
+		    	    % shifted keysym explicitly specified
+		    	    Subset 1 index known {
+		    	    	% shifted keysym is in this subset
+		    	    	Subset 1 index get
+		    	    	S Key 2 index put
+		    	    	CS Key 3 -1 roll Controlled put
+		    	    } if
+		    	    pop				% unshifted
+		    	    Subset 1 index known {
+		    	    	% unshifted keysym is in this subset
+		    	    	Subset 1 index get
+		    	    	N Key 2 index put
+		    	    	L Key 2 index put
+		    	    	C Key 3 -1 roll Controlled put
+		    	    } if
+		    	    pop
+		    	}{
+		    	    % shifted keysym not specified; do upper/lower case
+		    	    pop				% unshifted
+		    	    Subset 1 index known {
+		    	    	Subset 1 index get
+		    	    	ToUpper 1 index get
+		    	    	ToLower 3 -1 roll get	% upper lower
+		    	    	N Key 2 index put
+		    	    	C Key 3 -1 roll Controlled put	% upper
+		    	    	S Key 2 index put
+		    	    	L Key 2 index put
+		    	    	CS Key 3 -1 roll Controlled put
+		    	    } if
+		    	    pop
+		    	} ifelse
+		    	end
+		    } forall
+		} for
+		[ [Normal Altgraph] {begin N S L S C CS C CS end} forall ]
+	    dictend pop
+
+	    % build shift dict based on modifier map
+	    dictbegin
+	    	ModifierKeyMap dup length 8 idiv	% [modmap] #perMod
+		% array of pairs: [modifier-index shiftdict-bit]
+		{ {0 1}		% shift
+		  {1 2}		% caps lock
+		  {2 4}		% control
+		  {4 8}		% mode-switch (altgraph)
+		} { aload pop				% [map] #/mod ix sbit
+		    4 copy pop mul 4 index getinterval { % [map] #/mod ix sb kc
+			dup 0 eq {pop} {
+			    KeycodeToNeWSEvent 1 index def
+			} ifelse
+		    } forall pop pop			% [map] #/mod
+		} forall pop pop
+	    dictend
+	end % of device dict
+    } def
+
+    % Utility: Converts character to the corresponding "control" character.
+    % Returns character unchanged if Control does not apply to it.  (Control
+    % applies to 0x40-0x7F, 0xA0-0xFF, and to 0x20 (space) as a special case.
+    % A few other special cases are handled for compatibility with other
+    % popular keyboard interpretations.)  REMIND: Won't work for 16-bit chars.
+    %
+    /Controlled { % char => char'
+    	ControlChars exch get
+    } def
+
+    % String used by /Controlled.
+    %
+    /ControlChars 256 string def
+    0 1 255 {ControlChars exch dup put} for
+    16#40 1 16#7F {ControlChars exch dup 16#9F and put} for  % '@' thru DEL
+    16#A0 1 16#FF {ControlChars exch dup 16#9F and put} for  % 8-bit chars
+    16#33 1 16#37 {ControlChars exch dup 16#18 sub put} for  % '3' thru '7'
+    [ (; \000;2\000;8\177;/\037) {
+    	counttomark 3 eq {ControlChars 3 1 roll put pop} if
+    } forall cleartomark
+
+    % Build a single keymap based on a dict that maps keysyms to NeWS values.
+    % The dict can be supplied directly, or specified as a name in SymSubsets.
+    %
+    /buildmap { % name|dict => keymap
+    	dup type /dicttype ne {SymSubsets exch get} if
+    	devicedict (/dev/kbd) get begin
+    	    dictbegin
+		/MapWidth
+		    KeySymMap length MaxKeyCode MinKeyCode sub 1 add idiv
+		def
+    	    	0 exch KeySymMap {		% index subsetdict keysym
+    	    	    2 copy known {
+    	    	    	3 copy get		% index ssdict keysym index val
+			exch MapWidth idiv
+    	    	    	MinKeyCode add
+    	    	    	KeycodeToNeWSEvent
+    	    	    	exch def		% index ssdict keysym
+    	    	    } if
+    	    	    pop exch 1 add exch
+    	    	} forall
+    	    	pop pop
+    	    dictend
+	    dup /MapWidth undef
+    	end
+    } def
+
+% It would be nice if the following dictionary were available via something
+% built into the server (which could even go read the XKeyName database file
+% or whatever) rather than being cached as an enormous PostScript dictionary.
+% Preferably this would be via a primitive (or magicdict key) that yields a
+% single dictionary that can be used and then discarded.  This is better than
+% doing it via primitives that look up single syms or names, because we can
+% use the dictionary in a 'forall' to examine all known keynames.
+
+    /XNameToSym dictbegin
+	/VoidSymbol			16#FFFFFF	def
+	/BackSpace			16#FF08		def
+	/Tab				16#FF09		def
+	/Linefeed			16#FF0A		def
+	/Clear				16#FF0B		def
+	/Return				16#FF0D		def
+	/Pause				16#FF13		def
+	/Scroll_Lock			16#FF14		def
+	/Escape				16#FF1B		def
+	/Delete				16#FFFF		def
+	/Multi_key			16#FF20		def
+	/Kanji				16#FF21		def
+	/Muhenkan			16#FF22		def
+	/Henkan_Mode			16#FF23		def
+	/Henkan				16#FF23		def
+	/Romaji				16#FF24		def
+	/Hiragana			16#FF25		def
+	/Katakana			16#FF26		def
+	/Hiragana_Katakana		16#FF27		def
+	/Zenkaku			16#FF28		def
+	/Hankaku			16#FF29		def
+	/Zenkaku_Hankaku		16#FF2A		def
+	/Touroku			16#FF2B		def
+	/Massyo				16#FF2C		def
+	/Kana_Lock			16#FF2D		def
+	/Kana_Shift			16#FF2E		def
+	/Eisu_Shift			16#FF2F		def
+	/Eisu_toggle			16#FF30		def
+	/Home				16#FF50		def
+	/Left				16#FF51		def
+	/Up				16#FF52		def
+	/Right				16#FF53		def
+	/Down				16#FF54		def
+	/Prior				16#FF55		def
+	/Next				16#FF56		def
+	/End				16#FF57		def
+	/Begin				16#FF58		def
+	/Select				16#FF60		def
+	/Print				16#FF61		def
+	/Execute			16#FF62		def
+	/Insert				16#FF63		def
+	/Undo				16#FF65		def
+	/Redo				16#FF66		def
+	/Menu				16#FF67		def
+	/Find				16#FF68		def
+	/Cancel				16#FF69		def
+	/Help				16#FF6A		def
+	/Break				16#FF6B		def
+	/Mode_switch			16#FF7E		def
+	/script_switch			16#FF7E		def
+	/Num_Lock			16#FF7F		def
+	/KP_Space			16#FF80		def
+	/KP_Tab				16#FF89		def
+	/KP_Enter			16#FF8D		def
+	/KP_F1				16#FF91		def
+	/KP_F2				16#FF92		def
+	/KP_F3				16#FF93		def
+	/KP_F4				16#FF94		def
+	/KP_Equal			16#FFBD		def
+	/KP_Multiply			16#FFAA		def
+	/KP_Add				16#FFAB		def
+	/KP_Separator			16#FFAC		def
+	/KP_Subtract			16#FFAD		def
+	/KP_Decimal			16#FFAE		def
+	/KP_Divide			16#FFAF		def
+	/KP_0				16#FFB0		def
+	/KP_1				16#FFB1		def
+	/KP_2				16#FFB2		def
+	/KP_3				16#FFB3		def
+	/KP_4				16#FFB4		def
+	/KP_5				16#FFB5		def
+	/KP_6				16#FFB6		def
+	/KP_7				16#FFB7		def
+	/KP_8				16#FFB8		def
+	/KP_9				16#FFB9		def
+	/F1				16#FFBE		def
+	/F2				16#FFBF		def
+	/F3				16#FFC0		def
+	/F4				16#FFC1		def
+	/F5				16#FFC2		def
+	/F6				16#FFC3		def
+	/F7				16#FFC4		def
+	/F8				16#FFC5		def
+	/F9				16#FFC6		def
+	/F10				16#FFC7		def
+	/F11				16#FFC8		def
+	/L1				16#FFC8		def
+	/F12				16#FFC9		def
+	/L2				16#FFC9		def
+	/F13				16#FFCA		def
+	/L3				16#FFCA		def
+	/F14				16#FFCB		def
+	/L4				16#FFCB		def
+	/F15				16#FFCC		def
+	/L5				16#FFCC		def
+	/F16				16#FFCD		def
+	/L6				16#FFCD		def
+	/F17				16#FFCE		def
+	/L7				16#FFCE		def
+	/F18				16#FFCF		def
+	/L8				16#FFCF		def
+	/F19				16#FFD0		def
+	/L9				16#FFD0		def
+	/F20				16#FFD1		def
+	/L10				16#FFD1		def
+	/F21				16#FFD2		def
+	/R1				16#FFD2		def
+	/F22				16#FFD3		def
+	/R2				16#FFD3		def
+	/F23				16#FFD4		def
+	/R3				16#FFD4		def
+	/F24				16#FFD5		def
+	/R4				16#FFD5		def
+	/F25				16#FFD6		def
+	/R5				16#FFD6		def
+	/F26				16#FFD7		def
+	/R6				16#FFD7		def
+	/F27				16#FFD8		def
+	/R7				16#FFD8		def
+	/F28				16#FFD9		def
+	/R8				16#FFD9		def
+	/F29				16#FFDA		def
+	/R9				16#FFDA		def
+	/F30				16#FFDB		def
+	/R10				16#FFDB		def
+	/F31				16#FFDC		def
+	/R11				16#FFDC		def
+	/F32				16#FFDD		def
+	/R12				16#FFDD		def
+	/R13				16#FFDE		def
+	/F33				16#FFDE		def
+	/F34				16#FFDF		def
+	/R14				16#FFDF		def
+	/F35				16#FFE0		def
+	/R15				16#FFE0		def
+	/Shift_L			16#FFE1		def
+	/Shift_R			16#FFE2		def
+	/Control_L			16#FFE3		def
+	/Control_R			16#FFE4		def
+	/Caps_Lock			16#FFE5		def
+	/Shift_Lock			16#FFE6		def
+	/Meta_L				16#FFE7		def
+	/Meta_R				16#FFE8		def
+	/Alt_L				16#FFE9		def
+	/Alt_R				16#FFEA		def
+	/Super_L			16#FFEB		def
+	/Super_R			16#FFEC		def
+	/Hyper_L			16#FFED		def
+	/Hyper_R			16#FFEE		def
+	/space				16#020		def
+	/exclam				16#021		def
+	/quotedbl			16#022		def
+	/numbersign			16#023		def
+	/dollar				16#024		def
+	/percent			16#025		def
+	/ampersand			16#026		def
+	/apostrophe			16#027		def
+	/quoteright			16#027		def
+	/parenleft			16#028		def
+	/parenright			16#029		def
+	/asterisk			16#02a		def
+	/plus				16#02b		def
+	/comma				16#02c		def
+	/minus				16#02d		def
+	/period				16#02e		def
+	/slash				16#02f		def
+	/0				16#030		def
+	/1				16#031		def
+	/2				16#032		def
+	/3				16#033		def
+	/4				16#034		def
+	/5				16#035		def
+	/6				16#036		def
+	/7				16#037		def
+	/8				16#038		def
+	/9				16#039		def
+	/colon				16#03a		def
+	/semicolon			16#03b		def
+	/less				16#03c		def
+	/equal				16#03d		def
+	/greater			16#03e		def
+	/question			16#03f		def
+	/at				16#040		def
+	/A				16#041		def
+	/B				16#042		def
+	/C				16#043		def
+	/D				16#044		def
+	/E				16#045		def
+	/F				16#046		def
+	/G				16#047		def
+	/H				16#048		def
+	/I				16#049		def
+	/J				16#04a		def
+	/K				16#04b		def
+	/L				16#04c		def
+	/M				16#04d		def
+	/N				16#04e		def
+	/O				16#04f		def
+	/P				16#050		def
+	/Q				16#051		def
+	/R				16#052		def
+	/S				16#053		def
+	/T				16#054		def
+	/U				16#055		def
+	/V				16#056		def
+	/W				16#057		def
+	/X				16#058		def
+	/Y				16#059		def
+	/Z				16#05a		def
+	/bracketleft			16#05b		def
+	/backslash			16#05c		def
+	/bracketright			16#05d		def
+	/asciicircum			16#05e		def
+	/underscore			16#05f		def
+	/grave				16#060		def
+	/quoteleft			16#060		def
+	/a				16#061		def
+	/b				16#062		def
+	/c				16#063		def
+	/d				16#064		def
+	/e				16#065		def
+	/f				16#066		def
+	/g				16#067		def
+	/h				16#068		def
+	/i				16#069		def
+	/j				16#06a		def
+	/k				16#06b		def
+	/l				16#06c		def
+	/m				16#06d		def
+	/n				16#06e		def
+	/o				16#06f		def
+	/p				16#070		def
+	/q				16#071		def
+	/r				16#072		def
+	/s				16#073		def
+	/t				16#074		def
+	/u				16#075		def
+	/v				16#076		def
+	/w				16#077		def
+	/x				16#078		def
+	/y				16#079		def
+	/z				16#07a		def
+	/braceleft			16#07b		def
+	/bar				16#07c		def
+	/braceright			16#07d		def
+	/asciitilde			16#07e		def
+	/nobreakspace			16#0a0		def
+	/exclamdown			16#0a1		def
+	/cent				16#0a2		def
+	/sterling			16#0a3		def
+	/currency			16#0a4		def
+	/yen				16#0a5		def
+	/brokenbar			16#0a6		def
+	/section			16#0a7		def
+	/diaeresis			16#0a8		def
+	/copyright			16#0a9		def
+	/ordfeminine			16#0aa		def
+	/guillemotleft			16#0ab		def
+	/notsign			16#0ac		def
+	/hyphen				16#0ad		def
+	/registered			16#0ae		def
+	/macron				16#0af		def
+	/degree				16#0b0		def
+	/plusminus			16#0b1		def
+	/twosuperior			16#0b2		def
+	/threesuperior			16#0b3		def
+	/acute				16#0b4		def
+	/mu				16#0b5		def
+	/paragraph			16#0b6		def
+	/periodcentered			16#0b7		def
+	/cedilla			16#0b8		def
+	/onesuperior			16#0b9		def
+	/masculine			16#0ba		def
+	/guillemotright			16#0bb		def
+	/onequarter			16#0bc		def
+	/onehalf			16#0bd		def
+	/threequarters			16#0be		def
+	/questiondown			16#0bf		def
+	/Agrave				16#0c0		def
+	/Aacute				16#0c1		def
+	/Acircumflex			16#0c2		def
+	/Atilde				16#0c3		def
+	/Adiaeresis			16#0c4		def
+	/Aring				16#0c5		def
+	/AE				16#0c6		def
+	/Ccedilla			16#0c7		def
+	/Egrave				16#0c8		def
+	/Eacute				16#0c9		def
+	/Ecircumflex			16#0ca		def
+	/Ediaeresis			16#0cb		def
+	/Igrave				16#0cc		def
+	/Iacute				16#0cd		def
+	/Icircumflex			16#0ce		def
+	/Idiaeresis			16#0cf		def
+	/ETH				16#0d0		def
+	/Eth				16#0d0		def
+	/Ntilde				16#0d1		def
+	/Ograve				16#0d2		def
+	/Oacute				16#0d3		def
+	/Ocircumflex			16#0d4		def
+	/Otilde				16#0d5		def
+	/Odiaeresis			16#0d6		def
+	/multiply			16#0d7		def
+	/Ooblique			16#0d8		def
+	/Ugrave				16#0d9		def
+	/Uacute				16#0da		def
+	/Ucircumflex			16#0db		def
+	/Udiaeresis			16#0dc		def
+	/Yacute				16#0dd		def
+	/THORN				16#0de		def
+	/Thorn				16#0de		def
+	/ssharp				16#0df		def
+	/agrave				16#0e0		def
+	/aacute				16#0e1		def
+	/acircumflex			16#0e2		def
+	/atilde				16#0e3		def
+	/adiaeresis			16#0e4		def
+	/aring				16#0e5		def
+	/ae				16#0e6		def
+	/ccedilla			16#0e7		def
+	/egrave				16#0e8		def
+	/eacute				16#0e9		def
+	/ecircumflex			16#0ea		def
+	/ediaeresis			16#0eb		def
+	/igrave				16#0ec		def
+	/iacute				16#0ed		def
+	/icircumflex			16#0ee		def
+	/idiaeresis			16#0ef		def
+	/eth				16#0f0		def
+	/ntilde				16#0f1		def
+	/ograve				16#0f2		def
+	/oacute				16#0f3		def
+	/ocircumflex			16#0f4		def
+	/otilde				16#0f5		def
+	/odiaeresis			16#0f6		def
+	/division			16#0f7		def
+	/oslash				16#0f8		def
+	/ugrave				16#0f9		def
+	/uacute				16#0fa		def
+	/ucircumflex			16#0fb		def
+	/udiaeresis			16#0fc		def
+	/yacute				16#0fd		def
+	/thorn				16#0fe		def
+	/ydiaeresis			16#0ff		def
+	/Aogonek			16#1a1		def
+	/breve				16#1a2		def
+	/Lstroke			16#1a3		def
+	/Lcaron				16#1a5		def
+	/Sacute				16#1a6		def
+	/Scaron				16#1a9		def
+	/Scedilla			16#1aa		def
+	/Tcaron				16#1ab		def
+	/Zacute				16#1ac		def
+	/Zcaron				16#1ae		def
+	/Zabovedot			16#1af		def
+	/aogonek			16#1b1		def
+	/ogonek				16#1b2		def
+	/lstroke			16#1b3		def
+	/lcaron				16#1b5		def
+	/sacute				16#1b6		def
+	/caron				16#1b7		def
+	/scaron				16#1b9		def
+	/scedilla			16#1ba		def
+	/tcaron				16#1bb		def
+	/zacute				16#1bc		def
+	/doubleacute			16#1bd		def
+	/zcaron				16#1be		def
+	/zabovedot			16#1bf		def
+	/Racute				16#1c0		def
+	/Abreve				16#1c3		def
+	/Lacute				16#1c5		def
+	/Cacute				16#1c6		def
+	/Ccaron				16#1c8		def
+	/Eogonek			16#1ca		def
+	/Ecaron				16#1cc		def
+	/Dcaron				16#1cf		def
+	/Dstroke			16#1d0		def
+	/Nacute				16#1d1		def
+	/Ncaron				16#1d2		def
+	/Odoubleacute			16#1d5		def
+	/Rcaron				16#1d8		def
+	/Uring				16#1d9		def
+	/Udoubleacute			16#1db		def
+	/Tcedilla			16#1de		def
+	/racute				16#1e0		def
+	/abreve				16#1e3		def
+	/lacute				16#1e5		def
+	/cacute				16#1e6		def
+	/ccaron				16#1e8		def
+	/eogonek			16#1ea		def
+	/ecaron				16#1ec		def
+	/dcaron				16#1ef		def
+	/dstroke			16#1f0		def
+	/nacute				16#1f1		def
+	/ncaron				16#1f2		def
+	/odoubleacute			16#1f5		def
+	/udoubleacute			16#1fb		def
+	/rcaron				16#1f8		def
+	/uring				16#1f9		def
+	/tcedilla			16#1fe		def
+	/abovedot			16#1ff		def
+	/Hstroke			16#2a1		def
+	/Hcircumflex			16#2a6		def
+	/Iabovedot			16#2a9		def
+	/Gbreve				16#2ab		def
+	/Jcircumflex			16#2ac		def
+	/hstroke			16#2b1		def
+	/hcircumflex			16#2b6		def
+	/idotless			16#2b9		def
+	/gbreve				16#2bb		def
+	/jcircumflex			16#2bc		def
+	/Cabovedot			16#2c5		def
+	/Ccircumflex			16#2c6		def
+	/Gabovedot			16#2d5		def
+	/Gcircumflex			16#2d8		def
+	/Ubreve				16#2dd		def
+	/Scircumflex			16#2de		def
+	/cabovedot			16#2e5		def
+	/ccircumflex			16#2e6		def
+	/gabovedot			16#2f5		def
+	/gcircumflex			16#2f8		def
+	/ubreve				16#2fd		def
+	/scircumflex			16#2fe		def
+	/kra				16#3a2		def
+	/kappa				16#3a2		def
+	/Rcedilla			16#3a3		def
+	/Itilde				16#3a5		def
+	/Lcedilla			16#3a6		def
+	/Emacron			16#3aa		def
+	/Gcedilla			16#3ab		def
+	/Tslash				16#3ac		def
+	/rcedilla			16#3b3		def
+	/itilde				16#3b5		def
+	/lcedilla			16#3b6		def
+	/emacron			16#3ba		def
+	/gcedilla			16#3bb		def
+	/tslash				16#3bc		def
+	/ENG				16#3bd		def
+	/eng				16#3bf		def
+	/Amacron			16#3c0		def
+	/Iogonek			16#3c7		def
+	/Eabovedot			16#3cc		def
+	/Imacron			16#3cf		def
+	/Ncedilla			16#3d1		def
+	/Omacron			16#3d2		def
+	/Kcedilla			16#3d3		def
+	/Uogonek			16#3d9		def
+	/Utilde				16#3dd		def
+	/Umacron			16#3de		def
+	/amacron			16#3e0		def
+	/iogonek			16#3e7		def
+	/eabovedot			16#3ec		def
+	/imacron			16#3ef		def
+	/ncedilla			16#3f1		def
+	/omacron			16#3f2		def
+	/kcedilla			16#3f3		def
+	/uogonek			16#3f9		def
+	/utilde				16#3fd		def
+	/umacron			16#3fe		def
+	/overline			16#47e		def
+	/kana_fullstop			16#4a1		def
+	/kana_openingbracket		16#4a2		def
+	/kana_closingbracket		16#4a3		def
+	/kana_comma			16#4a4		def
+	/kana_conjunctive		16#4a5		def
+	/kana_middledot			16#4a5		def
+	/kana_WO			16#4a6		def
+	/kana_a				16#4a7		def
+	/kana_i				16#4a8		def
+	/kana_u				16#4a9		def
+	/kana_e				16#4aa		def
+	/kana_o				16#4ab		def
+	/kana_ya			16#4ac		def
+	/kana_yu			16#4ad		def
+	/kana_yo			16#4ae		def
+	/kana_tsu			16#4af		def
+	/kana_tu			16#4af		def
+	/prolongedsound			16#4b0		def
+	/kana_A				16#4b1		def
+	/kana_I				16#4b2		def
+	/kana_U				16#4b3		def
+	/kana_E				16#4b4		def
+	/kana_O				16#4b5		def
+	/kana_KA			16#4b6		def
+	/kana_KI			16#4b7		def
+	/kana_KU			16#4b8		def
+	/kana_KE			16#4b9		def
+	/kana_KO			16#4ba		def
+	/kana_SA			16#4bb		def
+	/kana_SHI			16#4bc		def
+	/kana_SU			16#4bd		def
+	/kana_SE			16#4be		def
+	/kana_SO			16#4bf		def
+	/kana_TA			16#4c0		def
+	/kana_CHI			16#4c1		def
+	/kana_TI			16#4c1		def
+	/kana_TSU			16#4c2		def
+	/kana_TU			16#4c2		def
+	/kana_TE			16#4c3		def
+	/kana_TO			16#4c4		def
+	/kana_NA			16#4c5		def
+	/kana_NI			16#4c6		def
+	/kana_NU			16#4c7		def
+	/kana_NE			16#4c8		def
+	/kana_NO			16#4c9		def
+	/kana_HA			16#4ca		def
+	/kana_HI			16#4cb		def
+	/kana_FU			16#4cc		def
+	/kana_HU			16#4cc		def
+	/kana_HE			16#4cd		def
+	/kana_HO			16#4ce		def
+	/kana_MA			16#4cf		def
+	/kana_MI			16#4d0		def
+	/kana_MU			16#4d1		def
+	/kana_ME			16#4d2		def
+	/kana_MO			16#4d3		def
+	/kana_YA			16#4d4		def
+	/kana_YU			16#4d5		def
+	/kana_YO			16#4d6		def
+	/kana_RA			16#4d7		def
+	/kana_RI			16#4d8		def
+	/kana_RU			16#4d9		def
+	/kana_RE			16#4da		def
+	/kana_RO			16#4db		def
+	/kana_WA			16#4dc		def
+	/kana_N				16#4dd		def
+	/voicedsound			16#4de		def
+	/semivoicedsound		16#4df		def
+	/kana_switch			16#FF7E		def
+	/Arabic_comma			16#5ac		def
+	/Arabic_semicolon		16#5bb		def
+	/Arabic_question_mark		16#5bf		def
+	/Arabic_hamza			16#5c1		def
+	/Arabic_maddaonalef		16#5c2		def
+	/Arabic_hamzaonalef		16#5c3		def
+	/Arabic_hamzaonwaw		16#5c4		def
+	/Arabic_hamzaunderalef		16#5c5		def
+	/Arabic_hamzaonyeh		16#5c6		def
+	/Arabic_alef			16#5c7		def
+	/Arabic_beh			16#5c8		def
+	/Arabic_tehmarbuta		16#5c9		def
+	/Arabic_teh			16#5ca		def
+	/Arabic_theh			16#5cb		def
+	/Arabic_jeem			16#5cc		def
+	/Arabic_hah			16#5cd		def
+	/Arabic_khah			16#5ce		def
+	/Arabic_dal			16#5cf		def
+	/Arabic_thal			16#5d0		def
+	/Arabic_ra			16#5d1		def
+	/Arabic_zain			16#5d2		def
+	/Arabic_seen			16#5d3		def
+	/Arabic_sheen			16#5d4		def
+	/Arabic_sad			16#5d5		def
+	/Arabic_dad			16#5d6		def
+	/Arabic_tah			16#5d7		def
+	/Arabic_zah			16#5d8		def
+	/Arabic_ain			16#5d9		def
+	/Arabic_ghain			16#5da		def
+	/Arabic_tatweel			16#5e0		def
+	/Arabic_feh			16#5e1		def
+	/Arabic_qaf			16#5e2		def
+	/Arabic_kaf			16#5e3		def
+	/Arabic_lam			16#5e4		def
+	/Arabic_meem			16#5e5		def
+	/Arabic_noon			16#5e6		def
+	/Arabic_ha			16#5e7		def
+	/Arabic_heh			16#5e7		def
+	/Arabic_waw			16#5e8		def
+	/Arabic_alefmaksura		16#5e9		def
+	/Arabic_yeh			16#5ea		def
+	/Arabic_fathatan		16#5eb		def
+	/Arabic_dammatan		16#5ec		def
+	/Arabic_kasratan		16#5ed		def
+	/Arabic_fatha			16#5ee		def
+	/Arabic_damma			16#5ef		def
+	/Arabic_kasra			16#5f0		def
+	/Arabic_shadda			16#5f1		def
+	/Arabic_sukun			16#5f2		def
+	/Arabic_switch			16#FF7E		def
+	/Serbian_dje			16#6a1		def
+	/Macedonia_gje			16#6a2		def
+	/Cyrillic_io			16#6a3		def
+	/Ukrainian_ie			16#6a4		def
+	/Ukranian_je			16#6a4		def
+	/Macedonia_dse			16#6a5		def
+	/Ukrainian_i			16#6a6		def
+	/Ukranian_i			16#6a6		def
+	/Ukrainian_yi			16#6a7		def
+	/Ukranian_yi			16#6a7		def
+	/Cyrillic_je			16#6a8		def
+	/Serbian_je			16#6a8		def
+	/Cyrillic_lje			16#6a9		def
+	/Serbian_lje			16#6a9		def
+	/Cyrillic_nje			16#6aa		def
+	/Serbian_nje			16#6aa		def
+	/Serbian_tshe			16#6ab		def
+	/Macedonia_kje			16#6ac		def
+	/Byelorussian_shortu		16#6ae		def
+	/Cyrillic_dzhe			16#6af		def
+	/Serbian_dze			16#6af		def
+	/numerosign			16#6b0		def
+	/Serbian_DJE			16#6b1		def
+	/Macedonia_GJE			16#6b2		def
+	/Cyrillic_IO			16#6b3		def
+	/Ukrainian_IE			16#6b4		def
+	/Ukranian_JE			16#6b4		def
+	/Macedonia_DSE			16#6b5		def
+	/Ukrainian_I			16#6b6		def
+	/Ukranian_I			16#6b6		def
+	/Ukrainian_YI			16#6b7		def
+	/Ukranian_YI			16#6b7		def
+	/Cyrillic_JE			16#6b8		def
+	/Serbian_JE			16#6b8		def
+	/Cyrillic_LJE			16#6b9		def
+	/Serbian_LJE			16#6b9		def
+	/Cyrillic_NJE			16#6ba		def
+	/Serbian_NJE			16#6ba		def
+	/Serbian_TSHE			16#6bb		def
+	/Macedonia_KJE			16#6bc		def
+	/Byelorussian_SHORTU		16#6be		def
+	/Cyrillic_DZHE			16#6bf		def
+	/Serbian_DZE			16#6bf		def
+	/Cyrillic_yu			16#6c0		def
+	/Cyrillic_a			16#6c1		def
+	/Cyrillic_be			16#6c2		def
+	/Cyrillic_tse			16#6c3		def
+	/Cyrillic_de			16#6c4		def
+	/Cyrillic_ie			16#6c5		def
+	/Cyrillic_ef			16#6c6		def
+	/Cyrillic_ghe			16#6c7		def
+	/Cyrillic_ha			16#6c8		def
+	/Cyrillic_i			16#6c9		def
+	/Cyrillic_shorti		16#6ca		def
+	/Cyrillic_ka			16#6cb		def
+	/Cyrillic_el			16#6cc		def
+	/Cyrillic_em			16#6cd		def
+	/Cyrillic_en			16#6ce		def
+	/Cyrillic_o			16#6cf		def
+	/Cyrillic_pe			16#6d0		def
+	/Cyrillic_ya			16#6d1		def
+	/Cyrillic_er			16#6d2		def
+	/Cyrillic_es			16#6d3		def
+	/Cyrillic_te			16#6d4		def
+	/Cyrillic_u			16#6d5		def
+	/Cyrillic_zhe			16#6d6		def
+	/Cyrillic_ve			16#6d7		def
+	/Cyrillic_softsign		16#6d8		def
+	/Cyrillic_yeru			16#6d9		def
+	/Cyrillic_ze			16#6da		def
+	/Cyrillic_sha			16#6db		def
+	/Cyrillic_e			16#6dc		def
+	/Cyrillic_shcha			16#6dd		def
+	/Cyrillic_che			16#6de		def
+	/Cyrillic_hardsign		16#6df		def
+	/Cyrillic_YU			16#6e0		def
+	/Cyrillic_A			16#6e1		def
+	/Cyrillic_BE			16#6e2		def
+	/Cyrillic_TSE			16#6e3		def
+	/Cyrillic_DE			16#6e4		def
+	/Cyrillic_IE			16#6e5		def
+	/Cyrillic_EF			16#6e6		def
+	/Cyrillic_GHE			16#6e7		def
+	/Cyrillic_HA			16#6e8		def
+	/Cyrillic_I			16#6e9		def
+	/Cyrillic_SHORTI		16#6ea		def
+	/Cyrillic_KA			16#6eb		def
+	/Cyrillic_EL			16#6ec		def
+	/Cyrillic_EM			16#6ed		def
+	/Cyrillic_EN			16#6ee		def
+	/Cyrillic_O			16#6ef		def
+	/Cyrillic_PE			16#6f0		def
+	/Cyrillic_YA			16#6f1		def
+	/Cyrillic_ER			16#6f2		def
+	/Cyrillic_ES			16#6f3		def
+	/Cyrillic_TE			16#6f4		def
+	/Cyrillic_U			16#6f5		def
+	/Cyrillic_ZHE			16#6f6		def
+	/Cyrillic_VE			16#6f7		def
+	/Cyrillic_SOFTSIGN		16#6f8		def
+	/Cyrillic_YERU			16#6f9		def
+	/Cyrillic_ZE			16#6fa		def
+	/Cyrillic_SHA			16#6fb		def
+	/Cyrillic_E			16#6fc		def
+	/Cyrillic_SHCHA			16#6fd		def
+	/Cyrillic_CHE			16#6fe		def
+	/Cyrillic_HARDSIGN		16#6ff		def
+	/Greek_ALPHAaccent		16#7a1		def
+	/Greek_EPSILONaccent		16#7a2		def
+	/Greek_ETAaccent		16#7a3		def
+	/Greek_IOTAaccent		16#7a4		def
+	/Greek_IOTAdiaeresis		16#7a5		def
+	/Greek_OMICRONaccent		16#7a7		def
+	/Greek_UPSILONaccent		16#7a8		def
+	/Greek_UPSILONdieresis		16#7a9		def
+	/Greek_OMEGAaccent		16#7ab		def
+	/Greek_accentdieresis		16#7ae		def
+	/Greek_horizbar			16#7af		def
+	/Greek_alphaaccent		16#7b1		def
+	/Greek_epsilonaccent		16#7b2		def
+	/Greek_etaaccent		16#7b3		def
+	/Greek_iotaaccent		16#7b4		def
+	/Greek_iotadieresis		16#7b5		def
+	/Greek_iotaaccentdieresis	16#7b6		def
+	/Greek_omicronaccent		16#7b7		def
+	/Greek_upsilonaccent		16#7b8		def
+	/Greek_upsilondieresis		16#7b9		def
+	/Greek_upsilonaccentdieresis	16#7ba		def
+	/Greek_omegaaccent		16#7bb		def
+	/Greek_ALPHA			16#7c1		def
+	/Greek_BETA			16#7c2		def
+	/Greek_GAMMA			16#7c3		def
+	/Greek_DELTA			16#7c4		def
+	/Greek_EPSILON			16#7c5		def
+	/Greek_ZETA			16#7c6		def
+	/Greek_ETA			16#7c7		def
+	/Greek_THETA			16#7c8		def
+	/Greek_IOTA			16#7c9		def
+	/Greek_KAPPA			16#7ca		def
+	/Greek_LAMDA			16#7cb		def
+	/Greek_LAMBDA			16#7cb		def
+	/Greek_MU			16#7cc		def
+	/Greek_NU			16#7cd		def
+	/Greek_XI			16#7ce		def
+	/Greek_OMICRON			16#7cf		def
+	/Greek_PI			16#7d0		def
+	/Greek_RHO			16#7d1		def
+	/Greek_SIGMA			16#7d2		def
+	/Greek_TAU			16#7d4		def
+	/Greek_UPSILON			16#7d5		def
+	/Greek_PHI			16#7d6		def
+	/Greek_CHI			16#7d7		def
+	/Greek_PSI			16#7d8		def
+	/Greek_OMEGA			16#7d9		def
+	/Greek_alpha			16#7e1		def
+	/Greek_beta			16#7e2		def
+	/Greek_gamma			16#7e3		def
+	/Greek_delta			16#7e4		def
+	/Greek_epsilon			16#7e5		def
+	/Greek_zeta			16#7e6		def
+	/Greek_eta			16#7e7		def
+	/Greek_theta			16#7e8		def
+	/Greek_iota			16#7e9		def
+	/Greek_kappa			16#7ea		def
+	/Greek_lamda			16#7eb		def
+	/Greek_lambda			16#7eb		def
+	/Greek_mu			16#7ec		def
+	/Greek_nu			16#7ed		def
+	/Greek_xi			16#7ee		def
+	/Greek_omicron			16#7ef		def
+	/Greek_pi			16#7f0		def
+	/Greek_rho			16#7f1		def
+	/Greek_sigma			16#7f2		def
+	/Greek_finalsmallsigma		16#7f3		def
+	/Greek_tau			16#7f4		def
+	/Greek_upsilon			16#7f5		def
+	/Greek_phi			16#7f6		def
+	/Greek_chi			16#7f7		def
+	/Greek_psi			16#7f8		def
+	/Greek_omega			16#7f9		def
+	/Greek_switch			16#FF7E		def
+	/leftradical			16#8a1		def
+	/topleftradical			16#8a2		def
+	/horizconnector			16#8a3		def
+	/topintegral			16#8a4		def
+	/botintegral			16#8a5		def
+	/vertconnector			16#8a6		def
+	/topleftsqbracket		16#8a7		def
+	/botleftsqbracket		16#8a8		def
+	/toprightsqbracket		16#8a9		def
+	/botrightsqbracket		16#8aa		def
+	/topleftparens			16#8ab		def
+	/botleftparens			16#8ac		def
+	/toprightparens			16#8ad		def
+	/botrightparens			16#8ae		def
+	/leftmiddlecurlybrace		16#8af		def
+	/rightmiddlecurlybrace		16#8b0		def
+	/topleftsummation		16#8b1		def
+	/botleftsummation		16#8b2		def
+	/topvertsummationconnector	16#8b3		def
+	/botvertsummationconnector	16#8b4		def
+	/toprightsummation		16#8b5		def
+	/botrightsummation		16#8b6		def
+	/rightmiddlesummation		16#8b7		def
+	/lessthanequal			16#8bc		def
+	/notequal			16#8bd		def
+	/greaterthanequal		16#8be		def
+	/integral			16#8bf		def
+	/therefore			16#8c0		def
+	/variation			16#8c1		def
+	/infinity			16#8c2		def
+	/nabla				16#8c5		def
+	/approximate			16#8c8		def
+	/similarequal			16#8c9		def
+	/ifonlyif			16#8cd		def
+	/implies			16#8ce		def
+	/identical			16#8cf		def
+	/radical			16#8d6		def
+	/includedin			16#8da		def
+	/includes			16#8db		def
+	/intersection			16#8dc		def
+	/union				16#8dd		def
+	/logicaland			16#8de		def
+	/logicalor			16#8df		def
+	/partialderivative		16#8ef		def
+	/function			16#8f6		def
+	/leftarrow			16#8fb		def
+	/uparrow			16#8fc		def
+	/rightarrow			16#8fd		def
+	/downarrow			16#8fe		def
+	/blank				16#9df		def
+	/soliddiamond			16#9e0		def
+	/checkerboard			16#9e1		def
+	/ht				16#9e2		def
+	/ff				16#9e3		def
+	/cr				16#9e4		def
+	/lf				16#9e5		def
+	/nl				16#9e8		def
+	/vt				16#9e9		def
+	/lowrightcorner			16#9ea		def
+	/uprightcorner			16#9eb		def
+	/upleftcorner			16#9ec		def
+	/lowleftcorner			16#9ed		def
+	/crossinglines			16#9ee		def
+	/horizlinescan1			16#9ef		def
+	/horizlinescan3			16#9f0		def
+	/horizlinescan5			16#9f1		def
+	/horizlinescan7			16#9f2		def
+	/horizlinescan9			16#9f3		def
+	/leftt				16#9f4		def
+	/rightt				16#9f5		def
+	/bott				16#9f6		def
+	/topt				16#9f7		def
+	/vertbar			16#9f8		def
+	/emspace			16#aa1		def
+	/enspace			16#aa2		def
+	/em3space			16#aa3		def
+	/em4space			16#aa4		def
+	/digitspace			16#aa5		def
+	/punctspace			16#aa6		def
+	/thinspace			16#aa7		def
+	/hairspace			16#aa8		def
+	/emdash				16#aa9		def
+	/endash				16#aaa		def
+	/signifblank			16#aac		def
+	/ellipsis			16#aae		def
+	/doubbaselinedot		16#aaf		def
+	/onethird			16#ab0		def
+	/twothirds			16#ab1		def
+	/onefifth			16#ab2		def
+	/twofifths			16#ab3		def
+	/threefifths			16#ab4		def
+	/fourfifths			16#ab5		def
+	/onesixth			16#ab6		def
+	/fivesixths			16#ab7		def
+	/careof				16#ab8		def
+	/figdash			16#abb		def
+	/leftanglebracket		16#abc		def
+	/decimalpoint			16#abd		def
+	/rightanglebracket		16#abe		def
+	/marker				16#abf		def
+	/oneeighth			16#ac3		def
+	/threeeighths			16#ac4		def
+	/fiveeighths			16#ac5		def
+	/seveneighths			16#ac6		def
+	/trademark			16#ac9		def
+	/signaturemark			16#aca		def
+	/trademarkincircle		16#acb		def
+	/leftopentriangle		16#acc		def
+	/rightopentriangle		16#acd		def
+	/emopencircle			16#ace		def
+	/emopenrectangle		16#acf		def
+	/leftsinglequotemark		16#ad0		def
+	/rightsinglequotemark		16#ad1		def
+	/leftdoublequotemark		16#ad2		def
+	/rightdoublequotemark		16#ad3		def
+	/prescription			16#ad4		def
+	/minutes			16#ad6		def
+	/seconds			16#ad7		def
+	/latincross			16#ad9		def
+	/hexagram			16#ada		def
+	/filledrectbullet		16#adb		def
+	/filledlefttribullet		16#adc		def
+	/filledrighttribullet		16#add		def
+	/emfilledcircle			16#ade		def
+	/emfilledrect			16#adf		def
+	/enopencircbullet		16#ae0		def
+	/enopensquarebullet		16#ae1		def
+	/openrectbullet			16#ae2		def
+	/opentribulletup		16#ae3		def
+	/opentribulletdown		16#ae4		def
+	/openstar			16#ae5		def
+	/enfilledcircbullet		16#ae6		def
+	/enfilledsqbullet		16#ae7		def
+	/filledtribulletup		16#ae8		def
+	/filledtribulletdown		16#ae9		def
+	/leftpointer			16#aea		def
+	/rightpointer			16#aeb		def
+	/club				16#aec		def
+	/diamond			16#aed		def
+	/heart				16#aee		def
+	/maltesecross			16#af0		def
+	/dagger				16#af1		def
+	/doubledagger			16#af2		def
+	/checkmark			16#af3		def
+	/ballotcross			16#af4		def
+	/musicalsharp			16#af5		def
+	/musicalflat			16#af6		def
+	/malesymbol			16#af7		def
+	/femalesymbol			16#af8		def
+	/telephone			16#af9		def
+	/telephonerecorder		16#afa		def
+	/phonographcopyright		16#afb		def
+	/caret				16#afc		def
+	/singlelowquotemark		16#afd		def
+	/doublelowquotemark		16#afe		def
+	/cursor				16#aff		def
+	/leftcaret			16#ba3		def
+	/rightcaret			16#ba6		def
+	/downcaret			16#ba8		def
+	/upcaret			16#ba9		def
+	/overbar			16#bc0		def
+	/downtack			16#bc2		def
+	/upshoe				16#bc3		def
+	/downstile			16#bc4		def
+	/underbar			16#bc6		def
+	/jot				16#bca		def
+	/quad				16#bcc		def
+	/uptack				16#bce		def
+	/circle				16#bcf		def
+	/upstile			16#bd3		def
+	/downshoe			16#bd6		def
+	/rightshoe			16#bd8		def
+	/leftshoe			16#bda		def
+	/lefttack			16#bdc		def
+	/righttack			16#bfc		def
+	/hebrew_doublelowline		16#cdf		def
+	/hebrew_aleph			16#ce0		def
+	/hebrew_bet			16#ce1		def
+	/hebrew_beth			16#ce1		def
+	/hebrew_gimel			16#ce2		def
+	/hebrew_gimmel			16#ce2		def
+	/hebrew_dalet			16#ce3		def
+	/hebrew_daleth			16#ce3		def
+	/hebrew_he			16#ce4		def
+	/hebrew_waw			16#ce5		def
+	/hebrew_zain			16#ce6		def
+	/hebrew_zayin			16#ce6		def
+	/hebrew_chet			16#ce7		def
+	/hebrew_het			16#ce7		def
+	/hebrew_tet			16#ce8		def
+	/hebrew_teth			16#ce8		def
+	/hebrew_yod			16#ce9		def
+	/hebrew_finalkaph		16#cea		def
+	/hebrew_kaph			16#ceb		def
+	/hebrew_lamed			16#cec		def
+	/hebrew_finalmem		16#ced		def
+	/hebrew_mem			16#cee		def
+	/hebrew_finalnun		16#cef		def
+	/hebrew_nun			16#cf0		def
+	/hebrew_samech			16#cf1		def
+	/hebrew_samekh			16#cf1		def
+	/hebrew_ayin			16#cf2		def
+	/hebrew_finalpe			16#cf3		def
+	/hebrew_pe			16#cf4		def
+	/hebrew_finalzade		16#cf5		def
+	/hebrew_finalzadi		16#cf5		def
+	/hebrew_zade			16#cf6		def
+	/hebrew_zadi			16#cf6		def
+	/hebrew_qoph			16#cf7		def
+	/hebrew_kuf			16#cf7		def
+	/hebrew_resh			16#cf8		def
+	/hebrew_shin			16#cf9		def
+	/hebrew_taw			16#cfa		def
+	/hebrew_taf			16#cfa		def
+	/Hebrew_switch			16#FF7E		def
+
+	/FA_Grave			16#1005FF00	def
+	/FA_Circum			16#1005FF01	def
+	/FA_Tilde			16#1005FF02	def
+	/FA_Acute	 		16#1005FF03	def
+	/FA_Diaeresis			16#1005FF04	def
+	/FA_Cedilla			16#1005FF05	def
+	/F36				16#1005FF10	def
+	/F37				16#1005FF11	def
+	/Ctrl_at			16#00000000	def
+	/Ctrl_A				16#00000001	def
+	/Ctrl_B				16#00000002	def
+	/Ctrl_C				16#00000003	def
+	/Ctrl_D				16#00000004	def
+	/Ctrl_E				16#00000005	def
+	/Ctrl_F				16#00000006	def
+	/Ctrl_G				16#00000007	def
+	/Ctrl_H				16#00000008	def
+	/Ctrl_I				16#00000009	def
+	/Ctrl_J				16#0000000A	def
+	/Ctrl_K				16#0000000B	def
+	/Ctrl_L				16#0000000C	def
+	/Ctrl_M				16#0000000D	def
+	/Ctrl_N				16#0000000E	def
+	/Ctrl_O				16#0000000F	def
+	/Ctrl_P				16#00000010	def
+	/Ctrl_Q				16#00000011	def
+	/Ctrl_R				16#00000012	def
+	/Ctrl_S				16#00000013	def
+	/Ctrl_T				16#00000014	def
+	/Ctrl_U				16#00000015	def
+	/Ctrl_V				16#00000016	def
+	/Ctrl_W				16#00000017	def
+	/Ctrl_X				16#00000018	def
+	/Ctrl_Y				16#00000019	def
+	/Ctrl_Z				16#0000001A	def
+	/Ctrl_bracketleft		16#0000001B	def
+	/Ctrl_backslash			16#0000001C	def
+	/Ctrl_bracketright		16#0000001D	def
+	/Ctrl_asciicircum		16#0000001E	def
+	/Ctrl_underscore		16#0000001F	def
+    dictend def
+
+% This dictionary defines the old NeWS/TNT key names, mapping them to ICCCM
+% standard names in the above set.  This is used for maintaining compatibility
+% with older programs that used these names.  Most of the old names are not
+% included here; only those that are likely to have been used in existing
+% clients.
+
+    /NeWSNameToXName dictbegin
+	[[10 (F)] [15 (R)] [10 (L)]] {
+	    aload pop dup 1 1 5 -1 roll {		% (X) (X) ##
+		2 string cvs append			% (X) (X##)
+		(Function) 1 index append cvn exch cvn	% (X) /FunctionX## /X##
+		def
+		dup
+	    } for pop pop
+	} forall
+	/FunctionF11		/F36		def
+	/FunctionF12		/F37		def
+	/Alternate		/Alt_L		def
+	/Altgraph		/Mode_switch	def
+	/Compose		/Multi_key	def
+	/LeftControl		/Control_L	def
+	/RightControl		/Control_R	def
+	/NumLock		/Num_Lock	def
+	/LeftShift		/Shift_L	def
+	/RightShift		/Shift_R	def
+	/HELPKey		/Help		def
+	/Caps			/Caps_Lock	def
+	/LeftMeta		/Meta_L		def
+	/RightMeta		/Meta_R		def
+    dictend def
+
+% Dictionary that maps keysyms back into keycodes.  Basically just an
+% inversion of the KeySymMap, kept around so /keyforsymbol is fast.  It
+% typically has only about 200 distinct entries or so.  It has to be
+% recomputed whenever the map changes, so the proc for computing it is
+% factored out.
+
+    /BuildSymToKeycodeDict { % - => dict
+    	devicedict (/dev/kbd) get begin
+    	    dictbegin
+		KeySymMap length MaxKeyCode MinKeyCode sub 1 add idiv
+    	    	MinKeyCode KeycodeToNeWSEvent 1 index mul
+    	    	KeySymMap {			% width keycode*width keysym
+    	    	    1 index 3 index idiv def
+    	    	    1 add
+    	    	} forall pop pop
+    	    dictend
+    	    dup 0 undef
+    	end
+    } def
+    
+    /SymToKeycode BuildSymToKeycodeDict def
+
+    %  return the keycode for the key which bears a given keysymbol if it
+    %  exists, else null.  Keysymbol may be a TNT keyname, an ICCCM keyname,
+    %  an ICCCM keysym value, a character, or a 1-character string. 
+    %
+    /keyforsymbol { %  name | integer | character | string  =>  keycode | null
+	/xkeysym self send
+	dup null ne {
+	    SymToKeycode exch null ?get
+	} if
+    } def
+
+    %  return an X keysym (integer); useful for building dicts to give to
+    %  /buildmap.
+    %
+    /xkeysym { %  name | integer | character | string => keysym | null
+	% convert TNT keyname to ICCCM keyname
+	NeWSNameToXName 1 index known { NeWSNameToXName exch get } if
+	% convert ICCCM keyname to keysym
+	XNameToSym 1 index known { XNameToSym exch get } if
+	% extract the first character of a string
+	dup type /stringtype eq { 0 get } if
+	dup type /integertype ne { pop null } if
+    } def
+
+% We now define a set of dictionaries, each of which specifies a subset of
+% keysyms that are of interest to a particular TNT-defined keyclass.  E.g.,
+% the /StandardKey method wants only those keysyms that correspond to 8-bit
+% ASCII values; the /FunctionKey method wants keysyms that correspond to the
+% function keys; etc.  Each dictionary also specifies the value that TNT
+% wants to give to a client callback for that keysym.  The dictionaries are
+% in turn stashed in another dict to reduce namespace usage.
+
+    /SymSubsets dictbegin
+
+	/Standard dictbegin
+	    1 1 255 {dup def} for
+	    % add mappings for /BackSpace, /Return, etc.
+	    <08090A0B0D1B> {dup 16#FF00 add exch def} forall
+	    % and finally, /Delete
+	    XNameToSym /Delete get 16#7F def
+	dictend def
+
+	/Function dictbegin
+	    % Do big numbers first so L5 takes precedence over F15, etc.
+	    35 -1 0 {					% #
+	    	3 string cvs dup [(F) (L) (R)] {	% (#) (#) (X)
+	    	    exch append				% (#) (X#)
+	    	    XNameToSym 1 index cvn known {
+	    	    	XNameToSym 1 index get		% (#) (X#) keysym
+	    	    	(Function) 3 -1 roll append	% (#) sym (FunctionX#)
+	    	    	cvn def
+	    	    }{
+	    	    	pop
+	    	    } ifelse
+	    	    dup
+	    	} forall pop pop
+	    } for
+	    XNameToSym /F36 known {
+	    	XNameToSym /F36 get /FunctionF11 def
+	    } if
+	    XNameToSym /F37 known {
+	    	XNameToSym /F37 get /FunctionF12 def
+	    } if
+	dictend def
+	
+	/FunctionString dictbegin
+	    dictbegin	% define base numbers in ASCII escape sequences
+	    	(L) 191 def
+	    	(R) 207 def
+	    	(F) 223 def
+	    	(B) 239 def
+	    dictend
+	    Function {				% base#dict sym /FunctionX##
+	    	20 string cvs
+	    	dup 8 1 getinterval		% dict sym (FunctionX##) (X)
+	    	3 index exch get exch		% dict sym base# (FunctionX##)
+	    	dup length 9 sub 9 exch getinterval cvi add	% dict sym #
+	    	(\033[%z) [3 -1 roll] sprintf def
+	    } forall
+	    pop
+	dictend def
+	
+	/NumPad dictbegin
+	    XNameToSym {				% keyname keysym
+	    	exch 40 string cvs (KP_) anchorsearch {
+	    	    pop pop dup 16#FF80 sub		% keysym char
+	    	    dup 0 eq {pop 16#20} if
+	    	    def
+	    	}{
+	    	    pop pop
+	    	} ifelse
+	    } forall
+	dictend def
+
+	/ArrowMaps dictbegin	% temporary dict for arrow key mappings
+	    /Up		(\033[A)	def
+	    /Down	(\033[B)	def
+	    /Right	(\033[C)	def
+	    /Left	(\033[D)	def
+	    /Home	(\033[H)	def
+	dictend def
+	    
+	/Arrow dictbegin
+	    ArrowMaps {
+	    	pop XNameToSym 1 index known {		% keyname
+		    XNameToSym 1 index get exch def
+		} {
+		    pop
+		} ifelse
+	    } forall
+	dictend def
+	
+	/ArrowString dictbegin
+	    ArrowMaps {
+	    	XNameToSym 2 index known {		% keyname keystring
+	    	    XNameToSym 3 -1 roll get exch def
+	    	} {
+	    	    pop pop
+	    	} ifelse
+	    } forall
+	dictend def
+
+	currentdict /ArrowMaps undef
+
+	/Shift dictbegin
+	    [ /Control /Shift /Caps /Meta /NumLock /Altgraph /Alternate ] {
+	    	dup /Alternate eq {/Alt} {dup} ifelse		% value pfx
+	    	20 string cvs dup [ nullstring (_L) (_R) ] {	% vl pfx pfx sfx
+	    	    append cvn xkeysym dup null ne {		% val pfx sym
+	    	    	2 index def
+	    	    } {
+	    	    	pop
+	    	    } ifelse
+	    	    dup
+	    	} forall
+	    	pop pop pop
+	    } forall
+	dictend def
+
+	/FloatingMaps dictbegin	% temporary dict for floating accents
+	    /FA_Grave		(`)	def
+	    /FA_Circum		(^)	def
+	    /FA_Tilde		(~)	def
+	    /FA_Acute	 	(')	def
+	    /FA_Diaeresis	(")	def
+	    /FA_Cedilla		(,)	def
+	dictend def
+
+	/FloatingAccent dictbegin
+	    FloatingMaps {
+	    	XNameToSym 2 index known {		% keyname string
+	    	    XNameToSym 3 -1 roll get exch 0 get def
+	    	} {
+	    	    pop pop
+	    	} ifelse
+	    } forall
+	dictend def
+
+	currentdict /FloatingMaps undef
+
+    dictend def
+    
+    % Dictionary used by /modifierdown? (see below).
+    %
+    /ModifierSets dictbegin
+    	/Shift	 [/LeftShift /RightShift] def
+    	/Control [/LeftControl /RightControl] def
+    	/Meta	 [/LeftMeta /RightMeta] def
+    	/Alt	 [/Alt_L /Alt_R] def
+    	/Super	 [/Super_L /Super_R] def
+    	/Hyper	 [/Hyper_L /Hyper_R] def
+    dictend def
+
+    %	Return a boolean indicating whether the given key was down when
+    %	the event occurred.  Note that if the event is an DownTransition
+    %	the KeyState will represent the state -before- the event, and if
+    %	it is an UpTransition, it will represent the state -after- the
+    %	transition.  << It is not expected that this method will be used
+    %	frequently to test the state of the key that caused the event. >>
+    %
+    %	The top argument to /modifierdown? is one of:
+    %	- an integer key code,
+    %	- a key name (to be translated via ClassKeyboard),
+    %	- a special name representing multiple keys (/Shift, /Control, /Meta),
+    %	- an instance of ClassFunctionKey (to query about its key), or
+    %	- an array containing one or more of the above.
+    %	The other argument is the event whose keystate is being queried; the
+    %	event is left unchanged on the stack (for compatibility with an
+    %	earlier API).  In place of the event, you can choose to provide a
+    %	keystate array, e.g. lasteventkeystate; for consistency, this again
+    %	is left on the stack even though the caller typically just pops it.
+    %
+    /modifierdown? { % event|keystate  key|[key...]  =>  event|keystate  bool
+    	% wrap single key into an array
+    	dup isarray? not {1 array astore} if		% ev [keys]
+    	
+    	% expand elements that represent multiple keys
+    	[ exch {
+	    ModifierSets 1 index known {
+	    	ModifierSets exch get aload pop
+	    } if
+	} forall ]					% ev [keys]
+	
+	% convert each element to a keycode and check keystate for it
+	1 index dup isarray? not {/KeyState get} if	% ev [keys] state
+	false 3 -1 roll {				% ev state bool key
+	    dup isinstance? {				% ev state bool fnkey
+	        /KeyCode exch send			% ev state bool kcode
+	    } if
+	    dup type /nametype eq {
+	        /keyforsymbol self send	% ev state bool kcode
+	    } if
+	    2 index exch arraycontains? or		% ev state bool
+	    % don't bother testing for early exit; won't matter often enough
+	} forall
+	exch pop					% ev bool
+    } def
+
+    %  Utility to assist in constructing dicts that map keystations to
+    %  values and/or executable arrays.  The proc is executed in the
+    %  context of ClassKeyboard and thus may contain direct invocations
+    %  of 'keyforsymbol' and other ClassKeyboard methods.  Executing the
+    %  proc should put 2N values on the stack; these values are then taken
+    %  as key/value pairs and defined into the given dict.  Null dictkeys
+    %  are discarded (along with the corresponding values).  A typical use
+    %  might be:
+    %	/shifts growabledict dup {
+    %		/LeftShift keyforsymbol  1
+    %		/RightShift keyforsymbol 1
+    %		/Control keyforsymbol	 2
+    %		/Altgraph keyforsymbol	 4 LockingKey
+    %	} /buildkeydict ClassKeyboard send def
+    %
+    /buildkeydict { % dict proc => -
+    	mark exch exec			% dict [ k1 v1 ... kN vN
+    	counttomark			% dict [ k1 v1 ... kN vN 2N
+    	% wait until now to open dict, in case it would interfere with sends
+    	% during the above 'exec'
+    	dup 3 add -1 roll begin
+    	    2 idiv {
+    	    	1 index null eq { pop pop } { def } ifelse
+    	    } repeat pop
+    	end
+    } def
+    
+    % Utility for use by clients building a keydict in which a shift key
+    % is supposed to generate an executable match that calls /LockChange
+    % in ClassShiftInterest (see /buildkeydict above, and keysint.ps).
+    %
+    /LockingKey { % int => proc
+    	/LockChange 2 array astore
+    	buildinterestsend
+    } def
+
+    % Define a service that notifies clients whenever the keyboard or
+    % modifier maps change.  Clients who cache keycodes (by calling
+    % /keyforsymbol or /buildsuite) should register with this service
+    % so they'll know to ask for new keycodes when the maps change.
+    %
+    % Note that this service is actually private to ClassKeyboard;
+    % clients register with it by sending /addnotifier to ClassKeyboard.
+    %
+    /MapNotifyService
+    	null null dictbegin
+    	    /KBMappingNotify { % event => -
+    	    	dup dup /Interest get /ClientData get {	% ev ev client method
+    	    	    exch send pause			% ev
+    	    	    dup
+    	    	} forall
+    	    	pop pop
+    	    } def
+    	dictend /new ClassInterest send
+    	dup /ClientData growabledict put
+    def
+    MapNotifyService /addclient GlobalEventMgr send
+
+    % Register a message to be sent when the mappings change.  Note that
+    % any given client can register at most one message.  The message can
+    % be anything legal for 'send', i.e. a proc or a method name; it must
+    % consume a single event from the stack.  The /Action of the event
+    % says what has changed: /KeySymMap or /ModifierMap.
+    %
+    /addnotifier { % client method => -
+    	MapNotifyService /ClientData get
+    	3 1 roll put
+    } def
+
+    /removenotifier { % client => -
+    	MapNotifyService /ClientData get
+    	exch undef
+    } def
+
+classend def %	ClassKeyboard
+
+ClassKeyboard {
+    /Action get /KeySymMap eq {
+    	/SymToKeycode BuildSymToKeycodeDict store
+    } if
+} /addnotifier ClassKeyboard send

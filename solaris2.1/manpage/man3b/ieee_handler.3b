@@ -1,0 +1,218 @@
+.\" @(#)ieee_handler.3b 1.24 92/05/21 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright (c) 1988 Sun Microsystems, Inc. - All Rights Reserved.
+.\"
+.nr X
+.TH ieee_handler 3B "5 Jul 1990"
+.UC 4
+.de Pi		\" PI stuff sign
+.if n \\
+\\$2pi\\$1
+.if t \\
+\\$2\\(*p\\$1
+..
+.ds up \f2ulp\f1
+.SH NAME
+ieee_handler \- IEEE exception trap handler function
+.SH SYNOPSIS
+.LP
+.B /usr/ucb/cc
+.RI "[ " "flag" " \|.\|.\|. ] " "file" " \|.\|.\|."
+.LP
+.B
+#include <fp.h>
+.LP
+.BI "int ieee_handler(char *" "action" ","
+.BI "char *" "exception" ","
+.if n .ti +5n
+.BI "sigfpe_handler_type " "hdl" );
+.SH DESCRIPTION
+.IX "ieee_handler" "" "\fLieee_handler\fP \(em IEEE exception trap handler function"
+.IX "IEEE arithmetic" "exception trap handler function" "" "exception trap handler function \(em \fLieee_handler\fP"
+.LP
+This function provides easy exception handling to
+exploit
+.SM ANSI/IEEE
+Std 754-1985 arithmetic in a C program.
+All arguments are pointers to strings.
+Results arising from invalid arguments and invalid combinations
+are undefined for efficiency.
+.LP
+There are three types of
+.I action :
+\*(lqget\*(rq, \*(lqset\*(rq, and \*(lqclear\*(rq.
+There are seven types of
+.IR exception :
+.RS
+.PD 0
+.TP 15
+\*(lqinexact\*(rq
+.TP
+\*(lqdivision\*(rq
+\&.\|.\|. division by zero exception
+.TP
+\*(lqunderflow\*(rq
+.TP
+\*(lqoverflow\*(rq
+.TP
+\*(lqinvalid\*(rq
+.TP
+\*(lqall\*(rq
+\&.\|.\|. all five exceptions above
+.TP
+\*(lqcommon\*(rq
+\&.\|.\|. invalid, overflow, and division exceptions
+.PD
+.RE
+.LP
+Note: \*(lqall\*(rq and \*(lqcommon\*(rq only make sense with \*(lqset\*(rq or \*(lqclear\*(rq.
+.LP
+.I hdl
+contains the address of a signal-handling routine.
+\f4<fp.h>\f1
+defines
+.IR sigfpe_handler_type .
+.LP
+\*(lqget\*(rq will get the location of the current handler routine for
+.I exception
+in
+.IR hdl .
+\*(lqset\*(rq will set the routine pointed at by
+.I hdl
+to be the handler routine
+and at the same time enable the trap on
+.IR exception ,
+except when
+.I hdl
+==
+.SB SIGFPE_DEFAULT
+or
+.BR \s-1SIGFPE_IGNORE\s0 ;
+then
+\f4ieee_handler\f1
+will disable the trap on
+.IR exception .
+When
+.I hdl
+==
+.BR \s-1SIGFPE_ABORT\s0 ,
+any trap on
+.I exception
+will dump core using
+.BR abort (3C).
+\*(lqclear\*(rq \*(lqall\*(rq disables trapping on all five exceptions.
+.LP
+Two steps are required to intercept an
+.SM IEEE\s0-related
+.SB SIGFPE
+code with
+\f4ieee_handler\f1:
+.TP
+1)
+Set up a handler with
+\f4ieee_handler\f1.
+.TP
+2)
+Perform a floating-point operation that generates
+the intended 
+.SM IEEE
+exception.
+.LP
+Unlike
+.BR sigfpe (3B),
+\f4ieee_handler\f1
+also adjusts floating-point hardware mode bits affecting
+.SM IEEE
+trapping.  For \*(lqclear\*(rq, \*(lqset\*(rq
+.BR \s-1SIGFPE_DEFAULT\s0 ,
+or \*(lqset\*(rq
+.BR \s-1SIGFPE_IGNORE\s0 ,
+the hardware trap is disabled.
+For any other \*(lqset\*(rq, the hardware trap is enabled.
+.LP
+.SB SIGFPE
+signals can be handled using
+.BR sigvec (3B),
+.BR signal (2),
+.\".BR signal (3F),
+.BR sigfpe (3B).
+.\"or
+.\".BR ieee_handler (3M).
+In a particular program, to avoid confusion,
+use only one of these interfaces to handle
+.SB SIGFPE
+signals.
+.SH "RETURN VALUES"
+\f4ieee_handler\f1
+normally returns 0.
+In the case of \*(lqset\*(rq, 1 will be returned
+if the action is not available (for instance, not supported in hardware).
+.br
+.ne 25
+.SH EXAMPLE
+.LP
+A user-specified signal handler might look like this:
+.RS
+.ft 4
+/* sig == SIGFPE always */
+.br
+void sample_handler(int sig, int code, struct sigcontext *scp,
+.if n .ti +5n
+char *addr); {
+.nf
+
+	/* Sample user-written sigfpe code handler.
+	   Prints a message and continues.
+	   struct sigcontext is defined in <signal.h>.
+	 */
+
+	printf("ieee exception code %x occurred at pc %X \en",
+	 code,scp\(->sc_pc);
+}
+.fi
+.RE
+.LP
+and it might be set up like this:
+.nf
+.RS
+.ft 4
+extern void sample_handler;
+main {
+	sigfpe_handler_type hdl, old_handler1, old_handler2;
+/*
+* save current overflow and invalid handlers
+*/
+	ieee_handler("get","overflow",old_handler1);
+	ieee_handler("get","invalid", old_handler2);
+/*
+* set new overflow handler to sample_handler and set new
+* invalid handler to SIGFPE_ABORT (abort on invalid)
+*/
+	hdl = (sigfpe_handler_type) sample_handler;
+	if(ieee_handler("set","overflow",hdl) != 0)
+		printf("ieee_handler can't set overflow \en");
+	if(ieee_handler("set","invalid",SIGFPE_ABORT) != 0)
+		printf("ieee_handler can't set invalid \en");
+	.\|.\|.
+/*
+* restore old overflow and invalid handlers
+*/
+	ieee_handler("set","overflow", old_handler1);
+	ieee_handler("set","invalid", old_handler2);
+}
+.fi
+.RE
+.ft 1
+.SH FILES
+.PD 0
+.TP 20
+\f4/usr/include/fp.h\f1
+.TP
+\f4/usr/include/signal.h\f1
+.PD
+.SH SEE ALSO
+.BR signal (2),
+.BR abort (3C),
+.BR floatingpoint (3B),
+.BR sigfpe (3B),
+.BR sigvec (3B)

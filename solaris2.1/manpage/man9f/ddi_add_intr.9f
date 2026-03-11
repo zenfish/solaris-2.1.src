@@ -1,0 +1,198 @@
+.\" @(#)ddi_add_intr.9f 1.32 92/10/05 SMI;
+.TH ddi_add_intr 9F "5 Oct 1992"
+.SH NAME
+ddi_add_intr, ddi_remove_intr \- add and remove an interrupt handler
+.SH SYNOPSIS
+.LP
+.nf
+.ft 4
+#include <sys/conf.h>
+.br
+#include <sys/ddi.h>
+.br
+#include <sys/sunddi.h>
+.fi
+.LP
+.na
+.BI "int\0ddi_add_intr(dev_info_t *" dip ,
+.BI "u_int " inumber ,
+.if n .ti +5n
+.BI "ddi_iblock_cookie_t *" iblock_cookiep ,
+.if n .ti +5n
+.if t .ti +.5i
+.BI "ddi_idevice_cookie_t *" idevice_cookiep ,
+.if n .ti +5n
+.BI "u_int (*" int_handler ")(caddr_t),"
+.if n .ti +5n
+.if t .ti +.5i
+.BI "caddr_t " int_handler_arg ");"
+.LP
+.BI "void\0ddi_remove_intr(dev_info_t *" dip ,
+.BI "u_int " inumber ,
+.if n .ti +5n
+.BI "ddi_iblock_cookie_t " iblock_cookie ");"
+.ad
+.SH ARGUMENTS
+.SS ddi_add_intr(\|)
+.TP 15
+.I dip
+Pointer to
+.B dev_info
+structure.
+.TP
+.I inumber
+Interrupt number.
+.TP
+.I iblock_cookiep
+Pointer to an interrupt block cookie.
+.TP
+.I idevice_cookiep
+Pointer to an interrupt device cookie.
+.TP
+.I int_handler
+Pointer to interrupt handler.
+.TP
+.I int_handler_arg
+Argument for interrupt handler.
+.SS ddi_remove_intr(\|)
+.TP 15
+.I dip
+Pointer to
+.B dev_info
+structure.
+.TP
+.I inumber
+Interrupt number.
+.TP
+.I iblock_cookie
+Block cookie which identifies the interrupt handler to be removed.
+.SH "INTERFACE LEVEL"
+.LP
+SPARC architecture specific (SPARC DDI).
+.SH DESCRIPTION
+.IX "Device Driver Interface" "See DDI"
+.IX "DDI interrupt handling" "add an interrupt" "" "add an interrupt \(em \fLddi_add_intr\fP"
+.IX "DDI interrupt handling" "remove an interrupt" "" "remove an interrupt \(em \fLddi_remove_intr\fP"
+.LP
+.BR ddi_add_intr (\|)
+adds an interrupt handler to the system.
+The interrupt number
+.I inumber
+determines
+which interrupt
+the handler will be associated with.
+The parameter
+.I inumber
+is associated with information provided either by the device (see
+.BR sbus (4))
+or the hardware configuration file (see
+.BR vme (4)
+and
+.BR driver.conf (4)).
+If only one interrupt is associated with the device,
+.I inumber
+should be 0.
+.LP
+On a successful return,
+.I iblock_cookiep
+contains information needed for initializing
+mutexes associated with this interrupt specification (see
+.BR mutex_init (9F)).
+If 
+.I iblock_cookiep
+is set to NULL, no value will be returned.
+.LP
+On a successful return,
+.I idevice_cookiep
+contains a pointer to a structure containing information useful
+for some devices that have programmable interrupts.
+The 
+.BR idev_priority
+field of the returned structure
+contains the bus interrupt priority level and the
+.BR idev_vector
+field contains the vector number for vectored bus architectures such
+as VMEbus.
+If 
+.I idevice_cookiep
+is set to NULL, no value is returned.
+.LP
+The routine
+.IR intr_handler ,
+with its argument
+.IR int_handler_arg ,
+is called upon receipt of the appropriate interrupt.
+The interrupt handler should return 
+.SB DDI_INTR_CLAIMED
+if the interrupt
+was claimed, 
+.SB DDI_INTR_UNCLAIMED
+otherwise.
+.LP
+If successful,
+.BR ddi_add_intr (\|)
+will return 
+.SB DDI_SUCCESS;
+if the interrupt information cannot be found, it will
+return
+.SB DDI_INTR_NOTFOUND.
+.LP
+.BR ddi_remove_intr (\|)
+removes an interrupt handler from the system.
+Unloadable drivers should call this routine during their 
+.BR detach (9F)
+routine to remove their interrupt handler from the system.
+.br
+.ne 5
+.SH "RETURN VALUES"
+.LP
+.BR ddi_add_intr (\|)
+returns:
+.LP
+.RS
+.TP 27
+.SB DDI_SUCCESS
+on success.
+.TP 27
+.SB DDI_INTR_NOTFOUND
+on failure to find the interrupt.
+.TP 27
+.SB DDI_INTR_FAILURE
+on other failure conditions.
+.RE
+.SH "CONTEXT"
+.LP
+.BR ddi_add_intr (\|)
+and
+.BR ddi_remove_intr (\|)
+can be called from user or interrupt context.
+.SH "SEE ALSO"
+.BR driver.conf (4),
+.BR sbus (4),
+.BR vme (4),
+.BR attach (9E),
+.BR detach (9E),
+.BR ddi_intr_hilevel (9F),
+.BR mutex_init (9F)
+.SH "BUGS"
+.LP
+The 
+.I idevice_cookiep
+should really point to a data structure that is specific to the bus
+architecture that the device operates on.  Currently only VMEbus and
+SBus are supported and a single data structure is used to describe both.
+.LP
+It is possible that a driver's interrupt handler will be called
+immediately 
+.I after
+the driver has called
+.BR ddi_add_intr (\|)
+but 
+.I before
+the driver has had an opportunity to initialize its
+mutexes.  This can happen when an interrupt for a different device
+occurs on the same interrupt level.
+Drivers should maintain state that allows them to check for
+this condition and return
+.SB DDI_INTR_UNCLAIMED
+from their interrupt routine before trying to lock an uninitialized mutex.

@@ -1,0 +1,160 @@
+.\" @(#)nisln.1 1.18 92/09/30 SMI; new for SunOS 5.0
+.TH nisln 1 "25 Sep 1992"
+.SH NAME
+nisln \- symbolically link NIS+ objects
+.SH SYNOPSIS
+.B nisln
+[
+.B \-L
+]
+[
+.BI \-D " defaults"
+]
+.I name
+.I linkname
+.SH AVAILABILITY
+.LP
+SUNWnisu
+.SH DESCRIPTION
+.IX "nisln" "" "\fLnisln\fP \(em symbolically link NIS+ objects" 
+.IX "NIS+" "symbolically link NIS+ objects" "" "symbolically link NIS+ objects \(em \fLnisln\fP" 
+.LP
+The
+.B nisln
+command links a
+.SM NIS+
+object named \f2name\f1 to a
+.SM NIS+
+name \f2linkname\f1.
+If \f2name\f1 is an indexed name (see
+.BR nismatch (1))
+the link points to entries within a
+.SM NIS+
+table.
+Clients wishing to look up information in the name service
+can use the
+.SM FOLLOW_LINKS
+flag to force the client library to follow links to the name they
+point to. Further, all of the
+.SM NIS+
+administration commands accept the
+.B \-L
+switch indicating they should follow links
+(see
+.BR nis_names (3N)
+for a description of the
+.SM FOLLOW_LINKS
+flag).
+.SH OPTIONS
+.TP 15
+.B \-L
+When present, this option specifies that this command should follow links.
+If
+.I name
+is itself a link, then this command will follow it to the linked object
+that it points to.
+The new link will point to that linked object rather than to
+.IR name .
+.TP
+.BI \-D " defaults"
+Specify a different set of defaults to be used for
+the creation of the link object.
+The \f2defaults\f1 string is a series of tokens separated by colons.
+These tokens represent the default values to be used
+for the generic object properties.
+All of the legal tokens are described below.
+.RS 15
+.TP 18
+.BI "ttl=" "time"
+This token sets the default time to live for objects
+that are created by this command. The value \f2time\f1 is specified
+in the format as defined by the
+.BR nischttl (1)
+command.
+The default is
+.B 12
+hours.
+.TP
+.BI "owner=" "ownername"
+This token specifies that the
+.SM NIS+
+principal \f2ownername\f1 should own the created object. The default
+for this value is the the principal who is executing the command.
+.TP
+.BI "group=" "groupname"
+This token specifies that the group \f2groupname\f1 should be the
+group owner for the object that is created. 
+The default is NULL.
+.TP
+.BI "access=" "rights"
+This token specifies the set of access rights that are to be granted
+for the given object.
+The value \f2rights\f1 is specified in the format
+as defined by the 
+.BR nischmod (1)
+command.
+The default value is
+.BR \-\|\-\|\-\|\-rmcdr\-\|\-r\-\|\-\|\- .
+.RE
+.br
+.ne 10
+.SH EXAMPLES
+.LP
+In this example we create a link in the domain 
+.B foo.com.
+named
+.B hosts
+that points at the object
+.B hosts.com.
+.LP
+.RS
+.B example% nisln\ hosts.com.\ hosts.foo.com.
+.RE
+.LP
+In this example we make a link \f2example.sun.com.\f1 that points to
+an entry in the hosts table in \f2eng.sun.com.\f1
+.LP
+.RS
+.B example% nisln\ '[name=example],hosts.eng.sun.com.'\ example.sun.com.
+.RE
+.SH ENVIRONMENT
+.TP 18
+.SB NIS_PATH
+If this variable is set, and the
+.SM NIS+
+name is not fully qualified, each directory specified will be searched until
+the object is found (see
+.BR nisdefaults (1)).
+.SH EXIT CODES
+.LP
+.B nisln
+returns 0 on success and 1 on failure.
+.SH "SEE ALSO"
+.BR nisdefaults (1),
+.BR nismatch (1),
+.BR nisrm (1),
+.BR nistbladm (1),
+.BR nis_names (3N),
+.BR nis_tables (3N)
+.SH NOTES
+.LP
+When creating the link,
+.B nisln
+verifies that the linked object
+exists.
+Once created, the linked object may be deleted or replaced and
+the link will not be affected.
+At that time the link will become invalid
+and attempts to follow it will return 
+.SB NIS_LINKNAMEERROR
+to the client.
+When the path attribute in tables specifies a link rather
+than another table, the link will be followed if the flag
+.SB FOLLOW_LINKS
+was present in the call to 
+.B nis_list(\|)
+(see
+.BR nis_tables (3N))
+and ignored if the flag is not present.
+If the flag is present and the link is no longer valid, a warning
+is sent to the system logger and the link is ignored.

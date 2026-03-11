@@ -1,0 +1,59 @@
+% @(#)testprimitive.psh	1.1 90/08/09
+%
+% testprimitive - proc to test NeWS primitives for refcnt errors
+% call it with:
+%	argsproc - a proc which produces the desired args (from scratch)
+%	execproc - a proc which acts upon those args
+%	diffarray- an array containing the differences in refs expected
+%		   a null value will cause testprimitive to make one for you
+%	procname - a name to be printed in the diagnostics (str, lit, etc)
+%
+
+/testprimitive { % argsproc execproc [diffarray]/null procname
+	/TPname exch def
+	/TPdiffs exch def
+	/TPexecproc exch def
+	/TPargproc exch def
+	clear
+	TPargproc			% args
+	count array astore		% [args]
+	dup length array		% [args] []
+	1 index {			% [args] ref1 ... [] argk
+	    refcnt exch			% [args] ref1 ... refk []
+	} forall			% [args] ref1 ... refn []
+	astore				% [args] [refs]
+	exch aload			% [refs] arg1 ... argn [args]
+	dup length 1 add 1 roll		% [refs] [args] arg1 ... argn
+	TPexecproc			% [refs] [args] results ...
+	count dup dup {pop} repeat	% [refs] [args]
+	dup length array		% [refs] [args] []
+	1 index {			% [refs] [args] ref1 ... [] argk
+	    refcnt exch			% [refs] [args] ref1 ... refk []
+	} forall			% [refs] [args] ref1 ... refn []
+	astore				% [refs] [args] [newrefs]
+	exch pop exch			% [newrefs] [refs]
+	TPdiffs dup null eq {		% [newrefs] [refs] TPdiffs
+	    pop dup length		% [newrefs] [refs] numrefs
+	    [ exch {0} repeat ]		% [newrefs] [refs] [0's]
+	} if
+	0 1 2 index length 1 sub {	% [newrefs] [refs] [diffs] k
+	    3 index 1 index get		% [newrefs] [refs] [diffs] k newk
+	    3 index 2 index get sub	% [newrefs] [refs] [diffs] k diff
+	    2 index 3 -1 roll get ne	% [newrefs] [refs] [diffs] refsdiffer?
+	    {
+		exch TPname		% [newrefs] [diffs] [refs] name
+		(error executing: ) print ==
+		(	references before: ) print ==
+		(	expected change:   ) print ==
+		(	references after:  ) print ==
+		flush
+		exit
+	    } if
+	} for
+	clear
+} def
+
+{1} {pop} null /poptest testprimitive
+{currentfile} {bytesavailable} null /poptest testprimitive
+(END OF REFERENCE COUNT TEST\n) print flush
+quit

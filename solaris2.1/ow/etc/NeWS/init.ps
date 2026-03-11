@@ -1,0 +1,204 @@
+% Copyright (c) 1989, Sun Microsystems, Inc.  RESTRICTED RIGHTS LEGEND:
+% Use, duplication, or disclosure by the Government is subject to
+% restrictions as set forth in subparagraph (c)(1)(ii) of the Rights in
+% Technical Data and Computer Software clause at DFARS 52.227-7013 and
+% in similar clauses in the FAR and NASA FAR Supplement.
+%
+%	@(#)init.ps 23.60 92/10/22
+%
+%  NeWS is initialized by executing the PostScript fragment
+%  given it on the command line.  If there is no such fragment,
+%
+%	[
+%		(NeWS/init.ps)
+%		($HOME/NeWS/init.ps)
+%		($OPENWINHOME/etc/NeWS/init.ps)
+%	] {
+%		{ (r) file } stopped {
+%			clear
+%		} {
+%			exit
+%		} ifelse
+%	} forall count 1 eq {
+%		cvx exec
+%	} {
+%		(xnews: couldn't find init.ps - Exiting\n) print
+%	} ifelse
+%
+%  is the default.
+%  This is the default init.ps file for NeWS.
+%
+%  This file is arranged as follows:
+%
+%	Initialization prologue
+%	Load NeWS package
+%	Perform Initialization dependent on NeWS package
+%	Load the X11 package
+%	Cleanup
+%  
+
+true setshared
+
+%
+% Note - If you change this number, also change ../../config/OWversion.
+%
+/openwinversion (3.1) def   % OpenWindows version number.
+
+/_DefaultFileSearchPath [
+    (.)
+    ($HOME)
+    ($OPENWINHOME/etc)
+] def
+
+
+%
+% File usage with search paths.
+%	filepathparse is used to convert from a : separated list to
+%		an array of strings
+%	filepathopen opens a file using a search path
+%	filepathrun runs a file using a search path
+% Usage:
+%	/FooPath (FOOPATH) (.:~/bin:$OPENWINHOME/bin) ?getenv filepathparse def
+%	(foo.ps) FooPath filepathrun { .. } { .. } ifelse
+%
+% Note:
+%	-If the file name is absolute (begins with "/"), the path is ignored.
+%	-() in the path is equivalent to just the filename with no
+%	 dir pre-pended.  Use (.) for current directory.
+%	-X11/NeWS will also look in OPENWINSHOME/lib for the file too!
+%	 This seems like a bug to me.  It should at least not do so if
+%	 the path is absolute.
+%
+/filepathparse { % pathstring => patharray
+    [ exch (:) { search {3 1 roll} {exit} ifelse } loop ]
+} def
+/filepathopen { % filename patharray access => path file true -or- name false
+    % Hack: no path if abs filename! Note: 47 == "/"; {()} == [()] but static.
+    2 index 0 get 47 eq {exch pop {()} exch} if
+    mark 3 -1 roll {					% name access mark dir
+        dup () ne {(/) append} if 3 index append	% name access mark path
+        dup {3 index file} stopped
+            {cleartomark mark}		% name access mark
+            {exit} ifelse		% name access mark path file
+    } forall
+    dup mark eq {pop pop false} {5 2 roll pop pop pop true} ifelse
+} def
+/filepathrun { % filename patharray => path true -or- name|path false
+    (r) filepathopen {			% path file true -or- name false
+        mark exch			% path mark file
+        cvx exec			% path mark ..
+	counttomark 0 ne {
+	    counttomark dup 2 add index	% path mark .. n path
+
+	    console
+		dup (Note: ) writestring
+		dup 3 -1 roll writestring
+		dup ( left ) writestring
+		dup 3 -1 roll 250 string cvs writestring
+		dup ( items on the operand stack\n) writestring
+	        dup flushfile
+	} if
+	cleartomark true
+    } {false} ifelse			% name false
+} def
+
+%
+% Load the NeWS package
+%
+/NeWS 3 0 findpackage beginpackage  %++%
+true setpacking
+
+    (NeWS/statdict.ps) LoadFile pop
+
+    rootcanvases {
+        /busy /busy_m 3 -1 roll setstandardcursor
+    } forall
+    /busy /busy_m globalroot setstandardcursor
+
+
+    % Colormap compaction
+    %
+    (NeWS/ccompact.ps) LoadFile pop
+
+    % no assumptions should be made about the terminal type.
+    %
+    (TERM) (unknown) putenv
+
+    % load X11 package and start X11 server
+    /X11 3 0 findpackage beginpackage	%++%
+	true
+    	/UserProfile where {
+	    pop
+	    UserProfile /UsePaintRoot known {
+		%   If they have /UsePaintRoot turned on, they
+		%   probably want NeWS to get damage events for
+		%   the framebuffer...
+		%   
+		pop
+		UserProfile /UsePaintRoot get not
+	    } if
+	} if setxrootpattern
+    endpackage	    	    	    	%--%
+
+    rootcanvases {
+        /basic /basic_m 3 -1 roll setstandardcursor
+    } forall
+    /basic /basic_m globalroot setstandardcursor
+
+    signalready
+
+    %
+    % Banner Cleanup
+    %
+    rootcanvases {
+	dup /Colormap get			% cv cm
+
+	% Sunview bug 1038783 workaround
+	dup /ForceLoad get			% cv cm bool
+	1 index /ForceLoad true put
+
+	% Install the default colormap on the root canvas
+	1 index installcolormap			% cv cm bool
+
+	% cleanup from SunView bug workaround
+	/ForceLoad exch put			% cv
+
+        % Paint the default root bkgd for each root canvas
+        setcanvas clippath extenddamage     % - 
+
+    } forall
+    {
+	% Clean up the banner - first sleep to give the rest of the
+	% window system time to start, and still have something to 
+        % look at.
+
+        5 0 timeval storetimeval sleep
+	shareddict begin
+	    CleanupPaintRoot
+	    shareddict /CleanupPaintRoot undef
+	end
+    } fork pop
+
+    % Users user.ps file
+    %
+    {
+	(.user.ps) LoadFile pop
+    } stopped {
+	ExecutiveErrorHandler
+	cleartomark pop
+	(X11/NeWS: Error in .user.ps\n) print
+    } if
+
+endpackage  %--%    % /NeWS
+
+
+%   This should be in currentdict, but .user.ps might have left a
+%   package on the stack...
+/_DefaultFileSearchPath where {
+    /_DefaultFileSearchPath undef
+} if
+
+
+% All the NeWS initialization is finally done.
+%
+systemdict readonly

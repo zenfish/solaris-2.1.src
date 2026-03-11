@@ -1,0 +1,163 @@
+.\" @(#)mapmalloc.3x 1.18 92/03/25 SMI; from SVr4
+.\" Copyright 1989 AT&T
+.TH mapmalloc 3X "26 Mar 1992"
+.SH NAME
+mapmalloc, calloc, cfree, free, realloc, \- memory allocator
+.SH SYNOPSIS
+.LP
+.B cc
+.RI "[ " "flag" " \|.\|.\|. ] " "file" " \|.\|.\|."
+.B \-lmapmalloc
+.RI "[ " "library" " \|.\|.\|. ]"
+.LP
+.B
+#include <stdlib.h>
+.LP
+.BI "void *malloc(size_t " "size" );
+.LP
+.BI "void *calloc(size_t " "nelem" ,
+.BI "size_t " "elsize" );
+.LP
+.BI "void cfree(void *" "ptr" , 
+.BI "unsigned " num , 
+.BI "unsigned " size );
+.LP
+.BI "void free(void * " "ptr" );
+.LP
+.BI "void *realloc(void *" "ptr" ,
+.BI "size_t " "size" );
+.SH DESCRIPTION
+.IX "memory allocator" "malloc" "" "\(em \fLmalloc\fP"
+.IX "memory allocator" "calloc" "" "\(em \fLcalloc\fP"
+.IX "memory allocator" "free" "" "\(em \fLfree\fP"
+.IX "memory allocator" "realloc" "" "\(em \fLrealloc\fP"
+.LP
+The collection of 
+.B malloc 
+routines in this library use 
+.BR mmap (2) 
+instead of 
+.BR sbrk (2) 
+for acquiring new heap space.  The routines in this library are 
+intended to be used only if necessary, when applications must call 
+.B sbrk(\|), 
+but need to call other library routines that might call 
+.B malloc.  
+The algorithms used by these routines are not sophisticated.  There is
+no reclaiming of memory.
+.LP
+.B malloc(\|)
+and
+.B free(\|)
+provide a simple general-purpose memory allocation package.
+.sp .05
+.B malloc(\|)
+returns a pointer to a block of at least
+.I size
+bytes suitably aligned for any use.
+.LP
+The argument to
+.B free(\|)
+is a pointer to a block previously allocated by
+.BR malloc(\|) ,
+.B calloc(\|)
+or
+.BR realloc(\|) .
+If 
+.I ptr
+is a
+.SB NULL
+pointer, no action occurs.
+.LP
+Undefined results will occur if the space
+assigned by
+.B malloc(\|)
+is overrun or if some random number is handed to
+.BR free(\|) .
+.LP
+.B calloc(\|)
+allocates space for
+an array of
+.I nelem
+elements of size
+.IR elsize .
+The space is initialized to zeros.
+.LP
+.B realloc(\|)
+changes the size of the block pointed to by
+.I ptr
+to
+.I size
+bytes and returns a pointer to the (possibly moved)
+block.
+The contents will be unchanged up to the
+lesser of the new and old sizes.
+If 
+.I ptr
+is
+.BR \s-1NULL\s+1 ,
+.B realloc(\|)
+behaves like
+.B malloc(\|)
+for the specified size.
+If 
+.I size
+is zero and 
+.I ptr
+is not a null pointer,
+the object pointed to is freed.
+.LP
+Each of the allocation routines returns a pointer
+to space suitably aligned (after possible pointer coercion)
+for storage of any type of object.
+.LP
+.BR malloc (\|)
+and
+.BR realloc (\|)
+will fail if there is not enough available memory.
+.LP
+Entry points for
+.BR malloc_debug (\|) ,
+.BR mallocmap (\|) ,
+.BR mallopt (\|) ,
+.BR mallinfo (\|) ,
+.BR memalign (\|) ,
+and
+.BR valloc (\|) ,
+are empty routines, and are provided only to protect the user from mixing
+.BR malloc (\|)
+functions from different implementations.
+.SH "RETURN VALUES"
+.LP
+If there is no available memory, 
+.BR malloc(\|) ,
+.BR realloc(\|) ,
+and
+.B calloc(\|)
+return a null pointer.
+When
+.B realloc(\|)
+returns
+.BR \s-1NULL\s+1 ,
+the block pointed to by 
+.I ptr
+is left intact.
+If 
+.IR size , 
+.IR nelem ,
+or 
+.I elsize
+is 0, a unique pointer
+to the arena is returned.
+.br
+.ne 5
+.SH FILES
+.PD 0
+.TP 25
+.B /usr/lib/libmapmalloc
+.PD
+.SH "SEE ALSO"
+.BR brk (2),
+.BR getrlimit (2),
+.BR mmap (2),
+.BR realloc (3C)

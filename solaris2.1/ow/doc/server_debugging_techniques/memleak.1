@@ -1,0 +1,187 @@
+
+			  File: @(#)memleak.1	1.5 Revision/Date 91/03/08
+
+		A Tool for finding Server Memory Leaks.
+							By Dave Zittin.
+
+Intro:
+-----
+	A memory leak is said to occur when a code allocates some memory
+that is supposed to be freed when the software is finished using that
+memory, but is instead, held forever. Long-running software that actively
+manages resources is especially prone to memory leaks - especially 
+window servers.
+
+	This document describes a memory leak finding feature that is
+part of a -DDEBUG built server.  Also included are a few suggestions
+for tracking down memory leaks.
+
+
+When to look for leaks:
+----------------------
+	There are usually two conditions that necessitate some leak
+sleuthing. It's good practice to measure server memory leakage whenever you
+have added code to the server, especially if your code does dynamic
+memory allocations/frees. The other condition is when you notice your
+server fattening extensively over time. Such memory fattening is
+apparent from the output of commands like top or the RSS and SZ fields
+of ps(1).
+
+
+Leak detection methodology:
+--------------------------
+	First make sure you have read the memory management section
+of the NeWS programmer's guide.  Leaks are often due to not
+decref'ing a server object. When a reference count of an object drop to zero,
+it is freed and failure to do so when appropriate causes a leak. These
+kinds of leaks are often easy to find using the objectwatcher utility
+which indicates leaks on a per server object basis.
+	Another class of leaks is reported by objectwatcher as
+"UNACCOUNTED" objects, or some other broad category that does not
+point to narrow areas of source code. These kinds of leaks are
+also detectable from NeWS' vmstatus operator. Vmstatus'es
+second field, the "used" field, is a measure of how much memory
+has been allocated and is currently in use by the server. Watching
+this value change over time can be useful. Note however, that this
+value reflects not only the request memory, but also whatever palloc overhead
+is associated with the allocation. 
+I include the following PS snippet in my userdict to conveniently print
+memory use deltas:
+
+    /_prevsize 0 def
+    /mem {vmstatus pop exch pop dup _prevsize sub == /_prevsize exch def} def
+
+I normally use this utility by typing "mem" into psh. I then
+background the psh and run a client suspected of being a memory leak
+offender. When the client finishes, foreground the psh and enter
+"mem" again. This prints the delta of server growth/shrinkage during
+the test period. Note: do this from another terminal, don't use
+your graphics screen. The reason is that there is lots of noise created
+via shapes memory allocation which may or may not be relevant to
+the experiment you are conducting.
+
+	Ok, now you are pretty certain you have measured a leak with vmstatus
+or via objectwatcher.  The next question is where
+is it coming from? This is where the
+mem leak accounting feature can help. What mem leak accounting does
+for you is print the memory that was acquired during a test period
+that was not freed when the test period concluded. I losely refer
+to this as a test "window" below.
+
+
+	First the more or less formal usuage specs.
+Note that this feature is only found in debug servers. Leak accounting
+is turned on/off via the "findleaks" operator:  
+
+	file|null [/reallocs|/noreallocs] findleaks
+
+"file" specifies the file in which the leak accounting output is to
+be dumped.  The second argument is optional and is one of the names
+/reallocs or /noreallocs. If /reallocs is specified, then all memory
+allocations due to reallocation (prealloc) are reported. Note that
+this means that memory allocated before you turned on leak reporting,
+but was expanded/shrunk during your test time window will be reported.
+This is the default. If "/noreallocs" is specified, then only that
+memory allocated during the test period will be accounted. This will
+include reallocs only if the initial allocation was made during the
+test time window.
+
+	Specifying "null" concludes the test and flushes pending
+leak accounting output into the file specified in the file argument
+used to turn on accounting.
+
+	Note: findleaks has to read the server's symbol table the first
+time it is turned on - so the very first time you turn on mem leak
+accounting, it's going to be very slow. This info is cached, so subsequent
+uses are fast.
+
+	Using findleaks is a lot like using the "mem" proc mentioned above
+in that you start it up via a psh, background the psh, run a test case,
+foreground the psh and terminate the leak test by doing
+
+	null findleaks
+
+Again, do the psh on another machine or terminal - don't use your
+server's graphic terminal.
+
+Here are a couple of simple PS procedures I use for convenience:
+
+       /pleakon {(/tmp/leak.out) (w) file findleaks (ready) ==} def
+       /leakon {(/tmp/leak.out) (w) file /noreallocs findleaks (ready) ==} def
+       /leakoff {null findleaks (ready) ==} def
+
+Use one of pleakon or leakon as follows:
+
+	pleakon
+
+turns on "full" leak accounting - *all* reallocation activity is reported.
+
+	leakon
+
+turns on partial allocation - don't consider reallocation activity if
+the initial memory was obtained before memory leak accounting was turned on.
+To shut off memory leak accounting and get a dump in the file "/tmp/leak.out",
+enter
+	null findleaks
+
+Note that in all cases, the string "(ready)" is printed on the device
+on which the psh is started. Always wait for this message before proceeding
+or do something like a "1 ==" and wait until the "1" is printed to
+be sure that processing is completed.
+Remember, the very first time it's going to take awhile to get this message.
+
+	The format of the findleaks output is something like:
+
+	addr 0x47f6bc   size 48
+		palloc (932)
+		pnew (140)
+		new_composite (144)
+		dict_prim (129)
+		run_process (605)
+		RunScheduler (310)
+
+Where:
+	The first line states that 0x47f6bc is the location of the
+memory returned by palloc.  The requested memory allocation size is 48 bytes.
+Subsequent lines show a function call traceback leading to the allocation.
+The integer in parentheses is the source line number from which
+the call was made. The source line number for the palloc function
+is an artifact of the way the trace back works and as such is generally
+not interesting.
+	Obviously you must be somewhat knowledgeable about server code
+to get anywhere from here. In practice I found that it doesn't take
+long for humans to recognize traceback patterns and thereby understand
+why the request was made without having to trudge through source
+code more than once.  E.g.: The above example obviously shows
+an allocation that has something to do with a dictionary allocation.
+The following example obviously indicates that a dictionary grew
+during the test window (and has still in memory).
+
+	addr 0x9c4ad4   size 1504
+		prealloc (1159)
+		grow_genericdict (942)
+		define_object_in_dictionary (279)
+		def_prim (274)
+		run_process (605)
+		RunScheduler (310)
+
+Note: shapes does a *lot* of memory allocation. This will produce
+varying degrees of noise in the output. If you are not a shapes
+expert, I suspect it can be ignored.
+
+Warning:
+-------
+	If you start a server and later clobber it's file image with
+a newly built server and then start findleaks, it's possible you
+will get garbage output. This is because findleaks reads the server's
+symbol table to get function and line number information. To avoid
+this problem you must quit the current server process and start a new
+one. Or, get in the habit of doing a findleak to cache the symbol table
+early in a server process'es life. Once the table is cached there is
+no danger of garbage due to inconsistencies.
+
+Suggestions for the future:
+--------------------------
+	The current leak accounting mechanism shows *all* server leaks.
+It might be nice to optionally specify an accounting of leaks associated
+with a specified NeWS process. This should be easy to implement.

@@ -1,0 +1,73 @@
+/*
+ * ToolTalk process definition for the Link Service ui server.
+ *
+ * Copyright (c) 1990 by Sun Microsystems, Inc.
+ */
+
+ptype Sun_Link_Manager {
+
+	start "linkmgr";
+	per_session 1;
+
+      observe:
+
+	session Nodes_Selected(
+		in  string_list	node_ids )
+	    =>  start;
+
+      handle:
+
+	/*
+	 * Brings up the General Node Properties sheet.
+	 */
+	session Nodes_Props(
+		in  string_list nodes,
+		out int		link_status )
+	    =>	start;
+
+	/*
+	 * Brings up the General Link Properties sheet.  If you want,
+	 * you can just send this request whenever your user wants to
+	 * see the properties of nodes OR links.
+	 */
+	session Sun_Links_Props(
+		in  string_list nodes,
+		out int		link_status )
+	    =>	start;
+
+	session Sun_Links_Follow(
+		in  string_list nodes,
+		out string	node_chosen,
+		out string	link_chosen,
+		out int		link_status )
+	    =>	start;
+
+	/*
+	 * On a single, linkless node, this just returns that node.
+	 * Otherwise, the user is asked to choose for deletion either
+	 * some nodes OR some links of a single node, and the choice
+	 * is reported in the reply.  The ui server does _not_ delete
+	 * any nodes or links as a consequence of this request.
+	 */
+	session Nodes_Deletion_Disambiguate(
+		in  string_list	nodes,
+		out int		are_nodes,
+		out string_list	oids_to_delete,
+		out int		link_status )
+	    =>	start;
+
+	session Sun_Link_Start(
+		in  string_list	nodes,
+		out string	node_chosen,
+		out int		link_status )
+	    =>	start;
+
+	session Sun_Link_End(
+		in  string_list	nodes,
+		in  string	link_type,
+		out string	node_chosen,
+		out string	link_created,
+		out int		link_status )
+	    => start;
+
+};

@@ -1,0 +1,1170 @@
+.\" @(#)isdnio.7 1.5 92/09/18 SMI;
+.TH isdnio 7 "24 Aug 1992"
+.SH NAME
+isdnio \- ISDN interfaces
+.SH SYNOPSIS
+.LP
+.nf
+.B #include <sun/audioio.h>
+.B #include <sun/isdnio.h>
+.fi
+.LP
+.BI "int ioctl (int " fd ,
+.BR "int " command ,
+.BI "/* " "arg" " */ \|.\|.\|.);"
+.SH DESCRIPTION
+.IX "isdnio" "" "\fLisdnio\fP \(em generic ISDN interface"
+.LP
+ISDN ioctl commands are a subset of 
+.BR ioctl (2)
+commands that
+perform a variety of control functions on
+Integrated Services Digital Network (ISDN) STREAMS devices.
+The arguments
+.I command
+and
+.I arg
+are passed to the file
+designated by
+.I fd
+and are interpreted by the ISDN device driver.
+.LP
+.I fd
+is an open file descriptor that refers to a stream.
+.I command
+determines the control function to be performed as
+described in the \s-1IOCTLS\s0 section of this document.
+.I arg
+represents additional information that is
+needed by
+.IR command .
+The type of
+.I arg
+depends upon the command, but generally it is an integer or a pointer to a
+.IR command -specific
+data structure.
+.LP
+Since these \s-1ISDN\s0 commands are a subset of
+.I ioctl
+and
+.BR streamio (7),
+they are subject to errors as described in those interface descriptions.
+.IX "isdnio" "" "\fLisdnio\fP \(em generic ISDN interface"
+.LP
+This set of generic
+.SM ISDN
+.B ioctl
+commands is meant to control various types of
+.SM ISDN
+.SM STREAMS
+device drivers.
+The following paragraphs give some background on various types of ISDN
+hardware interfaces and data formats, and other device characteristics.
+.SS Controllers, Interfaces, and Channels
+.LP
+This manual page discusses operations on, and facilities provided by ISDN
+controllers, interfaces and channels. A controller is usually a hardware
+peripheral device that provides one or more ISDN interfaces and zero or
+more auxiliary interfaces. In this context, the term interface is
+synonymous with the term \*(lqport\*(rq. Each interface can provide
+one or more channels.
+.SS "Time Division Multiplexed Serial Interfaces"
+.LP
+ISDN BRI-TE, BRI-NT, and PRI interfaces are all examples of Time
+Division Multiplexed Serial Interfaces.
+As an example, a Basic Rate ISDN (BRI) Terminal Equipment (TE)
+interface provides one D-channel and two B-channels on the same set of signal
+wires.
+The BRI interface, at the S reference point, operates at a bit
+rate of 192,000 bits per second. The bits are encoded using a pseudoternary
+coding system that encodes a logic one as zero volts, and a logic zero as
+a positive or negative voltage. Encoding rules state that adjacent
+logic zeros must be encoded with opposite voltages. Violations of this
+rule are used to indicate framing information such that there are 4000
+frames per second, each containing 48 bits. These 48 bits are divided
+into channels. Not including framing and synchronization bits, the
+frame is divided into 8 bits for the B1-channel, 1 bit for the
+D-channel, 8 bits for B2, 1 bit for D, 8 bits for B1, 1 bit for D, and
+8 bits for B2. This results in a 64,000 bps B1-channel, a 64,000 bps
+B2-channel, and a 16,000 bps D-channel, all on the same serial
+interface.
+.SS "Basic Rate ISDN"
+.LP
+A Basic Rate ISDN (BRI) interface consists of a 16000 bit per second
+Delta Channel (D-channel) for signaling and X.25 packet
+transmission, and two 64000 bit per second Bearer Channels (B-channels)
+for transmission of voice or data.
+.LP
+The CCITT recommendations on ISDN Basic Rate interfaces, I.430, identify
+several \(lqreference points\(rq for standardization. From (Stallings89);
+.IP
+\(lqReference point T (terminal) corresponds to a minimal ISDN network
+termination at the customer's premises. It separates the network
+provider's equipment from the user's equipment. Reference point S
+(system) corresponds to the interface of individual ISDN terminals. It
+separates user terminal equipment from network-related communications
+functions. Reference point R (rate) provides a non-ISDN interface
+between user equipment that is not ISDN-compatible and adaptor
+equipment. .\|.\|. The final reference point\|.\|.\|.\|is reference point U
+(user). This interface describes the full-duplex data signal on the
+subscriber line.\(rq
+.LP
+Some older technology components of some ISDN networks occasionally
+steal the low order bit of an ISDN B-channel octet in order to transmit
+in-band signaling information between switches or other components of
+the network. Even when out-of-band signaling has been implemented in
+these networks, and the in-band signaling is no longer needed, the
+bit-robbing mechanism may still be present. This bit robbing behavior
+does not appreciably affect a voice call, but it will limit the
+usable bandwidth of a data call to 56000 bits per second instead of
+64000 bits per second. These older network components only seem to
+exist in the United States of America, Canada and Japan. ISDN B-channel data
+calls that have one end point in the United States, Canada or Japan may be
+limited to 56000 bps usable bandwidth instead of the normal 64000 bps.
+Sometimes the ISDN service provider may be able to supply 56kbps
+for some calls and 64kbps for other calls. On an international call,
+the local ISDN service provider may advertize the call as 64kbps even
+though only 56kbps are reliably delivered because of bit-robbing in
+the foreign ISDN that is not reported to the local switch.
+.LP
+A Basic Rate Interface implements either a Terminal Equipment (TE)
+interface or a Network Termination (NT) interface.
+TE's can be ISDN telephones, a Group 4 fax, or other ISDN terminal equipment.
+A TE connects to an NT in order to gain access to a public or private
+ISDN network. A private ISDN network, such as provided by a Private Branch
+Exchange (PBX), usually provides access to the public network.
+.LP
+If multi-point configurations are allowed by an NT, it may be
+possible to connect up to eight TE's to a single NT interface.
+All of the TE's in a multipoint configuration share the same D and
+B-channels. Contention for B-Channels by multiple TEs is resolved by the
+ISDN switch (NT) through signaling protocols on the D-channel.
+.LP
+Contention for access to the D-channel is managed by a collision
+detection and priority mechanism.
+D-channel call control messages have higher priority than other packets.
+This media access function is managed at the physical layer.
+.LP
+A BRI-TE interface may implement a \*(lqQ-channel\*(rq, the Q-channel
+is a slow speed, 800 bps, data path from a TE to an NT. Although
+the structure of the
+Q-channel is defined in the I.430 specification, the use of the
+Q-channel is for further study.
+.LP
+A BRI-NT interface may implement an \*(lqS-channel\*(rq, the S-channel
+is a slow speed,
+4000 bps, data path from a NT to an TE. The use of the S-channel
+is for further study.
+.SS "Primary Rate ISDN"
+.LP
+Primary Rate ISDN (PRI) interfaces are either 1.544Mbps (T1 rate) or
+2.048Mbps (E1 rate) and are typically organized as 23 B-channels and one
+D-Channel (23B+D) for T1 rates, and 30 B-Channels and one D-Channel (30B+D)
+for E1 rates.
+The D-channels on a PRI interface operate at 64000 bits per second.
+T1 rate PRI interface is the standard in the United States, Canada
+and Japan while E1 rate PRI interface is the standard in European countries.
+Some E1 rate PRI interface implementations allow access to channel zero
+which is used for framing.
+.SS "Channel Types"
+.LP
+ISDN channels fall into several categories; D-channels,
+bearer channels, and management pseudo channels. Each channel has a
+corresponding device name somewhere under the directory
+.B /dev/isdn/
+as documented in the appropriate hardware specific manual page.
+.TP 15
+.SB D-channels
+There is at most one D-channel per ISDN interface. The D-channel
+carries signaling information for the management of ISDN calls and
+can also carry X.25 packet data. In the case of a PRI interface, there may
+actually be no D-channel if Non-Facility Associated Signaling is
+used. D-channels carry data packets that are framed and checked for
+transmission errors according to the LAP-D protocol. LAP-D uses
+framing and error checking identical to the High Speed Data Link (HDLC)
+protocol.
+.TP 15
+.SB B-channels
+BRI interfaces have two B-channels, B1 and B2. On a BRI interface,
+the only other type of
+channel is an H-channel which is a concatenation of the B1 and B2
+channels. An H-channel is accessed by opening the \*(lqbase\*(rq channel, B1
+in this case, and using the
+.SB ISDN_SET_FORMAT
+ioctl to change the configuration of the B-channel from 8-bit, 8 kHz
+to 16-bit, 8kHz.
+.LP
+On a primary rate interface, B channels are numbered from 0 to 31 in
+Europe and 1 to 23 in the United States, Canada and Japan.
+.TP 15
+.SB H-Channels
+A BRI or PRI interface can offer multiple B-channels concatenated into a
+single, higher bandwidth channel.
+These concatenated B-channels are referred to as an \*(lqH-channels\*(rq
+on a BRI interface.
+The PRI interface version of an H-channel is referred to as an
+.RI H n -channels
+where
+.I n
+is a number indicating how the B-channels have been aggregated into a
+single channel.
+.RS
+.PD 0
+.TP 3
+\(bu
+A PRI interface H0 channel is 384 kbps allowing 3H0+D on a T1 rate PRI
+interface and 4H0+D channels on an E1 rate PRI interface.
+.TP
+\(bu
+A T1 PRI interface H11 channel is 1536 kbps (24\(mu64000bps).
+This will consume the channel normally reserved for the D-channel,
+so signaling must be done with Non-Facility Associated Signaling (NFAS)
+from another PRI interface.
+.TP
+\(bu
+An E1 PRI interface H12 channel is 1920 kbps (30\(mu64000bps). An H12-channel
+leaves room for the framing-channel as well as the D-channel.
+.PD
+.RE
+.br
+.ne 5
+.TP 15
+.SB Auxiliary channels
+Auxiliary channels are non-ISDN hardware interfaces that are closely tied to
+the ISDN interfaces. An example would be a video or audio coder/decoder (codec).
+The existence of an auxiliary channel usually implies that one or more
+B-channels can be \*(lqconnected\*(rq to an auxiliary interface in hardware.
+.TP 15
+.SB Management pseudo-channels
+A management pseudo-channel is used for the management of a controller,
+interface, or hardware channel.
+Management channels allow for out-of-band control of hardware
+interfaces and for out-of-band notification of status changes.
+There is at least one management device per hardware interface.
+.IP
+There are three different types of management channels
+implemented by ISDN hardware drivers:
+.RS 15
+.PD 0
+.TP 3
+\(bu
+A controller management device handles all ioctls that simultaneously
+affect hardware channels on different interfaces. Examples include resetting
+a controller, \(*m-code downloading of a controller,
+or the connection of an ISDN B-channel to an auxiliary channel
+that represents an audio coder/decoder (codec).
+The latter case would be accomplished using the
+.SB ISDN_SET_CHANNEL
+ioctl.
+.TP
+\(bu
+An interface management device handles all ioctls that affect multiple
+channels on the same interface. Messages associated with the activation and
+deactivation of an interface arrive on the management device
+associated with the D channel of an ISDN interface.
+.TP
+\(bu
+Auxiliary interfaces may also have management devices.
+See the hardware specific man pages for operations on auxiliary devices.
+.RE
+.TP 15
+.SB Trace pseudo-channels
+A device driver may choose to implement a trace device for a data or
+management channel. Trace channels receive a special
+.B M_PROTO
+header with the original channel's original
+.B M_PROTO
+or
+.B M_DATA
+message appended to the special header.
+The header is described by:
+.RS 15
+.nf
+.ft 3
+.ps -1
+.vs -2
+typedef struct {
+	uint_t	seq;	/* Sequence number */
+	int	type;	/* device dependent */
+	char	_f[8];	/* filler */
+} audtrace_hdr_t;
+.vs +2
+.ps +1
+.ft 1
+.fi
+.RE
+.PD
+.RE
+.SS "ISDN Channel types"
+.LP
+The
+.B isdn_chan_t
+type enumerates the channels available on
+.SM "ISDN"
+interfaces.
+If a particular controller implements any auxiliary channels then
+those auxiliary channels will be described in a controller specific manual page.
+The defined channels are described by the
+.B isdn_chan_t
+type as shown below:
+.LP
+.RS
+.nf
+.ft 3
+.ps -1
+.vs -2
+/* ISDN channels */
+typedef enum {
+	ISDN_CHAN_NONE = 0x0,	/* No channel given */
+	ISDN_CHAN_SELF,		/* The channel performing the ioctl */
+	ISDN_CHAN_HOST,		/* Unix STREAM */
+
+	ISDN_CHAN_CTRL_MGT,	/* Controller management */
+
+	/* TE channel defines */
+	ISDN_CHAN_TE_MGT,		/* Receives activation/deactivation */
+	ISDN_CHAN_TE_D_TRACE,	/* Trace device for protocol analysis apps */
+	ISDN_CHAN_TE_D,
+	ISDN_CHAN_TE_B1,
+	ISDN_CHAN_TE_B2,
+
+	/* NT channel defines */
+	ISDN_CHAN_NT_MGT,		/* Receives activation/deactivation */
+	ISDN_CHAN_NT_D_TRACE,	/* Trace device for protocol analysis apps */
+	ISDN_CHAN_NT_D,
+	ISDN_CHAN_NT_B1,
+	ISDN_CHAN_NT_B2,
+
+	/* Primary rate ISDN */
+	ISDN_CHAN_PRI_MGT,
+	ISDN_CHAN_PRI_D,
+	ISDN_CHAN_PRI_B0, ISDN_CHAN_PRI_B1,
+	ISDN_CHAN_PRI_B2, ISDN_CHAN_PRI_B3,
+	ISDN_CHAN_PRI_B4, ISDN_CHAN_PRI_B5,
+	ISDN_CHAN_PRI_B6, ISDN_CHAN_PRI_B7,
+	ISDN_CHAN_PRI_B8, ISDN_CHAN_PRI_B9,
+	ISDN_CHAN_PRI_B10, ISDN_CHAN_PRI_B11,
+	ISDN_CHAN_PRI_B12, ISDN_CHAN_PRI_B13,
+	ISDN_CHAN_PRI_B14, ISDN_CHAN_PRI_B15,
+	ISDN_CHAN_PRI_B16, ISDN_CHAN_PRI_B17,
+	ISDN_CHAN_PRI_B18, ISDN_CHAN_PRI_B19,
+	ISDN_CHAN_PRI_B20, ISDN_CHAN_PRI_B21,
+	ISDN_CHAN_PRI_B22, ISDN_CHAN_PRI_B23,
+	ISDN_CHAN_PRI_B24, ISDN_CHAN_PRI_B25,
+	ISDN_CHAN_PRI_B26, ISDN_CHAN_PRI_B27,
+	ISDN_CHAN_PRI_B28, ISDN_CHAN_PRI_B29,
+	ISDN_CHAN_PRI_B30, ISDN_CHAN_PRI_B31,
+
+	/* Auxiliary channel defines */
+	ISDN_CHAN_AUX0, ISDN_CHAN_AUX1, ISDN_CHAN_AUX2, ISDN_CHAN_AUX3,
+	ISDN_CHAN_AUX4, ISDN_CHAN_AUX5, ISDN_CHAN_AUX6, ISDN_CHAN_AUX7
+} isdn_chan_t;
+.vs +2
+.ps +1
+.ft 1
+.fi
+.RE
+.SS "Activation and Deactivation of ISDN Interfaces"
+.LP
+The management device associated with an ISDN D-channel
+is used to request activation, deactivation and receive information
+about the activation state of the interface.
+See the descriptions of the
+.SB ISDN_PH_ACTIVATE_REQ
+and
+.SB ISDN_MPH_DEACTIVATE_REQ
+ioctls.
+Changes in the activation state of an interface are communicated to
+the D-channel application through
+.SB M_PROTO
+messages sent up-stream on the management device associated with the
+D-channel. If the D-channel protocol stack
+is implemented as a user process, the user process can retrieve the
+.SB M_PROTO
+messages using the
+.BR getmsg (2)
+system call.
+.br
+.ne 5
+.LP
+These
+.SB M_PROTO
+messages have the following format:
+.LP
+.RS
+.nf
+.ft 3
+.ps -1
+.vs -2
+typedef struct isdn_message {
+	unsigned int		magic;		/* set to ISDN_PROTO_MAGIC */
+	isdn_interface_t		type;		/* Interface type */
+	isdn_message_type_t	message;	/* CCITT or vendor Primitive */
+	unsigned int		vendor[5];	/* Vendor specific content */
+}	isdn_message_t;
+
+.br
+.ne 4
+typedef enum isdn_message_type {
+	ISDN_VPH_VENDOR = 0,		/* Vendor specific messages */
+
+	ISDN_PH_AI,				/* Physical: Activation Ind */
+	ISDN_PH_DI,				/* Physical: Deactivation Ind */
+
+	ISDN_MPH_AI,				/* Management: Activation Ind */
+	ISDN_MPH_DI,				/* Management: Deactivation Ind */
+	ISDN_MPH_EI1,				/* Management: Error 1 Indication */
+	ISDN_MPH_EI2,				/* Management: Error 2 Indication */
+	ISDN_MPH_II_C,			/* Management: Info Ind, connection */
+	ISDN_MPH_II_D,			/* Management: Info Ind, disconn. */
+}	isdn_message_type_t;
+.vs +2
+.ps +1
+.ft 1
+.fi
+.RE
+.SH IOCTLS
+.\".SS "Filio and STREAMS IOCTLS"
+.SS "STREAMS IOCTLS"
+.LP
+All of the
+.\".BR filio (7)
+.\"and
+.BR streamio (7)
+.B ioctl
+commands may be issued for a device conforming to the
+the
+.B isdnio
+interface.
+.LP
+\s-1ISDN\s0 interfaces that allow access to audio data should implement
+a reasonable subset of the
+.BR audio (7)
+interface.
+.SS ISDN ioctls
+.TP
+.SB ISDN_PH_ACTIVATE_REQ
+Request
+.SM ISDN
+physical layer activation. This
+.I command
+is valid for both TE and NT
+interfaces.
+.I fd
+must be a D-channel file descriptor.
+.I arg
+is ignored.
+.LP
+TE activation will occur without use of the
+.SB ISDN_PH_ACTIVATE_REQ
+ioctl if the device corresponding to the
+TE D-channel is open, \*(lqon\*(rq, and
+the \s-1ISDN\s0 switch is requesting activation.
+.TP
+.SB ISDN_MPH_DEACTIVATE_REQ
+.I fd
+must be a NT D-channel file descriptor.
+.I arg
+is ignored.
+.LP
+This
+.I command
+requests ISDN physical layer de-activation.
+This is not valid for TE interfaces.
+A TE interace may be turned off by
+use of the
+.B ISDN_PARAM_POWER
+command or by
+.BR close (2)
+on the
+associated
+.IR fd .
+.TP
+.SB ISDN_ACTIVATION_STATUS
+.I fd
+is the file descriptor for a D-channel, the management
+device associated with an
+.SM ISDN
+interface, or the management device associated with the controller.
+.I arg
+is a pointer to an
+.B isdn_activation_status_t
+structure.
+Although it is possible for applications to determine the current
+activation state with this ioctl, a D-channel protocol stack should
+instead process messages from the management pseudo channel associated
+with the D-channel.
+.RS
+.nf
+.ft 3
+.ps -1
+.vs -2
+
+typedef struct isdn_activation_status {
+	isdn_interface_t			type;
+	enum isdn_activation_state	activation;
+} isdn_activation_status_t;
+
+typedef enum isdn_activation_state {
+	ISDN_OFF = 0,				/* Interface is powered down */
+	ISDN_UNPLUGGED,			/* Power but no-physical connection */
+	ISDN_DEACTIVATED_REQ		/* Pending Deactivation, NT Only */
+	ISDN_DEACTIVATED,			/* Activation is permitted */
+	ISDN_ACTIVATE_REQ,			/* Attempting to activate */
+	ISDN_ACTIVATED,			/* Interface is activated */
+} isdn_activation_state_t;
+.vs +2
+.ps +1
+.ft 1
+.fi
+.LP
+The
+.B type
+field should be set to
+.SB ISDN_TYPE_SELF\f1.
+The device specific interface type will be returned in the type field.
+.LP
+The
+.B isdn_activation_status_t
+structure contains the interface
+type and the current activation state.
+.B type
+is the interface type and should be set by the caller to
+.BR ISDN_TYPE_SELF .
+.RE
+.TP
+.SB ISDN_STATUS
+.I fd
+is the file descriptor for an
+.SM ISDN
+interface management device.
+.I arg
+is a pointer to a
+.BR "struct isdn_info" .
+.LP
+.RS
+.nf
+.ft 3
+.ps -1
+.vs -2
+typedef struct isdn_info {
+	isdn_interface_t			type;
+	enum isdn_activation_state	activation;
+
+	unsigned int	ph_ai;			/* Physical: Activation Ind */
+	unsigned int	ph_di;			/* Physical: Deactivation Ind */
+	unsigned int	mph_ai;			/* Management: Activation Ind */
+	unsigned int	mph_di;			/* Management: Deactivation Ind */
+	unsigned int	mph_ei1;		/* Management: Error 1 Indication */
+	unsigned int	mph_ei2;		/* Management: Error 2 Indication */
+	unsigned int	mph_ii_c;		/* Management: Info Ind, connection */
+	unsigned int	mph_ii_d;		/* Management: Info Ind, disconn. */
+
+	enum isdn_iostate		iostate;
+	struct isdn_io_stats {
+		unsigned int	packets;		/* Number of packets transferred */
+		unsigned int	octets;		/* Number of octets transferred */
+		unsigned int	errors;		/* Number of errors */
+	}	transmit,
+		receive;
+} isdn_info_t;
+.vs +2
+.ps +1
+.ft 1
+.fi
+.RE
+.TP
+.SB ISDN_SET_PARAM
+.I fd
+is the file descriptor for a management device.
+.I arg
+is a pointer to a
+.BR "struct isdn_param".
+This
+.I command
+allows the setting of various ISDN physical layer
+parameters such as timers. This
+.I command
+uses the same arguments as the
+.SB ISDN_GET_PARAM
+.IR command.
+.br
+.ne 5
+.TP
+.SB ISDN_GET_PARAM
+.I fd
+is the file descriptor for a management device.
+.I arg
+is a pointer to a
+.B struct isdn_param
+This
+.I command
+provides for querying the value of a particular ISDN
+physical layer parameter.
+.LP
+.RS
+.nf
+.ft 3
+.ps -1
+.vs -2
+.\" XXX give default values for timers
+typedef enum {
+	ISDN_PARAM_NONE = 0,
+	ISDN_PARAM_NT_T101,			/* NT Timer, 5-30 s, in milliseconds */
+	ISDN_PARAM_NT_T102,			/* NT Timer, 25-100 ms, in milliseconds */
+	ISDN_PARAM_TE_T103,			/* TE Timer, 5-30 s, in milliseconds */
+	ISDN_PARAM_TE_T104,			/* TE Timer, 500-1000 ms, in milliseconds */
+	ISDN_PARAM_MAINT,			/* Manage the TE Maintenance Channel */
+	ISDN_PARAM_ASMB,			/* Modify Activation State Machine */
+						/* Behavior */
+	ISDN_PARAM_POWER,			/* Take the interface online or offline */
+	ISDN_PARAM_PAUSE,			/* Paused if == 1, else not paused == 0 */
+} isdn_param_tag_t;
+
+enum isdn_param_asmb {
+	ISDN_PARAM_TE_ASMB_CCITT88,	/* 1988 bluebook */
+	ISDN_PARAM_TE_ASMB_CTS2,		/* Conformance Test Suite 2 */
+};
+
+typedef struct isdn_param {
+	isdn_param_tag_t	tag;
+	union {
+		unsigned int		us;	/* micro seconds */
+		unsigned int		ms;	/* Timer value in ms */
+		unsigned int		flag;	/* Boolean */
+		enum isdn_param_asmb	asmb;
+		enum isdn_param_maint	maint;
+		struct {
+			isdn_chan_t	channel;	/* Channel to Pause */
+			int		paused;	/* TRUE or FALSE */
+		} pause;
+		unsigned int	reserved[2];	/* reserved, set to zero */
+	} value;
+} isdn_param_t;
+.vs +2
+.ps +1
+.ft 1
+.fi
+.RE
+.TP
+.SB ISDN_PARAM_POWER
+If an implementation provides power on and off functions, then power
+should be on by default.
+If
+.B flag
+is
+.SB ISDN_PARAM_POWER_OFF
+then a TE interface is forced into state F0, NT interfaces
+are forced into state G0. If
+.B flag
+is
+.SB ISDN_PARAM_POWER_ON
+then a TE interface will immediately transition to state F3
+when the TE D-channel is opened.
+If
+.B flag
+is one, an NT interface will transition to state G1 when the
+NT D-channel is opened.
+.IP
+Implementations that do not provide
+.SB ISDN_POWER
+return failure with
+errno set to ENXIO.
+.IP
+.SB ISDN_POWER
+is different from
+.SB ISDN_PH_ACTIVATE_REQ
+since CCITT specification requires that if
+a BRI-TE interface device has power,
+then it permits activation.
+.br
+.ne 5
+.TP
+.SB ISDN_PARAM_NT_T101
+This parameter accesses the NT timer value T1. The CCITT recommendations
+specify that timer T1 has a value from 5 to 30 seconds. Other standards
+may differ.
+.br
+.ne 4
+.TP
+.SB ISDN_PARAM_NT_T102
+This parameter accesses the NT timer value T2. The CCITT recommendations
+specify that timer T2 has a value from 25 to 100 milliseconds. Other
+standards may differ.
+.br
+.ne 4
+.TP
+.SB ISDN_PARAM_TE_T103
+This parameter accesses the TE timer value T3. The CCITT recommendations
+specify that timer T3 has a value from 5 to 30 seconds. Other standards
+may differ.
+.br
+.ne 4
+.TP
+.SB ISDN_PARAM_TE_T104
+This parameter accesses the TE timer value T4. The CTS2
+specifies that timer T4 is either not used or has a value from
+500 to 1000 milliseconds. Other standards may differ. CTS2 requires
+that timer T309 be implemented if T4 is not available.
+.TP
+.SB ISDN_PARAM_MAINT
+This parameter sets the multi-framing mode of a BRI-TE interface.
+For normal operation this parameter should be set to
+.SB ISDN_PARAM_MAINT_ECHO\f1.
+Other uses of this parameter are dependent on the definition and use
+of the BRI interface S and Q channels.
+.TP
+.SB ISDN_PARAM_ASMB
+There are a few differences in the BRI-TE interface activation state
+machine standards. This parameter allows the selection of the
+appropriate standard.  At this time, only
+.SB ISDN_PARAM_TE_ASMB_CCITT88
+and
+.SB ISDN_PARAM_TE_ASMB_CTS2
+are available.
+.TP
+.SB ISDN_PARAM_PAUSE
+This parameter allows a management device to pause the IO on a
+B-channel.
+.B pause.channel
+is set to indicate which channel is to be paused or un-paused.
+.B pause.paused
+is set to zero to un-pause and one to pause.
+.I fd
+is associated with an
+.SM ISDN
+interface management device.
+.I arg
+is a pointer to a
+.BR "struct isdn_param" .
+.TP
+.SB ISDN_SET_LOOPBACK
+.I fd
+is the file descriptor for an
+.SM ISDN
+interface's management device.
+.I arg
+is a pointer to an
+.B isdn_loopback_request_t
+structure.
+.LP
+.RS
+.nf
+.ft 3
+.ps -1
+.vs -2
+typedef enum {
+	ISDN_LOOPBACK_LOCAL,
+	ISDN_LOOPBACK_REMOTE,
+} isdn_loopback_type_t;
+
+.br
+.ne 10
+typedef enum {
+	ISDN_LOOPBACK_B1 =		0x1,
+	ISDN_LOOPBACK_B2 =		0x2,
+	ISDN_LOOPBACK_D =		0x4,
+	ISDN_LOOPBACK_E_ZERO =	0x8,
+	ISDN_LOOPBACK_S =		0x10,
+	ISDN_LOOPBACK_Q =		0x20,
+} isdn_loopback_chan_t;
+
+typedef struct isdn_loopback_request {
+	isdn_loopback_type_t	type;
+	int			channels;
+} isdn_loopback_request_t;
+.vs +2
+.ps +1
+.ft 1
+.fi
+.\" XXX .RE
+.LP
+An application can receive D-channel data during D-Channel loopback
+but cannot transmit data.
+The field type is the bitwise OR of at least one of the following
+values:
+.LP
+.RS
+.nf
+.ps -1
+.vs -2
+.ft 3
+	ISDN_LOOPBACK_B1		(0x1)	/* loopback on B1-channel */
+	ISDN_LOOPBACK_B2		(0x2)	/* loopback on B2-channel */
+	ISDN_LOOPBACK_D		(0x4)	/* loopback on D-channel */
+	ISDN_LOOPBACK_E_ZERO	(0x8)	/* force E-channel to Zero if */
+						/* fd is for NT interface */
+	ISDN_LOOPBACK_S		(0x10)	/* loopback on S-channel */
+	ISDN_LOOPBACK_Q		(0x20)	/* loopback on Q-channel */
+.ft 1
+.vs +2
+.ps +1
+.fi
+.RE
+.TP
+.SB ISDN_RESET_LOOPBACK
+.I arg
+is a pointer to an
+.B isdn_loopback_request_t
+structure.
+.B ISDN_RESET_LOOPBACK
+turns off the selected loopback modes.
+.SS ISDN data format
+.LP
+The
+.B isdn_format_t
+type is meant to be a complete description of
+the various data modes and rates available on an ISDN interface.
+Several macros are available for setting the format fields.
+The
+.B isdn_format_t
+structure is shown below:
+.LP
+.RS
+.nf
+.ft 3
+.ps -1
+.vs -2
+/* ISDN channel data format */
+
+typedef enum {
+	ISDN_MODE_NOTSPEC,			/* Not specified */
+	ISDN_MODE_HDLC,				/* HDLC framing and error */
+							/* checking */
+	ISDN_MODE_TRANSPARENT			/* Transparent mode */
+} isdn_mode_t;
+
+/* Audio encoding types (from audioio.h) */
+#define AUDIO_ENCODING_NONE	(0)		/* no encoding*/
+#define AUDIO_ENCODING_ULAW	(1)		/* mu-law */
+#define AUDIO_ENCODING_ALAW	(2)		/* A-law */
+#define AUDIO_ENCODING_LINEAR	(3)		/* Linear PCM */
+
+.br
+.ne 10
+typedef struct isdn_format {
+	isdn_mode_t	mode;
+	unsigned int	sample_rate;			/* sample frames/sec*/
+	unsigned int	channels;			/* # interleaved chans */
+	unsigned int	precision;			/* bits per sample */
+	unsigned int	encoding;			/* data encoding */
+} isdn_format_t;
+
+/*
+ * These macros set the fields pointed
+ * to by the macro argument (isdn_format_t*)fp in preparation
+ * for the ISDN_SET_FORMAT ioctl.
+ */
+ISDN_SET_FORMAT_BRI_D(fp)				/* BRI D-channel */
+ISDN_SET_FORMAT_PRI_D(fp)				/* PRI D-channel */
+ISDN_SET_FORMAT_HDLC_B64(fp)			/* BRI B-ch @ 56kbps */
+ISDN_SET_FORMAT_HDLC_B56(fp)			/* BRI B-ch @ 64kbps */
+ISDN_SET_FORMAT_VOICE_ULAW(fp)
+ISDN_SET_FORMAT_VOICE_ALAW(fp)
+ISDN_SET_FORMAT_BRI_H(fp)				/* BRI H-channel */
+.vs +2
+.ps +1
+.ft 1
+.fi
+.RE
+.SS ISDN Datapath Types
+.LP
+Every STREAMS stream that carries data to or from the ISDN serial
+interfaces is classified as a channel-stream datapath.
+A possible ISDN channel-stream datapath device
+name for a TE could be
+.BR /dev/isdn/0/te/b1 .
+.LP
+On some hardware implementations, it is possible to route the data
+from hardware channel to hardware channel completely within the chip or
+controller. This is classified as a channel-channel datapath.
+There does not need to be any open file descriptor for either
+channel in this configuration.
+Only when data enters the host and utilizes a STREAMS stream
+is this classified as an ISDN channel-stream datapath.
+.SS ISDN Management Stream
+.LP
+A management stream is a STREAMS stream that exists solely for control
+purposes and is not intended to carry data to or from the ISDN serial
+interfaces. A possible management device name for a TE could be
+.BR /dev/isdn/0/te/mgt .
+.SH Channel Management IOCTLS
+The following ioctls describe operations on individual channels and
+the connection of multiple channels.
+.TP
+.SB ISDN_SET_FORMAT
+.I fd
+is a data channel, the management pseudo-channel associated with the
+data channel, or the management channel associated with the
+data channel's interface or controller.
+.I arg
+is a pointer to a
+.BR "struct isdn_format_req" .
+The
+.SB ISDN_SET_FORMAT
+ioctl sets the format of an ISDN channel-stream datapath.
+It may be issued on both an open ISDN channel-stream datapath Stream
+or an ISDN Management Stream. Note that an
+.BR open (2)
+call for a channel-stream
+datapath will fail if an
+.B ISDN_SET_FORMAT
+has never been issued after
+a reset, as the mode for all channel-stream datapaths is initially
+biased to
+.SB ISDN_MODE_NOTSPEC\f1.
+.I arg
+is an ISDN format type pointer
+.RB ( isdn_format_req_t *).
+.LP
+.RS
+.nf
+.ft 3
+.ps -1
+.vs -2
+typedef struct isdn_format_req {
+	isdn_chan_t	channel;
+	isdn_format_t	format;			/* data format */
+	int		reserved[4];		/* future use - must be 0 */
+} isdn_format_req_t;
+.vs +2
+.ps +1
+.ft 1
+.fi
+.\" XXX .RE
+.LP
+If there is not an open channel-stream datapath for a requested
+channel, the default format of that channel will be set for a subsequent
+.BR open (2).
+.LP
+To modify the format of an open STREAM, the driver will disconnect the
+hardware channel, flush the internal hardware queues, set
+the new default configuration, and finally reconnect the data path
+using the newly specified format. Upon taking effect, all state
+information will be reset to initial conditions, as if a channel
+was just opened. It is suggested that the user flush the interface
+as well as consult the hardware specific documentation to insure
+data integrity.
+.LP
+If a user desires to connect more than one B channel,
+such as an H-channel, the B-channel with the smallest offset should
+be specified, then the precision should be specified multiples of 8.
+For an H-channel the precision value would be 16. The user should
+subsequently open the base B-channel. If any of the sequential
+B-channels are busy the open will fail, otherwise all of the
+B-channels that are to be used in conjunction will be marked as busy.
+.LP
+The returned failure codes and their descriptions are listed below:
+.LP
+.\" XXX .RS
+.nf
+.ft 3
+.ps -1
+.vs -2
+EPERM			/* No permission for intented operation */
+EINVAL		/* Invalid format request */
+EIO			/* Set format attempt failed. */
+.vs +2
+.ps +1
+.ft 1
+.fi
+.RE
+.TP
+.SB ISDN_SET_CHANNEL
+The
+.SB ISDN_SET_CHANNEL
+ioctl sets up a data connection within an ISDN controller. The
+.SB ISDN_SET_CHANNEL
+.B ioctl
+can only be issued from an ISDN management stream to establish or
+modify channel-channel datapaths. The ioctl parameter
+.I arg
+is a pointer to an ISDN connection request
+.RB ( isdn_conn_req_t *).
+Once a data path is established, data flow is started as soon as the
+path endpoints become active.
+Upon taking effect, all
+state information is reset to initial conditions, as if a channel was
+just opened.
+.LP
+The
+.B isdn_conn_req_t
+structure is shown below. The five fields
+include the receive and transmit ISDN channels, the number of
+directions of the data path, as well as the data format. The
+reserved field must always be set to zero.
+.LP
+.RS
+.nf
+.ft 3
+.ps -1
+.vs -2
+.br
+.ne 10
+/* Number of directions for data flow */
+typedef enum {
+	ISDN_PATH_NOCHANGE = 0,		/* Invalid value */
+	ISDN_PATH_DISCONNECT,		/* Disconnect data path */
+	ISDN_PATH_ONEWAY,			/* One way data path */
+	ISDN_PATH_TWOWAY,			/* Bi-directional data path */
+} isdn_path_t;
+
+
+.br
+.ne 10
+typedef struct isdn_conn_req {
+	isdn_chan_t	from;
+	isdn_chan_t	to;
+	isdn_path_t	dir;			/* uni/bi-directional or disconnect */
+	isdn_format_t	format;			/* data format */
+	int		reserved[4];		/* future use - must be 0 */
+} isdn_conn_req_t;
+.vs +2
+.ps +1
+.ft 1
+.fi
+.\" XXX .RE
+.LP
+To specify a read-only, write-only, or read-write path,
+or to disconnect a path, the
+.B dir
+field should be set to
+.BR ISDN_PATH_ONEWAY ,
+.BR ISDN_PATH_TWOWAY ,
+and
+.B ISDN_PATH_DISCONNECT
+respectively. To modify the format of a
+channel-channel datapath, a user must disconnect the channel and
+then reconnect with the desired format.
+.LP
+The returned failure codes and their descriptions are listed below:
+.LP
+.\" XXX .RS
+.nf
+.ft 3
+.ps -1
+.vs -2
+EPERM		/* No permission for intented operation */
+EBUSY		/* Connection in use */
+EINVAL	/* Invalid connection request */
+EIO		/* Connection attempt failed. */
+.vs +2
+.ps +1
+.ft 1
+.fi
+.RE
+.TP
+.SB ISDN_GET_FORMAT
+The
+.B ISDN_GET_FORMAT
+ioctl gets the ISDN data format of the channel-stream
+datapath described by
+.IR fd .
+.I arg
+is an ISDN data format type pointer
+.RB ( isdn_format_t *).
+.B ISDN_GET_FORMAT
+is not valid on a management STREAM.
+.br
+.ne 4
+.TP
+.SB ISDN_GETCONFIG
+The
+.B ISDN_GETCONFIG
+ioctl is used to get the current connection status
+of all ISDN channels associated with a particular management STREAM.
+.B ISDN_GETCONFIG
+also retrieves a hardware identifier and the generic interface type.
+.I arg
+is an ISDN connection table pointer
+.RB ( isdn_conn_tab_t *).
+The
+.B isdn_conn_tab_t
+structure is shown below:
+.\" XXX .RS
+.nf
+.ft 3
+.ps -1
+.vs -2
+typedef enum {
+	ISDN_TYPE_UNKNOWN = -1,		/* Not known or applicable */
+	ISDN_TYPE_SELF = 0,			/*
+						 * For queries, application may
+						 * put this value into "type" to
+						 * query the state of the file
+						 * descriptor used in an ioctl.
+						 */
+	ISDN_TYPE_OTHER,			/* Not an ISDN interface */
+	ISDN_TYPE_TE,
+	ISDN_TYPE_NT,
+	ISDN_TYPE_PRI,
+} isdn_interface_t;
+
+.br
+.ne 10
+typedef struct isdn_conn_tab {
+	char		name[ISDN_ID_SIZE];	/* identification string */
+	isdn_interface_t	type;
+	int		maxpaths;		/* size in entries of app's array */
+	int		npaths;			/*
+						 * number of valid entries
+						 * returned by driver
+						 */
+	isdn_conn_req_t *paths;			/* connection table in app's memory */
+} isdn_conn_tab_t;
+.vs +2
+.ps +1
+.ft 1
+.fi
+.\" XXX .RE
+.LP
+The table contains a string which is the interface's unique
+identification string.
+The second element of this table contains the ISDN transmit and
+receive connections and configuration for all possible data paths
+for each type of ISDN controller hardware. Entries that are not
+connected will have a value of
+.B ISDN_NO_CHAN
+in the
+.B from
+and
+.B to
+fields.
+The number of entries will always be
+.BR ISDN_MAX_CHANS ,
+and can be referenced in the hardware specific
+implementation documentation.  A
+.B isdn_conn_tab_t
+structure is allocated on a per controller basis.
+.TP
+.SB ISDN_RESET_CONNECTIONS
+.I fd
+is the descriptor for the controller.
+.I arg
+is ignored.
+The
+.B ISDN_RESET
+ioctl resets all ISDN connections back to initial conditions.
+It reinitializes the connection table with default values and resets
+all connections. An
+.B M_ERROR
+message will be sent upstream on all existing open
+.SM ISDN
+Data Streams, thus preventing any further operations other than
+.BR close (2)
+on those STREAMS streams.
+This ioctl will never fail and should be used with care.
+.br
+.ne 6
+.SH SEE ALSO
+.BR ioctl (2),
+.BR poll (2),
+.BR read (2),
+.BR write (2),
+.BR audioio (7),
+.BR dbri (7),
+.\".BR filio (7),
+.BR streamio (7)
+.LP
+.BR "\(lqISDN, An Introduction\(rq" ", by William Stallings, Macmillian
+Publishing Company, ISBN 0-02-415471-7"

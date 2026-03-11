@@ -1,0 +1,191 @@
+.\" @(#)xgl_multipolyline.3 2.14 92/10/22 SMI;
+.so man3/xgl.macs
+.TH xgl_multipolyline 3 "7 December 1992" "XGL Release 3.0" "XGL Graphics Library"
+.SH NAME
+xgl_multipolyline \- draws a list of unconnected polylines
+.SH SYNOPSIS
+.nr F1 \w'Xgl_usgn32     'u
+.nr F2 \w'*bounding_box,     'u
+.ta .25i +\n(F1u +\n(F2u
+.B "#include\ <xgl/xgl.h>"
+.LP
+.nf
+.IP \fBvoid\fP 5
+.B xgl_multipolyline (
+.B	Xgl_ctx	ctx,
+.B	Xgl_bbox	*bounding_box,
+.B	Xgl_usgn32	num_pt_lists,
+.B	Xgl_pt_list	pl[] );
+.fi
+.SH DESCRIPTION
+.\" indexing
+.IX xgl_multipolyline
+.IX Operator xgl_multipolyline
+.\" also index on other Primary index terms
+.IX Line xgl_multipolyline
+.IX Primitive xgl_multipolyline
+.SS Purpose
+.LP
+This operator draws a list of unconnected polylines according
+to the graphics state described in the Context \fIctx\fP.
+A polyline is defined by a list of \fIn\fP vertices
+\fIv(0)\fP, \fIv(1)\fP, \fI...\fP,
+.br
+\fIv(n-1)\fP.
+The vertices form a series of connected line segments
+where a line segment is defined by vertex \fIv(i)\fP and
+\fIv(i+1)\fP, for \fIi = 0 to (n-1)\fP.
+.LP
+.SS Attributes
+The line segments are drawn in the style defined by the attribute
+.BR \s-2XGL_\%CTX_\%LINE_\%STYLE (3)\s0 .
+.BR \s-2XGL_\%CTX_\%LINE_\%PATTERN (3)\s0
+is the attribute used to specify a pattern,
+if the line style needs one.
+The width of a line is controlled by
+.BR \s-2XGL_\%CTX_\%LINE_\%WIDTH_\%SCALE_\%FACTOR (3)\s0 .
+The scale factor is multiplied by the nominal line width
+(which is 1 pixel) to arrive at the width of a line
+segment in device coordinates (\s-1DC\s0).
+.LP
+The appearance of the end of a polyline is controlled by
+.BR \s-2XGL_\%CTX_\%LINE_\%CAP (3)\s0 .
+The attributes
+.BR \s-2XGL_\%CTX_\%LINE_\%JOIN (3)\s0
+and 
+.BR \s-2XGL_\%CTX_\%LINE_\%MITER_\%LIMIT (3)\s0
+control the appearance of the joint between 
+line segments within a polyline.
+.LP
+.BR \s-2XGL_\%CTX_\%LINE_\%COLOR (3)\s0
+controls the color of the polyline, and 
+.BR \s-2XGL_\%CTX_\%LINE_\%ALT_\%COLOR (3)\s0
+specifies the color used in some patterned lines. 
+If color information is supplied at each vertex of the polyline,
+however, the line segment from vertex \fIv(i)\fP to \fIv(i+1)\fP
+for \fIi = 0\fP to \fI(n-1)\fP is drawn in the color of vertex
+\fIv(i+1)\fP.
+For \s-13D\s0 polylines, the attribute
+.BR \s-2XGL_\%3D_\%CTX_\%LINE_\%COLOR_\%INTERP (3)\s0
+controls whether the vertex colors are interpolated.
+If the polyline has the vertex colors and
+\s-2XGL_\%3D_\%CTX_\%LINE_\%COLOR_\%INTERP\s0
+is \s-2FALSE\s0, the line segments are drawn in
+constant colors as described above.
+If \s-2XGL_\%3D_\%CTX_\%LINE_\%COLOR_\%INTERP\s0
+is \s-2TRUE\s0, the color is interpolated from vertex
+\fIv(i)\fP to \fIv(i+1)\fP.
+.LP
+Other attributes that affect the appearance of this primitive are:
+.in +.25i
+.nf
+.BR \s-2XGL_\%CTX_\%PLANE_\%MASK (3)\s0
+.BR \s-2XGL_\%CTX_\%ROP (3)\s0
+.BR \s-2XGL_\%3D_\%CTX_\%DEPTH_\%CUE_\%MODE (3)\s0
+.BR \s-2XGL_\%3D_\%CTX_\%DEPTH_\%CUE_\%COLOR (3)\s0
+.fi
+.in -.25i
+.SS Parameters
+.IP \fIctx\fP
+The \s-1XGL 2D\s0 or \s-13D\s0 Context containing the graphics
+state used when processing
+.BR xgl_\%multipolyline (3) .
+.IP \fIbounding_box\fP
+A pointer to a bounding box structure that defines a bounding
+box for \fIall\fP the points in each polyline.
+Put another way, this is the bounding box of
+all the individual bounding boxes for each polyline.
+A bounding box can be used by \s-1XGL\s0 to optimize the
+clipping operations when rendering the primitive.
+For more information about bounding box usage in
+\s-1XGL\s0, see
+.BR \s-2XGL_\%CTX_\%THRESHOLD (3)\s0 .
+If the application does not want to provide bounding box
+information, \fIbounding_box\fP must be \s-2NULL\s0.
+If the bounding box is given, it is the application's
+responsibility to ensure that it is correct.
+.IP
+In releases of \s-1XGL\s0 before 3.0, if an application provided a bounding
+box, then \fIbbox\fP was a pointer to a structure of type Xgl_bbox.
+\s-1XGL\s0 3.0 still supports this approach for backward compatibility, but
+applications now can store bounding box information in any of six new
+structures, which are similar to Xgl_bbox:
+.sp .5   
+.RS 15
+.nf  
+Xgl_bbox_i2d
+Xgl_bbox_f2d
+Xgl_bbox_f3d
+Xgl_bbox_status
+Xgl_bbox_d2d
+Xgl_bbox_d3d
+.fi
+.RE
+.IP
+In place of a structure of type Xgl_bbox, an application can use one of
+the above structures.  For example, if an application uses a variable
+called bbox_f2d of type Xgl_bbox_f2d, it needs to cast the pointer
+to this structure using (Xgl_bbox *) (&bbox_f2d) before passing the
+information to \s-1XGL\s0.
+.IP \fInum_pt_lists\fP
+The number of point lists passed to
+.BR xgl_\%multipolyline (3) .
+The \fIpl\fP element is the first element of an array of
+\fIXgl_pt_list\fP structures. 
+\fInum_pt_lists\fP is the size of the array.
+.IP \fIpl[i]\fP
+An \fIXgl_pt_list\fP structure, which is defined as:
+.so man3/xgl_pt_list.so
+.LP
+For a complete description of the possible data structures,
+see
+.BR xgl_\%pt_\%list (3)
+and
+.BR xgl_\%struct (3) .
+.LP
+If normals are specified as part of the point list,
+.BR xgl_\%multipolyline (3)
+ignores this
+information. 
+.LP
+If points with \fIflag\fP information are used,
+a bit within the flag word at each point determines if specific
+line segments within the polyline 
+are drawn (1 means draw it).
+The bit can be manipulated using macros defined
+in the header file \fIxgl.h\fP.
+\s-2XGL_\%DRAW_\%EDGE\s0
+corresponds with the flag bit (0x1 in the flag word).
+The macro \s-2XGL_\%SET_\%EDGE_\%FLAG(PT)\s0
+can be used to set the flag when given a pointer
+to a point containing flag information.
+Likewise, a macro is available to clear the flag bit.
+For more information, see the include file \fIxgl.h\fP.
+The line segment draw flag is interpreted as follows:
+.LP
+The line segment from \fIv(i)\fP to \fIv(i+1)\fP
+is drawn if the
+\s-2XGL_\%DRAW_\%EDGE\s0 bit (0x1)
+of the flag \fIv(i+1)\fP is set to 1,
+for \fIi = 0 to n-1\fP.
+The other bits of the flag word are reserved for \s-1XGL\s0
+use and future extensions.
+.LP
+.SH "RETURN VALUE"
+.LP 
+Nothing is returned.
+.SH "SEE ALSO"
+.nf
+.BR xgl_\%object_\%get (3)
+.BR xgl_\%object_\%set (3)
+.fi
+.LP
+.so man3/xgl_att_general.so
+.so man3/xgl_att_general_3d.so
+.so man3/xgl_att_line.so
+.so man3/xgl_att_line_3d.so
+.BR \s-2XGL_\%CTX_\%THRESHOLD (3)\s0
+.SH NOTES
+.LP
+All the vertices, in all of the polylines, 
+must be of the same point type.

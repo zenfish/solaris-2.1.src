@@ -1,0 +1,517 @@
+.\" @(#)fmtmsg.3c 1.26 92/05/21 SMI; from SVr4
+.\" Copyright 1989 AT&T
+.nr X
+.TH fmtmsg 3C "13 Jul 1990"
+.SH NAME
+fmtmsg \- display a message on stderr or system console
+.SH SYNOPSIS
+.LP
+.B
+#include <fmtmsg.h>
+.LP
+.BI "int fmtmsg(long " "classification" ,
+.BI "const  char *" "label" ,
+.if n .ti +5n
+.BI "int " "severity" ,
+.BI "const char *" "text" ,
+.if t .ti +5n
+.BI "const char *" "action" ,
+.if n .ti +5n
+.BI "const char *" "tag" );
+.SH DESCRIPTION
+.IX "fmtmsg" "" "\fLfmtmsg\fP \(em display a message on stderr or system console"
+.IX "messages" "display a message on stderr or system console" "" "display a message on stderr or system console \(em \fLfmtmsg\fP"
+.IX "applications" "display a message on stderr or system console" "" "display a message on stderr or system console \(em \fLfmtmsg\fP"
+Based on a message's classification component,
+.B fmtmsg(\|)
+writes a formatted message
+to \f4stderr\f1, to the console, or to both.
+.PP
+.B fmtmsg(\|)
+can be used instead of the traditional
+.B printf(\|)
+interface to display messages to \f4stderr\fP.
+.BR fmtmsg(\|) ,
+in conjunction with
+.BR gettxt(\|) ,
+provides a simple interface for producing language-independent
+applications.
+.PP
+A formatted message consists of up to five standard
+components as defined below.
+The component,
+.IR classification ,
+is not part of the standard message displayed to the user,
+but rather defines the source of the message and directs the
+display of the formatted message.
+.TP 6
+.I classification
+Contains identifiers
+from the following groups of major classifications and
+subclassifications.
+Any one identifier from a subclass may be used in combination
+by ORing the values together
+with a single identifier from a different subclass.
+Two or more identifiers from
+the same subclass should not be used together,
+with the exception of identifiers from
+the display subclass.
+(Both display subclass identifiers
+may be used so
+that messages can be displayed to both \f4stderr\f1
+and the system console).
+.IP "" 9
+``Major classifications''
+identify the source of the condition.
+Identifiers are:
+.SB MM_HARD
+(hardware),
+.SB MM_SOFT
+(software),
+and
+.SB MM_FIRM
+(firmware).
+.IP
+``Message source subclassifications''
+identify the type of software in which the problem is spotted.
+Identifiers are:
+.SB MM_APPL
+(application),
+.SB MM_UTIL
+(utility),
+and
+.SB MM_OPSYS
+(operating system).
+.IP
+``Display subclassifications''
+indicate where the message is to be displayed.
+Identifiers are:
+.SB MM_PRINT
+to display the message on the standard error stream,
+.SB MM_CONSOLE
+to display the message on the system console.
+Neither, either, or both identifiers may be used.
+.IP
+``Status subclassifications''
+indicate whether the application will recover from the
+condition.
+Identifiers are:
+.SB MM_RECOVER
+(recoverable) and
+.SB MM_NRECOV
+(non-recoverable).
+.IP
+An additional identifier,
+.BR \s-1MM_NULLMC\s+1 ,
+indicates that no classification component is supplied for the message.
+.TP 6
+.I label
+Identifies the source of the message.
+The format of this component is two fields separated by a colon.
+The first field is up to 10 characters long;
+the second is up to
+14 characters.
+Suggested usage is that
+.I label
+identifies the package in which the application resides
+as well as the program or application name.
+For example, the
+.I label
+.B \s-1UX\s+1:cat
+indicates the
+.SM UNIX
+System V package and the
+.B cat
+application.
+.TP 6
+.I severity
+Indicates the seriousness of the condition.
+Identifiers for the
+standard levels of
+.I severity
+are:
+.IP "" 9
+.SB MM_HALT
+indicates that the application has
+encountered a severe fault and is halting.
+Produces the print string
+.BR \s-1HALT\s+1 .
+.IP
+.SB MM_ERROR
+indicates that the application has detected a fault.
+Produces the print string
+.BR \s-1ERROR\s+1 .
+.IP
+.SB MM_WARNING
+indicates a condition out of the ordinary
+that might be a problem and should be watched.
+Produces the print string
+.BR \s-1WARNING\s+1 .
+.IP
+.SB MM_INFO
+provides information about a condition that is not in error.
+Produces the print string
+.BR \s-1INFO\s+1 .
+.IP
+.SB MM_NOSEV
+indicates that no severity level is supplied for the message.
+.PP
+.RS 6
+Other severity levels may be added
+by using the
+.B addseverity(\|)
+routine.
+.RE
+.TP 6
+.I text
+Describes the condition that produced the message.
+The
+.I text
+string is not limited to a specific size.
+.TP 6
+.I action
+Describes the first step to be taken in the
+error recovery process.
+.B fmtmsg(\|)
+precedes each action string with the prefix:
+.BR \s-1TO FIX\s+1 :.
+The
+.I action
+string is not limited to a specific size.
+.TP 6
+.I tag
+An identifier which references on-line documentation
+for the message.
+Suggested usage is that
+.I tag
+includes the
+.I label
+and a unique identifying number.
+A sample
+.I tag
+is
+.BR \s-1UX\s+1:cat:146 .
+.SS Environment Variables
+There are two environment variables that control the
+behavior of
+.BR fmtmsg(\|) :
+.SB MSGVERB
+and
+.BR \s-1SEV_LEVEL\s+1 .
+.P
+.SB MSGVERB
+tells
+.B fmtmsg(\|)
+which message components it is to select when writing messages
+to \f4stderr\f1.
+The value of
+.SB MSGVERB
+is a colon-separated list of optional keywords.
+.SB MSGVERB
+can be set as follows:
+.P
+.RS
+.nf
+.sp
+\f4MSGVERB=\f1[\f2keyword\f1[\f4:\f2keyword\f1[\f4:\f1\|.\|.\|.]]]
+\f4export MSGVERB\f1
+.sp
+.fi
+.RE
+.P
+Valid
+.I keywords
+are:
+.BR label ,
+.BR severity ,
+.BR text ,
+.BR action ,
+and
+.BR tag .
+If
+.SB MSGVERB
+contains a keyword for a component and the
+component's value is not the component's null value,
+.B fmtmsg(\|)
+includes that component in the message when
+writing the message to \f4stderr\f1.
+If
+.SB MSGVERB
+does not include a keyword for a message component, that
+component is not included in the display of the message.
+The keywords may appear in any order.
+If
+.SB MSGVERB
+is not defined, if its value is the null-string, if
+its value is not of the correct format, or if it contains
+keywords other than the valid ones listed above,
+.B fmtmsg(\|)
+selects all components.
+.br
+.ne 5
+.PP
+The first time
+.B fmtmsg(\|)
+is called, it
+examines the
+.SB MSGVERB
+environment variable to see which message components it is to select
+when generating a message to write to the standard error stream, \f4stderr\f1.
+The values accepted on the initial call are saved for future calls.
+.PP
+.SB MSGVERB
+affects only which components are selected
+for display to the standard error stream.
+All message components are included in console messages.
+.PP
+.SB SEV_LEVEL
+defines severity levels and associates
+print strings with them for use by
+.BR fmtmsg(\|) .
+The standard severity levels shown below cannot be modified.
+Additional severity levels can also be defined, redefined, and removed
+using
+.B addseverity(\|)
+(see
+.BR addseverity (3C)).
+If the same severity level is defined by both
+.SB SEV_LEVEL
+and
+.BR addseverity(\|) ,
+the definition by
+.B addseverity(\|)
+is controlling.
+.PP
+.RS
+.PD 0
+.TP 4
+0
+(no severity is used)
+.TP
+1
+.SB HALT
+.TP
+2
+.SB ERROR
+.TP
+3
+.SB WARNING
+.TP
+4
+.SB INFO
+.RE
+.PD
+.PP
+.SB SEV_LEVEL
+can be set as follows:
+.PP
+.RS
+.nf
+\f4SEV_LEVEL=\f1[\f2description\f1[\f4:\f2description\f1[\f4:\f1\|.\|.\|.]]]
+\f4export SEV_LEVEL\f1
+.fi
+.RE
+.P
+.I description
+is a comma-separated list containing three fields: 
+.P
+.RS
+\f2description\f4=\f2severity_keyword\f4,\f2level\f4,\f2printstring\f1
+.RE
+.P
+.I severity_keyword
+is a character string that is used as the keyword
+on the \f4\-s \f2severity\f1 option to the \f4fmtmsg\fP
+command.
+(This field is not used by the
+.B fmtmsg(\|)
+function.)
+.P
+.I level
+is a character string that evaluates to a positive integer
+(other than 0, 1, 2, 3, or 4, which are reserved
+for the standard severity levels).
+If the keyword \f2severity_keyword\f1 is used,
+\f2level\f1 is the severity value passed on to the
+.B fmtmsg(\|)
+function.
+.P
+.I printstring
+is the character string used by
+.B fmtmsg(\|)
+in the standard message format whenever the severity value
+\f2level\f1 is used.
+.PP
+If a \f2description\f1 in
+the colon list is not a three-field comma list, or, if the
+second field of a comma list does not evaluate to a
+positive integer, that \f2description\f1 in the colon list is ignored.
+.PP
+The first time
+.B fmtmsg(\|)
+is called, it examines the
+.SB SEV_LEVEL
+environment variable, if defined, to see whether the
+environment expands the levels of severity beyond the
+five standard levels and those defined using
+.BR addseverity(\|) .
+The values accepted on the initial call
+are saved for future calls.
+.br
+.ne 8
+.SS Use in Applications
+One or more message components may be systematically
+omitted from messages generated by
+an application by using the null value
+of the argument for that component.
+.PP
+The table below indicates the null values and identifiers
+for
+.B fmtmsg(\|)
+arguments.
+.sp
+.\" === troff version of table ============
+.if n .ig IG
+.ps -1
+.vs -1
+.TS
+box, center ;
+c c c c
+lI lfB lfB lfB .
+Argument	Type	Null-Value	Identifier
+_
+label	char*	(char*) NULL	MM_NULLLBL
+severity	int	0	MM_NULLSEV
+class	long	0L	MM_NULLMC
+text	char*	(char*) NULL	MM_NULLTXT
+action	char*	(char*) NULL	MM_NULLACT
+tag	char*	(char*) NULL	MM_NULLTAG
+.TE
+.br
+.ps +1
+.vs +1
+.DT
+.IG
+.\" === end troff version ======
+.\" ====nroff version ==========
+.if t .ig IG
+.cs R 20
+.RS 1i
+.nf
+.ta 11n +8n +15n
+
+Argument	Type	Null-Value	Identifier
+
+label	char*	(char*) NULL	MM_NULLLBL
+severity	int	0	MM_NULLSEV
+class	long	0L	MM_NULLMC
+text	char*	(char*) NULL	MM_NULLTXT
+action	char*	(char*) NULL	MM_NULLACT
+tag	char*	(char*) NULL	MM_NULLTAG
+
+.cs R
+.fi
+.RE
+.DT
+.IG
+.\" === end nroff version ======
+.PP
+Another means of systematically omitting
+a component is by omitting
+the component keyword(s) when defining
+the
+.SB MSGVERB
+environment variable
+(see the ``Environment Variables'' section).
+.SH "RETURN VALUES"
+The exit codes for
+.B fmtmsg(\|)
+are the following:
+.TP 15
+.SB MM_OK
+The function succeeded.
+.TP
+.SB MM_NOTOK
+The function failed completely.
+.TP
+.SB MM_NOMSG
+The function was unable to generate a message on the standard
+error stream, but otherwise succeeded.
+.TP
+.SB MM_NOCON
+The function was unable to generate a console message, but otherwise succeeded.
+.SH EXAMPLES
+Example 1:
+.PP
+The following example of
+.BR fmtmsg(\|) :
+.PP
+.RS
+\f4fmtmsg(MM_PRINT, "UX:cat", MM_ERROR,
+"invalid syntax",
+"refer to manual", "UX:cat:001")\fP
+.RE
+.PP
+produces a complete message in the standard message format:
+.PP
+.RS
+\f4UX:cat: ERROR: invalid syntax
+.br
+	TO FIX: refer to manual   UX:cat:001\fP
+.RE
+.PP
+Example 2:
+.PP
+When the environment variable
+.SB MSGVERB
+is set as follows:
+.PP
+.RS
+\f4MSGVERB=severity:text:action\fP
+.RE
+.PP
+and the Example 1 is used,
+.B fmtmsg(\|)
+produces:
+.PP
+.RS
+\f4ERROR: invalid syntax
+.br
+TO FIX: refer to manual\fP
+.RE
+.br
+.ne 8
+.PP
+Example 3:
+.PP
+When the environment variable
+.SB SEV_LEVEL
+is set as follows:
+.PP
+.RS
+\f4SEV_LEVEL=note,5,NOTE\fP
+.RE
+.PP
+the following call to
+.BR fmtmsg(\|) :
+.PP
+.RS
+\f4fmtmsg(MM_UTIL | MM_PRINT, "UX:cat", 5,
+"invalid syntax",
+"refer to manual", "UX:cat:001")\fP
+.RE
+.sp .5
+produces:
+.PP
+.RS
+\f4UX:cat: NOTE: invalid syntax
+.br
+	TO FIX: refer to manual   UX:cat:001\fP
+.RE
+.br
+.ne 20
+.SH SEE ALSO
+.BR fmtmsg (1),
+.BR addseverity (3C),
+.BR gettxt (3C),
+.BR printf (3S)

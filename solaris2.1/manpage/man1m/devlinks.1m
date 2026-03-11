@@ -1,0 +1,340 @@
+.\" @(#)devlinks.1m 1.12 92/09/18 SMI; new for 5.0
+.\" Copyright 1991 SMI
+.TH devlinks 1M "14 Sep 1992"
+.SH NAME
+devlinks \- adds /dev entries for miscellaneous devices and pseudo-devices
+.SH SYNOPSIS
+.B /usr/sbin/devlinks
+[
+.B \-d
+] [
+.BI \-r " rootdir
+] [
+.BI \-t " table-file"
+]
+.SH AVAILABILITY
+.LP
+SUNWcsu
+.SH DESCRIPTION
+.IX "devices" "adds /dev entries for miscellaneous devices and pseudo-devices" "" "adds /dev entries for miscellaneous devices and pseudo-devices \(em \fLdevlinks\fP"
+.LP
+.B devlinks
+creates symbolic links from the
+.B /dev
+directory tree to the actual block- and character-special device nodes
+under the
+.B /devices
+directory tree.
+The links are created according to specifications found in the
+.I table-file
+(by default
+.BR /etc/devlink.tab ).
+.PP
+.B devlinks
+is called each time the system is reconfiguration-booted,
+and can only be run after
+.BR drvconfig (1M)
+is run, since
+.BR drvconfig (1M)
+builds the kernel data structures and the 
+.B /devices
+tree.
+.PP
+The 
+.I table-file 
+(normally
+.BR /etc/devlink.tab )
+is an ASCII file,
+with one line per record.
+Comment lines, which must contain a hash character
+.RB (` # ')
+as their first character, are allowed.
+Each entry must contain at least two fields, but may contain three 
+fields.
+Fields are separated by single TAB characters.
+.PP
+The fields are:
+.TP 15
+.I devfs-spec
+Specification of devinfo nodes that will have links created for them.
+This specification consists of one or more keyword-value pairs, where
+the keyword is separated from the value by an equal-sign
+.RB (` = '),
+and keyword-value pairs are separated from one another by commas.
+.IP
+The possible keywords are:
+.RS 16
+.TP 12
+.I type
+The devinfo device type.
+Possible values are specified in
+.BR <sys/obpdefs.h> .
+.TP
+.I name
+The name of the node. This is the portion of the
+.B /devices
+tree entry name that occurs before the first
+.RB ` @ '
+or
+.RB ` : '
+character.
+.TP
+.IR addr [ n ]
+The address portion of a node name. This is the portion of a node name that
+occurs between the
+.RB ` @ '
+and the
+.RB ` : '
+characters.
+It is possible that a node may have a name without an address part,
+which is the case for many of the pseudo-device nodes.
+If a number is given after the
+.I addr
+it specifies a match of a particular comma-separated subfield of the
+address field:
+.I addr1
+matches the first subfield,
+.I addr2
+matches the second,
+and so on.
+.I addr0
+is the same as 
+.I addr
+and matches the whole field.
+.TP
+.IR minor [ n ]
+The minor portion of a node name \- the portion of the name after the
+.RB ` : '.
+As with
+.I addr
+above,
+a number after the
+.I minor
+keyword specifies a subfield to match.
+.RE
+.IP
+Of these four specifications, only the
+.I type
+specification must always be present.
+.br
+.ne 8
+.TP
+.I name 
+Specification of the
+.B /dev
+links that correspond to the devinfo nodes.
+This field allows
+.B devlinks
+to determine matching
+.B /dev
+names for the
+.B /devices
+nodes it has found.
+The specification of this field uses escape-sequences to allow
+portions of the
+.B /devices
+name to be included in the
+.B /dev
+name,
+.I or
+to allow a counter to be used in creating node names.
+If a counter is used to create a name, the portion of the name before
+the counter must be specified absolutely,
+and all names in the
+.BR /dev/ -subdirectory
+that match (up to and including the counter) are considered to be
+subdevices of the same device.
+This means that they should all point to the same directory,
+.B name
+and
+.B address
+under the
+.BR /devices/ -tree 
+.IP
+The possible escape-sequences are:
+.RS 16
+.TP 12
+.B \eD
+Substitute the
+.B device-name
+(name) portion of the corresponding devinfo node-name.
+.TP
+.BI \eA n
+Substitute the
+.IR n th
+component of the
+.B address
+component of the corresponding devinfo node name.
+Sub-components are separated by commas, and sub-component
+.B 0
+is the whole
+.B address
+component.
+.TP
+.BI \eM n
+Substitute the
+.IR n th
+sub-component of the
+.B minor
+component of the corresponding devinfo node name.
+Sub-components are separated by commas, and sub-component
+.B 0
+is the whole
+.B minor
+component.
+.TP
+.BI \eN n
+Substitute the value of a 'counter' starting at
+.IR n .
+There can be only one counter for each dev-spec, and counter-values will be
+selected so they are as low as possible while not colliding with
+already-existing link names.
+.IP
+In a dev-spec the
+.B counter
+sequence should not be followed by a digit,
+either explicitly
+or as a result of another escape-sequence expansion.
+If this occurs, it would not be possible to correctly match
+already-existing links to their counter entries, since it would not be
+possible to unambiguously parse the already-existing
+.BR /dev -name.
+.RE
+.TP
+.I extra-dev-link
+Optional specification of an extra
+.B /dev
+link that points to the initial
+.B /dev
+link (specified in field 2).
+This field may contain a
+.B counter
+escape-sequence
+(as described for the
+.I dev-spec
+field)
+but may not contain any of the other escape-sequences.
+It provides a way to specify an alias of a particular
+.B /dev
+name.
+.br
+.ne 10
+.SH OPTIONS
+.TP 12
+.B \-d
+Debugging mode \- print out all 
+.B devinfo 
+nodes found, and indicate what
+links would be created, but do not do anything.
+.TP
+.BI \-r " rootdir"
+Use
+.I rootdir 
+as the root of the
+.B /dev
+and
+.B /devices
+directories under which the device nodes and links are created.
+Changing the root directory does not change the location of the
+.B /etc/devlink.tab
+default table,
+nor is the root directory applied to the filename supplied to the
+.B \-t
+option.
+.TP
+.BI \-t " table-file"
+Set the table file used by
+.B devlinks
+to specify the links that must be created.
+If this option is not given,
+.B /etc/devlink.tab
+is used.
+This option gives a way to instruct
+.B devlinks
+just to perform a particular piece of work,
+since just the links-types that
+.B devlinks
+is supposed to create can be specified in a command-file and fed to
+.BR devlinks .
+.SH ERRORS
+.LP
+If 
+.B devlinks
+finds an error in a line of the
+.I table-file
+it prints a warning message on its standard output and goes on
+to the next line in the
+.I table-file
+without performing any of the actions specified by the erroneous rule.
+.LP
+If it cannot create a link for some filesystem-related reason it 
+prints an error-message and continues with the current rule.
+.LP
+If it cannot read necessary data it prints an error message and
+continues with the next
+.I table-file
+line.
+.SH EXAMPLES
+.LP
+Example
+.B /etc/devlink.tab
+fields are:
+.LP
+.RS
+.ft 4
+.nf
+type=pseudo;name=win	win\\M0
+type=ddi_display	framebuffer/\\M0	fb\\N0
+.fi
+.ft 1
+.RE
+.LP
+The first example states that all devices of type 
+.B pseudo
+with a name component of 
+.B win
+will be linked to
+.BI /dev/win x\f1,
+where
+.I x
+is the minor-component of the
+.I devinfo-name
+(this is always a single-digit number for the
+.B win
+driver).
+.LP
+The second example states that all devinfo nodes of type 
+.B ddi_display
+will be linked to entries under the
+.B /dev/framebuffer
+directory, with names identical to the entire minor component of the
+.B /devices
+name.
+In addition an extra link will be created pointing from
+.BI /dev/fb n
+to the entry under
+.BR /dev/framebuffer .
+This entry will use a counter to end the name.
+.SH FILES
+.PD 0
+.TP 20
+.B /dev
+entries for the miscellaneous devices for general use
+.TP
+.B /devices
+device nodes
+.TP
+.B /etc/devlink.tab
+the default rule-file
+.PD
+.SH SEE ALSO
+.BR disks (1M),
+.BR drvconfig (1M),
+.BR ports (1M),
+.BR tapes (1M)
+.SH BUGS
+.PP
+It is very easy to construct mutually-contradictory link
+specifications,
+or specifications that can never be matched.
+The program does not check for these conditions.

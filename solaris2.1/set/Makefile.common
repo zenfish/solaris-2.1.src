@@ -1,0 +1,49 @@
+#
+#
+.IGNORE:
+
+all:	libs tools make_sccs
+
+
+libs: $(LIBS)
+	@echo "Installing-LIBS Done !"
+
+tools: $(TOOLS)
+	@echo "Installing-TOOLS Done !"
+
+
+$(TOOLS)  :	FRC
+	@( (cd ./$@/$(CPU) && $(MAKE) install_bundled $(ENVPARMS) && \
+	echo "Make install $@ done at `date` !") \
+	|| echo "Make install $@ FAILED at `date` !" )
+
+$(LIBS) :	FRC
+	@( (cd ./$@/$(CPU) && $(MAKE) install $(ENVPARMS) && \
+	echo "Make install $@ done at `date` !") \
+	|| echo "Make install $@ FAILED at `date` !" )
+
+make_sccs  :	FRC
+	@( (cd ./$@/ && $(MAKE) install $(ENVPARMS) && \
+	echo "Make install $@ done at `date` !") \
+	|| echo "Make install $@ FAILED at `date` !" )
+
+SUNWbtool : FRC
+	@( (cd ./packages/$(CPU)/$@ && $(MAKE) $(ENVPARMS) ) || \
+		echo "Make $@ FAILED at `date` !" )
+
+SUNWlibm : FRC
+	@( (cd ./packages/$(CPU)/$@ && $(MAKE) $(ENVPARMS) ) || \
+		echo "Make $@ FAILED at `date` !" )
+
+clobber clean:	FRC
+	@for i in $(LIBS) $(TOOLS) ; \
+	do \
+		(cd ./$$i/$(CPU) && \
+		 echo "$@ $$i .... " && \
+		$(MAKE) $@ $(ENVPARMS) ) \
+		|| echo make $$i clean failed.; \
+	done	
+	cd ./make_sccs ; $(MAKE) clean
+
+FRC:
+

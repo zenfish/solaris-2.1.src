@@ -1,0 +1,324 @@
+/*      Copyright (c) 1991 Sun Microsystems, Inc.  All Rights Reserved.
+        Sun considers its source code as an unpublished, proprietary
+        trade secret, and it is available only under strict license
+        provisions.  This copyright notice is placed here only to protect
+        Sun in the event the source is deemed a published work.  Dissassembly,
+        decompilation, or other means of reducing the object code to human
+        readable form is prohibited by the license agreement under which
+        this code is provided to the user or company in possession of this
+        copy.
+
+        RESTRICTED RIGHTS LEGEND: Use, duplication, or disclosure by the 
+        Government is subject to restrictions as set forth in subparagraph 
+        (c)(1)(ii) of the Rights in Technical Data and Computer Software 
+        clause at DFARS 52.227-7013 and in similar clauses in the FAR and 
+        NASA FAR Supplement.
+ */
+
+#ident	"@(#).del-ibe.c-Aug-27-92 1.56 92/03/26 SMI"
+
+#include <sys/utsname.h>
+#include <fcntl.h>
+#include <stdio.h>
+#include <sys/stat.h>
+#include <sys/types.h>
+#include <sys/mman.h>
+#include "ibe.h"
+#include "ibe_install.h"
+#include "ife_2_ibe_fw.h"
+
+u_int		install_flag;
+char		status_file_name[PATHNAMELENGTH+1];
+char		data_dir[PATHNAMELENGTH+1];
+char		hostname[MAXHOSTNAMELEN];
+char		*instmntpnt;
+
+PRODUCT_DEF	prod_def_list;
+REQ_PROPS	req_props_info;
+LOP		lop_info;
+
+FILE		*status_file;
+
+void post_install_file_massaging(u_int); 
+
+/*
+ * Open up the status file.  The name of the file is passed in to us
+ * from the front end program.  Also set the data_dir based on the value of
+ * s1.
+ */
+void
+i_open_status_file(char *s1, char *s2)
+{
+char	*c;
+char	*s;
+
+	s = (char *)NULL;
+	c = strchr(s1,':');
+	if (c) {
+		s = s1;
+		*c = NULL_CHAR;
+		c++;
+		strcpy(data_dir,c);
+	} else {
+		strcpy(data_dir,s1);
+	}
+	sprintf(status_file_name,STAT_FILE_FORMAT, data_dir, STATUS_DIR, s2);
+
+	if (!open_status_file()) {
+                call_exit(EXIT_NO_STAT,OPEN_STAT_FILE,status_file_name);
+	}
+
+#ifdef DEBUG
+	fprintf(status_file,"RUID=%d\tEUID=%d\nRGID=%d\tEGID=%d\n",
+			getuid(),geteuid(),getgid(),getegid());
+#endif
+
+}
+
+/*
+ * Loops through package list for a product and prints out whichs ones
+ * failed.
+ */
+void
+print_pkg_info(PACKAGE_DEF *p, char *prod)
+{
+	PACKAGE_DEF *t;
+	int i;
+	short first_one;
+
+	for (i=PKG_INSTALLED; i<=PKG_NOT_INST; i++) {
+		t = p;
+		first_one = TRUE;
+		while (t != (PACKAGE_DEF *)NULL) {
+			if (t->status == i) {
+				if (first_one) {
+					switch (i) {
+					case PKG_INSTALLED:
+						fprintf(status_file,
+							PKG_INST_STR,prod);
+						printf(PKG_INST_STR,prod);
+						break;
+					case PKG_ERR_STATE:
+						fprintf(status_file,
+							PKG_ERR_STR,prod);
+						printf(PKG_ERR_STR,prod);
+						break;
+					case PKG_NOT_INST:
+						fprintf(status_file,
+							PKG_NOT_INST_STR,prod);
+						printf(PKG_NOT_INST_STR,prod);
+						break;
+					}
+					first_one = FALSE;
+				}
+				fprintf(status_file,PKG_INFO_FMT,t->name);
+				printf(PKG_INFO_FMT,t->name);
+			}
+			Next(t);
+		}
+	}
+}
+
+/*
+ * Loops through products to see how many installed.  Reports cleanliness
+ * back to front end and exits.
+ *
+ * If all products installed completly return ADM_SUCCESS
+ * If some products failed, but none failed partially return ADM_FAILCLEAN
+ * If some products failed partially return ADM_FAILDIRTY
+ */
+void
+cleanup_and_exit(PRODUCT_DEF *pd, int exit_code)
+{
+PRODUCT_DEF	*t;
+int		i;
+short		have_one;
+
+	fprintf(status_file,"\n");
+	printf("\n");
+	for (i=PROD_INSTALLED; i<=PROD_NOT_INST; i++) {
+		switch (i) {
+			case PROD_INSTALLED:
+				fprintf(status_file,PROD_INST_STR);
+				printf(PROD_INST_STR);
+				break;
+			case PROD_PARTIAL:
+				fprintf(status_file,PROD_PART_INST_STR);
+				printf(PROD_PART_INST_STR);
+				break;
+			case PROD_NOT_INST:
+				fprintf(status_file,PROD_NOT_INST_STR);
+				printf(PROD_NOT_INST_STR);
+				break;
+		}
+		t = pd;
+		have_one = FALSE;
+		while (t != (PRODUCT_DEF *)NULL) {
+			if (t->status == i) {
+				if (strcmp(t->name,NULL_STR) == 0) {
+					if (t->packages != (PACKAGE_DEF *)NULL) {
+						fprintf(status_file,PROD_INST_FMT,
+							t->packages->name);
+						printf(PROD_INST_FMT,
+							t->packages->name);
+						have_one = TRUE;
+					}
+				} else {
+					fprintf(status_file,PROD_INST_FMT,
+						t->name);
+					printf(PROD_INST_FMT,t->name);
+					have_one = TRUE;
+				}
+				print_pkg_info(t->packages,t->name);
+			}
+			Next(t);
+		}
+		if (!have_one) {
+			fprintf(status_file,PROD_INST_FMT,NONE);
+			printf(PROD_INST_FMT,NONE);
+		}
+	}
+	fprintf(status_file,"\n");
+	printf("\n");
+	call_exit(exit_code,(char *)0,(char *)0);
+}
+
+
+#define N_PROG_LOCKS	10
+/*
+ * Lock the program specified by program into memory.  This function
+ * can be called up to 10 times to lock N_PROG_LOCKS (ie. 10) programs
+ * into memory.
+ */
+int
+lock_prog(char *program)
+{
+    static	caddr_t	*pa = NULL;
+    static	int	locked_programs = 0;
+    struct	stat	sb;
+    int			program_fd = -1;
+    int			i;
+
+    if (pa == NULL) {
+	if ((pa = (char **) malloc(N_PROG_LOCKS * sizeof(caddr_t))) == NULL) {
+	    return (-1);
+	}
+	for (i = 0; i < N_PROG_LOCKS; i++)
+	    pa[i] = NULL;
+    }
+
+    if (locked_programs < N_PROG_LOCKS) {
+	/*
+	 * Open file descriptor to file program.
+	 */
+	if ((program_fd = open(program, O_RDONLY, 0)) == -1) {
+	    return (-1);
+	}
+	/*
+	 * Get the file size using fstat();
+	 */
+	if (fstat(program_fd, &sb) == -1) {
+	    return (-1);
+	}
+	/*
+	 * Map it in.
+	 */
+	if ((pa[locked_programs] = mmap((caddr_t) 0, sb.st_size, PROT_READ, 
+			MAP_SHARED, program_fd, (off_t) 0)) == (caddr_t) -1) {
+	    return (-1);
+	}
+	/*
+	 * Close the file descriptor.
+	 */
+	if (close(program_fd) == -1) {
+	    return (-1);
+	}
+	/*
+	 * Lock the pages into memory.
+	 */
+	if (mlock(pa[locked_programs], sb.st_size) == -1) {
+	    return (-1);
+	}
+	locked_programs++;
+
+	} else {
+	fprintf(stderr, "lock_prog(): Max number of locked_programs = %d\n",
+		N_PROG_LOCKS);
+	return (-1);
+	}
+}
+
+int
+main(argc,argv)
+int	argc;
+char	*argv[];
+{
+int		install_results;
+ADMIN_FILES	admin_files_info;
+struct utsname  n;
+
+	status_file = stderr;
+	install_flag = (u_int)0;
+	install_results = 0;
+
+	memset(&prod_def_list,0,sizeof(PRODUCT_DEF));
+	memset(&lop_info,0,sizeof(LOP));
+	memset(&admin_files_info,0,sizeof(ADMIN_FILES));
+	memset(&req_props_info,0,sizeof(REQ_PROPS));
+	uname(&n);
+	strcpy(hostname,n.nodename);
+	/*
+	 * If we are compiling as a method, then use the frame work routines
+	 * to get arguments.  Else use argv[].
+	 */
+	if (argc != 4) {
+		call_exit(EXIT_NO_ARGS,MAIN,USAGE);
+	}
+	(void) i_open_status_file(argv[1],argv[2]); /* First are is the data dir
+				      Second arg is the status file */
+	putenv(argv[3]);
+	instmntpnt = (char *)getenv(INST_MNT_DIR);
+
+#ifdef DEBUG
+	open_debug_file();
+	fprintf(debug_file,"Install mnt pnt: '%s'\n",instmntpnt);
+#endif
+	/*
+	 * Each of the following routines (except for install) will call
+	 * call_exit if they can not complete succesfully
+	 */
+
+	/* Reads in interface file */
+	(void) load_install_data(data_dir,&install_flag,&prod_def_list,
+				&lop_info, &req_props_info); 
+
+	/* 
+	 * Build the admin files that we can at this point.
+         *	Give names to those we can not build yet
+	 */
+	(void) build_admin_files(install_flag, &admin_files_info); 
+
+#ifdef DEBUG
+	print_req_props(req_props_info);
+	print_install_flag(install_flag);
+	print_lop_structs(&lop_info);
+	print_prod_n_pkg_def(prod_def_list);
+	print_adm_file_names(&admin_files_info);
+#endif
+	/* lock pkg commands into memory to speed up installation */
+	lock_prog(PKGADD_PATH);
+	lock_prog(PKGINSTALL_PATH);
+	lock_prog(CPIO_PATH);
+
+	install_results = install(install_flag, &admin_files_info, 
+				     &prod_def_list, &req_props_info);
+
+	/* Cleanup memory allocations and exit*/
+	cleanup_and_exit(&prod_def_list, install_results);
+
+	/*
+	 * We should NEVER get here.  If we do report and error and exit 
+	 */
+	call_exit(EXIT_BAD_EXIT,MAIN,(char *)NULL);
+	return(EXIT_BAD_EXIT); /* Needed to shut lint up */
+}

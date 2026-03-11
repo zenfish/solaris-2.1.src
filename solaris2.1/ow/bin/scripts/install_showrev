@@ -1,0 +1,118 @@
+#! /bin/sh
+# @(#)install_showrev	1.7 92/05/29 install_showrev SMI
+#
+#         Copyright (C) 1991  Sun Microsystems, Inc
+#                   All rights reserved.
+#           Notice of copyright on this source code
+#           product does not indicate publication.
+# 
+# RESTRICTED RIGHTS LEGEND: Use, duplication, or disclosure by 
+# the U.S. Government is subject to restrictions as set forth 
+# in subparagraph (c)(1)(ii) of the Rights in Technical Data
+# and Computer Software Clause at DFARS 252.227-7013 (Oct. 1988) 
+# and FAR 52.227-19 (c) (June 1987).
+#
+# Sun Microsystems, Inc.
+# 2550 Garcia Avenue
+# Mountain View, California 94043
+
+# This is the OpenWindows version information installation script.  It provides
+# support for the showrev command.
+#
+# This script must be run as superuser.
+
+user_name ()
+{
+	# Split a string of the form "uid=11033(philr)" into two strings of the
+	# form "uid=11033" and "philr)".  Repeat to get the user name alone.
+
+	id | awk '
+		{
+			split( $1,        array1, "(" )
+			split( array1[2], array2, ")" )
+			print array2[1]
+		}'
+}
+
+PATH=/usr/bin:/etc
+export PATH
+
+OPENWINVERSION_FILE=etc/NeWS/init.ps
+
+echo
+echo install_showrev:  Installing OpenWindows version information.
+
+if [ "sparc" != `uname -p` ]; then
+	echo
+	echo install_showrev:  The machine you are trying to configure does not
+	echo use a Sparc cpu.  This configuration script is only for Sparc
+	echo systems.
+	echo
+	echo The OpenWindows version information has not been installed.
+	echo
+	exit 1
+fi
+
+if [ "root" != `user_name` ]; then
+	echo
+	echo install_showrev:  You must be root to run this program.  Please
+	echo switch user to root and then rerun this script.
+	echo
+	echo The OpenWindows version information has not been installed.
+	echo
+	exit 1
+fi
+
+if [ -z "$OPENWINHOME" ]; then
+	echo
+	echo install_showrev:  The OPENWINHOME environment variable is not set.
+	echo It should be set to the location of "(path to)" OpenWindows.
+	echo Please set it and then rerun this script.
+	echo
+	echo The OpenWindows version information has not been installed.
+	echo
+	exit 1
+fi
+
+if [ ! -f $OPENWINHOME/$OPENWINVERSION_FILE ]; then
+	echo
+	echo install_showrev:  The OpenWindows file,
+	echo $OPENWINHOME/$OPENWINVERSION_FILE,
+	echo was not found.  Your version of OpenWindows may not be complete.
+	echo Please ensure that you have installed and mounted OpenWindows
+	echo correctly.  Please ensure that the OPENWINHOME environment variable
+	echo is set correctly.
+	echo
+	echo Rerun this script after verifing the above.
+	echo
+	echo The OpenWindows version information has not been installed.
+	exit 1
+fi
+
+OS_NAME=`uname -r`
+
+case $OS_NAME in
+
+	5*)	# /etc/OPENWINHOME is used by SNAG.
+		echo $OPENWINHOME > /etc/OPENWINHOME
+		break;;
+		
+	4*)	# SunOS 4.x
+		if [ ! -d "/etc/install" ]; then
+			echo install_showrev:  Creating directory /etc/install.
+			mkdir /etc/install
+			chmod 755 /etc/install
+		fi
+
+		SED='s,.*/openwinversion *(\([0-9.]*.*\)) *def.*,OpenWindows: OW \1,p'
+		sed -n "$SED" "$OPENWINHOME/$OPENWINVERSION_FILE" > /etc/install/OWrelease
+		echo "ToolTalk \c"				 >> /etc/install/OWrelease
+		$OPENWINHOME/bin/ttsession -v			 >> /etc/install/OWrelease
+		break;;
+esac
+
+echo
+echo install_showrev:  Finished installing Openwindows Version Information.
+echo
+
+exit 0

@@ -1,0 +1,147 @@
+#
+# @(#)Makefile.ref 23.1 90/03/22
+#
+# Copyright (c) 1987 by Sun Microsystems, Inc.
+#
+
+# Global macro definitions
+DEFAULTNEWSHOME=/usr/NeWS
+DESTDIR=
+INSDIR=${DESTDIR}${DEFAULTNEWSHOME}
+OSI=REF
+VER=SUNREF
+OPT=-O
+TARGET_ARCH=
+FB=
+BYTES=
+COPTS=${FB} ${BYTES}
+#
+BINDIR=${INSDIR}/bin
+LIBDIR=${INSDIR}/lib
+PSLIBDIR=${LIBDIR}/NeWS
+FONTDIR=${INSDIR}/fonts
+INCLUDE=../server/include
+GRAPHICS=../server/graphics
+SUBDIRS=  Cursor Icon TextFonts
+
+CFLAGS=${OPT} ${TARGET_ARCH} ${COPTS} -D${OSI} -D${VER} -I${INCLUDE}
+
+SRCS=	bldfamily.c \
+	dumpfont.c \
+	mkiconfont.c \
+	fontnames.c
+
+OBJS=	bldfamily.o \
+	dumpfont.o \
+	mkiconfont.o \
+	fontnames.o
+
+BINS= 	bldfamily \
+	dumpfont \
+	mkiconfont
+
+PSFONTS= \
+	Dijkstra.ps \
+	HrshCyr.ps \
+	HrshGoth.ps \
+	HrshGrk.ps \
+	HrshGrkN.ps \
+	HrshGrkp.ps \
+	HrshI.ps \
+	HrshIN.ps \
+	HrshIW.ps \
+	HrshRom.ps \
+	HrshRomN.ps \
+	HrshRomW.ps \
+	HrshRomd.ps \
+	HrshRomp.ps \
+	HrshScr.ps \
+	HrshScrN.ps
+
+
+all: ${BINS}
+
+dumpfont: dumpfont.o fontnames.o ${GRAPHICS}/cscript.a
+	cc ${CFLAGS} dumpfont.o fontnames.o -lc ${GRAPHICS}/cscript.a -o dumpfont
+
+bldfamily: bldfamily.o fontnames.o ${GRAPHICS}/cscript.a
+	cc ${CFLAGS} bldfamily.o fontnames.o -lc ${GRAPHICS}/cscript.a -o bldfamily
+
+mkiconfont: mkiconfont.c
+	cc ${TARGET_ARCH} mkiconfont.c -o mkiconfont
+
+${GRAPHICS}/cscript.a: ${GRAPHICS}/Makefile
+	cd ${GRAPHICS}; make -k OPT='${OPT}' COPTS='${COPTS}' ROPT='${ROPT}' \
+		OSI='${OSI}' TARGET_ARCH='${TARGET_ARCH}' all
+
+${GRAPHICS}/Makefile:
+	(cd ${GRAPHICS}; ${GET} -GMakefile SCCS/s.Makefile.ref)
+	@echo ${GRAPHICS}/Makefile retrieved...
+
+depend: ../makedepend ${SRCS}  
+	../makedepend ${INCLUDE}
+
+clean:	Cursor/Makefile Icon/Makefile TextFonts/Makefile	
+	rm -f *.sh *.o ${BINS} ${SHPROGS} 
+	-for i in ${SUBDIRS}; do \
+	(       echo "Descending into directory: $$i"; \
+		cd $$i; make ${MFLAGS} clean \
+	); done
+
+font: ${BINS} Cursor/Makefile Icon/Makefile TextFonts/Makefile
+	-for i in ${SUBDIRS}; do \
+	(	echo "Descending into directory: $$i"; \
+		cd $$i; make ${MFLAGS} font \
+	); done
+
+Cursor/Makefile:
+	(cd Cursor; ${GET} -GMakefile SCCS/s.Makefile.ref)
+	@echo Cursor/Makefile retrieved...
+
+Icon/Makefile:
+	(cd Icon; ${GET} -GMakefile SCCS/s.Makefile.ref)
+	@echo Icon/Makefile retrieved...
+
+TextFonts/Makefile:
+	(cd TextFonts; ${GET} -GMakefile SCCS/s.Makefile.ref)
+	@echo TextFonts/Makefile retrieved...
+
+install: bininstall psinstall Cursor/Makefile Icon/Makefile TextFonts/Makefile
+	-for i in ${SUBDIRS}; do \
+	(	echo "Descending into directory: $$i"; \
+		cd $$i; make ${MFLAGS} FONTDIR='${FONTDIR}' \
+		PSLIBDIR=${PSLIBDIR} install \
+	); done
+
+bininstall: ${BINS}
+	-for i in ${BINS}; do \
+	(	rm -f ${BINDIR}/$$i; cp $$i ${BINDIR}\
+	); done
+
+psinstall: ldf ${PSFONTS}
+	for i in ${PSFONTS}; do \
+	(	rm -f ${FONTDIR}/$$i; cp $$i ${FONTDIR}\
+	); done
+	rm -f ${BINDIR}/ldf
+	cp ldf ${BINDIR}
+	chmod +x ${BINDIR}/ldf
+
+ldf:
+	${GET} -Gldf SCCS/s.ldf
+
+
+.SUFFIXES: .sh .sh~ .ps .ps~
+.sh~.sh:
+	${GET} -G$* $<
+	chmod a+x $*
+
+.ps~.ps:
+	${GET} -G$*.ps $<
+
+FRC:
+
+# START OF AUTOMATICALLY GENERATED DEPENDENCIES  
+bldfamily.o: ../server/include/font.h ../server/include/fontcache.h ../server/include/fract.h bldfamily.c
+dumpfont.o: ../server/include/font.h ../server/include/fract.h dumpfont.c
+fontnames.o: fontnames.c
+mkiconfont.o: mkiconfont.c

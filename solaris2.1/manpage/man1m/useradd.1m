@@ -1,0 +1,412 @@
+.\" @(#)useradd.1m 1.25 92/09/14 SMI; from SVr4
+.\" Copyright 1989 AT&T
+.nr X
+.TH useradd 1M "14 Sep 1992"
+.SH NAME
+useradd \- administer a new user login on the system
+.SH SYNOPSIS
+.LP
+.B useradd
+[
+.BI \-c " comment 
+]
+.if n .ti +5n
+[
+.BI \-d " dir 
+] [
+.BI \-e " expire 
+] [
+.BI \-f " inactive  
+] [
+.BI \-g " group 
+] 
+.if n .ti +5n
+.if t .ti +.5i
+[
+.BI \-G " group
+[\|,
+.IR group \|.\|.\|.\|]] 
+[
+.B \-m
+[
+.BI \-k " skel_dir
+]] [
+.BI \-u " uid
+[
+.BR \-o ]]
+[
+.BI \-s " shell
+]
+.I login
+.br
+.B useradd \-D
+[
+.BI \-b " base_dir
+] [
+.BI \-e " expire
+] [
+.BI \-f " inactive
+]
+.if n .ti +5n
+[
+.BI \-g " group
+]
+.SH AVAILABILITY
+.LP
+SUNWcsu
+.SH DESCRIPTION
+.IX "useradd" "" "\fLuseradd\fP \(em administer a new user login on the system"
+.IX "user IDs" "administer a new user login on the system" "" "administer a new user login on the system \(em \fLuseradd\fP"
+.LP
+.B useradd
+adds a new user entry to the 
+.B /etc/passwd
+and 
+.B /etc/shadow
+files.
+It also creates supplementary group memberships
+for the user (\f4\-G\f1 option)
+and creates the home directory (\f4\-m\f1 option)
+for the user if requested.
+The new login remains locked until the
+.BR passwd (1)
+command
+is executed.
+.LP
+Specifying 
+.B useradd \-D
+with the 
+.BR \-g , 
+.BR \-b ,
+.BR \-f ,
+or 
+.B \-e
+options (or any combination of these)
+sets the default values for the respective fields.
+See the
+.B \-D
+option below.
+Subsequent 
+.B useradd
+commands without the 
+.B \-D
+option use these arguments.
+.LP
+The system file entries created with this command have a limit of 512
+characters per line.
+Specifying long arguments to several options may exceed this limit.
+.LP
+.I login
+is a  string of printable characters that specifies the new login name
+of the user, up to a maximum number of eight characters.
+It may not contain a colon (\f4:\f1) or a newline (\f4\\n\f1).
+.SH OPTIONS
+.TP 12
+.BI \-c " comment"
+Any text string.
+It is generally a short description of the login, and
+is currently used as the field for the user's full name.
+This information is stored in the user's 
+.B /etc/passwd
+entry.
+.TP
+.BI \-d " dir"
+The home directory of the new user.
+It defaults to 
+.IR base_dir / login ,
+where 
+.I base_dir
+is the base directory for new login home directories and 
+.I login
+is the new login name.
+.TP
+.BI \-e " expire"
+Specify the expiration date for a login.
+After this date, no user will be able to access this login.
+.I expire
+is a date entered in any format you like
+(except a Julian date).
+For example, you may enter
+\f410/6/90\fP or \f4October 6, 1990\f1.
+A null value (\f4" "\f1) defeats
+the status of the expired date.
+This option is useful for creating temporary logins.
+.TP 
+.BI \-f " inactive"
+The maximum number of days allowed 
+between uses of a login ID
+before that login ID is declared valid.
+Normal values are positive integers.
+A value of 
+.B \-1
+defeats the status.
+.TP
+.BI \-g " group"
+An existing group's integer 
+ID 
+or character-string name.
+Without the 
+.B \-D
+option, it defines the new user's primary
+group membership and defaults to the default group.
+You can reset this default value by invoking
+.BI "useradd \-D \-g "  group\f1.
+.TP
+.BI \-G " group"
+An existing group's integer 
+ID 
+or character-string name.
+It defines the new user's supplementary group membership.
+Duplicates between
+.I group
+with the 
+.B \-g
+and 
+.B \-G
+options are ignored.
+No more than 
+.SB NGROUPS_MAX
+groups may be specified.
+.sp
+.ne 20
+.TP
+.BI \-k " skel_dir"
+A directory that contains skeleton information (such as 
+.BR \&.profile )
+that can be copied into a new user's home directory.
+This directory must already exist.
+The system provides the
+.B /etc/skel
+directory that can be used for this purpose.
+.TP
+.B \-m
+Create the new user's home directory if it does not already exist.
+If the directory already exists,
+it must have read, write, and execute permissions by 
+.IR group ,
+where 
+.I group
+is the user's primary group.
+.TP
+.BI \-s " shell"
+Full pathname of the program used as the user's shell on login.
+It defaults to an empty field causing the system to use 
+.B /sbin/sh
+as the default.
+The value of 
+.I shell
+must be a valid executable file.
+.TP
+.BI \-u " uid"
+The UID 
+of the new user.
+This UID 
+must be a non-negative decimal integer below
+.SB MAXUID
+as defined in 
+.BR <sys/param.h> .
+The UID defaults to the next available (unique) number above the
+highest number currently assigned.
+For example, if UIDs 100, 105, and 200 are assigned, the
+next default UID number will be 201.
+(UIDs from 0-99 are reserved by SunOS for future applications.)
+.TP
+.B \-o
+This option allows a UID
+to be duplicated (non-unique).
+.br
+.ne 5
+.TP
+.B \-D
+Display the default values for
+.IR group ,
+.IR base_dir ,
+.IR skel_dir ,
+.IR shell ,
+.IR inactive ,
+and
+.IR expire .
+When used with the
+.BR \-g ,
+.BR \-b ,
+.BR \-f ,
+or
+.BR \-e
+options, the
+.B \-D 
+option sets the default values for the specified fields.
+The default values are:
+.RS 20
+.TP 12
+.PD 0
+.I group
+.B other
+(GID of 1)
+.TP
+.I base_dir
+.B /home
+.TP
+.I skel_dir
+.B /etc/skel
+.TP
+.I shell
+.B /sbin/sh
+.TP
+.I inactive
+.B 0
+.TP
+.I expire
+Null (unset).
+.PD
+.RE
+.TP
+.BI \-b " base_dir"
+The default base directory for the system
+if 
+.BI \-d " dir"
+is not specified.
+.I base_dir
+is concatenated with the user's login to define
+the home directory.
+If the 
+.B \-m
+option is not used,
+.I base_dir
+must exist.
+.SH FILES
+.PD 0
+.TP 20
+.B /etc/passwd
+.TP
+.B /etc/shadow
+.TP
+.B /etc/group
+.TP
+.B /etc/skel
+.PD
+.SH SEE ALSO
+.BR passwd (1),
+.BR users (1B),
+.BR groupadd (1M),
+.BR groupdel (1M),
+.BR groupmod (1M),
+.BR logins (1M),
+.BR userdel (1M),
+.BR usermod (1M),
+.BR passwd (4)
+.\".LP
+.\".B useradd
+.\"exits with one of the following values:
+.\".TP
+.\"\f40\f1
+.\"The command was executed successfully.
+.\".TP
+.\"\f42\f1
+.\"The command line syntax was invalid.
+.\"A usage message is displayed.
+.\".TP
+.\"\f43\f1
+.\"An invalid argument was provided with an option.
+.\".TP
+.\"\f44\f1
+.\"The \f2uid\f1 specified with the \f4\-u\f1 option is already in use.
+.\".TP
+.\"\f46\f1
+.\"One of the following are true:
+.\"the \f2group\fP specified with the \f4\-g\f1 option does not exist;
+.\"or the
+.\".B /etc/passwd
+.\"or
+.\".B /etc/shadow
+.\"file does not exist.
+.\".TP
+.\"\f49\f1
+.\"The specified \f2login\fP is not unique.
+.\".br
+.\".ne 5
+.\".TP
+.\"\f410\f1
+.\"Cannot update \f4/etc/group\f1.
+.\"The login was added to the \f4/etc/passwd\f1 file 
+.\"but not to the \f4/etc/group\f1 file.
+.\".TP
+.\"\f412\f1
+.\"Unable to create the home directory (with the \f4\-m\f1 option) or 
+.\"unable to complete the copy
+.\"of \f2skel_dir\f1 to the home directory.
+.br
+.ne 20 
+.SH DIAGNOSTICS
+.\".TP
+.\".B "/usr/sbin/useradd: Permission denied"
+.\"Must be root to execute
+.\".BR useradd .
+.LP
+In case of an error, 
+.B useradd
+prints an error message and
+exits with a non-zero status. 
+.TP
+.B "UX: useradd: ERROR: \f2login\fP is already in use.  Choose another."
+The
+.I login
+specified is already in use.
+.TP
+.B "UX: useradd: ERROR: uid \f2uid\fP is already in use.  Choose another.  "
+The 
+.I uid
+specified with the 
+.B \-u
+option is not unique.
+.TP
+.B "UX: useradd: ERROR: group \f2group\fP does not exist.  Choose another.  "
+The 
+.I group
+specified with the 
+.B \-g
+option is already in use.
+.TP
+.B "UX: useradd: WARNING: uid \f2uid\fP is reserved."
+The
+.I uid
+specified with the
+.B \-u
+option is in the range of reserved UIDs (from 0-99).
+.TP
+.B "UX: useradd: ERROR: uid \f2uid\fP is too big.  Choose another."
+The
+.I uid
+specified with the
+.B \-u
+option exceeds 
+.SB MAXUID
+as defined in
+.BR <sys/param.h> .
+.\" The following tag is too long for nroff, and must be set as .HP
+.\" instead of .TP -jah 2/6/92
+.HP
+\f4UX: useradd: ERROR: Cannot update system files - login cannot be created.\f1
+.br
+The
+.B /etc/passwd
+or
+.B /etc/shadow
+files do not exist.
+.SH NOTES
+.LP
+.B useradd
+only adds a user definition to the local system.
+If a network nameservice such as
+.SM NIS
+or
+.SM NIS+
+is being used to supplement the local
+.B /etc/passwd
+file with additional entries,
+.B useradd
+cannot change information supplied by the network nameservice.
+However
+.B useradd
+will verify the uniqueness of the user name and user id
+and the existence of any group names specified
+against the external nameservice.

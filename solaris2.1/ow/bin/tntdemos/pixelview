@@ -1,0 +1,564 @@
+#!/bin/sh
+psh "$@" << '%EOF'
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%
+% This file is a product of Sun Microsystems, Inc. and is provided for
+% unrestricted use provided that this legend is included on all tape
+% media and as a part of the software program in whole or part.  Users
+% may copy or modify this file without charge, but are not authorized to
+% license or distribute it to anyone else except as part of a product
+% or program developed by the user.
+%
+% THIS FILE IS PROVIDED AS IS WITH NO WARRANTIES OF ANY KIND INCLUDING THE
+% WARRANTIES OF DESIGN, MERCHANTIBILITY AND FITNESS FOR A PARTICULAR
+% PURPOSE, OR ARISING FROM A COURSE OF DEALING, USAGE OR TRADE PRACTICE.
+%
+% This file is provided with no support and without any obligation on the
+% part of Sun Microsystems, Inc. to assist in its use, correction,
+% modification or enhancement.
+%
+% SUN MICROSYSTEMS, INC. SHALL HAVE NO LIABILITY WITH RESPECT TO THE
+% INFRINGEMENT OF COPYRIGHTS, TRADE SECRETS OR ANY PATENTS BY THIS FILE
+% OR ANY PART THEREOF.
+%
+% In no event will Sun Microsystems, Inc. be liable for any lost revenue
+% or profits or other special, indirect and consequential damages, even
+% if Sun has been advised of the possibility of such damages.
+%
+% Sun Microsystems, Inc.
+% 2550 Garcia Avenue
+% Mountain View, California  94043
+%
+%
+% @(#)pixelview 1.13 92/09/18
+%
+% Copyright (c) 1991 by Sun Microsystems, Inc.
+%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+
+% Pixelview
+% Copyright (c) 1991, Sun Microsystems, Inc.
+% All rights reserved.
+
+
+/Courier findfont 12 scalefont setfont
+
+/NeWS 3 0 findpackage beginpackage
+/TNTCore 3 0 findpackage beginpackage
+/TNT 3 0 findpackage beginpackage
+/X11 3 0 findpackage beginpackage
+
+% setup internationalization
+%
+% this code sets up the text binding to be used by
+% the message translations.
+%
+
+    ClassFramebuffer pop
+
+    /BeginLocale framebuffer send
+    /TNTdemos.I18N.MessageDir
+    /pixelview.i18n.messagedir
+    /string /getvalue DefaultsService send 
+    { /tnt.pixelview bindtextdomain }
+    {(OPENWINHOME) {getenv} stopped
+         {pop} 
+         {(/lib/locale) append /tnt.pixelview bindtextdomain} 
+         ifelse
+    }
+    ifelse
+    /EndLocale framebuffer send
+
+/fbrct { % win => rct ([llx lly urx ury] for framebuffer of win)
+    /Parent exch send dup /location exch send			% par llx lly
+    2 copy 5 -1 roll /size exch send xyadd 4 array astore
+} def
+
+/rctcontains { % rct1 rct2 => bool (rct2 is completely contained in rct1)
+    true						% rct1 rct2 bool
+    2 index 0 get 2 index 0 get gt {pop false} if
+    2 index 1 get 2 index 1 get gt {pop false} if
+    2 index 2 get 2 index 2 get lt {pop false} if
+    2 index 3 get 2 index 3 get lt {pop false} if
+    3 1 roll pop pop					% bool
+} def
+
+%%%%%%%%%%%%%%%%%%%%%%%%
+% Make the main canvas %
+%%%%%%%%%%%%%%%%%%%%%%%%
+
+/MyCanvas ClassCanvas 
+dictbegin
+    /W 10 def
+    /H 10 def
+    /WS null def
+    /HS null def
+dictend
+classbegin
+    /PathProc (5 5 3 0 360 arc) readonly def
+    /ImagePaintProc (stroke) readonly def
+    /PathPaintProc (stroke) readonly def
+    /Image null def
+    /BackgroundColor 1 1 1 rgbcolor def
+
+    /ImageColor {
+        Color { .8 .8 .8 rgbcolor } { ForegroundColor } ifelse
+    } def
+
+    /GridColor {
+        Color { 0 1 0 rgbcolor } { ForegroundColor } ifelse
+    } def
+
+    /PathColor {
+        Color { 0 0 1 rgbcolor } { .8 .8 .8 rgbcolor } ifelse
+    } def
+
+    /NewInit {
+        /NewInit super send
+        /Image framebuffer newcanvas promote
+        Image /Retained true put
+    } def
+
+    /minsize {
+        300 300
+    } def
+
+    /validate {
+        /validate super send
+        UpdatePanelFromCanvas
+        size						% w h
+        H 2 add div floor /HS exch store
+        W 2 add div floor /WS exch store
+        gsave
+            framebuffer setcanvas
+            0 0 W H rectpath Image reshapecanvas
+            Image setcanvas
+            BackgroundColor setcolorobject
+            clippath fill
+            ImageColor setcolorobject
+            newpath [ { PathProc cvx exec } stopped {beep} if ] pop 
+            [ { ImagePaintProc cvx exec } stopped {beep} if ] pop
+        grestore
+    } def
+
+    /Paint {
+        BackgroundColor FillCanvas
+        0 setlinewidth
+        WS HS scale
+        1 1 translate
+        PaintImage
+        PaintGrid
+        PaintPath
+    } def
+
+    /PaintImage {
+        Image imagecanvas
+    } def
+
+    /PaintGrid {
+        gsave
+            GridColor setcolorobject
+            0 1 H {0 1 index moveto W exch lineto stroke} for
+            0 1 W {dup 0 moveto H lineto stroke} for
+        grestore
+    } def
+
+    /PaintPath {
+        gsave
+            PathColor setcolorobject
+            0 0 W H rectpath clip
+            newpath [ { PathProc cvx exec } stopped {beep} if ] pop 
+            [ { PathPaintProc cvx exec } stopped {beep} if ] pop
+        grestore
+    } def
+
+    /queuerepaint {
+        gsave
+            self setcanvas initclip clippath extenddamageall
+        grestore
+    } def
+
+    /setgridsize {
+        /H exch store
+        /W exch store
+        invalidate queuerepaint
+    } def
+
+    /gridsize {
+        W H
+    } def
+
+    /setpathproc {
+        /PathProc exch promote
+        invalidate queuerepaint
+    } def
+
+    /pathproc {
+        /PathProc load
+    } def
+
+    /setimagepaintproc {
+        /ImagePaintProc exch promote
+        invalidate queuerepaint
+    } def
+
+    /imagepaintproc {
+        /ImagePaintProc load
+    } def
+
+    /setpathpaintproc {
+        /PathPaintProc exch promote
+        invalidate queuerepaint
+    } def
+
+    /pathpaintproc {
+        /PathPaintProc load
+    } def
+
+    /UpdatePanelFromCanvas {
+        pathproc /setvalue t1 send
+        pathpaintproc /setvalue t2 send
+        imagepaintproc /setvalue t3 send
+        gridsize 10 string cvs /setvalue t5 send
+        10 string cvs /setvalue t4 send
+    } def
+
+    /UpdateCanvasFromPanel {
+        pop pop
+        /value t1 send setpathproc
+        [ {
+            /value t2 send
+            dup cvn
+            dup /stroke eq exch
+            dup /fill eq exch
+            /eofill eq or or /typecheck assert
+            setpathpaintproc
+        } stopped {beep} if ] pop 
+        [ {
+            /value t3 send
+            dup cvn
+            dup /stroke eq exch
+            dup /fill eq exch
+            /eofill eq or or /typecheck assert
+            setimagepaintproc
+        } stopped {beep} if ] pop 
+        [ {
+            /value t4 send cvi H setgridsize
+        } stopped {beep} if ] pop
+        [ {
+            W /value t5 send cvi setgridsize
+        } stopped {beep} if ] pop
+    } def
+
+classend def
+
+/can framebuffer /new MyCanvas send def
+true /setdamageable can send
+
+%%%%%%%%%%%%%%%%%%%%%%%%
+% Make the main window %
+%%%%%%%%%%%%%%%%%%%%%%%%
+
+/win can framebuffer /new ClassBaseWindow send def
+
+/Footer? false /setattribute win send
+5 5 5 5 /setgaps win send
+
+/translateWin {
+    /BeginLocale self send
+    (pixelview) gettext dup /setlabel self send 
+    /seticonlabel self send
+    /EndLocale self send
+} /installmethod win send
+
+/tnt.pixelview /settextdomain win send
+
+/LocaleChanged {
+    /LocaleChanged super send
+    /translateWin self send
+} /installmethod win send
+
+/translateWin win send
+
+{
+    /paint eq {
+        /validate can send
+        {W H} can send
+        gsave
+	            64 64 scale
+            1 exch div exch 1 exch div exch scale
+            /Image can send imagecanvas
+        grestore
+        ForegroundColor BorderStroke StrokeCanvas
+    } {
+        64 64
+    } ifelse
+} /seticonimage win send
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%
+% Make the control panel %
+%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+/ClassPixelControl ClassPanel []
+classbegin
+
+    /changeLabels {
+        /BeginLocale self send
+        (path:) gettext /setvalue l1 send
+        (hi-res paint:) gettext /setvalue l2 send
+        (lo-res paint:) gettext /setvalue l3 send
+        (W:) gettext /setvalue l4 send
+        (H:) gettext /setvalue l5 send
+        [(Apply) gettext] /setitemlist b1 send
+        /EndLocale self send
+        null /adjustclients self send
+        /adjustsize self send
+    } def
+
+    /NewInit {
+        /NewInit super send
+
+        /tnt.pixelview /settextdomain self send
+   
+        /l1 () framebuffer /new ClassLabel send def
+        /l2 () framebuffer /new ClassLabel send def
+        /l3 () framebuffer /new ClassLabel send def
+        /l4 () framebuffer /new ClassLabel send def
+        /l5 () framebuffer /new ClassLabel send def
+
+        40 /setminimumvisible t1 send
+        20 /setminimumvisible t2 send
+        20 /setminimumvisible t3 send
+         5 /setminimumvisible t4 send
+         5 /setminimumvisible t5 send
+
+        t2 /setnextfocus t1 send
+        t3 /setnextfocus t2 send
+        t4 /setnextfocus t3 send
+        t5 /setnextfocus t4 send
+        t1 /setnextfocus t5 send
+
+        /t1 t1 [/NorthEast {/NorthEast PARENT POSITION 30 10 xysub}] /addclient self send
+        /t2 t2 [/NorthWest {/SouthWest /t1 POSITION 10 sub}] /addclient self send
+        /t3 t3 [/NorthWest {/SouthWest /t2 POSITION 10 sub}] /addclient self send
+        /t4 t4 [/NorthWest {/SouthWest /t3 POSITION 10 sub}] /addclient self send
+        /t5 t5 [/NorthWest {/SouthWest /t4 POSITION 10 sub}] /addclient self send
+
+        /l1 l1 [/East {/West /t1 POSITION 5 0 xysub}] /addclient self send
+        /l2 l2 [/East {/West /t2 POSITION 5 0 xysub}] /addclient self send
+        /l3 l3 [/East {/West /t3 POSITION 5 0 xysub}] /addclient self send
+        /l4 l4 [/East {/West /t4 POSITION 5 0 xysub}] /addclient self send
+        /l5 l5 [/East {/West /t5 POSITION 5 0 xysub}] /addclient self send
+
+
+        /b1 /Spaced framebuffer /new ClassButtons send def
+        5 5 /setgaps b1 send
+        can /settarget b1 send
+        /UpdateCanvasFromPanel /setnotifier b1 send
+        /b1 b1 [/North {/Center PARENT POSITION pop /South /t5 POSITION exch pop 0 10 xysub}]
+              /addclient self send
+       
+       /changeLabels self send
+    } def
+
+    /LocaleChanged {
+        /LocaleChanged super send
+        /changeLabels self send
+    } def
+
+classend def
+
+
+/t1 framebuffer /new ClassTextField send def
+/t2 framebuffer /new ClassTextField send def
+/t3 framebuffer /new ClassTextField send def
+/t4 framebuffer /new ClassTextField send def
+/t5 framebuffer /new ClassTextField send def
+
+
+/cont_pan /Calculated framebuffer /new ClassPixelControl send def
+
+/cont_win cont_pan framebuffer /new ClassPopupWindow send def
+/Reshape? false /setattribute cont_win send
+
+/translatecont_win {
+    /BeginLocale cont_win send
+    (Pixelview Control) gettext /setlabel cont_win send
+    /EndLocale cont_win send
+} /installmethod cont_win send
+
+/tnt.pixelview /settextdomain cont_win send
+
+/LocaleChanged {
+    /LocaleChanged super send
+    /translatecont_win self send
+    /adjustsize self send
+} /installmethod cont_win send
+
+/translatecont_win cont_win send
+
+cont_win /addsubwindow win send
+
+%%%%%%%%%%%%%%%%%
+% Make the menu %
+%%%%%%%%%%%%%%%%%
+
+/menu /Grid framebuffer /new ClassMenu send def
+
+/translateMenu {
+    /BeginLocale menu send
+     [
+         [(arc - stroked - normal) gettext {
+             {
+                 10 10 setgridsize
+                 (stroke) setimagepaintproc
+                 (stroke) setpathpaintproc
+                 (5 5 3 0 360 arc) setpathproc
+             } can send
+         }]
+         [(arc - stroked - rotated 30 degree) gettext {
+             {
+                 10 10 setgridsize
+                 (stroke) setimagepaintproc
+                 (stroke) setpathpaintproc
+                 (5 5 translate 30 rotate -5 -5 translate 5 5 3 0 360 arc) setpathproc
+             } can send
+         }]
+         [(arc - stroked - rotated 60 degree) gettext {
+             {
+                 10 10 setgridsize
+                 (stroke) setimagepaintproc
+                 (stroke) setpathpaintproc
+                 (5 5 translate 60 rotate -5 -5 translate 5 5 3 0 360 arc) setpathproc
+             } can send
+         }]
+         [(arc - filled - normal) gettext {
+             {
+                 10 10 setgridsize
+                 (fill) setimagepaintproc
+                 (stroke) setpathpaintproc
+                 (5 5 3 0 360 arc) setpathproc
+             } can send
+         }]
+         [(arc - filled - rotated 30 degree) gettext {
+             {
+                 10 10 setgridsize
+                 (fill) setimagepaintproc
+                 (stroke) setpathpaintproc
+                 (5 5 translate 30 rotate -5 -5 translate 5 5 3 0 360 arc) setpathproc
+             } can send
+         }]
+         [(arc - filled - rotated 60 degree) gettext {
+             {
+                 10 10 setgridsize
+                 (fill) setimagepaintproc
+                 (stroke) setpathpaintproc
+                 (5 5 translate 60 rotate -5 -5 translate 5 5 3 0 360 arc) setpathproc
+             } can send
+         }]
+         [(line - normal) gettext {
+             {
+                 10 10 setgridsize
+                 (stroke) setimagepaintproc
+                 (stroke) setpathpaintproc
+                 (2 5 moveto 8 5 lineto) setpathproc
+             } can send
+         }]
+         [(line - rotated 30 degree) gettext {
+            {
+                 10 10 setgridsize
+                 (stroke) setimagepaintproc
+                 (stroke) setpathpaintproc
+                 (5 5 translate 30 rotate -5 -5 translate 2 5 moveto 8 5 lineto) setpathproc
+             } can send
+         }]
+         [(line - rotated 60 degree) gettext {
+             {
+                 10 10 setgridsize
+                 (stroke) setimagepaintproc
+                 (stroke) setpathpaintproc
+                 (5 5 translate 60 rotate -5 -5 translate 2 5 moveto 8 5 lineto) setpathproc
+             } can send
+         }]
+         [(rect - normal) gettext {
+             {
+                 10 10 setgridsize
+                 (stroke) setimagepaintproc
+                 (stroke) setpathpaintproc
+                 (2 2 6 6 rectpath) setpathproc
+             } can send
+         }]
+         [(rect - rotated 30 degree) gettext {
+             {
+                 10 10 setgridsize
+                 (stroke) setimagepaintproc
+                 (stroke) setpathpaintproc
+                 (5 5 translate 30 rotate -5 -5 translate 2 2 6 6 rectpath) setpathproc
+             } can send
+         }]
+         [(rect - rotated 60 degree) gettext {
+             {
+                 10 10 setgridsize
+                 (stroke) setimagepaintproc
+                 (stroke) setpathpaintproc
+                 (5 5 translate 60 rotate -5 -5 translate 2 2 6 6 rectpath) setpathproc
+             } can send
+         }]
+         [(custom...) gettext {
+             pop pop
+             /UpdatePanelFromCanvas can send
+             /reshaped? cont_win send not {
+                 /place cont_win send
+                 /location win send /size win send			% x y w h
+                 xyadd							% urx ury
+                 /size cont_win send exch pop 0 exch xysub		% gx gy
+                 2 copy 2 copy /size cont_win send xyadd 4 array astore	% gx gy grct
+                 cont_win fbrct						% gx gy grct fbrct
+                 exch rctcontains not {
+                     pop pop
+                     /location win send /size win send			% x y w h
+                     exch pop 0 exch xyadd				% ulx uly
+                     /size cont_win send xysub				% gx gy
+                 } if
+                 /move cont_win send
+             } if
+             /pin cont_win send
+             /totop cont_win send
+             /map cont_win send
+         }]
+     ] /setitemlist self send
+    (Paths) gettext /setlabel self send
+    /EndLocale self send
+} /installmethod menu send
+
+/tnt.pixelview /settextdomain menu send
+
+/LocaleChanged {
+    /LocaleChanged super send
+    /translateMenu self send
+    /paint self send
+} /installmethod menu send
+
+/translateMenu menu send   
+
+true /setpinnable menu send
+
+menu /setmenu can send
+true /setmenuable can send
+
+%%%%%%%%%%%%%%%%%%%%%%%
+% Map the main window %
+%%%%%%%%%%%%%%%%%%%%%%%
+
+/new ClassEventMgr send
+dup /ProcessName (pixelview LEM) put
+/activate win send
+
+win /Colormap get installcolormap
+
+/place win send
+/map win send
+
+newprocessgroup currentfile closefile
+%EOF

@@ -1,0 +1,376 @@
+.\" @(#)diff.1 1.32 92/09/30 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.nr X
+.TH diff 1 "26 Sep 1992"
+.\" @(#)diff.1 1.32 92/09/30 SMI;
+.\" Copyright (c) 1988 Sun Microsystems, Inc - All Rights Reserved.
+.SH NAME
+diff \- display line-by-line differences between pairs of text files 
+.SH SYNOPSIS
+.B diff
+[
+.B \-bitw
+] [
+.BR \-c " | " \-e " | " \-f " | "
+.BR \-h " | " \-n
+]
+.if n .ti +5n
+.I "filename1 filename2"
+.br
+.B diff
+[
+.B \-bitw
+] [
+.BI \-C " number"
+]
+.I "filename1 filename2"
+.br
+.B diff
+[
+.B \-bitw
+] [
+.BI \-D " string"
+]
+.I "filename1 filename2"
+.br
+.B diff
+[
+.B \-bitw
+] [
+.BR \-c " | " \-e " | " \-f " | "
+.BR \-h " | " \-n
+] [
+.B \-l
+] [
+.B \-r
+]
+.if n .ti +5n
+[
+.B \-s
+] [
+.BI \-S " name"
+] 
+.I directory1
+.I directory2
+.SH AVAILABILITY
+.LP
+SUNWdoc
+.SH DESCRIPTION
+.IX "diff" "" "\fLdiff\fP \(em display line-by-line differences between pairs of text files"
+.IX "files" "display line-by-line differences between pairs of text files" "" "display line-by-line differences between pairs of text files \(em \fLdiff\fP"
+\f4diff\fP
+tells what lines must be changed in two files to bring them
+into agreement.
+If
+.I filename1\^
+.RI ( filename2 )
+is
+\f4\-\f1,
+the standard input is used.
+If
+.I filename1\^
+.RI ( filename2 )
+is a directory, then a file in that directory with the name
+.I filename2\^
+.RI ( filename1 )
+is used.
+The normal output contains lines of these forms:
+.IP "" 5
+.I n1\^
+\f4a\f1
+.I n3,n4\^
+.br
+.I n1,n2\^
+\f4d\f1
+.I n3\^
+.br
+.I n1,n2\^
+\f4c\f1
+.I n3,n4\^
+.PP
+These lines resemble
+\f4ed\fP
+commands to convert
+.I filename1\^
+into
+.IR filename2 .
+The numbers after the letters pertain to
+.IR filename2 .
+In fact, by exchanging
+\f4a\f1
+for
+\f4d\f1
+and reading backward one may ascertain equally how to convert 
+.I filename2\^
+into
+.IR filename1 .
+As in 
+\f4ed\fP,
+identical pairs, where
+.I n1\^
+=
+.I n2\^
+or
+.I n3\^
+=
+.IR n4 ,
+are abbreviated as a single number.
+.PP
+Following each of these lines come all the lines that are
+affected in the first file flagged by \f4<\fP, 
+then all the lines that are affected in the second file
+flagged by \f4>\fP.
+.SH OPTIONS
+.TP 15
+.B \-b
+Ignores trailing blanks (spaces and tabs) and treats 
+other strings of blanks as equivalent.
+.TP
+.B \-i
+Ignores the case of letters; for example,
+\f1`\f4A\f1'
+will compare equal to
+\f1`\f4a\f1'.
+.TP
+.B \-t
+Expands
+.SM TAB
+characters in output lines.
+Normal or
+.B \-c
+output adds character(s) to the
+front of each line that may adversely affect the indentation
+of the original source lines and make the output lines difficult
+to interpret.
+This option will preserve the original source's indentation.
+.TP
+.B \-w
+Ignores all blanks (\s-1SPACE\s+1
+and
+.SM TAB
+characters)
+and treats all other strings of blanks as
+equivalent;
+for example,
+\f1`\f4if\ (\ a\ =\|=\ b\ )\f1'
+will compare equal to
+\f1`\f4if(a=\|=b)\f1'.
+.PP
+The following options are mutually exclusive:
+.TP 15
+.B \-c
+Produces a listing of differences
+with three lines of context.
+With this option output format is modified slightly:
+output begins with identification of the files
+involved and their creation dates, then each
+change is separated by a line with a dozen 
+\f4*\f1's.
+The lines removed from
+.I filename1
+are marked with '\(em'; those added to
+.I filename2
+are marked '\|+\|'.
+Lines that are changed from one file to the
+other are marked in both files with '\|!\|'.
+.br
+.ne 5
+.TP 15
+.BI \-C " number"
+Produces a listing of differences identical
+to that produced by
+.B \-c
+with
+.I number
+lines of context.
+.br
+.ne 10
+.TP 15
+.B \-e
+Produces a script of
+.IR a,
+.IR c ,
+and 
+.I d\^
+commands for the editor
+\f4ed\fP,
+which will recreate
+.I filename2\^
+from
+.IR filename1 .
+In connection with
+.B \-e ,
+the following shell program may help maintain
+multiple versions of a file.
+Only an ancestral file ($1) and a chain of 
+version-to-version
+\f4ed\fP
+scripts ($2,$3,...) made by
+.B diff
+need be on hand.
+A ``latest version'' appears on
+the standard output.
+.IP "" 15
+\f4(shift; cat $\(**; echo \(fm1,$p\(fm) \(bv ed \- $1\f1
+.PP
+Except in rare circumstances,
+.B diff
+finds a smallest sufficient set of file
+differences.
+.TP 15
+.B \-f
+Produces a similar script,
+not useful with
+.B ed ,
+in the opposite order.
+.TP 15
+.B \-h
+Does a fast, half-hearted job.
+It works only when changed stretches are short
+and well separated,
+but does work on files of unlimited length.
+Options 
+.B \-e
+and
+.B \-f
+are unavailable with
+.B \-h .
+.TP 15
+.B \-n
+Produces a script similar to
+.B \-e ,
+but in the opposite order and with a count
+of changed lines on each insert or delete
+command.
+.TP 15
+.BI \-D " string"
+Creates a merged version of
+.I filename1
+and
+.I filename2
+with C preprocessor controls
+included so that a compilation of the result without
+defining
+.I string
+is equivalent to compiling
+.IR filename1 ,
+while defining
+.I string
+will yield
+.IR filename2 .
+.PP
+The following options are used for
+comparing directories:
+.TP 15
+.B \-l
+Produce output in long format.
+Before the \f4diff\f1, each text file
+is piped through
+.BR pr (1)
+to paginate it.
+Other differences
+are remembered and summarized after all text file
+differences are reported.
+.TP 15
+.B \-r
+Applies
+.B diff
+recursively to common subdirectories
+encountered.
+.TP 15
+.B \-s
+Reports files that are the
+identical; these would not otherwise
+be mentioned.
+.TP 15
+.BI \-S " name"
+Starts a directory
+.B diff
+in the middle, beginning with the
+file
+.IR name .
+.SH ENVIRONMENT
+.LP
+If any of the 
+.SB LC_* 
+variables (
+.SB "LC_CTYPE, LC_MESSAGES, LC_TIME, LC_COLLATE, LC_NUMERIC," 
+and 
+.SB LC_MONETARY
+) (see 
+.BR environ (5))
+are not set in the environment, the operational behavior of
+.B diff
+for each corresponding locale category is determined by 
+the value of the 
+.SB LANG
+environment variable.  If
+.SB LC_ALL
+is set, its contents are used to override both the 
+.SB LANG
+and the other
+.SB LC_* 
+variables.  If none of the
+above variables is set in the environment, the "C"  (U.S. style)
+locale determines how
+.B diff
+behaves.
+.br
+.ne 5
+.TP
+.SB LC_CTYPE
+Determines how 
+.B diff
+handles characters. When 
+.SB LC_CTYPE
+is set to a valid value, 
+.B diff
+can display and handle text and
+filenames containing valid characters for that locale.  
+.B diff 
+can display and handle Extended Unix Code (EUC) characters where any individual 
+character can be 1, 2, or 3 bytes wide. 
+.B diff
+can also handle 
+EUC characters of 1, 2, or more column widths. In the 
+"C" locale, only characters from ISO 8859-1 are valid.
+.br
+.ne 10
+.TP
+.SB LC_MESSAGES
+Determines how diagnostic and informative messages
+are presented. This includes the language and style of the messages,
+and the correct form of affirmative and negative responses.  In
+the "C" locale, the messages are presented in the default form
+found in the program itself (in most cases, U.S. English).
+.SH FILES
+.B /tmp/d?????
+.br
+.B /usr/lib/diffh for 
+.B \-h
+.br
+.B /usr/bin/pr
+.SH "SEE ALSO"
+.BR bdiff (1),
+.BR cmp (1),
+.BR comm (1),
+.BR ed (1),
+.BR pr (1),
+.BR environ (5)
+.SH DIAGNOSTICS
+Exit status is 0 for no differences, 1 for some differences, 2 for trouble.
+.SH NOTES
+Editing scripts produced under the
+.B \-e
+or
+.B \-f
+option are naive about
+creating lines consisting of a single period (\f4.\fP).
+.P
+.B Missing newline at end of file X
+indicates that the last line of file X did not have a new-line.
+If the lines are different, they will be flagged and output;
+although the output will seem to indicate they are the same.
+.\"	@(#)diff.1	6.2 of 9/2/83
+.\".Ee

@@ -1,0 +1,250 @@
+.\" @(#)socket.3n 1.20 92/05/21 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.nr X
+.TH socket 3N "3 Jul 1990"
+.SH NAME
+socket \- create an endpoint for communication
+.SH SYNOPSIS
+.LP
+.B cc
+.RI "[ " "flag" " \|.\|.\|. ] " "file" " \|.\|.\|."
+.B "\-lsocket \-lnsl"
+.RI "[ " "library" " \|.\|.\|. ]"
+.LP
+.nf
+.ft 3
+#include <sys/types.h>
+#include <sys/socket.h>
+.ft
+.fi
+.LP
+.BI "int socket(int " "domain" ,
+.BI "int " "type" ,
+.BI "int " "protocol" );
+.SH DESCRIPTION
+.IX "socket" "" "\fLsocket\fP \(em create an endpoint for communication"
+.IX "STREAMS" "create an endpoint for communication" "" "create an endpoint for communication \(em \fLsocket\fP"
+.IX "communications" "create an endpoint for communication" "" "create an endpoint for communication \(em \fLsocket\fP"
+.PP
+.B socket(\|)
+creates an endpoint for communication and returns a descriptor.
+.PP
+The
+.I domain
+parameter specifies a communications domain within which
+communication will take place;
+this selects the protocol family which should be used.
+The protocol family generally is the same as the address family
+for the addresses supplied in later operations on the socket.
+These families are defined in the include file
+\f4<sys/socket.h>\fP.
+There must be an entry in the
+.BR netconfig (4)
+file for at least each protocol family and type required. If 
+.I protocol
+has been specified, but no exact match for the tuplet family, type, protocol
+is found, then the first entry containing the specified family and type
+with zero for protocol will be used.
+The currently understood formats are:
+.RS
+.TP 10
+.SB PF_UNIX
+.SM UNIX
+system internal protocols
+.TP
+.SB PF_INET
+.SM ARPA
+Internet protocols
+.RE
+.PP
+The socket has the indicated
+.IR type ,
+which specifies the communication semantics.
+Currently defined types are:
+.PP
+.nf
+.ft 4
+	\s-1SOCK_STREAM
+	SOCK_DGRAM
+	SOCK_RAW
+	SOCK_SEQPACKET
+	SOCK_RDM\s+1
+.fi
+.ft
+.PP
+A
+.SB SOCK_STREAM
+type provides sequenced, reliable,
+two-way connection-based byte streams.
+An out-of-band data transmission mechanism may be supported.
+A
+.SB SOCK_DGRAM
+socket supports datagrams (connectionless,
+unreliable messages of a fixed (typically small) maximum length).
+A
+.SB SOCK_SEQPACKET
+socket may provide a sequenced, reliable, two-way connection-based data
+transmission path for datagrams of fixed maximum length;
+a consumer may be required to read an entire packet with each read system call.
+This facility is protocol specific, and presently not implemented
+for any protocol family.
+.SB SOCK_RAW
+sockets provide access to internal network interfaces.
+The types
+.BR \s-1SOCK_RAW\s0 ,
+which is available only to the super-user,
+and
+.BR \s-1SOCK_RDM\s0 ,
+for which no implementation currently exists,
+are not described here.
+.PP
+.I protocol
+specifies a particular protocol to be used with the socket.
+Normally only a single protocol exists to support a particular
+socket type within a given protocol family.
+However,
+multiple protocols may exist, in which case a particular
+protocol must be specified in this manner.
+The protocol number to use is particular to the
+\*(lqcommunication domain\*(rq in which communication
+is to take place.
+If a protocol is specified by the caller, then it will be packaged into
+a socket level option request and sent to the underlying protocol layers.
+.\".I setsockopt(\|)
+.PP
+Sockets of type
+.SB SOCK_STREAM
+are full-duplex byte streams, similar to pipes.
+A stream socket must be in a
+.I connected
+state before any data may be sent or received on it.
+A connection to another socket is created with a
+.BR connect (3N)
+call.
+Once connected, data may be transferred using
+.BR read (2)
+and
+.BR write (2)
+calls or some variant of the
+.BR send (3N)
+and
+.BR recv (3N)
+calls.
+When a session has been completed, a
+.BR close (2)
+may be performed.
+Out-of-band data may also be transmitted as described on the
+.BR send (3N)
+manual page and received as described on the
+.BR recv (3N)
+manual page.
+.PP
+The communications protocols used to implement a
+.SB SOCK_STREAM
+insure that data is not lost or duplicated. 
+If a piece of data for which the peer protocol has
+buffer space cannot be successfully transmitted
+within a reasonable length of time,
+then the connection is considered broken and calls
+will indicate an error with
+\-1 returns and with
+.SB ETIMEDOUT
+as the specific code in the global variable
+\f4errno\fP.
+The protocols optionally keep sockets \*(lqwarm\*(rq by
+forcing transmissions
+roughly every minute in the absence of other activity.
+An error is then indicated if no response can be elicited
+on an otherwise idle connection for a extended period
+(for instance 5 minutes).
+A
+.SB SIGPIPE
+signal is raised if a process sends on a broken stream;
+this causes naive processes, which do not handle the signal,
+to exit.
+.PP
+.SB SOCK_SEQPACKET
+sockets employ the same system calls as
+.SB SOCK_STREAM
+sockets.
+The only difference is that 
+.B read(\|)
+calls will return only the amount of data requested,
+and any remaining in the arriving packet will be discarded.
+.PP
+.SB SOCK_DGRAM
+and
+.SB SOCK_RAW
+sockets allow datagrams to be sent to correspondents named in
+.B sendto(\|)
+calls.
+Datagrams are generally received with
+.BR recvfrom(\|) ,
+which returns the next datagram with its return address.
+.PP
+An
+.BR fcntl (2)
+call can be used to specify a process group to receive a
+.SB SIGURG
+signal when the out-of-band data arrives.
+It may also enable non-blocking I/O
+and asynchronous notification of I/O events with
+.SB SIGIO
+signals.
+.PP
+The operation of sockets is controlled by socket level
+.IR options .
+These options are defined in the file
+\f4<sys/socket.h>\fP.
+.B setsockopt(\|)
+and
+.BR getsockopt (3N)
+are used to set and get options, respectively.
+.SH "RETURN VALUES"
+.PP
+A \-1 is returned if an error occurs.
+Otherwise the return
+value is a descriptor referencing the socket.
+.SH ERRORS
+.PP
+The
+.B socket(\|)
+call fails if:
+.TP 25
+.SB EACCES
+Permission to create a socket of the specified type and/or protocol
+is denied.
+.TP
+.SB EMFILE
+The per-process descriptor table is full.
+.TP
+.SB ENOMEM
+Insufficient user memory is available.
+.br
+.ne 5
+.TP
+.SB ENOSR
+There were insufficient STREAMS resources available to complete
+the operation.
+.TP
+.SB EPROTONOSUPPORT
+The protocol type or the specified protocol is not supported
+within this domain.
+.SH SEE ALSO
+.BR close (2),
+.BR fcntl (2),
+.BR ioctl (2),
+.BR read (2),
+.BR write (2),
+.BR accept (3N),
+.BR bind (3N),
+.BR connect (3N),
+.BR getsockname (3N),
+.BR getsockopt (3N),
+.BR listen (3N),
+.BR recv (3N),
+.\".BR select (3N),
+.BR send (3N),
+.BR shutdown (3N),
+.BR socketpair (3N)

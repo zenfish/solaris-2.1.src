@@ -1,0 +1,117 @@
+#ident @(#)Font	1.1 91/12/02
+
+#
+# Copyright (c) 1987 by Sun Microsystems, Inc.
+#
+
+#
+#	Template for building and installing fonts
+#
+
+#
+#	Preconditions
+#		MAKE.install.target
+#		SOURCES
+#
+#	Optional Preconditions (at least one of these should be defined)
+#		FONTS.afb
+#		FONTS.afm
+#		FONTS.bdf
+#		FONTS.f3b
+#		FONTS.ps
+#		HEADERS
+#		POSTSCRIPT
+#
+#	Optional Preconditions
+#		MAKE.all.target
+#		MAKE.clean.target
+#		MAKE.clobber.target
+#		MAKE.source.target
+#
+
+
+
+FONTS= ${FONTS.afb} ${FONTS.afm} ${FONTS.bdf} ${FONTS.f3b} ${FONTS.ps}
+
+checkmakefile::
+	@echo "FONTS.afb='${FONTS.afb}'" 
+	@echo "FONTS.afm='${FONTS.afm}'" 
+	@echo "FONTS.bdf='${FONTS.bdf}'" 
+	@echo "FONTS.f3b='${FONTS.f3b}'" 
+	@echo "FONTS.ps='${FONTS.ps}'" 
+	@echo "FONTS='${FONTS}'" 
+	@echo "POSTSCRIPT='${POSTSCRIPT}'" 
+	@echo "HEADERS='${HEADERS}'" 
+	@echo "SOURCES='${SOURCES}'" 
+
+clean::
+	@${RM} *.fb *.ff *.fm *.list
+
+
+test::
+	# The `make test` target can be used when testing a font in the build
+	# hierarchy without actually installing it.
+
+test:: ${MAKE.install.target:install.%=test.%} Compat.list
+	${BLDFAMILY} -d .
+
+Compat.list:
+	touch Compat.list
+
+# The `-o filename` option to convertfont is used because
+# convertfont can generate filenames (based on the font name)
+# that collide with each other, so we give it a filename that we
+# know is unique.
+
+install.FONTS.afb:	${FONTS.afb}
+	@for f in ${FONTS.afb} ; do \
+		${CONVERTFONT}  ${CONVERTFONT.options} \
+				-d${INSTALL.fonts.dir} \
+				-o `basename $$f .afb` $$f ; \
+	 done
+
+test.FONTS.afb:		${FONTS.afb}
+	for f in ${FONTS.afb} ; do \
+		${CONVERTFONT}  ${CONVERTFONT.options} \
+				-d. \
+				-o `basename $$f .afb` $$f ; \
+	done
+
+
+install.FONTS.bdf:	${FONTS.bdf}
+	@for f in ${FONTS.bdf} ; do \
+		${CONVERTFONT}  ${CONVERTFONT.options} \
+				-d${INSTALL.fonts.dir} \
+				-o `basename $$f .bdf` $$f ; \
+	 done
+
+test.FONTS.bdf:		${FONTS.bdf}
+	for f in ${FONTS.bdf} ; do \
+		${CONVERTFONT}  ${CONVERTFONT.options} \
+				-d. \
+				-o `basename $$f .bdf` $$f ; \
+	 done
+
+test.FONTS.afm:		${FONTS.afm}
+install.FONTS.afm:	${FONTS.afm}
+	@${TINSTALL} ${FONTS.afm} ${DEST.font.afm}
+
+test.FONTS.f3b:	${FONTS.f3b}
+install.FONTS.f3b:	${FONTS.f3b}
+	@${TINSTALL} ${FONTS.f3b} ${INSTALL.fonts.dir}
+
+test.FONTS.ps:	${FONTS.ps}
+install.FONTS.ps:	${FONTS.ps}
+	@${TINSTALL} ${FONTS.ps} ${INSTALL.fonts.dir}
+
+
+test.POSTSCRIPT:	${POSTSCRIPT}
+install.POSTSCRIPT:	${POSTSCRIPT}
+	@${TINSTALL} ${POSTSCRIPT} ${DEST.ps}
+
+
+.SUFFIXES: .afb .afm .bdf .f3b .ps
+
+include ${RULESET.userstuff}
+
+

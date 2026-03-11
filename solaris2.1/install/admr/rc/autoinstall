@@ -1,0 +1,72 @@
+#! /bin/sh
+#
+#ident	"@(#)autoinstall	1.4	92/07/17 SMI"
+#
+# Copyright (c) 1991 by Sun Microsystems, Inc.
+#
+# used for both real preinstalled machines and existing machines that want
+# to re-install as if they were stubs
+#
+# in the preinstalled case, see if a site specific configuration should be
+# installed over the preinstalled os. if so, do an auto-install
+#
+# in the existing case, if they've touched /AUTOINSTALL, just act like a
+# stub and reboot to the install media - this will use the default configs
+# if no custom ones are avialable
+#
+# only one of either /.PREINSTALL or /AUTOINSTALL should exist (or neither)
+#
+
+PRE_NAME="/.PREINSTALL"
+
+PATH=/usr/sbin/install.d:${PATH}
+
+cleanup()
+{
+	rm -f ${PRE_NAME}
+	exit 1
+}
+
+# The /.PREINSTALL and /AUTOINSTALL cases are mutually exclusive
+
+if [ -f ${PRE_NAME} ]; then
+	# check for the existence of install media first
+	. stubboot
+	if [ ! "${BOOT_STRING}" ]; then
+		echo "No network boot server."
+		cleanup
+	fi
+
+	# find the auto-install configuration directory
+	profind
+	if [ $? -ne 0 ]; then
+		cleanup
+	fi
+
+	SI_CONFIG_DIR=/tmp/install_config
+	export SI_CONFIG_DIR
+	SI_CONFIG_PROG=rules.ok
+	export SI_CONFIG_PROG
+
+	echo "Checking auto-install profile..."
+	. chkprobe
+
+	if [ "${SI_PROFILE}" -a -f "${SI_PROFILE}" ]; then
+		rm -f ${PRE_NAME}
+		reboot "${BOOT_STRING}"
+	fi
+
+	cleanup
+fi
+
+if [ -f /AUTOINSTALL ]; then
+	rm -f /AUTOINSTALL
+	# check for the existence of install media
+	. stubboot
+	if [ ! "${BOOT_STRING}" ]; then
+		echo "No network boot server."
+		# just boot back to existing OS
+	else
+		reboot "${BOOT_STRING}"
+	fi
+fi

@@ -1,0 +1,223 @@
+# @(#)Makefile.master	1.33 03 Sep 1992
+#
+# This Makefile.master depends on the following environment variables:
+#
+#	OPENWINHOME		An OpenWindows hierarchy
+#
+#	DESTDIR			Everything is installed here.
+#				If not set, OPENWINHOME is use.
+#
+#	SUNDAEHOME		Only for JLE builds.
+#
+#	TARGET_SYS		Either SUNOS, SVR4, or JLE.  If not set,
+#				the value SUNOS is used.
+#
+
+# Make sure OPENWINHOME, DESTDIR and TARGET_SYS are set
+
+OPENWINHOME:sh 	= echo ${OPENWINHOME:?"OPENWINHOME must be set."}
+DESTDIR:sh 	= echo ${DESTDIR:-${OPENWINHOME}}
+TARGET_SYS:sh 	= echo ${TARGET_SYS:-SUNOS}
+
+.KEEP_STATE:
+
+# Known targets
+
+KNOWN_TARGETS   = all clean install debug prof release-source sb
+
+MAKE_TARGET     = unknown-make-target
+all 		:= MAKE_TARGET = all
+clean		:= MAKE_TARGET = clean
+install		:= MAKE_TARGET = install
+debug		:= MAKE_TARGET = debug
+release-source	:= MAKE_TARGET = release-source
+
+# By "default", define the targets for non-terminal directories.
+
+${KNOWN_TARGETS}::	FRC
+	@subdirs="$(SUBDIRS)"; \
+	for i in $$subdirs; do \
+		echo ">>> cd $$i; $(MAKE) $@"; \
+		(cd $$i; $(MAKE) $@); \
+	        echo "<<<"; \
+	done
+
+XGETTEXT = xgettext
+
+# Begin TARGET_SYS dependent definitions
+
+SVR4_RANLIB 	= echo No more ranlib ...
+SUNOS_RANLIB 	= ranlib
+JLE_RANLIB 	= ranlib
+_RANLIB 	= ${SUNOS_RANLIB}
+RANLIB 		= ${${TARGET_SYS}_RANLIB}
+
+
+SVR4_CC		= /opt/SUNWspro/bin/cc
+#SVR4_CC 	= /opt/SUNWste/SC2.0/cc
+SUNOS_CC	= /usr/dist/local/exe/acc
+#SUNOS_CC 	= /usr/local/lang/SC1.0/acc
+JLE_CC 		= /bin/cc
+_CC 		= ${SUNOS_CC}
+CC 		= ${${TARGET_SYS}_CC}
+
+SVR4_CFLAGS 	= -DSYSV -DSVR4
+SUNOS_CFLAGS 	=
+JLE_CFLAGS	= -DOW_I18N
+_CFLAGS 	= ${SUNOS_CFLAGS}
+CFLAGS 		= ${${TARGET_SYS}_CFLAGS}
+
+SVR4_OPTIMIZED_CFLAGS 	= -O
+SUNOS_OPTIMIZED_CFLAGS 	= -O2
+JLE_OPTIMIZED_CFLAGS 	= -O2
+_OPTIMIZED_CFLAGS 	= ${SUNOS_OPTIMIZED_CFLAGS}
+OPTIMIZED_CFLAGS 	= ${${TARGET_SYS}_OPTIMIZED_CFLAGS}
+
+SVR4_RPCSVC_LIB 	= -lrpcsvc
+SUNOS_RPCSVC_LIB 	=
+JLE_RPCSVC_LIB 		=
+_RPCSVC_LIB 		= ${SUNOS_RPCSVC_LIB}
+RPCSVC_LIB 		= ${${TARGET_SYS}_RPCSVC_LIB}
+
+SVR4_SOCKET_LIB		= -lsocket
+SUNOS_SOCKET_LIB 	=
+JLE_SOCKET_LIB 		=
+_SOCKET_LIB 		= ${SUNOS_SOCKET_LIB}
+SOCKET_LIB 		= ${${TARGET_SYS}_SOCKET_LIB}
+
+SVR4_INTL_LIB		= -lintl
+SUNOS_INTL_LIB		=
+JLE_INTL_LIB		=
+_INTL_LIB		= ${SUNOS_INTL_LIB}
+INTL_LIB		= ${${TARGET_SYS}_INTL_LIB}
+
+SVR4_DEBUG_MALLOC_O	= 
+SUNOS_DEBUG_MALLOC_O    = /usr/lib/debug/malloc.o
+JLE_DEBUG_MALLOC_O    	= /usr/lib/debug/malloc.o
+_DEBUG_MALLOC_O		= ${SUNOS_DEBUG_MALLOC_O}
+DEBUG_MALLOC_O		= ${${TARGET_SYS}_DEBUG_MALLOC_O}
+
+SUNOS_OW_INCLUDE	= ${OPENWINHOME}/include
+SVR4_OW_INCLUDE		= ${OPENWINHOME}/include
+JLE_OW_INCLUDE		= ${SUNDAEHOME}/include
+_OW_INCLUDE		= ${SUNOS_OW_INCLUDE}
+OW_INCLUDE		= ${${TARGET_SYS}_OW_INCLUDE}
+
+SUNOS_OW_LIB		= ${OPENWINHOME}/lib
+SVR4_OW_LIB		= ${OPENWINHOME}/lib
+JLE_OW_LIB		= ${SUNDAEHOME}/lib
+_OW_LIB			= ${SUNOS_OW_LIB}
+OW_LIB			= ${${TARGET_SYS}_OW_LIB}
+
+# End TARGET_SYS dependent definitions
+
+# Define important directories
+
+PM_INSTALL_BIN 		= ${DESTDIR}/bin
+PM_INSTALL_DEMO 	= ${DESTDIR}/demo
+PM_INSTALL_LIB 		= ${DESTDIR}/lib
+PM_INSTALL_INCLUDE 	= ${DESTDIR}/include/pm
+PM_INSTALL_INFO 	= ${DESTDIR}/lib/help
+PM_INSTALL_LOCALE 	= /tmp
+PM_INSTALL_MAN 		= ${DESTDIR}/share/man
+PM_INSTALL_EXAMPLES	= /tmp
+
+PM_INCLUDE 		= ${PM_ROOT_DIR}/include
+PM_LIB_LIBPM 		= ${PM_ROOT_DIR}/libpm
+
+TT_INCLUDE 		= ${DESTDIR}/include/desktop
+TT_LIB 			= ${DESTDIR}/lib
+
+DESTDIR_INCLUDE 	= ${DESTDIR}/include
+DESTDIR_LIB 		= ${DESTDIR}/lib
+
+INCLUDE_FLAGS 		= -I${DESTDIR_INCLUDE} -I${OW_INCLUDE} 
+LIB_FLAGS 		= -L${DESTDIR_LIB} -L${OW_LIB}
+
+TT_TYPE_COMP 		= ${DESTDIR}/bin/tt_type_comp -c
+CE_DB_MERGE 		= ${DESTDIR}/bin/ce_db_merge
+
+# Variants
+
+build_debug	:= CFLAGS += -DDEBUG -g
+build_debug	:= VARIANT.objects = .debug/
+build_debug	:= VARIANT.library = _g
+build_debug	:= VARIANT.program = -debug
+build_debug	:= DEBUGOBJS=${DEBUG_MALLOC_O}
+
+build_optimized	:= CFLAGS += ${OPTIMIZED_CFLAGS}
+build_optimized	:= VARIANT.objects = .optimized/
+build_optimized	:= VARIANT.library = 
+build_optimized	:= VARIANT.program =
+
+# Important targets
+
+install_bins::
+	install -d ${PM_INSTALL_BIN}
+	install ${INSTALL.bins} ${PM_INSTALL_BIN}
+
+install_hdrs::	$${INSTALL.h}
+	@install -d ${PM_INSTALL_INCLUDE}
+	@for h in $(INSTALL.h) ; do \
+	    if cmp -s $$h ${PM_INSTALL_INCLUDE}/$$h ]; \
+		then true; \
+	    else echo "--- installing $$h" ; \
+		install -m 0444 $$h ${PM_INSTALL_INCLUDE} ; \
+	    fi \
+	done
+
+install_info::	$${INSTALL.info}
+	@install -d ${PM_INSTALL_INFO};
+	@install -m 644 ${INSTALL.info} ${PM_INSTALL_INFO}
+
+install_libs::
+	@install -d ${PM_INSTALL_LIB}
+	@for a in ${INSTALL.libs} ; do \
+	    echo "installing library $$a"; \
+	    install $$a ${PM_INSTALL_LIB} ; \
+	    chmod 0644 ${PM_INSTALL_LIB}/$$a ; \
+	    ${RANLIB} ${PM_INSTALL_LIB}/$$a ; \
+	    chmod 0444 ${PM_INSTALL_LIB}/$$a ; \
+	done
+
+	
+install_types:: $${INSTALL.types.ce}
+	@install -d ${DESTDIR}/lib/cetables
+	@for a in ${INSTALL.types.ce}; do \
+	    echo "installing CE types $$a"; \
+	    CEPATH=${DESTDIR}/lib/cetables; \
+	    export CEPATH; \
+	    ${CE_DB_MERGE} network -from_ascii $$a; \
+	done
+
+install_examples:: mk_example_dir install_example_srcs install_example_makefile
+
+mk_example_dir::
+	@install -d ${PM_INSTALL_EXAMPLES}/${INSTALL.src_dir}
+
+install_example_srcs::	${INSTALL.examples}
+	@install -m 444 ${INSTALL.examples} \
+		${PM_INSTALL_EXAMPLES}/${INSTALL.src_dir}
+
+
+# Warning: change this to Makefile.example (as soon as we are ready!)
+
+install_example_makefile:: Makefile
+	@install -m 444 Makefile \
+		${PM_INSTALL_EXAMPLES}/${INSTALL.src_dir}/Makefile
+
+SOURCES.i	= ${SOURCES.c:%.c=%.i}
+
+%.i:	%.c
+	${CC} -P ${CPPFLAGS} $<
+
+%.types.ce:	%.types
+	${TT_TYPE_COMP} $<
+
+messages.po:	${SOURCES.i}
+	${XGETTEXT} ${SOURCES.i}
+
+$${VARIANT.objects}%.o: %.c
+	${COMPILE.c} $< -o $@
+
+FRC:

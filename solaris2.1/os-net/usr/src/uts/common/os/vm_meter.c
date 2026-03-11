@@ -1,0 +1,108 @@
+/*	Copyright (c) 1984, 1986, 1987, 1988, 1989 AT&T	*/
+/*	  All Rights Reserved  	*/
+
+/*	THIS IS UNPUBLISHED PROPRIETARY SOURCE CODE OF AT&T	*/
+/*	The copyright notice above does not evidence any   	*/
+/*	actual or intended publication of such source code.	*/
+
+/*
+ * +++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+ * 		PROPRIETARY NOTICE (Combined)
+ *
+ * This source code is unpublished proprietary information
+ * constituting, or derived under license from AT&T's UNIX(r) System V.
+ * In addition, portions of such source code were derived from Berkeley
+ * 4.3 BSD under license from the Regents of the University of
+ * California.
+ *
+ *
+ *
+ * 		Copyright Notice
+ *
+ * Notice of copyright on this source code product does not indicate
+ * publication.
+ *
+ * 	(c) 1986,1987,1988,1989  Sun Microsystems, Inc
+ * 	(c) 1983,1984,1985,1986,1987,1988,1989  AT&T.
+ *		All rights reserved.
+ *
+ */
+
+#ident	"@(#)vm_meter.c	1.24	92/07/14 SMI"
+/*	From:	SVr4.0	"kernel:os/vm_meter.c	1.15"		*/
+
+#include <sys/types.h>
+#include <sys/param.h>
+#include <sys/sysmacros.h>
+#include <sys/systm.h>
+#include <sys/vmsystm.h>
+
+/*
+ * This define represents the number of
+ * useful pages transferred per paging i/o operation, under the assumption
+ * that half of the total number is actually useful.  However, if there's
+ * only one page transferred per operation, we assume that it's useful.
+ */
+
+/* insure non-zero */
+#define	nz(x)	((x) != 0 ? (x) : 1)
+
+#ifdef	lint
+#define	UsefulPagesPerIO	1
+#else	/* lint */
+#define	UsefulPagesPerIO	nz((MAXBSIZE/PAGESIZE)/2)
+#endif	/* lint */
+
+extern int dopageout;
+extern int lotsfree;
+extern int nrunnable;
+
+long	avenrun[3];		/* FSCALED average run queue lengths */
+
+/*
+ * high-precision avenrun values.  These are needed to make the regular
+ * avenrun values accurate.
+ */
+long	hp_avenrun[3];
+
+/* called once a second (by schedcpu) to gather statistics */
+
+void
+vmmeter()
+{
+	/*
+	 * Compute load average over the last 1, 5, and 15 minutes
+	 * (60, 300, and 900 seconds).  The constants in f[3] are for
+	 * exponential decay:
+	 * (1 - exp(-1/60)) << 16 = 1083,
+	 * (1 - exp(-1/300)) << 16 = 218,
+	 * (1 - exp(-1/900)) << 16 = 73.
+	 */
+
+	static int f[3] = { 1083, 218, 73 };
+	int i, q, r;
+
+	/*
+	 * a little hoop-jumping to avoid integer overflow
+	 */
+	for (i = 0; i < 3; i++) {
+		q = hp_avenrun[i] >> 16;
+		r = hp_avenrun[i] & 0xffff;
+		hp_avenrun[i] += (nrunnable - q) * f[i] - ((r * f[i]) >> 16);
+		avenrun[i] = hp_avenrun[i] >> (16 - FSHIFT);
+	}
+
+	if (!lotsfree || !dopageout) return;
+	/*
+	 * Decay deficit by the expected number of pages brought in since
+	 * the last call (i.e., in the last second).  The calculation
+	 * assumes that one half of the pages brought in are actually
+	 * useful (see comment above), and that half of the overall
+	 * paging i/o activity is pageins as opposed to pageouts (the
+	 * trailing factor of 2)  It also assumes that paging i/o is done
+	 * in units of MAXBSIZE bytes, which is a dubious assumption to
+	 * apply to all file system types.
+	 */
+	deficit -= MIN(deficit,
+	    MAX(deficit / 10, UsefulPagesPerIO * maxpgio / 2));
+}

@@ -1,0 +1,201 @@
+.\" @(#)getitimer.2 1.20 92/05/21 SMI; from SVr4
+.\" Copyright 1989 AT&T
+.\" Copyright (c) 1983 Regents of the University of California.
+.\" All rights reserved.  The Berkeley software License Agreement
+.\" specifies the terms and conditions for redistribution.
+.\"
+.\" Copyright (c) 1988 Sun Microsystems, Inc. - All Rights Reserved.
+.TH getitimer 2 "29 Jul 1991"
+.hw SIGALRM SIGVTALRM SIGPROF SIGKILL
+.SH NAME
+getitimer, setitimer \- get or set value of interval timer
+.SH SYNOPSIS
+.LP
+.B
+#include <sys/time.h>
+.LP
+.BI "int getitimer(int " "which" ,
+.BI "struct itimerval *" "value" );
+.LP
+.BI "int setitimer(int " "which" ,
+.BI "const struct itimerval *" "value" ,
+.if n .ti +5n
+.BI "struct itimerval *" "ovalue" );
+.SH DESCRIPTION
+.IX "getitimer" "" "\fLgetitimer\fP \(em get value of interval timer"
+.IX "setitimer" "" "\fLsetitimer\fP \(em set value of interval timer"
+.IX "interval timer" "get or set value of interval timer" "" "get or set value of interval timer \(em \fLgetitimer, setitimer\fP"
+.IX "processes" "get or set value of interval timer" "" "get or set value of interval timer \(em \fLgetitimer, setitimer\fP"
+.PP
+The system provides each process with four interval timers, defined in
+\f4sys/time.h\f1.
+The
+.B getitimer(\|)
+function stores the current value of the timer specified by
+\f2which\f1
+into the structure pointed to by
+\f2value\f1.
+The
+.B setitimer(\|)
+call sets the value of the timer specified by
+\f2which\f1
+to the value specified in the structure pointed to by
+\f2value\f1,
+and if
+\f2ovalue\f1
+is not \f4NULL\f1,
+stores the previous value of the timer in the
+structure pointed to by
+\f2ovalue\f1.
+.PP
+A timer value is defined by the
+\f4itimerval\f1
+structure (see
+.BR gettimeofday (3C)
+for the definition of
+\f4timeval\f1),
+which includes the following members:
+.PP
+.ta 8n +18n +16n
+.nf
+.ft 3
+	struct timeval	it_interval;	/\(** timer interval \(**/
+	struct timeval	it_value;	/\(** current value \(**/
+.ft 1
+.fi
+.PP
+\f4it_value\f1
+indicates the time to the next timer expiration.
+\f4it_interval\fP
+specifies a value to be used in reloading
+\f4it_value\f1
+when the timer expires.
+Setting
+\f4it_value\f1
+to zero disables a timer,
+regardless of the value of \f4it_interval\f1.
+Setting
+\f4it_interval\f1
+to zero disables a timer after its next expiration (assuming
+\f4it_value\f1
+is non-zero).
+.PP
+Time values smaller than the resolution of the system clock
+are rounded up to the resolution of the system clock,
+except for \f4ITIMER_REALPROF\f1, whose values are
+rounded up to the resolution of the profiling clock.
+.PP
+The four timers are:
+.TP 25
+\f4ITIMER_REAL\f1
+Decrements in real time. 
+A
+\f4SIGALRM\f1
+signal is delivered when this timer expires.
+.TP
+\f4ITIMER_VIRTUAL\f1
+Decrements in process virtual time.
+It runs only when the process is executing. 
+A
+\f4SIGVTALRM\f1
+signal is delivered when it expires.
+.TP
+\f4ITIMER_PROF\f1
+Decrements both in process virtual time and
+when the system is running on behalf of the process. 
+It is designed to be used by interpreters in statistically
+profiling the execution of interpreted programs.
+Each time the
+\f4ITIMER_PROF\f1
+timer expires, the
+\f4SIGPROF\f1
+signal is delivered.
+Because this signal may interrupt in-progress
+functions, programs using this timer must be prepared to
+restart interrupted functions.
+.TP
+\f4ITIMER_REALPROF\f1
+Decrements in real time.
+It is designed to be used for real-time profiling
+of multithreaded programs.
+Each time the
+\f4ITIMER_REALPROF\f1
+timer expires,
+one counter in a set of counters maintained by the system
+for each lightweight process (lwp) is incremented.
+The counter corresponds to the state of the lwp at the
+time of the timer tick.
+All lwps executing in user mode when the timer expires
+are interrupted into system mode.
+When each lwp resumes execution in user mode, if any of the elements
+in its set of counters are non-zero, the
+\f4SIGPROF\f1
+signal is delivered to the lwp.
+The
+\f4SIGPROF\f1
+signal is delivered before any other signal except
+\f4SIGKILL\f1.
+This signal does not interrupt any in-progress function.
+A \f4siginfo\f1 structure, defined in \f4sys/siginfo.h\f1,
+is associated with the delivery of the
+\f4SIGPROF\f1
+signal, and includes the following members:
+.sp .5
+.ta 2m +16n
+.nf
+.ft 3
+	si_tstamp;	/* high resolution timestamp */
+	si_syscall;	/* current syscall */
+	si_nsysarg;	/* number of syscall arguments */
+	si_sysarg[\|];	/* actual syscall arguments */
+	si_fault;	/* last fault type */
+	si_faddr;	/* last fault address */
+	si_mstate[\|];	/* ticks in each microstate */
+.ft 1
+.fi
+.sp .5
+The enumeration of microstates
+(indices into \f4si_mstate\f1)
+is defined in \f4sys/msacct.h\f1.
+.SH "RETURN VALUES"
+.LP
+If the calls succeed, a value of 0 is returned.
+If an error occurs, the value \-1 is returned, and an
+error code is placed in the global variable
+\f4errno\f1.
+.SH ERRORS
+.LP
+.B getitimer(\|)
+and
+.B setitimer(\|)
+will fail if:
+.TP 10
+\f4EINVAL\f1
+The specified number of seconds is greater than 100,000,000,
+the number of microseconds is greater than or equal to 1,000,000,
+or the \f2which\f1 parameter is unrecognized.
+.SH SEE ALSO
+.BR alarm (2),
+.BR gettimeofday (3C),
+.BR sysconf (3C)
+.SH NOTES
+.LP
+The microseconds field should not be equal to or greater than one second.
+.PP
+.B setitimer(\|)
+is independent of the
+.B alarm(\|)
+function.
+.PP
+Do not use
+.B setitimer(ITIMER_REAL)
+with the
+.B sleep(\|)
+routine.
+A
+.B sleep(\|)
+wipes out knowledge of the user signal handler for \f4SIGALRM\f1.
+.PP
+\f4ITIMER_PROF\f1 and \f4ITIMER_REALPROF\f1
+deliver the same signal and have different semantics.
+They cannot be used together.

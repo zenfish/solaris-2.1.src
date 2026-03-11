@@ -1,0 +1,296 @@
+@(#)deskmgr.doc	1.1 90/08/09
+
+The Desktop Selection Manager
+=============================
+
+Purpose
+-------
+
+In the near future we will have to support both old-style lite
+applications and NDE applications on the same desktop.  The user
+should not have to distinguish between these and other types of
+applications, and in particular he/she should be able to select and
+manipulate both types of windows at once.  The desktop selection
+manager addresses this problem by providing a layer of abstraction
+between the selection service and the window class methods.  It also
+provides a clean way to allow a group of selected windows to be
+operated on as a whole.
+
+Overview
+--------
+
+The desktop selection manager consists of a lightweight process, a set
+of library procedures, and some global data about the current window
+selection.  The process is created during server initialization and
+its purpose is to hold the selection whenever any window on the
+desktop is selected.  It responds to requests for the current
+selection and to keyboard events which should be directed to the
+selection holder (see OPEN LOOK Function Key Manager).
+
+Whenever a window instance is created it uses a library procedure
+called CreateDesktopObject to register itself with the desktop
+manager.  The window provides a set of callbacks to perform various
+window operations such as opening, exposing and highlighting the
+window.  CreateDesktopObject returns a handle (actually a dict) to
+this information which the window must use in subsequent calls to the
+desktop manager.
+
+The remaining library routines are used to add to, remove from, or
+operate on the current window selection.  When a window is in the
+selection its handle is stored in a desktop selection dict in
+systemdict.  The library procedures know how to extract and execute
+the appropriate callback from each handle in the selection dict.
+
+When the user clicks on a window to select it the following sequence
+of events occurs:
+
+    -the window's event manager reads the input event and calls
+     one of the library procedures which modify the selection
+
+    -if the current selection is not a window, the library
+     procedure tells the selection service that the desktop
+     selection manager process is the selection holder
+
+    -the library procedure executes callbacks to the window (and
+     any other previously selected windows if necessary) to
+     highlight or unhighlight themselves, and updates the global
+     data structures
+
+Note that all of the above procedures are executed in the context of
+the process which called the library routine.  The desktop manager
+process is not involved (except that its process handle may be given
+to the selection service).
+
+If a window is selected and the selection service receives a request
+for the current selection, then it calls the desktop manager process.
+The process can respond by either returning an ASCII string containing
+the frame labels of the selected windows or by returning an array of
+the window handles.
+
+The code which implements the desktop selection manager is in
+.../NeWS/deskmgr.ps.  The OPEN LOOK window code in .../NeWS/lookwin.ps
+is an example of the use of this code.
+
+Library Routines
+----------------
+
+All of the routines and their associated data structures are stored in
+a dict called Desktop_private which resides in systemdict.  To call
+these routines, either put this dictionary on the dict stack or use
+ExecSelection, a procedure defined in systemdict:
+
+    Desktop_private begin
+	WindowObject IsSelected? { WindowObject DeselectObject } if
+    end
+
+    false /OpenSelection ExecSelection
+
+The public library routines are:
+
+    CreateDesktopObject
+	window_instance highlight_proc getcanvas_proc getlabel_proc
+	isopen_proc move_proc open_proc showprops_proc scale_proc
+	front_proc repaint_proc quit_proc => window_object
+
+	Create a window object.  Window_instance is a
+	client-interpreted object which will be passed as an
+	argument to each of the callbacks.  It is intended to
+	be an instance of a window class.  The other arguments
+	are all callbacks (see the Callbacks section).
+
+    SetDesktopSelection
+	window_object => -
+
+	Make the given window the selection.  Any previously selected
+	windows are first deselected.
+
+    AdjustDesktopSelection
+	window_object => -
+
+	If the given window is already selected then deselect it;
+	otherwise, add it to the selection using SelectObject.
+
+    SelectObject
+	window_object => -
+
+	Add the given window to the selection.  If the selection isn't
+	a window or is empty, then do the same thing as
+	SetDesktopSelection.
+
+    DeselectObject
+	window_object => -
+
+	Remove the given window from the selection.  If the selection
+	becomes empty then tell the selection service that the
+	desktop selection manager no longer holds the selection.
+
+    IsSelected?
+	window_object => bool
+
+	Return true if the given window is selected.
+
+    DragSelection
+	event => bool
+
+	Allow the user to drag all of the windows in the selection.
+	Return true if the windows were actually moved.  Event is
+	the event which initiated dragging (usually a button-down
+	event).  DragSelection returns when any mouse button goes
+	up.  Dragging doesn't actually begin until the mouse has moved
+	more than a certain number of pixels, currently four.  If the
+	global variable dragframe? in systemdict is true then the
+	outline of each window is dragged.  Otherwise, the windows
+	themselves are dragged.
+
+    OpenSelection
+	bool -OR- null => -
+
+	Open or close all selected windows.  The argument is
+	interpreted as follows:
+
+	true	open all windows
+	false	close all windows
+	null	if all selected windows are open, close them all;
+		otherwise, open the ones which are closed
+	
+    ShowPropsSelection
+	- => -
+
+	Pop up property windows for all the windows in the selection.
+
+    ScaleSelection
+	size =>	-
+
+	Scale all the windows in the selection to the given size, one
+	of /Small, /Medium, /Large, and /ExtraLarge.
+
+    FrontSelection
+	bool -OR- null => -
+
+	Bring all the selected windows to the front or the back of the
+	desktop.  The argument is interpreted as follows:
+
+	true	move the selected windows to the front, maintaining
+		their relative ordering
+	false	move the selected windows to the back
+	null	if there are no unselected windows in front of the
+		selected ones then move the selected ones as a group
+		behind all the other windows; otherwise, move the
+		selected windows as a group in front of all the
+		unselected ones
+
+    RepaintSelection
+	- => -
+
+	Repaint all of the windows in the selection.
+
+    QuitSelection
+	- => -
+
+	Quit all the applications associated with selected windows.
+
+Callbacks
+---------
+
+Note that callbacks are not necessarily executed by the process
+associated with their window: they are called by library routines
+which may be called from any process.  As a result, a callback must
+not depend on the userdict or the sockets associated with its window's
+process.  If it does need to run in the context of the window's
+process then it should send an event to the process which will cause
+the appropriate action to occur.  This is likely to be necessary for
+any routine which does painting, e.g: HighlightProc, ScaleProc, and
+RepaintProc.
+
+QuitProc should also queue an event because a window's destroy method
+generally kills the window's process.  If QuitSelection were called from
+a window in the selection, the current process could be killed before
+all of the callbacks for the other windows in the selection had been
+called.
+
+The callbacks passed to CreateDesktopObject are as follows:
+
+    highlight_proc
+	bool window_instance => -
+
+	If the argument is true then highlight the window; otherwise,
+	unhighlight it.
+
+    getcanvas_proc
+	window_instance => canvas
+
+	Return the window's current base canvas.  It will be used
+	for dragging the window.
+
+    getlabel_proc
+	window_instance => string
+
+	Return the window's frame label.
+
+    isopen_proc
+	window_instance => bool
+
+	Return true if the window is currently open (not iconic).
+
+    move_proc
+	x y window => -
+
+	Move the window to (x, y) in framebuffer coordinates.  This
+	procedure is used by DragSelection which moves the window
+	canvases itself and then notifies the window instance of the
+	change in location using move_proc.
+
+    open_proc
+	bool window => -
+
+	If the argument is true then open the window; otherwise,
+	close it.
+
+    showprops_proc
+	window => -
+
+	Pop up the property window for the given window's application.
+
+    scale_proc
+	size window => -
+
+	Scale the window to the given size.  Size is one of /Small,
+	/Medium, /Large and /ExtraLarge.
+
+    front_proc
+	bool window => -
+
+	If the argument is true then move the window to the front
+	of the desktop; otherwise, move it to the back.
+
+    repaint_proc
+	window => -
+
+	Repaint the entire window.
+
+    quit_proc
+	window => -
+
+	Quit the application associated with the window.  The
+	application is responsible for any confirmation and for
+	removing the window from the selection (using DeselectObject).
+
+Global Data Structures
+----------------------
+
+All of the desktop selection manager routines and data structures are
+stored in a dict in systemdict called Desktop_private.  The global
+variables are:
+
+    /DesktopMgr (process)
+	The desktop manager process.
+
+    /DesktopSelection (dict)
+	A dict containing the selection.  The window object associated
+	with each selected window is a key in the dict.  The value for
+	each key is also the window object.
+
+    /DragThresh (int)
+	The threshold for dragging windows.  If the mouse moves more
+	than this many pixels before any button goes up then dragging
+	begins.

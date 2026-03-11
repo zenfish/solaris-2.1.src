@@ -1,0 +1,116 @@
+# @(#)Makefile.customer	1.8 92/08/26
+#
+# Copyright (c) 1990-91 Sun Microsystems, Inc.
+#
+# This file is a product of Sun Microsystems, Inc. and is provided for
+# unrestricted use provided that this legend is included on all tape
+# media and as a part of the software program in whole or part.  Users
+# may copy or modify this file without charge, but are not authorized to
+# license or distribute it to anyone else except as part of a product
+# or program developed by the user.
+# 
+# THIS FILE IS PROVIDED AS IS WITH NO WARRANTIES OF ANY KIND INCLUDING THE
+# WARRANTIES OF DESIGN, MERCHANTIBILITY AND FITNESS FOR A PARTICULAR
+# PURPOSE, OR ARISING FROM A COURSE OF DEALING, USAGE OR TRADE PRACTICE.
+# 
+# This file is provided with no support and without any obligation on the
+# part of Sun Microsystems, Inc. to assist in its use, correction,
+# modification or enhancement.
+# 
+# SUN MICROSYSTEMS, INC. SHALL HAVE NO LIABILITY WITH RESPECT TO THE
+# INFRINGEMENT OF COPYRIGHTS, TRADE SECRETS OR ANY PATENTS BY THIS FILE
+# OR ANY PART THEREOF.
+# 
+# In no event will Sun Microsystems, Inc. be liable for any lost revenue
+# or profits or other special, indirect and consequential damages, even
+# if Sun has been advised of the possibility of such damages.
+# 
+# Sun Microsystems, Inc.
+# 2550 Garcia Avenue
+# Mountain View, California  94043
+
+# delete the -K PIC if you only want the unshared library:
+CFLAGS = -xF -O -K PIC -DSVR4 -DLIBMAJOR=1 -DLIBMINOR=1 \
+	-I. -I$(DESTDIR)/include -I$(OPENWINHOME)/include
+CPSFLAGS =
+
+ALL_DEST = $(DESTDIR)/include/NeWS/jot $(DESTDIR)/lib $(DESTDIR)/client/jot
+
+TARGET = libjot.a
+SHARED = libjot.so.1
+
+SRC = bytestring.c font.c text.c formatter.c styles.c view.c input.c \
+	color.c span.c undo.c util.c selection.c search.c print.c style_io.c
+
+CPSSRC = psinter.cps font_cps.cps color_cps.cps sel_cps.cps
+
+OBJECTS = ${SRC:.c=.o} ${CPSSRC:.cps=.o}
+
+LOCALHEADERS = assert.h input.h style_priv.h jot_private.h 
+
+EXPORTHEADERS = bytestring.h color.h cps.h font.h jot.h search.h \
+	selection.h span.h test test.c text.h undo.h util.h view.h \
+	view_private.h
+
+HEADERS = $(LOCALHEADERS) $(EXPORTHEADERS)
+
+debug := CFLAGS += -g -DDEBUG
+opt := CFLAGS += -O2
+profile := CFLAGS += -pg
+
+all:	$(TARGET)
+
+install debug opt profile : $(TARGET)
+
+$(TARGET): $(OBJECTS)
+	rm -f $(TARGET)
+	ar qv $(TARGET) $(OBJECTS)
+#	ranlib $(TARGET)
+
+$(SHARED): $(OBJECTS)
+	rm -f $(SHARED)
+	ld -G -ztext -h$(SHARED) -o $(SHARED) $(OBJECTS)
+
+install_headers: $(EXPORTHEADERS) $(DESTDIR)/include/NeWS/jot
+	install -m 444 $(EXPORTHEADERS) $(DESTDIR)/include/NeWS/jot
+
+install: install_headers $(TARGET) $(ALL_DEST)
+	install -m 644 libjot.a $(DESTDIR)/lib
+#	ranlib -t $(DESTDIR)/lib/libjot.a
+	install -m 444 $(HEADERS) $(SRC) $(CPSSRC) Makefile $(DESTDIR)/client/jot
+
+$(ALL_DEST): $(DESTDIR)
+	-install -d -m 775 $@
+	test -d $@
+
+clean:
+	rm -f $(OBJECTS) $(TARGET) $(SHARED) psinter.c psinter.h *_cps.[ch]
+	rm -f *~ *.BAK
+
+font.o: psinter.h font_cps.h
+
+formatter.o: psinter.h
+
+input.o: psinter.h
+
+selection.o: psinter.h sel_cps.h
+
+text.o: psinter.h
+
+view.o: psinter.h
+
+color.o: color_cps.h
+
+psinter.c psinter.h: psinter.cps
+	$(OPENWINHOME)/bin/cps -o conststr psinter.cps
+
+font_cps.h font_cps.c: font_cps.cps
+	$(OPENWINHOME)/bin/cps -o conststr font_cps.cps
+
+color_cps.h color_cps.c: color_cps.cps
+	$(OPENWINHOME)/bin/cps -o conststr color_cps.cps
+
+sel_cps.h sel_cps.c: sel_cps.cps
+	$(OPENWINHOME)/bin/cps -o conststr sel_cps.cps
+
+.KEEP_STATE:

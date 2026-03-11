@@ -1,0 +1,681 @@
+% Copyright (c) 1989, Sun Microsystems, Inc.  RESTRICTED RIGHTS LEGEND:
+% Use, duplication, or disclosure by the Government is subject to
+% restrictions as set forth in subparagraph (c)(1)(ii) of the Rights in
+% Technical Data and Computer Software clause at DFARS 52.227-7013 and
+% in similar clauses in the FAR and NASA FAR Supplement.
+%
+%	@(#)defaults.ps 1.25 92/09/14
+%
+
+% The Defaults service waits for PropertyNotify events to occur, and
+% when they do, parses the new resources and notifies clients so they
+% can query for new values.
+
+/ClassDefaultsService ClassInterest []
+classbegin
+
+    %=%	    Class Constants
+
+    %=%	    Class Variables
+
+    %	Dict containing all clients
+    /ClientData	    	    nulldict	    	def
+
+    %	Root of dict tree to map complete defaults database
+    /DefaultsTree   	    nulldict	    	def
+
+
+    %=%	    Methods
+
+    % Initialize the instance.
+    %
+
+    /NewInit { % - => -
+	/ClientData growabledict promote
+	/DefaultsTree growabledict promote
+	
+	rootcanvases	    	    	    	% array
+	dup length 0 le {			% array
+	    pop
+	}{  	    	    	    	    	    	% array
+	    0 get   	    	    	    	    	% canvas
+	    /X11 3 0 findpackage beginpackage
+	        /RESOURCE_MANAGER false XInternAtom	% canvas action
+	    endpackage
+	    1 dict dup begin				% canvas action name
+		/PropertyNotify { % event => -
+		    dup /ClientData get /NewValue eq {
+			/ExecuteDefaults exch /Interest get send
+		    } {
+			pop
+		    } ifelse
+		} def
+	    end /NewInit super send
+	
+	    /ExecuteDefaults self send
+	} ifelse
+    } def
+
+
+    % Public
+    %	Add a client.
+    %
+    %	newclient  =>  -
+    /addclient { % newclient => -
+	soften						%  ncl
+	ClientData 1 index dup put			%  ncl
+	dup self /addclient ObsoleteService send	%  ncl
+	/HandleDefaults exch send
+    } def
+
+
+    % public
+    % 	Remove a client.
+    %
+    %	oldclient  =>  -
+    /removeclient { %	oldclient  =>  -
+	dup self /removeclient ObsoleteService send
+	ClientData exch undef
+    } def
+    
+    /HandleObsoleteTarget { % obsoleteclient => -
+	ClientData 1 index undef
+	/HandleObsoleteTarget super send
+    } def
+
+
+
+    %-%	    Resource string parsing routines
+
+
+    % private
+    %	Split the RESOURCE_MANAGER string into an array of separate
+    %	resource value specifications.
+    %
+    %	The string is split on non-escaped newline characters.
+    %
+    %	string  =>  [  string1  string2  ...  ]
+    /SplitResources {	%   string  =>  [  string1  string2  ...  ]
+	1 dict begin	    	    	        %  str
+	    /rejoin? false   def		%  str
+	    
+	    [  	    	    	    	        %  str mark
+		exch				%  mark str
+		{				%  mark ... str str'
+		    (\n) search {		%  mark ... str post (\n) pre
+			exch pop		%  mark ... str post pre
+			rejoin? {		%  mark ... str post pre
+			    3 -1 roll		%  mark ... post pre str
+			    (\n) append		%  mark ... post pre Str
+			    exch append		%  mark ... post str''
+			} if			%  mark ... post str''
+
+			dup dup length		%  mark ... post str'' str'' i
+			1 sub 1 getinterval	%  mark ... post str'' str'''
+			(\\) eq			%  mark ... post str'' bool
+			/rejoin? exch store	%  mark ... post str''
+
+			exch			%  mark ... str'' post
+		    } {				%  mark ... str
+			rejoin? { append } if	%  mark ... str''
+			/rejoin? false store	%  mark ... str''
+			exit			%  mark ... str''
+		    } ifelse			%  mark ... str''
+		} loop				%  mark ... str''
+	    ]					%  array
+	end
+    } def
+
+
+    % private
+    %	Given a string containing a resource name, return an array
+    %	of qualifiers.  Note that `.' is a separator, but `*' is
+    %	also a qualifier.
+    %
+    %	string  =>  array
+    %	name    =>  array
+    /SplitResourceName { %	string  =>  array
+	dup type /nametype eq { dup length string cvs } if
+	[ exch {		% mark string
+	    (.) search exch	% ... post (.) true pre | ... false pre
+	    mark exch {		% ... mark pre
+		(*) search not {exit} if % ... post (*) pre
+		dup length 0 eq {pop}{3 1 roll} ifelse
+		exch		% ... pre (*) post
+		dup length 0 eq {pop exit} if
+	    } loop	% ... post (-) true mark xxx | ... false mark xxx
+	    counttomark dup 2 add index {
+		4 add -4 roll pop pop pop
+	    }{
+		2 add -2 roll pop pop exit
+	    } ifelse
+	} loop
+	]
+    } def
+
+
+    % private
+    % 	Given an array containing an ordered list of resource qualifiers,
+    %	a value, and a defaults tree node, install the resource/value pair
+    %	in the appropriate subtree.
+    %
+    %	value  dict  array  =>  -
+    /PutResource {  %	value  dict  array  =>  -
+	dup length 1 eq {   	    	    	%  val dict arr
+	    %	We must be at the leaf node - install the value
+	    0 get   	    	    	    	%  val dict name
+	    3 -1 roll put			%  -
+	} {					%  val dict arr
+	    %	Descend one level, creating the subdict if necessary.
+	    %	This is complicated by the possibility that there is
+	    %	already a non-dict entry for the given name.  (e.g.
+	    %	if there were both `foo' and `foo.bar' resources.)
+
+	    exch  1 index  0 get		%  val arr dict name
+	    2 copy known {			%  val arr dict name
+		2 copy get type /dicttype ne {	%  val arr dict name
+		    2 copy get			%  val arr dict name val
+		    growabledict		%  val arr dict name val dict'
+		    dup /. 4 -1 roll put	%  val arr dict name dict'
+		    3 copy put pop		%  val arr dict name
+		} if				%  val arr dict name
+	    } {					%  val arr dict name
+		2 copy growabledict ?put	%  val arr dict name
+	    } ifelse				%  val arr dict name
+
+	    get exch				%  val dict' arr
+	    dup length 1 sub 1 exch getinterval	%  val dict' arr'
+	    /PutResource self send		%  -
+	} ifelse				%  -
+    } def
+
+
+
+    % private
+    %	RESOURCE_MANAGER has been updated with a /NewValue.  Parse the
+    %	new string, breaking it up into name:value pairs, and then send
+    %	/HandleDefaults to all clients.
+    %
+    %	-  =>  -
+    /ExecuteDefaults { % - => -
+	GetPropertyString {
+	    %	First, parse the string and build the DefaultsTree for
+	    %	those applications using the full-access API.
+	    /DefaultsTree growabledict promote	    	%  -
+	    /SplitResources self send {			%  str'
+		(:) search {				%  post (:) pre
+		    exch pop				%  post pre
+		    /SplitResourceName self send	%  post arr
+
+		    exch				%  arr post
+		    /SkipWhiteSpace self send		%  arr value
+		    % REMIND:	Should we trim trailing whitespace too?
+
+		    DefaultsTree 3 -1 roll		%  value dict array
+		    /PutResource self send		%  -
+		} {					%  str'
+		    dup (\000) ne 1 index length 0 ne and {
+			console
+			(Malformed entry in RESOURCE_MANAGER property - ignored\nBad entry: "%"\n)
+			[ 4 -1 roll ] fprintf
+		    } {
+			pop
+		    } ifelse
+		} ifelse    	    	    	    	%  -
+	    } forall	    	    	    	    	%  -
+
+
+	    %	Now notify all those clients who are interested in
+	    %	defaults changes.
+	    ClientData {    	    	    	    	    % client client
+		pop					    % client
+
+		dup isobject? {
+		    %    If the client is an active window, execute the
+		    %    /HandleDefaults in its LEM.  Otherwise, just
+		    %    invoke it directly.  To cut down on the number
+		    %    of cross-object sends to the same object (and
+		    %    to make this code much more readable), we send
+		    %    the client object the code to make the decision.
+		    {
+			/EventMgr understands? {
+			    active? {
+				[ /HandleDefaults self ]
+				/sendmanager EventMgr send
+			    } {
+				HandleDefaults
+			    } ifelse
+			} {
+			    HandleDefaults
+			} ifelse
+		    } exch send
+		} {
+		    %	If it isn't an object, it must be a simple dict...
+		    %	(We probably wouldn't bother to support this if
+		    %	there were a good place to update all of the
+		    %	UserProfile variables.  Some of them may be done
+		    %	in the class that uses them, but a few are too
+		    %	widely used...)
+		    %
+		    /HandleDefaults exch send
+		} ifelse
+	    } forall					    % -
+	} if
+    } def
+
+
+    /SkipWhiteSpace { % ([ \t]*string) => (string)
+	dup length exch 0 1 3 index 1 sub {	    % first string index
+	    2 copy get dup 32 ne exch 9 ne and {    % first string index
+		3 -1 roll pop exch exit		    % first string
+	    } {					    % first string index
+		pop				    % first string
+	    } ifelse
+	} for
+	dup length exch 3 1 roll 1 index sub getinterval
+    } def
+
+
+    %-%	    Value Retrieval
+
+    % private
+    %	Dictionary containing the functions to convert value strings
+    %	into various other types.
+    %
+    /ConversionMethodsDict 10 dict dup begin
+	%   string  =>  string  true
+	/string	    {
+	    true
+	} def
+
+	/lcstring { %	string  =>  string'  bool
+	    dup length string copy LowerCaseString true
+	} def
+
+	%   string  =>  name  true
+	%   string  =>  false
+	/name {	%   string  =>  name  true   ||   false
+	    token dup {					    %  str name true
+		3 -1 roll pop				    %  name true
+		exch cvlit exch				    %  name true
+	    } if					    %  name t  ||  f
+	} def
+
+	%   string  =>  name'  true
+	%   string  =>  false
+	/lcname { %	string  =>  name'  bool
+	    dup length string copy LowerCaseString    	    %  str'
+	    token dup {					    %  str'' name true
+		3 -1 roll pop				    %  name true
+		exch cvlit exch				    %  name true
+	    } if					    %  name t  ||  f
+	} def
+
+	%   string  =>  bool  true
+	%   string  =>  false
+	/boolean { % word => bool bool
+	    /lcname convert {	    	    	    	    	% name
+		dup {
+		    /true
+		    /on
+		    /yes
+		    /t
+		    1	    	{ pop true true }   	    	% true true
+		    
+		    /false
+		    /off
+		    /no
+		    /nil
+		    0	    	{ pop false true }  	    	% false true
+		    
+		    /Default	{
+			console (Unknown boolean specification: %\n)
+			    [ 4 -1 roll ] fprintf
+			false					% false
+		    }						% false
+		} case						% bl t  ||  f
+	    } {	    	    	    	    	    	    	% -
+		false						% bl
+	    } ifelse						% bl t  ||  f
+	} def
+
+	%   (#ff0000) XColorDecode => color(1.00,0.00,0.00) true
+	%   (red) XColorDecode => color(1.00,0.00,0.00) true
+	%   (unknowncolorname) XColorDecode => false
+	%
+	/color { % (#rrbbgg) -or- (ColorName) => color true -or- false
+	    dup 0 get (#) 0 get eq {				% str
+		dup length 1 sub dup 6 ne {			% str len
+		    pop pop false				% false
+		} {						% str 6
+		    1 exch getinterval (<%>) sprintf cvx exec	% <RGB>
+		    dup 0 get 255 div exch			% red <RGB>
+		    dup 1 get 255 div exch			% red gr <RGB>
+			2 get 255 div				% red gr blue
+		    rgbcolor true				% color true
+		} ifelse
+	    } { 
+		ColorDict exch 1 index 1 index known {		% dict /name
+		    get true					% color true
+		} {						% dict /name
+		    pop pop false				% false
+		} ifelse
+	    } ifelse
+	} def
+
+	% This assumes that the TNT package is on the stack, since
+	% the font manager is defined in the TNT package.  Currently,
+	% no attempt to convert a font type is made except from code
+	% in the TNT package.
+	/font { % (fontname) => font true | false
+	    /XLookupFont FontManager send
+	} def
+
+	/integer { % number => int
+	    % REMIND:  Use locale-cvi iff .Xdefaults can use localized numbers
+	    %	If locale-cvi is used, assume that the BeginLocale has already
+	    %	been done by the caller.
+	    %
+	    { cvi } stopped {
+		pop false
+	    } {
+		true
+	    } ifelse
+	} def
+    end def
+
+    /convert { % value type => value true | false
+	ConversionMethodsDict exch 2 copy known {	% value CMD type
+	    get exec					% value true | false
+	} {						% value CMD type
+	    pop pop pop false				% false
+	} ifelse
+    } def
+
+
+    % private
+    %	Given a defaults tree node, a class qualifier, and an instance
+    %	qualifier, return the closest match to a leaf in the subtree.
+    %	Note that the value may be a subtree
+    %
+    %	dict  classname  instancename  =>  value  true
+    %	dict  classname  instancename  =>  false
+    /GetNode {	%   dict  classname  instancename  =>  value  true  ||  false
+	false 4 1 roll				    %  false dict cl inst
+	exch					    %  false dict inst cl
+	2 array astore {			    %  false dict name
+	    2 copy known {			    %  false dict name
+		get exch			    %  value false
+		pop true null			    %  val true null
+		exit				    %  val true null
+	    } {					    %  false dict name
+		pop				    %  false dict
+	    } ifelse				    %  false dict
+	} forall				    %  false dct | val true nl
+	pop					    %  val true  ||  false
+    } def
+
+
+    % private
+    %	Given a defaults tree `*' node, and class and instance name arrays,
+    %	perform a `loose binding' match and return the result.
+    %
+    %	class-array  instance-array  dict  =>  value  true
+    %	class-array  instance-array  dict  =>  false
+    /GetLooseValue { %	class-array  instance-array  dict  =>  val t  || f
+	{   	    	    		    	    	%  a1 a2 dict
+	    1 index length {
+		%   We've run out of qualifiers - exit false
+		0	   { pop pop pop false exit }
+
+		%   Only one qualifier left - it had better match.
+		%   We call /GetValue because it will handle the type
+		%   checking and the `.' dict case.
+		1	   {	    	    	    	%  a1 a2 dict
+		    3 1 roll /GetValue self send	%  value true || false
+		    exit    	    	    	    	%   	    	***
+		}
+
+		%   Check the first qualifiers.  If neither matches,
+		%   remove them and loop again.
+		/Default   {	    	    	    	%  a1 a2 dict
+		    2 index 0 get			%  a1 a2 d' cl
+		    2 index 0 get			%  a1 a2 d' cl in
+
+		    5 -2 roll				%  d cl in a1 a2
+		    1  1 index length 1 sub getinterval %  d cl in a1 a2'
+		    exch				%  d cl in a2' a1
+		    1  1 index length 1 sub getinterval %  d cl in a2' a1'
+		    exch				%  d cl in a1' a2'
+		    4 index 6 3 roll			%  a1' a2' d d cl in
+
+		    /GetNode self send {		%  a1' a2' dict val
+			dup type /dicttype eq {		%  a1' a2' dict dict'
+			    %	Ok, it was a subnode, grovel down it and
+			    %	see if the rest matches...
+			    %
+			    3 index 3 index 	    	%  a1' a2' d d' a1' a2
+			    /GetValue self send {	%  a1' a2' d val
+				4 1 roll		%  val a1' a2' d
+				pop pop pop true	%  val true
+				exit			%  val true 	***
+			    } if			%  a1' a2' d
+			    % else match failed at a lower level, keep looping
+			} {				%  a1' a2' dict val
+			    %	We weren't ready for a leaf yet - reject
+			    %	the match and loop around again
+			    pop				%  a1' a2' dict
+			} ifelse			%  a1' a2' dict
+		    } if				%  a1' a2' dict
+		    %	else match failed - keep looping
+		}
+	    } case  	    	    	    	    	%  a1' a2' dict
+	} loop						%  val true || false
+    } def
+
+
+    % private
+    %
+    %	d  a1  a2  name  =>  value  true
+    %	d  a1  a2  name  =>  false
+    /TryNode {	%	d  a1  a2  name  =>  value  true  ||  false
+	4 -1 roll exch		    	    	    %  a1 a2 d name
+	2 copy known {				    %  a1 a2 d name
+	    get					    %  a1 a2 value
+
+	    %   Ok, there's something matching either instance or class
+	    %   make sure that it is a subnode, not a leaf.
+	    %
+
+	    dup type /dicttype eq {	    	    %  a1 a2 dict'
+		%	It was a node - pull the first qualifier off of
+		%	each name array and recur down the new node.
+		%
+		3 1 roll			    %  dict' a1 a2
+		1  1 index length 1 sub getinterval exch
+		1  1 index length 1 sub getinterval exch
+		/GetValue self send
+	    } {				    	    %  a1 a2 value
+		%	It was a leaf - no match
+		pop pop pop false		    %  false
+	    } ifelse				    %  value true  ||  false
+	} {   	    	    	    	    	    %  a1 a2 d name
+	    pop pop pop pop			    %  -
+	    false				    %  false
+	} ifelse
+    } def
+
+    
+    % private
+    %	Given a defaults tree node, an array containing a split resource
+    %	instance name, and an array containing a split class name, return
+    %	the closest match (if any).
+    %
+    %	dict  class-array  instance-array  =>  value  true
+    %	dict  class-array  instance-array  =>  false
+    /GetValue {	%   dict  class-array  instance-array  =>  value  true
+	dup length 1 eq {
+	    3 copy				    %  d a a' d class inst
+	    0 get exch 0 get exch   	    	    %  d a a' d class inst
+	    /GetNode self send {		    %  d a a' value
+		4 1 roll pop pop pop		    %  value
+		dup type /dicttype eq {		    %  dict
+		    dup /. known {		    %  dict
+			/. get true		    %  value true
+		    } {				    %  dict
+			pop false		    %  false
+		    } ifelse			    %  value true  ||  false
+		} {				    %  value
+		    true			    %  value true
+		} ifelse			    %  value true  ||  false
+	    } {					    %  dict a a'
+		%   No node matching class or instance - is there a loose
+		%   binding dict?
+		%
+		2 index /* known {  	    	    %  dict a a'
+		    3 -1 roll			    %  a a' dict
+		    /* get			    %  a a' dict'
+		    3 1 roll			    %  dict a a'
+		    /GetValue self send		    %  value true  ||  false
+		} {				    %  dict class instance
+		    %	No loose binding dict - match fails
+		    pop pop pop false		    %  false
+		} ifelse
+	    } ifelse				    %  value true  ||  false
+	} {					    %  dict arr1 arr2
+	    2 copy				    %  d a1 a2 a1 a2
+	    0 get exch 0 get			    %  d a1 a2 inst class
+
+	    %	We can't just use /GetNode here because when both class
+	    %	and instance subtrees exist, we need to be able to back
+	    %	up and try the class subtree if the instance tree dead-ends.
+	    %
+	    2 array astore  	    	    	    %  d a1 a2 array
+	    false exch {	    	    	    %  d a1 a2 false name
+		exch pop			    %  d a1 a2 name
+		4 copy /TryNode self send {	    %  d a1 a2 name value
+		    5 1 roll			    %  value d a1 a2 name
+		    pop pop pop pop		    %  value
+		    true			    %  value true
+		    exit			    %  value true
+		} {				    %  d a1 a2 name
+		    pop false			    %  d a1 a2 false
+		} ifelse			    %  d a1 a2 false
+	    } forall				    %  value t | d a1 a2 f
+
+	    {					    %  value
+		true				    %  value true
+	    } {					    %  d a1 a2
+		%   No node matching class or instance.  Well, maybe
+		%   there's a `loose binding' (*) entry.
+		%   
+		3 -1 roll   	    	    	    %  a1 a2 d
+		dup /* known {			    %  a1 a2 d
+		    %	Yep, now we need to keep consuming qualifiers from
+		    %	the class and instance arrays until we find a match
+		    %	against the * dict (or run out of qualifiers...)
+		    %
+		    /* get      	    	    %  a1 a2 dict'
+		    /GetLooseValue self send	    %  value true  ||  false
+		} {				    %  a1 a2 d
+		    pop pop pop false		    %  false
+		} ifelse
+	    } ifelse				    %  value true  ||  false
+	} ifelse				    %  value true  ||  false
+    } def
+
+
+    % public
+    % 	Given a fully qualified resource class name (no wild cards), a
+    % 	fully qualified resource instance name (no wild cards), a conversion
+    %	type, and an optional defaults tree node, return the value from the
+    %	best match (if any) among the resources in the defaults tree.  `Best
+    %	match' is defined as following the algorythms specified for the X11
+    %	resource manager.  (Or as close as we can easily get in NeWS.)
+    %
+    %	The class.name and instance.name must have the same number of
+    %	qualifiers.  (This is an X11 requirement as well.)
+    %
+    %	class.name  instance.name  conversion-type        =>  value  true
+    %	class.name  instance.name  conversion-type        =>  false
+    %	class.name  instance.name  conversion-type  dict  =>  value  true
+    %	class.name  instance.name  conversion-type  dict  =>  false
+    /getvalue {     %	class  instance  conversion-type  =>  val true | false
+	dup type /dicttype ne { /DefaultsTree self send } if
+	
+	4 2 roll	    	    	    	    %  type dict class inst
+	/SplitResourceName self send exch	    %  type dict Inst class
+	/SplitResourceName self send exch	    %  type dict Class Inst
+	
+	% 2 copy length exch length eq /typecheck assert
+
+	/GetValue self send {	    	    	    %  type value
+	    exch /convert self send
+	} {					    %  type
+	    pop false				    %  false
+	} ifelse				    %  value true  ||  false
+    } def
+
+
+
+    %-%
+    
+
+    /IsUpper? { % ch => bool
+	dup 65 ge exch 90 le and
+    } def
+
+    /LowerCaseString { % string => string
+	0 1 2 index length 1 sub {		% string index
+	    2 copy get dup IsUpper? {		% string index char
+		32 add 3 copy put pop pop	% string
+	    } {
+		pop pop
+	    } ifelse
+	} for
+    } def
+
+    % private
+    % 	Obtain the defaults database as a string.  (The ICCCM specifies
+    %	that it will be kept in the RESOURCE_MANAGER property on the
+    %	default framebuffer.)
+    %
+    %	Note that we aren't prepared to handle a RESOURCE_MANAGER value
+    %	which won't fit in a single NeWS string.
+    %
+    %	-  =>  string true
+    %	-  =>  false
+    /GetPropertyString { % - => properties true | false
+	/X11 3 0 findpackage beginpackage
+	rootcanvases 0 get
+	/RESOURCE_MANAGER false XInternAtom 0
+	3 copy 0 string xgetproperty {
+	    string 4 1 roll pop pop pop xgetproperty
+	    pop pop pop pop					% string
+	    true
+	} {
+	    pop pop pop
+	    false
+	} ifelse
+	endpackage
+    } def
+
+classend def
+
+% Create an instance of the defaults service.
+% If there is already one, remove it.
+
+currentdict /DefaultsService known {
+    currentdict /DefaultsService get isobject? {
+	/destroy DefaultsService send
+    } if
+} if
+
+/DefaultsService /new ClassDefaultsService send def
+DefaultsService /addclient GlobalEventMgr send
+
+
+%   We can't put this near the definition of UserProfile, because it
+%   happens much too early in the initialization cycle...
+%   
+UserProfile /addclient DefaultsService send

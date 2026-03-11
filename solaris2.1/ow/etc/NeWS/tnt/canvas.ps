@@ -1,0 +1,2321 @@
+% Copyright (c) 1989, Sun Microsystems, Inc.  RESTRICTED RIGHTS LEGEND:
+% Use, duplication, or disclosure by the Government is subject to
+% restrictions as set forth in subparagraph (c)(1)(ii) of the Rights in
+% Technical Data and Computer Software clause at DFARS 52.227-7013 and
+% in similar clauses in the FAR and NASA FAR Supplement.
+%
+%      @(#) canvas.ps 23.138 92/09/04
+%
+
+
+% ClassCanvas is a "smart" instance of a NeWS canvas object, having self
+% contained drawing and event management capabilities.  It forms a common
+% underpinning for windows, menus, and control items.  It also adds the
+% notion of event management common to objects built from NeWS canvases.
+% The model of a ClassCanvas instance is:
+%	-It owns its own /path procedure that can represent it's shape
+%	 dynamically.
+%	-It can draw itself and handle its own damage.
+%	-It handles its own cursor.
+%	-It manages itself in the NeWS canvas hierarchy.
+%	-It performs minor user interactions such as resizing from user actions.
+%	-It knows where its event manager is and interacts with it.
+%	-It knows what its defaults are and can initialize itself to them.
+%
+
+/ClassCanvas ClassDrawable
+dictbegin
+    /EventMgr		null	def	% The event manager for this canvas.
+dictend
+classbegin
+
+    % This is used rather than the util.ps nullnotify because
+    % of problems with the method compiler.
+    %
+    /NullNotifyProc {pop} def
+    /NullNotify {/NullNotifyProc cvx} def
+
+% Defaults & Class Variables:
+
+    % Not used (for compatability with Jed...)
+    /BorderStroke	2 def
+
+    % True if canvas is controlled via X11, not NeWS.
+    /XClient?		false	def
+
+    % Flags indicating whether this canvas is a client of various services
+    %
+    /Freezable?		false	def
+    /Frontable?		false	def
+    /Helpable?		false	def
+    /Keyable?		false	def
+    /Menuable?		false	def
+    /Openable?		false	def
+    /Receptible?	false	def
+    /Selectable?	false	def
+    /Trackable?		false	def
+    /WatchMotion	/None	def
+
+    % The level of previewing desired when a selection is dragged
+    % over this canvas.  Only meaningful when /Receptible? is true.
+    /DropPreviewLevel	 /None	  def
+
+
+    %	Events do magic coordinate transformation automatically; but
+    %	occasionally it is necessary directly pass a location to or
+    %	from an X11 application.  Since X11 doesn't have the concept
+    %	of the transformation matrix, we have to translate between
+    %	the X11 coordinate system and the current NeWS matrix.
+    %
+    %	Communicating with X11 applications in framebuffer-relative
+    %	coordinates is easy because X11 uses device coordinates; so
+    %	various members of the transform family give us what we need.
+    %	But canvas relative coordinates are a little more difficult.
+    %	To avoid the need to calculate and apply a translation to
+    %	device coords, we just define an appropriate transformation
+    %	matrix that we can use when this is the current canvas.
+    /X11Matrix		[ 1 0 0 1 0 0 ]	    def
+
+
+% Canvas Initialization:
+
+    % The following class variables are used by /new to initialize the
+    % canvas object.  We do this (rather than having each super class
+    % over-riding it's parent's settings) to avoid multiple setting of
+    % these fields, which might have ugly side effects.
+    %
+    /SaveBehind		false def	% Default Canvas SaveBehind value
+
+    % Default Canvas Retained value based on the value of the
+    % current retained threshold (ie: use the default set
+    % up by 'newcanvas)'.
+    %
+    /Retained		null def
+
+    % Default Canvas Mapped value; uses default Transparent value.
+    %
+    /Mapped { % - => bool
+	Transparent
+    } def
+
+    /EventsConsumed	/MatchedEvents def
+
+    % Default cursor for this canvas.
+    %
+    /Cursor		null				    def
+
+% REMIND:   Take this out - it is a -TEMPORARY- TNT 2.0 compatability hack.
+%
+%   Pre-load the cursors that were availiable under OW2 so that certain
+%   customer programs (that shall remain nameless) due to release before
+%   OW3 won't die when they try to do `/Cursors ClassCanvas send /foo get'
+%   instead of `/foo /findcursor SharedCursors send'.  If they even used
+%   `/foo /setcursor TheirCanvasInstance send', they wouldn't need this;
+%   it is only the direct access to the now obsolete Cursors dict that
+%   causes problems.
+%
+%   I sure wish I could come up with some way to print a message to the
+%   console when a program tries to access one of these without a proper
+%   /findcursor first...
+%
+    /Cursed false def
+    /Cursors {
+	Cursed not {
+	    [
+		/basic /move /copy /busy /stop /panning /target
+		/nouse /ptr /beye /rtarr /xhair /xcurs /hourg
+	    ] { /findcursor SharedCursors send pop } forall
+	    /Cursed true store
+	} if
+	/Cursors SharedCursors send
+    }  def
+
+% Methods:
+
+    % /new :	% parentcanvas => instance
+
+    % Subclasser
+    %	Actually create the canvas used by /NewObject.  This method
+    %	is provided to make it cleaner for ClassWindow to use newXcanvas
+    %	instead of newcanvas.  It should -never- be called directly.
+    %
+    %	ParentCanvas  colormap  =>  canvas
+    %	ParentCanvas		=>  canvas
+    /NewCanvas { % parent [colormap] => canvas
+	NewColormap newcanvas
+    } def
+
+    % This makes the default colormap be inherited from the parent.
+    % You may also explicitly supply a colormap of your own.
+    %
+    /NewColormap { % parent [colormap] => parent colormap
+	dup type /canvastype eq {	  
+	    {
+		dup isobject? {
+		    /TNTColormap understands? {
+			TNTColormap
+		    } {
+			Colormap
+		    } ifelse
+		} {
+		    dup /Colormap get
+		} ifelse
+	    } 1 index send
+	} if
+    } def
+
+    % Override: Make a new instance of a class canvas.  Note that this
+    % instance will actually be the NeWS canvas "magic" dictionary
+    % rather than a simple dictionary. Supply the parent canvas as
+    % an argument.
+    %
+    /NewObject { % ParentCanvas => instance
+	/NewCanvas self send
+
+	% Note: the defaulting of the magic dict fields is done here
+	% (rather than in /NewInit) because the default class names
+	% match the field names.  Could do it in NewInit by sending the
+	% message:
+	%    {Retained SaveBehind Transparent..} /class self send send
+	Retained null ne {
+	    dup /Retained	Retained put
+	} if
+	dup /SaveBehind		SaveBehind put
+	dup /Transparent	Transparent put
+	dup /EventsConsumed	EventsConsumed put
+	dup /Mapped		Mapped put
+	dup /Cursor		Cursor put
+	/NewMagic self send
+
+	% OLScaling: inherit the scale/rotation of parent:
+	gsave
+	/Parent 1 index send setcanvas
+	/ApplyTransform 1 index send
+	dup /Matrix matrix currentmatrix put
+	grestore
+    } def
+
+    % Override: Promote /Holder immediately if selectable.
+    %
+    /NewInit { % - => -
+	Selectable? {Holder null eq {/Holder self soften promote} if} if
+	/NewInit super send
+    } def
+
+    % Override: Destroy instance and any children it manages.
+    % This mainly means to perform garbage collection and
+    % de-activation (process killing).
+    %
+    /destroy { % - => -
+	/deactivate self send
+
+	/Holder unpromote
+
+	% Only needed if we want to immediately zap a painting canvas
+	ForkFix? {
+	    % It's OK to re-kill zombie processes
+	    % REMIND: check performance & load on killing dead processes
+	    FixProcess killprocess
+	} if
+
+	% Note that super is called at the end, not the
+	% beginning of the method.
+	/destroy super send
+    } def
+
+    % Change the parent, thus moving the instance in the canvas tree.
+    % It is assumed that the client is responsible for any layout or
+    % reshaping that may be required.
+    % The sense of the /Mapped boolean is maintained in the canvas.
+    % There are apparantly subtle reasons for this, so don't change w/o
+    % group concensus.
+    %
+    /reparent { % ParentCanvas => -
+	% REMIND -- this may have to be rethought.
+	% The caller should move or reshape the canvas
+	% as desired in the new parent.
+	Mapped exch		% m? pc
+	/Parent exch def	% m?
+	/Mapped exch def	% -
+
+%% Another cool doggie OLScaling hack
+	/MatrixValid? self send not
+	{ /PropagateMatrix self send } if
+    } def
+
+    % Return the location of the canvas relative to CTM.
+    %
+    /location { % - => x y
+	self false getbbox pop pop
+    } def
+
+    % Return canvas bounding box, CTM relative.
+    /bbox { % - => x y w h
+	self false getbbox
+    } def
+
+    % Return size in the CTM:
+    /size {
+%%	SelfSize TransformSize
+	self false getbbox 4 2 roll pop pop
+    } def
+
+    % Return the size in object's coordinate system.  Normally this
+    % is faster than /size, because /reshape promotes a new value
+    % to override this.  Be warned that /size and /SelfSize may
+    % return different values: /size is rounded to pixels by NeWS!
+    /SelfSize {
+	gsave self setcanvas
+	self false getbbox 4 2 roll pop pop
+	grestore
+    } def
+
+    % public
+    %	Reshape the canvas to the given bounding box using the /path method.
+    %
+    /reshape { % x y w h => -
+	/invalidate self send
+	gsave %++%
+	    4 2 roll translate	% w h
+	    dtransform		% w'' h''
+	    /ApplyTransform self send
+	    idtransform		% w' h'
+	    exch dup 0.0 lt {	% w'<0
+		dup 0.0 translate
+		neg
+	    } if
+	    exch dup 0.0 lt {	% h'<0
+		dup 0.0 exch translate
+		neg
+	    } if
+	    2 copy 0 0 4 2 roll	% w' h' 0 0 w' h'
+	    /path self send	% w' h'
+	    self reshapecanvas	% w' h'
+	    2 array astore cvx /SelfSize exch promote
+	grestore
+    } def
+
+    % Has the canvas been reshaped yet?
+    %
+    /reshaped? { % - => bool
+	/SelfSize promoted? {
+	    true
+	}{
+	    gsave
+	    matrix identmatrix setmatrix
+	    self false getbbox mul 1.0 ne exch pop exch pop
+	    grestore
+	} ifelse
+    } def
+
+%% OLScaling fixes for inheirited transformations
+    /ObjectRotation 0 def
+    /ObjScaleX 1.0 def
+    /ObjScaleY 1.0 def
+
+    /ApplyTransform {
+	ObjectRotation rotate
+	ObjScaleX ObjScaleY scale
+    } def
+
+%% This guy sets it own scale and rotation to be the same as srccan
+    /InheritTransform { % srccan => -
+	0 1 1 4 -1 roll
+	{					% r sx sy can
+	    dup /framebufferof self send eq
+	    { pop exit } if
+	    /objectrotation 1 index send	% r sx sy can r'
+	    5 -1 roll add 4 1 roll		% r sx sy can
+	    /objectscale 1 index send		% r sx sy can sx sy
+	    4 -1 roll mul 3 1 roll		% r sx sy can sx
+	    4 -1 roll mul 3 1 roll		% r sx sy can
+	    /Parent exch send			% r sx sy can
+	} loop
+
+	3 -1 roll
+	dup /objectrotation self send ne	% sx sy r bool
+	{ /setobjectrotation self send }
+	{ pop } ifelse
+
+	/objectscale self send			% sx sy mx my
+	2 index ne exch 3 index ne or		% sx sy bool bool
+	{ /setobjectscale self send }		% -
+	{ pop pop } ifelse			% -
+    } def
+
+    /Transform { % x y => x' y'
+	gsave self setcanvas
+	createevent begin
+	    2 array astore
+	    /Coordinates exch def
+	    grestore
+	    XLocation YLocation
+	end
+    } def
+
+    /ITransform { % x' y' => x y
+	createevent begin
+	    2 array astore
+	    /Coordinates exch def
+	    gsave self setcanvas
+	    XLocation YLocation
+	    grestore
+	end
+    } def
+
+    /DTransform { % dx dy => dx' dy'
+	/Matrix self send dtransform idtransform
+    } def
+
+    /IDTransform { % dx' dy' => dx dy
+	dtransform /Matrix self send idtransform
+    } def
+
+    /TransformSize { % w h => w' h'
+	%% This will fail if we aren't an instance (Matrix will
+	%% be undefined), and you may want to do something like
+	%% /minsize ClassVScrollbar send.
+	self isinstance? {
+	    /Matrix self send dtransform
+	    idtransform
+	    abs exch abs exch
+	} if
+    } def
+
+    /ITransformSize { % w h => w' h'
+	dtransform /Matrix self send idtransform
+	abs exch abs exch
+    } def
+
+    /setdrawable { % - => -
+	self setcanvas
+    } def
+
+    /MatrixValid? { % - => bool
+	matrix currentmatrix
+	/Matrix self send
+	/Matrix Parent send setmatrix
+	/ApplyTransform self send
+	matrix currentmatrix
+	0 4 getinterval exch 0 4 getinterval exch
+	arraysequal?
+	exch setmatrix
+    } def
+
+    /PropagateMatrix { % - => -
+	currentcanvas
+	Parent setcanvas
+
+	/reshaped? self send {
+	    /location self send
+	    /SelfSize self send
+	    /ApplyTransform self send dtransform
+	    Parent setcanvas idtransform abs exch abs exch
+	    /reshape self send
+	} {
+	    /ApplyTransform self send
+	    /Matrix matrix currentmatrix def
+	} ifelse
+
+	setcanvas
+	/children self send
+	{
+	    dup isinstance?
+	    {
+		dup /descendantof? ClassCanvas send
+		{ /PropagateMatrix 1 index send } if
+	    } if
+	    pop
+	} forall
+
+	/CheckSize self send
+    } def
+
+    % ClassCanvas
+    %
+    % Ensures that the current size is not less than the minsize
+    %
+    % Because of roundoff error and the uneven scaling of some objects
+    % (to provide good display at different resolutions, the size of
+    % some objects may have changed slightly in relation to ourselves.
+    %
+    /CheckSize { % - => -
+	currentcanvas
+
+	    /Parent self send setcanvas
+	    /size self send /minsize self send xysub min
+	    0 lt {
+	        % minsize is larger than our current size!
+		/location self send
+		/minsize self send /size self send xymax
+		/reshape self send
+	    } if
+
+	setcanvas
+    } def
+
+    % ClassCanvas
+    %
+    % Be sure that we are still on our Parent's canvas (e.g., not off the
+    % screen entirely.
+    %
+    /CheckLocation { % - => -
+	/bbox self send
+	/ConstrainToParent self send
+	{ /move self send } if
+    } def
+
+    /ConstrainToParent { % x y w h => x y true | false
+	12 /location Parent send
+	/size Parent send
+	insetrect
+	8 4 roll
+	8 copy rectsoverlap not
+	{
+	    8 4 roll 20 5 1 roll insetrect 8 4 roll
+	    8 dict begin
+		[/CH /CW /CY /CX /FBH /FBW /FBY /FBX]
+		{ exch def } forall
+
+		CX FBX FBW add gt
+		{ FBX FBW add }
+		{   CX CW add FBX lt
+		    { FBX CW sub }
+		    { CX } ifelse
+		} ifelse
+
+		CY FBY FBH add gt
+		{ FBY FBH add }
+		{   CY CH add FBY lt
+		    { FBY CH sub }
+		    { CY } ifelse
+		} ifelse
+		round exch round exch
+	    end true
+	} {
+	    8 { pop } repeat false
+	} ifelse
+    } def
+
+    /setobjectrotation { % real => -
+	/ObjectRotation exch def
+	/PropagateMatrix self send
+    } def
+
+    /objectrotation { % - => real
+	ObjectRotation
+    } def
+
+    % ClassCanvas
+    %
+    /setobjectscale { % x y => -
+	/ObjScaleY exch def
+	/ObjScaleX exch def
+	/PropagateMatrix self send
+    } def
+
+    /objectscale { % - => x y
+	ObjScaleX ObjScaleY
+    } def
+%% End of OLScaling fix
+
+    % Move the canvas to x y using the CTM.
+    %
+    /move { % x y => -
+	/SelfSize self send
+	/Matrix self send dtransform idtransform % x y w' h'
+	0.0 min exch 0.0 min exch xysub	% x' y'
+	self movecanvas
+    } def
+
+    % public
+    %	Given a cursor name, return the cursor object.
+    %
+    %	NOTE:	USE OF THIS METHOD IS DEPRECIATED !!!
+    %		/findcursor should be sent directly to SharedCursors instead
+    %
+    %	name  =>  cursor
+    %	name  =>  null
+    /findcursor { % name  => cursor|null
+	/findcursor SharedCursors send
+    } def
+
+    % Set the canvas' cursor using a name in the shared Cursors dict.
+    % "null" will set cursor to be that of parent.  A cursor object
+    % can also be given.
+    %
+    /setcursor { % cursorobject|name|null => -
+	dup type /nametype eq { /findcursor SharedCursors send } if
+	/Cursor exch def
+    } def
+
+    % /PaintAll and /FixAll are used to draw the canvas (and its children,
+    % if any).  /PaintAll draws the entire canvas, while /FixAll is intended
+    % to only draw the area currently /Damaged.  They both call the private
+    % /Paint method.  /PaintAll is called by /paint; /FixAll is called by
+    % /HandleDamage (i.e., not called by clients).
+
+    % Paint the canvas.
+    %
+    /PaintAll { % - => -
+	% REMIND: we could check for Mapped & not Retained.  We currently
+	% paint things that really do not need it yet, especially during
+	% initialization.
+	/?validate self send
+	gsave
+	    self setcanvas
+	    /Paint self send
+	    /PaintChildren self send
+	grestore
+    } def
+
+    % Paint paints the interior of a canvas, assuming the
+    % caller has set the canvas, clipping etc.  This is generally
+    % subclass responsibility and defaults to simply filling the canvas
+    % with its background color.
+    %
+    /Paint { % - => -
+	% Canvas setcanvas done by /FixAll & /PaintAll
+	BackgroundColor /FillCanvas self send
+	/PaintBorder self send
+    } def
+
+    % Only paint the currently damaged portion of the canvas.
+    %
+    /FixAll { % - => -
+	/?validate self send
+	gsave
+	    self setcanvas
+	    clipcanvaspath emptypath newpath not {	% quick optimisation
+		/Fix self send
+		/FixChildren self send
+	    } if
+	grestore
+    } def
+
+    % Fill the whole canvas with the supplied color.
+    %
+    /FillCanvas { % color => -
+	setcolor clippath fill
+    } def
+
+    % Draw a border around the canvas with color and thickness given.
+    % StrokeWidth is in canvas coordinates.
+    %
+    /StrokeCanvas { % color stroke-width => -
+	dup 0.0 le {pop pop}{
+	    2 mul setlinewidth
+	    /bbox self send
+	    /path self send
+	    setcolor
+	    stroke
+	    1.0 setlinewidth
+	} ifelse
+    } def
+
+    % This old one seems to produce the same results for rectangular
+    % canvases and does not do as well for others. This only works well with
+    % simple paths, and StrokeWidths of 1 don't scale well.
+    %
+%    /StrokeCanvas { % color stroke-width => -
+%	% REMIND: Should this use thick lines?
+%	exch setcolor
+%	dup 1 eq {
+%	    pop .5 /bbox self send insetrect
+%	    /path self send stroke
+%	} {
+%	    /bbox self send 4 copy
+%	    /path self send
+%	    insetrect /path self send
+%	    eofill
+%	} ifelse
+%    } def
+
+    /CaptureAll { % - => -
+	/?validate self send
+	gsave
+	    self setcanvas
+	    /Capture self send
+	    /CaptureChildren self send
+	grestore
+    } def
+
+% Enumeration Procedures: These take advantage of the canvas
+% hierarchy maintianed by NeWS.
+
+    % Enumeration utility: put superior siblings starting at can on stack.
+    %
+    /Siblings { %  can0|null => can0 can1 can2 ...
+	{   dup null eq {pop exit} if
+	    dup /CanvasAbove get
+	} loop
+    } def
+
+    % Build and return an array of all siblings of this canvas.
+    % The order is back to front.
+    %
+    /siblings { % - => array
+	[ BottomCanvas Siblings ]
+    } def
+
+    % Build and return an array of children.
+    % Order them back to front
+    %
+    /children { % - => array
+	[ TopChild dup null ne {/BottomCanvas get} if Siblings ]
+    } def
+
+    /Obscured? { % - => bool
+	gsave
+	    Parent setcanvas
+	    /bbox self send /path self send
+	    canvasesunderpath
+	    1 get length 2 ne
+	grestore
+    } def
+
+% Although potentially useful, these methods are on hold due to their
+% not being used in the alpha TNT release:
+%
+%    /children- { % - => array
+%	[ TopChild Siblings- ]
+%    } def
+%
+%    % Build and return an array of all the siblings of this canvas.
+%    % Order them front to back
+%    %
+%    /siblings- { % - => array
+%	[ TopCanvas Siblings- ]
+%    } def
+%
+%    % Build and return an array of the siblings above this canvas.
+%    % Order them from this canvas to front.
+%    %
+%    /siblingsabove { % - => array
+%	[ CanvasAbove Siblings ]
+%    } def
+%
+%    % Build and return an array of the siblings below this canvas.
+%    % Order them from this canvas to back
+%    %.
+%    /siblingsbelow { % - => array
+%	[ CanvasBelow Siblings- ]
+%    } def
+%    % Build and return an array of children for this canvas.
+%    % Order them front to back.
+%    %
+%
+%    % Enumeration utility: put inferior siblings starting at can on stack.
+%    %
+%    /Siblings- { % can0|null => can0 can1 can2 ...
+%	{   dup null eq {pop exit} if
+%	    dup /CanvasBelow get
+%	} loop
+%    } def
+
+    % Build and return an array of all parents for this canvas.
+    % Order from direct parent to the framebuffer:
+    %	  [parent, grandparent, greatgrandparent, ..., framebuffer]
+    %
+    /parents { % - => array
+	[   Parent {
+		dup globalroot eq {pop exit} if
+		dup /Parent get
+	    } loop
+	]
+    } def
+
+    /validateparents { % - => -
+	Parent {
+	    dup globalroot eq 1 index isinstance? not or { pop exit } if
+	    /?validate 1 index send
+	    /Parent get
+	} loop
+    } def
+
+    % Return the framebuffer for this canvas
+    %
+%    /framebufferof { % - => framebuffer
+%	Parent {
+%	    dup /Parent get	% can parent
+%	    dup globalroot eq {pop exit} if
+%	    exch pop
+%	} loop
+%    } def
+
+    % Find the closest parent that is a descendant of the argument class.
+    % This message is ment to be sent to a class, not an instance:
+    %
+    %	     myclientcanvas /parentdescendant ClassWindow send
+    %
+    % returns the window (ClassWindow) that incloses myclientcanvas
+    %
+    /parentdescendant { % canvas => canvas' true
+			%	 => false
+	false /parents 3 -1 roll send {		% false canvas'
+	    dup /descendantof? self send	% false canvas' bool
+		{exch pop true exit}		% can true
+		{pop} ifelse			% false
+	} forall
+    } def
+
+    % Build and return an array of descendants from this canvas.
+    % They are ordered top down.
+    %
+    /descendants { % - => array
+	[ self DescendantsRecurse ]
+    } def
+
+    % Utility to recursively find all the descendants of a canvas.
+    %
+    /DescendantsRecurse { % can => can can0 can1 can2 ...
+	dup /TopChild get dup null eq {pop} {
+	    [	exch {
+		    dup /CanvasBelow get
+		    dup null eq {pop exit} if
+		} loop
+	    ] {DescendantsRecurse} forall
+	} ifelse
+    } def
+
+    % Put this canvas to the top.
+    %
+    /totop { % - => -
+	self canvastotop
+    } def
+
+    % Send canvas to the bottom.
+    %
+    /tobottom { % - => -
+	self canvastobottom
+    } def
+
+% Event-management stuff
+
+%   No-op handlers for clients that don't care about events which
+%   are piggybacked on Keyable? (Again, Find, Undo), or Receptible?
+%   (DropPreview)
+
+    /HandleAgain { % event => -
+	pop
+    } def
+
+    /HandleFind { % event => -
+	pop
+    } def
+
+    /HandleUndo { % event => -
+	pop
+    } def
+
+    /DropPreview { % event selection  =>  -
+	pop pop
+    } def
+
+% Damage:
+
+    /setdamageable { % bool => -
+	EventMgr null ne {
+	    self 1 index {/addclient} {/removeclient} ifelse DamageService send
+	} if
+	/Transparent exch not def
+    } def
+
+    /damageable? { % - => bool
+	Transparent not
+    } def
+
+    % This is the damage handler for canvases.  It sets the canvas
+    % path to be the canvasclip path, then calls /FixAll.  It resets
+    % the canvasclip when /FixAll returns.
+    %
+    /HandleDamage { % event => -
+	pop
+	% Make sure all parents are valid to insure they do not immediately
+	% reshape me as part of the Fix recursion.  This avoids double repaints
+	% of opaque children of opaque canvases.
+	/validateparents self send
+
+	gsave
+	    self setcanvas
+	    damagepath clipcanvas newpath
+	    ForkFix? {
+		FixProcess /State get /zombie ne {
+		    newpath clipcanvas
+		    FixProcess killprocess
+		} if
+		/FixProcess {
+		    /FixAll self send
+		    newpath clipcanvas
+		    /FixProcess nullprocess def
+		} fork def
+	    } {
+		/FixAll self send
+		newpath clipcanvas
+	    } ifelse
+	grestore
+    } def
+
+    % Fork a process for damage repair?  Default to "no".
+    /ForkFix?	false def
+
+    % The forked damage repair process, if any.
+    /FixProcess	nullprocess def
+
+    /setforkfix { % bool => -; set whether damage repair forks
+	/ForkFix? exch def
+    } def
+
+    /forkfix? { % - => bool; return whether damage repair forks
+	ForkFix?
+    } def
+
+    % Add this canvas to the opaque parent's damage path via "extenddamage".
+    % This is used where /paint would be used but you want to inherit
+    % the forked repair behaivor for canvases, or you want to have several
+    % canvases to repaint in one operation.
+    %
+    /damage { % - => -; add canvas path to opaque parent damage
+	gsave
+	    self setcanvas
+	    clippath extenddamage
+	grestore
+    } def
+
+    % Similar to /damage but using "extenddamageall". Used when wanting
+    % to damage not only opaque parent but also its opaque children.
+    %
+    /damageall { % - => -; add canvas path to opaque parent & children damage
+	gsave
+	    self setcanvas
+	    clippath extenddamageall
+	grestore
+    } def
+
+% Help:
+
+    /helpable? { % - => bool
+	Helpable?
+    } def
+
+    /sethelpable { % bool => -
+	EventMgr null ne {
+	    self 1 index {/addclient} {/removeclient} ifelse HelpService send
+	} if
+	/Helpable? exch def
+    } def
+
+% Front:
+
+    /frontable? { % - => bool
+	Frontable?
+    } def
+
+    /setfrontable { % bool => -
+	EventMgr null ne {
+	    self 1 index {/addclient} {/removeclient} ifelse FrontService send
+	} if
+	/Frontable? exch def
+    } def
+
+    /HandleFront NullNotify def % event => -
+
+% Open:
+
+    /openable? { % - => bool
+	Openable?
+    } def
+
+    /setopenable { % bool => -
+	EventMgr null ne {
+	    self 1 index {/addclient} {/removeclient} ifelse OpenService send
+	} if
+	/Openable? exch def
+    } def
+
+    /HandleOpen NullNotify def % event => -
+
+% Menu:
+
+    /menuable? { % - => bool
+	Menuable?
+    } def
+    /setmenuable { % bool => -
+	EventMgr null ne {
+	    self 1 index {/addclient} {/removeclient} ifelse MenuService send
+	} if
+	/Menuable? exch def
+    } def
+
+% Keys (sometimes known as Focus):
+
+    /keyable? { % - => bool
+	Keyable?
+    } def
+
+    /setkeyable { % bool => -
+	EventMgr null ne {
+	    self 1 index {/addclient} {/removeclient} ifelse KeyService send
+	} if
+	/Keyable? exch def
+    } def
+
+    /KeyStart { % event => false | [/label...] true | /name true
+	pop /Default true
+    } def
+    /KeyStop NullNotify def % event => -
+
+    % Subclasser hook for implementing ICCCM-compliant windows.  API is
+    % based on (undocumented!) NeWS operator; I think it takes a timestamp
+    % and a bool (true => restoring previously existing focus, false =>
+    % taking new focus (only in click-to-type)) and returns true if focus
+    % was accepted.  (Might be rejected by a subclasser test, or if the
+    % timestamp is in the past.)
+    %
+    /SetKeyboardFocus { % timestamp restore? => accepted?
+	self setkeyboardfocus
+    } def
+
+% These are the /Default
+    /StandardKey	NullNotify def			    %	event  =>  -
+    /NumPadKey		NullNotify def			    %	event  =>  -
+    /ComposedChar	{ /StandardKey self send }  def	    %	event  =>  -
+
+% Mouse Tracking:
+
+% /Trackable? and the /TrackFoo methods are for when a mouse button is pressed.
+% /WatchMotion and /HandleMotion are for motion/xings regardless of buttons.
+
+    /trackable? { % - => bool
+	Trackable?
+    } def
+
+    /settrackable { % bool => -
+	EventMgr null ne {
+	    self 1 index {/addclient} {/removeclient} ifelse TrackService send
+	} if
+	/Trackable? exch def
+    } def
+
+    /watchmotion { % - => mode
+	WatchMotion
+    } def
+
+    /setwatchmotion { % mode => -
+	EventMgr null ne {
+	    dup /None eq {self /removeclient} {dup self /addclient} ifelse
+	    MotionService send
+	} if
+	/WatchMotion exch def
+    } def
+
+    /TrackStart { % event => false | [/label...] true | /name true
+	pop /Default true
+    } def
+    % Default tracking includes Stop(Up), Crossing, Motion, and Cancel.
+    /TrackStop		NullNotify def % event => -
+    /TrackCrossing	NullNotify def % event => -
+    /TrackMotion	NullNotify def % event => -
+    /TrackCancel	NullNotify def % event => -
+    /HandleMotion	NullNotify def % event => -
+
+    % Ask the track manager to start generating TrackTimer messages.
+    % (Not very useful, though still legal, if TrackStart did not include
+    % /TrackTimer as one of the event types this canvas is interested in.)
+    %
+    /starttracktimer { % initial repeat => -
+	/starttimer TrackService send
+    } def
+
+    % Stop generating TrackTimer messages for this canvas.  (Happens
+    % automatically as part of /TrackStop.  Call this method to stop
+    % timer events in the middle of a tracking operation.)
+    %
+    /stoptracktimer { % - => -
+	/stoptimer TrackService send
+    } def
+
+% Mouse-independent timers:
+
+    % A pair of wrappers to hide most of the TimerService interface from
+    % simple clients.  These timers are NOT related to the TrackTimer code.
+    % Call /startcanvastimer to set up a timer that calls /HandleTimer after
+    % a specified initial period and/or at regular intervals thereafter.
+    %
+    /startcanvastimer { % initial repeat => -
+	/HandleTimer self 4 2 roll /eventmgr self send
+	/addclient TimerService send
+    } def
+
+    % Remove the /HandleTimer request.
+    %
+    /stopcanvastimer { % - => -
+	/HandleTimer self /removeclient TimerService send
+    } def
+
+% Selection:
+
+    /selectable? { % - => bool
+	Selectable?
+    } def
+
+    /SelectableType	null	def
+    /Holder		null	def	% promoted if Selectable?==true
+
+    /setselectable { % bool => -
+	EventMgr null ne {
+	    self 1 index {/addclient} {/removeclient} ifelse ClassSelectUI send
+	    dup not {
+		Holder null ne {
+		    Holder /reapholder SelectionRegistry send
+		} if
+		self /reapholder SelectionRegistry send
+	    } if
+	} if
+	dup Holder null eq and {/Holder self soften promote} if
+	/Selectable? exch def
+    } def
+
+    /selectionholder {	% -  => any
+	Holder
+    } def
+
+    /setselectionholder { % any => -
+	/Holder exch promote
+    } def
+
+
+    %	Selection-related methods that can be safely defined as simply
+    %	cleaning up their stack.
+    % /DragStart		event selection => -
+    % /DragAdjust		event selection => -
+    % /DragScreen		event selection => -
+    % /DragStop			event selection => -
+
+    [ /DragStart /DragAdjust /DragScreen /DragStop ] {
+	{ pop pop } def
+    } forall
+
+
+    % Other selection-related methods are SubClassResponsibility:
+    % /IdentifySelectable		  event => type target true | false
+    % /NewSelection		     event rank => null | selection
+    % /SelectionContext	 event null | selection => name | name bool
+    % /SelectionStart		event selection => bool
+    % /SelectionAdjust		event selection => -
+    % /SelectionStop		event selection => -
+    % /SelectionCancel		      selection => -
+
+    /IdentifySelectable { % event => type target true | false
+	/IdentifySelectable SubClassResponsibility
+    } def
+
+    /NewSelection { % event selection => null | selection
+	/NewSelection SubClassResponsibility
+    } def
+
+    /SelectionContext { % event null|selection => name | name bool
+	/SelectionContext SubClassResponsibility
+    } def
+
+    /SelectionStart { % event selection => bool
+	/SelectionStart SubClassResponsibility
+    } def
+
+    /SelectionAdjust {	% event selection => -
+	/SelectionAdjust SubClassResponsibility
+    } def
+
+    /SelectionStop { % event selection => -
+	/SelectionStop SubClassResponsibility
+    } def
+
+    /SelectionCancel { % selection => -
+	/Deselect exch send
+    } def
+
+% Reception of selections (via drag'n'drop, cut'n'paste, mutt'n'jeff, etc.)
+
+    /receptible? { % - => bool
+	Receptible?
+    } def
+
+    /setreceptible { % bool => -
+	EventMgr null ne {
+	    self 1 index {/addclient} {/removeclient} ifelse
+	    ReceptionService send
+	} if
+	/Receptible? exch def
+    } def
+
+    % Return true iff the event occurred over a valid drop target
+    % for the given type of selection.  Subclasses would override
+    % this to restrict dropsites to specified regions, or to
+    % validate selection type first.
+    %
+    %	event  selection  =>  bool
+    /DropTarget? {  % event selection => bool
+	pop pop Receptible?
+    } def
+
+
+    % SubClasser
+    %	Return the type of the drop site under the given event.
+    %	Type is one of:
+    %	     /Invalid	    Drop here will be ignored or generate error
+    %	     /Replace	    Drop here will replace current contents
+    %	     /Insert	    Drop here will insert into current contents
+    %
+    %	Replace or insert semantics are usually constant for a given
+    %	canvas, and usually related to the canvas SelectableType.  But
+    %	since it is possible that the canvas will be Receptible without
+    %	being Selectable; we can't count on a valid /SelectableType...
+    %
+    %	event  selection  =>  name
+    /DropTargetType {	%   event  selection  =>  name
+	/DropTarget? self send {
+	    /SelectableType self send {
+		/Text	    { /Insert  }
+		/Graphic    { /Replace }
+		/Default    { /Insert  }
+	    } case
+	} {
+	    /Invalid
+	} ifelse
+    } def
+
+
+    % Return the requested level of drop site previewing.
+    % See the comments at /DropPreviewLevel above.
+    %
+    %	-  =>  /None
+    %	-  =>  /Crossings
+    %	-  =>  /All
+    /droppreviewlevel { % -  => /None | /Crossings | /All
+	DropPreviewLevel
+    } def
+
+    % Set the level of dropsite previewing requested.
+    %
+    %	/None  =>  -
+    %	/Crossings  =>  -
+    %	/All  =>  -
+    /setdroppreviewlevel { % /None | /Crossings | /All => -
+	/DropPreviewLevel exch promote
+
+	% Tell the Reception Service to update the X11 database
+	Receptible? /setreceptible self send
+    } def
+
+    % Insert the given selection at the "focus" if the event's Canvas
+    % field matches this canvas; if the event's Canvas is null, insert
+    % the selection at the coords given in the event.  Some clients may
+    % choose to ignore this distinction if insertions are permitted only
+    % at a single location (e.g., current type-in point).  Return true if
+    % the transfer succeeded; false to cause the event to be redistributed
+    % further up the canvas tree.  (E.g., if an icon is dropped on a text
+    % control it might fall through to the parent canvas or even to the
+    % desktop.)
+    %
+    % The default method extracts the selection contents as an ASCII
+    % string (returning false if the selection cannot represent itself
+    % in that form) and calls /AsciiReception to process the string.
+    % Clients must override ONE of /HandleReception or /AsciiReception.
+    %
+    % Note that INCR selections will not be passed to /AsciiReception.
+    % (They return /Incremental from the /query.)
+    %
+    /HandleReception { % event selection => bool
+	self /begintransfer 2 index send		% event sel
+	exch						% sel event
+
+	%   Given that:
+	%   1.  The application's /AsciiReception method will probably
+	%	require some communications with the client.
+	%   2.	This may be an INCR transfer which will call /AsciiReception
+	%	multiple times from within the /query.
+	%   3.	The input queue is blocked until we let the selectUI know
+	%	whether to redistribute this event or not.
+	%
+	%   It seems like a bad idea to attempt to directly execute this
+	%   code now.  We could send it to ourselves via /callmanager;
+	%   but items 1 and 2 taken together lead to a high probability
+	%   that the client will expect the LEM to be active during the
+	%   transfer, and lead to deadlock if it isn't.
+	%
+	%   So we spawn off a transient process.
+	%
+	{
+	    currentprocess /ErrorDetailLevel 2				    put
+	    currentprocess /ProcessName	     (HandleReception transient)    put
+
+	    % Stash a copy of the event for the default /Increment* routines
+	    % -- SUBCLASSERS SHOULD NOT DEPEND UPON THIS ACTION !!! --
+	    %
+	    /IncrementalAsciiEvent  1 index  promote	% sel event
+
+	    % Note that this /query might have the side effect of calling
+	    % the /Increment* routines to actually transfer the data.
+	    %
+	    /ContentsAscii /query 3 index send {	% sel event text
+		dup type /stringtype eq {		% sel event text
+		    /AsciiReception self send		% sel
+		    true				% sel bool
+		} {					% sel event text
+		    exch pop				% sel text
+		    /UnknownRequest ne			% sel bool
+		} ifelse				% sel
+	    } {						% sel event; (no text)
+		pop false				% sel false
+	    } ifelse					% sel bool
+
+	    /IncrementalAsciiEvent unpromote		% sel bool
+
+	    /endtransfer 4 -1 roll send			% -
+
+	    % Clear the stack before exiting the process.
+	    % The other clears are just paranoia - they shouldn't be necessary.
+	    clear					% --
+	    clearsendcontexts clearpackagestack cleardictstack
+	} fork pop					% sel event
+
+	pop pop						% -
+
+	%   We want to consume the event in any case
+	true
+    } def
+
+    % /AsciiReception % event string => -
+
+    % SubClasser
+    %	Prepare to recieve an incremental selection.  This backstop
+    %	implementation is designed to make it easy for simple reception
+    %	clients to recieve incremental ASCII selection data transparently
+    %	as a series of individual AsciiReception method invocations.
+    %
+    %	NOTE that this backstop only works when called from within
+    %	    default /HandleReception due to the reliance on existance
+    %	    of the private /IncrementalAsciiEvent.
+    %
+    %	size  target  selection  =>  true
+    %	size  target  selection  =>  value  false
+    /IncrementStart { % size target selection => true |
+		      %			      => value false
+	pop pop pop
+	/IncrementalAsciiEvent /understands? self send {
+	    %	Send a dummy string to get the insertion point set properly.
+	    %
+	    IncrementalAsciiEvent () /AsciiReception self send
+
+	    %	Change the name in the event in case /AsciiReception is using
+	    %	it to determine where to insert the data.
+	    %
+	    IncrementalAsciiEvent /Name
+	    2 copy get {
+		/MoveToCaret
+		/MoveToLocation		{ /MoveToCaret put }
+
+		/CopyToCaret
+		/CopyToLocation		{ /CopyToCaret put }
+
+		/Default		{ /CopyToCaret put }
+	    } case
+
+	    true
+	} {
+	    /FailedReception false
+	} ifelse
+    } def
+
+    % SubClasser
+    %	Recieve the next chunk of an incremental selection.
+    %	Parameters:
+    %	    string	The value of this chunk of data.  When it is empty
+    %			(zero length), all of the data has been transferred.
+    %	    request	The original request/target name that triggered the
+    %			incremental transfer.
+    %	    selection	The selection from which the data is being transferred.
+    %
+    %	The default is designed to make simple string transfers easy.
+    %	It assumes that /AsciiReception will leave the insert point
+    %	at the end of the inserted data.  It requires the cooperation
+    %	of the /HandleReception method to stash an appropriate event
+    %	for /AsciiReception.
+    %
+    %	Note that the only way that this could be called without having
+    %	/IncrementalAsciiEvent set is if the subclasser overrides
+    %	/IncrementStart without overriding /IncrementAppend.  This is
+    %	not a good idea, so we won't bother trying to support it.
+    %	(The document says to override all three...)
+    %
+    %	string  request  selection  =>  -
+    /IncrementAppend { % string target selection => -
+	pop pop						%  string
+
+	/IncrementalAsciiEvent self send exch		%  event string
+	/AsciiReception self send			%  -
+    } def
+
+    % SubClasser
+    %	Finish an incremental selection transfer.  Since this backstop is
+    %	part of a suite intended to work via /AsciiReception, there really
+    %	isn't anything to do except fake up a return value.  We know that
+    %	will be invoked via the default /HandleReception which will
+    %	call /AsciiReception again on a successful return; so we provide
+    %	a null string as a no-op return value.
+    %
+    %	request  selection  =>  value
+    /IncrementStop { % request selection => value
+	pop pop ()
+    } def
+
+% Event management:
+
+    % Return the current event manager.
+    %
+    /eventmgr { % - => eventmgr
+	EventMgr
+    } def
+
+    % Activate the canvas to respond to user interaction.
+    %
+    /activate { % emgr => -
+	EventMgr null eq {			% REMIND: is this necessary?
+	    /EventMgr exch def
+	    self				% self
+	    Frontable? {dup /addclient FrontService send} if
+	    Helpable? {dup /addclient HelpService send} if
+	    Keyable? {dup /addclient KeyService send} if
+	    Menuable? {dup /addclient MenuService send} if
+	    Openable? {dup /addclient OpenService send} if
+	    Receptible? {dup /addclient ReceptionService send} if
+	    Selectable? {dup /addclient ClassSelectUI send} if
+	    Trackable? {dup /addclient TrackService send} if
+	    Transparent not {dup /addclient DamageService send} if
+	    WatchMotion /None ne {
+		WatchMotion 1 index /addclient MotionService send
+	    } if
+	    pop	% the self
+	} {pop} ifelse
+    } def
+
+    /active? { % - => bool
+	EventMgr null ne
+    } def
+
+    % /alive? returns true if the canvas is not only active, but the eventmgr
+    % is still able to handle events.  This is useful for when the eventmgr
+    % has died due to an error, but has not yet been garbage collected, and
+    % services such as TrackService want to avoid trying to execute code in
+    % the possibly broken environment.
+    %
+    /alive? { % - => bool
+	EventMgr dup null eq {
+	    pop false
+	} {
+	    /State get /zombie ne
+	} ifelse
+    } def
+
+    % Deactivate this canvas from responding to user interaction.
+    %
+    /deactivate { % - => -
+	EventMgr null ne {
+	    self				% self
+	    Frontable? {dup /removeclient FrontService send} if
+	    Helpable? {dup /removeclient HelpService send} if
+	    Keyable? {dup /removeclient KeyService send} if
+	    Menuable? {dup /removeclient MenuService send} if
+	    Openable? {dup /removeclient OpenService send} if
+	    Receptible? {dup /removeclient ReceptionService send} if
+	    Selectable? {
+		Holder /reapholder SelectionRegistry send
+		dup /removeclient ClassSelectUI send
+	    } if
+	    Trackable? {dup /removeclient TrackService send} if
+	    Transparent not {dup /removeclient DamageService send} if
+	    WatchMotion /None ne {dup /removeclient MotionService send} if
+	    pop	% the self
+	    /EventMgr null def
+	} if
+    } def
+
+    % Place a canvas according to some default
+    % placement scheme.  This is to be used by
+    % window managers that have some notion of default placement.
+    %
+    /place { % - => -
+	gsave
+	    Parent setcanvas
+	    0 0 /preferredsize self send /reshape self send
+	grestore
+    } def
+
+classend def
+
+
+% ---------------------------------------------------------------------------
+% A GeometryCanvas shows the string (location: x y) in a small chiseled
+% canvas in the upper left corner of the framebuffer.  It is used by
+% ClassWindow.
+
+/ClassGeometryCanvas ClassCanvas nullarray classbegin
+
+    /NeedRepaint? true def
+    /TextFont {
+	BeginLocale locale_EmphasisFont EndLocale
+	/TextFont 1 index promote
+    } def
+    /Message {
+	BeginLocale
+	(Window) /GetLocalizedStrings self send
+	(location: %, %) dup ?get
+	/Message 1 index promote
+    } def
+    /unmap {
+	/NeedRepaint? unpromote
+	/TextFont unpromote
+	/Message unpromote
+	/unmap super send
+    } def
+
+    % these are the same dimensions as olwm's GeometryCanvas
+    /Width 146 def
+    /Height 19 def
+    /TextX 8 def
+    /TextY 5 def
+
+    /NewInit {
+	/NewInit super send
+	true /setdamageable self send
+	gsave
+	    /framebufferof self send dup setcanvas
+	    /size exch send exch pop			% framebufferheight
+	    Height 1 add sub 0 exch Width Height	% x y w h
+	    /reshape self send
+	grestore
+    } def
+
+    /Paint { % - => -
+	/bbox self send false /PaintBox self send
+    } def
+
+    /setvalue { % x y => -
+	/size /framebufferof self send send	% x y fw fh
+	exch pop 1 add exch sub			% x y'
+	cvi exch cvi Message sprintf		% string
+	gsave
+	   self setcanvas
+	   /map self send
+	   /totop self send
+	   NeedRepaint? {
+	       /paint self send
+	       /NeedRepaint? false promote
+	   } {
+	       1 0 0 Width Height insetrect rectpath
+	       BackgroundColor setcolor fill
+	   } ifelse
+	   /TextFont self send setfont
+	   ForegroundColor setcolor 10 5 moveto show
+	grestore
+    } def
+
+classend def
+
+% ---------------------------------------------------------------------------
+
+/ClassFramebuffer ClassCanvas []
+classbegin
+    %	Yes, there is an X11 client interested in function key events, etc.
+    %	for this canvas.  (Well, there is if there is a window manager
+    %	running, but it doesn't matter if there isn't.)
+    %
+    /XClient?		true	def
+
+    
+    %	The colormap to be used by TNT children.  This is replaced by a
+    %	colormap instance if the colorcube cannot be allocated into the
+    %	default /Colormap.
+    %
+    /TNTColormap { Colormap } def
+
+    
+    %%  ClassWindow inherited properties variables
+    /FBPropsPopup	null	def
+    /ScaleReshape?	false	def
+    /ScaleSubwindows?	true	def
+
+    %% The framebuffer can't actually be reshaped, so override to use
+    %% the old /size method from ClassCanvas
+    /size { % - => w h
+	self false getbbox 4 2 roll pop pop
+    } def
+
+    /PopupProps {
+	FBPropsPopup null eq
+	{
+	    /FBPropsPopup null self /new ClassFBPropsPopup send promote
+	    /place FBPropsPopup send
+	    /eventmgr self send /activate FBPropsPopup send
+	} if
+	currentcursorlocation
+	/size FBPropsPopup send 2 div exch 2 div exch xyadd
+	/size self send xymin
+	/size FBPropsPopup send xysub 0 0 xymax
+	/move FBPropsPopup send /open FBPropsPopup send
+    } def
+
+    %
+    % The size of the framebuffer can't be changed, so ignore /CheckSize
+    % /CheckLocation.  Theywill probably never be sent to the framebuffer,
+    % but just to be safe...
+    %
+
+    /CheckSize nullproc def
+
+    /CheckLocation nullproc def
+
+    /PropagateMatrix {
+	/invalidate self send
+	/OriginalMatrix self send setmatrix
+	/ApplyTransform self send
+	/bbox self send pop pop translate
+	/Matrix matrix currentmatrix def
+	self createoverlay /Matrix matrix currentmatrix put
+	/children self send
+	{
+	    dup isinstance?
+	    {
+		dup /descendantof? ClassXCanvas send not
+		/active? 2 index send and
+		{
+		  %% WARNING!!! Don't take out the "pause" below; it keeps
+		  %% jet terms from crashing when you rescale the framebuffer.
+		  %% Just don't ask me why.
+		    [ /PropagateMatrix 2 index ]
+		    /sendmanager /eventmgr 3 index send send pause
+		    /Mapped 1 index send
+		    {
+			[ /CheckLocation 2 index ]
+			/sendmanager /eventmgr 3 index send send pause
+		    } if
+		} if
+	    } if
+	    pop
+	} forall
+    } def
+
+    /NewInit {
+	/Matrix self send /OriginalMatrix exch promote
+	/3D? UserProfile /3D? {/Color self send} ?get def
+	/NewInit super send
+    } def
+
+% Defaults:
+    % private
+    %	Set the window color(s) for this framebuffer.
+    %
+    %	background-color  =>  -
+    /SetWindowColor { % color => -
+	FG exch /Set3DColors self send
+	OLPixels null ne {
+	    OLPixels begin
+		TNTColormap dictbegin
+		    BG0Pixel	BG0 def
+		    BGPixel	BG  def
+		    BG2Pixel	BG2 def
+		    BG3Pixel	BG3 def
+		dictend storecolors
+		/BG0	BG0Pixel indexcolor store % store => skip OLPixels
+		/BG	BGPixel  indexcolor store
+		/BG2	BG2Pixel indexcolor store
+		/BG3	BG3Pixel indexcolor store
+	    end
+	} if
+    } def
+
+
+    % private
+    %	Set the workspace color for this framebuffer
+    %
+    %	color  =>  -
+    /SetWorkspaceColor { % color => -
+	/BackgroundColor exch def
+	OLPixels null ne {
+	    OLPixels begin
+		TNTColormap dictbegin
+		    RootPixel	BackgroundColor def
+		dictend storecolors
+		/BackgroundColor RootPixel indexcolor store
+	    end
+	} if
+    } def
+
+
+    % subclasser
+    %	This method is called whenever the defaults database is updated.
+    %
+    %	-  =>  -
+    /HandleDefaults { % - => -
+
+	/OpenWindows.Use3D /tnt.use3D /boolean
+	/getvalue DefaultsService send {
+	    rootcanvases {
+		/3D? 2 index put
+	    } forall
+	    pop
+	} if
+
+	/OpenWindows.WorkspaceColor		    %  class
+	/openwindows.workspaceColor		    %  class instance
+	/color /getvalue DefaultsService send {	    %  color
+	    rootcanvases {
+		1 index exch /SetWorkspaceColor exch send
+	    } forall
+	    pop
+	} if
+
+	/OpenWindows.WindowColor		    %  class
+	/openwindows.windowColor		    %  class instance
+	/color /getvalue DefaultsService send {	    %  color
+	    rootcanvases {
+		1 index exch /SetWindowColor exch send
+	    } forall
+	    pop
+	} if
+
+    } def
+
+    % Need our own /NewObject because of "invalidaccess" errors raised when
+    % setting all the other standard canvas fields.
+    %
+    /NewObject { % canvas => instance
+	Retained null ne {
+	    dup /Retained	Retained put
+	} if
+	dup /EventsConsumed	EventsConsumed put
+	dup /Framebuffer	1 index put
+	/NewMagic self send
+    } def
+
+    % There is one globalroot, and I am her framebuffer.
+    % Bless you, my children.
+    %
+    /framebufferof { % - => can
+	self
+    } def
+
+    % public
+    %	Return a boolean indicating whether there is a pure-X window
+    %	manager in control of this framebuffer.
+    %
+    %	-  =>  bool
+    /HasX11WindowManager?   {	%   -  =>  bool
+	/SubstructureRedirect self send
+	dup null ne {
+	    /NeWSFriendly? false ?get
+	} {
+	    pop false
+	} ifelse
+    } def
+
+
+    %	Tracking is used to provide Open Look window and icon selection
+    %	via bounding box. We don't use the Selection Service because selected
+    %	windows and icons aren't really a `selection'; and because the
+    %	semantics are subtly different.  (Note that it is used for clicking
+    %	directly on the window/icon itself.)
+
+    % override
+    %	Handle a button down event.
+    %
+    %	event  =>  [ /TrackMotion /TrackStop ] true
+    %	event  =>  false
+    /TrackStart {   %	event  =>  [ /TrackMotion /TrackStop ] true
+	self /TrackButton known {
+	    %	Only track one button at a time.  At least until OL gets
+	    %	around to defining the semantics...
+	    pop false
+	} {
+	    self setcanvas
+	    begin
+		/TrackButton Name	promote
+		/TrackX	     XLocation	promote
+		/TrackY	     YLocation	promote
+	    end
+
+	    /TrackCanvas self createoverlay promote
+
+	    [ /TrackMotion /TrackStop ] true
+	} ifelse
+    } def
+
+
+    % override
+    %	Handle a mouse motion with the button down.
+    %
+    %	event  =>  -
+    /TrackMotion {  %	event  =>  -
+	TrackCanvas setcanvas erasepage
+	0 setgray
+	/Coordinates get aload pop TrackX TrackY points2rect
+	rectpath stroke
+    } def
+
+    % override
+    %	Handle a mouse button up transition.
+    %	If it was the SELECT button, send /ClearSelected to ClassSelection;
+    %	then select the windows within the bounding box. If it was the ADJUST
+    %	button, toggle the selected status of the windows within the bounding
+    %	box.
+    %
+    %	event  =>  -
+    /TrackStop {    %	event  =>  -
+	TrackButton PointButton eq {
+	    /ClearSelected ClassWindow send
+	} if
+
+	TrackCanvas setcanvas erasepage
+	self setcanvas
+	self /TrackCanvas undef
+	self /TrackButton undef
+
+	4 dict begin					    %  event
+	    /Coordinates get aload 3 1 roll		    %  [x y] x y
+	    /MinY exch TrackY min 2 sub def			    %  [x y] x
+	    /MinX exch TrackX min 2 sub def			    %  [x y] x
+	    aload pop					    %  x y
+	    /MaxY exch TrackY max 2 add def			    %  x
+	    /MaxX exch TrackX max 2 add def			    %  -
+
+	    /children self send {			    %  canvas
+		dup /Mapped get 1 index isinstance? and {   %  canvas
+		    /location 1 index send		    %  canvas x y
+		    MinX MinY MaxX MaxY pointinbox? {	    %  canvas
+			{ location size } 1 index send	    %  canvas x y w h
+			xyadd				    %  canvas x' y'
+			MinX MinY MaxX MaxY pointinbox? {   %  canvas
+			    { Selected? not SetSelected } 1 index send
+			} if
+		    } if				    %  canvas
+		} if					    %  canvas
+
+		pop
+	    } forall					    %  -
+	end
+    } def
+
+
+    % override
+    %	Cancel tracking
+    %
+    %	event  =>  -
+    /TrackCancel {  %	event  =>  -
+	pop
+	self setcanvas
+	self /TrackCanvas undef
+	self /TrackButton undef
+    } def
+
+
+    %	If the user defined a /PaintRoot from their .startup.ps or .user.ps,
+    %	use it as our /Paint proc; otherwise default to the fill from
+    %	ClassCanvas.
+    %
+    %	Note:	We may not get damage at all if there is an X11 window
+    %		manager grabbing it.
+    %
+    /PaintRoot where {
+	/PaintRoot get
+	/Paint exch def
+    } {
+	% We really need some way to determine whether root damage events
+	% are being delivered to an X11 application to determine whether
+	% to do the paint ourselves or not.  Since we don't have one yet
+	% (see bug 1061449), we will revert to testing the /UsePaintRoot?
+	% UserProfile Variable.
+	/Paint {
+	    UserProfile /UsePaintRoot? false ?get {
+		/Paint super send
+	    } if
+	} def
+    } ifelse
+
+    % This is called by the poor bastard installing the colormap.
+    % It adds a set of colors at "hi map" locations to this canvas's map
+    % to simulate a color cube.  It does not use the "newcube" operator,
+    % however, % because installing a cube would cause "setcolor" to ONLY
+    % use the cube colors, missing the shared deskset colors.
+    %
+    /OLPixels null def
+    /InstallTNTColormap { % - => -
+	TNTColormap getcubedescription null eq {
+	    Visual /Class get {
+		/PseudoColor {
+		    Colormap /InstallTNTColors self send
+		}
+
+		% /TrueColor /DirectColor /Grayscale /StaticColor
+		/Default {  Colormap	}
+	    } case
+	    
+	    /TNTColormap exch promote
+	} if
+    } def
+    /InstallTNTColors { % cmap => cmap
+	mark 1 index {		    	    	    	% cm mark cm
+	    /StaticColor /AllocNone CreateColormap	% cm mark cm statmap
+	    getcubedescription begin			% cm mark cm
+		RedSamples GreenSamples BlueSamples
+		ExtraGrays BasePixel			% cm mark cm r g ..
+		
+		% REMIND: sometimes two newcube calls needed!
+		%   This doesn't seem to be true any more...
+		%% end {newcube} stopped {newcube} if	% cm mark
+	    end { newcube } stopped {			% cm mark cm r g b x p
+		%   If the newcube didn't work, it's probably because X11
+		%   has already filled the colormap (or at least allocated
+		%   some colors where we want them.)  So we need to allocate
+		%   our own colormap.
+		%
+		6 -1 roll   	    	    	    	% cm mark r g b x p cm
+		/Visual get /Class get /AllocNone CreateColormap
+		8 -1 roll pop dup 8 1 roll	    	% CM mark r g b x p CM
+		6 1 roll				% CM mark CM r g b x p
+		newcube
+	    } if
+
+	    1 index 5 0 false alloccolorcells pop	% cm mark [pixels]
+	    arrayreverse aload pop dictbegin
+		/RootPixel	exch def
+		/BG0Pixel	exch def
+		/BGPixel	exch def
+		/BG2Pixel	exch def
+		/BG3Pixel	exch def
+	    dictend					% cm mark dict
+	    
+	    /OLPixels exch def				% cm mark
+	} stopped cleartomark				% cm
+    } def
+
+    % These are colormap utilities to be used by the TNT colormap
+    % installation.
+
+    % Create a colormap of the named type (PseudoColor, StaticColor, ..)
+    % with either all or no slots allocated readwrite (/AllocNone /AllocAll)
+    %
+    /CreateColormap { % name alloc => cmap
+	VisualList 8 4 -1 roll matchvisual		% alloc vis
+	exch createcolormap				% cm
+    } def
+
+    % Free all colors in a colormap allocated by NeWS
+    %
+    /FreeAllColors { % - => -
+	0 1 255 {				% i
+	    mark Colormap 3 -1 roll		% mark cmap i
+	    1 array astore 0			% mark cmap [i] 0
+	    {freecolors} stopped cleartomark	% -
+	} for
+    } def
+
+% Internationalization/Localization stuff
+
+    % SubClasser
+    %	This method is called when the effective locale has changed.
+    %	By default, we simply notify any children that don't have
+    %	their own explicit locales.  But send the child notifications
+    %	to the child's event manager.
+    %
+    %	bool  =>  -
+    /LocaleChanged {	%   bool  =>  -
+	/&Locale promoted? not or {			    %  -
+	    /invalidate self send			    %  -
+
+	    /children self send {			    %  child
+		dup isobject? {				    %  child
+		    /active? 1 index send {		    %  child
+			[ false /LocaleChanged 3 index ]    %  child arr
+			/sendmanager			    %  child arr /sm
+			/eventmgr  4 -1 roll  send	    %  arr /sm em
+			send				    %  -
+		    } {
+			pop
+		    } ifelse
+		} {
+		    %	If it isn't an object, it doesn't matter...
+		    %	(This will happen if it is an un-converted X
+		    %	canvas, and during initialization before the
+		    %	framebuffers have become NeWS objects.)
+		    %
+		    pop
+		} ifelse
+	    } forall					    %  -
+	} if
+    } def
+
+    % create GeometryCanvases only when needed:
+
+    /GeometryCanvas {
+	self /new ClassGeometryCanvas send
+	/GeometryCanvas 1 index promote
+    } def
+
+    /invalidate {
+	/GeometryCanvas unpromote
+	/invalidate super send
+    } def
+
+classend def	    %=%	    ClassFramebuffer
+
+
+globalroot isinstance? not {
+    %	Turn globalroot into an instance of ClassFramebuffer
+    globalroot /new ClassFramebuffer send pop
+
+    %	Set the default textdomain
+    /tnt /settextdomain globalroot send
+
+
+    %	We can't set a default locale description here because we don't
+    %	know which, if any, of the locale-related resources will be
+    %	specified; nor do we know in what order we will recieve them.
+
+    % Override
+    %	Install an instance-specific defaults handler to update the
+    %	locale description if it is overridden in the defaults database
+    %	(.Xdefaults file.)
+    %
+    %	Note that since we are only asking for `parse done' notification,
+    %	name and value will both be null.
+    %
+    %	-  =>  -
+    /HandleDefaults {	%   -  =>  -
+	20 dict begin
+	    /changeLocale?  false		    def
+
+
+
+	    /OpenWindows.BasicLocale
+	    /tnt.basicLocale
+	    /name /getvalue DefaultsService send {	%  val
+		%   Set /LocaleDescription to the locale name in case
+		%   it was the only value specified.  Set /LANG to
+		%   change the default value used by the other I18N
+		%   resources.
+		%
+		/LocaleDescription 1 index promote
+		/LANG exch def
+	    } {						%  -
+		/LANG (LANG) (C) ?getenv def
+	    } ifelse
+
+
+	    /OpenWindows.InputLang
+	    /tnt.inputLang
+	    /name /getvalue DefaultsService send {	%  val
+		/changeLocale? true store		%  val
+		/LC_CTYPE exch def			%  -
+	    } {						%  -
+		/LC_CTYPE (LC_CTYPE) LANG ?getenv def
+	    } ifelse
+
+	    /OpenWindows.DisplayLang
+	    /tnt.displayLang
+	    /name /getvalue DefaultsService send {
+		/changeLocale? true store
+		/LC_MESSAGES exch def
+	    } {
+		/LC_MESSAGES (LC_MESSAGES) LANG ?getenv def
+	    } ifelse
+
+	    /OpenWindows.TimeFormat
+	    /tnt.timeFormat
+	    /name /getvalue DefaultsService send {
+		/changeLocale? true store
+		/LC_TIME exch def
+	    } {
+		/LC_TIME (LC_TIME) LANG ?getenv def
+	    } ifelse
+
+	    /OpenWindows.Numeric
+	    /tnt.numeric
+	    /name /getvalue DefaultsService send {
+		/changeLocale? true store
+		/LC_TIME exch def
+	    } {
+		/LC_TIME (LC_TIME) LANG ?getenv def
+	    } ifelse
+
+	    /OpenWindows.Collate
+	    /tnt.collate
+	    /name /getvalue DefaultsService send {
+		/changeLocale? true store
+		/LC_COLLATE exch def
+	    } {
+		/LC_COLLATE (LC_COLLATE) LANG ?getenv def
+	    } ifelse
+
+
+	    /OpenWindows.Monetary
+	    /tnt.monetary
+	    /name /getvalue DefaultsService send {
+		/changeLocale? true store
+		/LC_MONETARY exch def
+	    } {
+		/LC_MONETARY (LC_MONETARY) LANG ?getenv def
+	    } ifelse
+
+
+	    changeLocale? {
+		currentdict /changeLocale? undef
+		currentdict /LANG undef
+		/LocaleDescription currentdict promote
+	    } if
+
+	    /&Locale promoted? not {
+		%   This is to avoid having to override either /locale or
+		%   /setlocale to prevent an /undefined when first setting
+		%   the locale.
+		%
+		/&Locale null promote
+
+		/C /setlocale self send
+	    } if
+	end
+
+	/LocaleDescription promoted? {
+	    LocaleDescription /setlocale self send
+	    /LocaleDescription unpromote
+	} if
+    } /installmethod globalroot send
+
+
+    %	Now let the DefaultsService know that we are interested in
+    %	knowing about changes.  This calls /HandleDefaults automatically.
+    globalroot /addclient DefaultsService send
+} if
+
+rootcanvases {
+    dup isinstance? not {
+	/new ClassFramebuffer send			% framebuffer
+
+	/InstallTNTColormap 1 index send		% fb
+
+	/SharedEventMgr where {				% fb dict
+	    pop dup					% fb fb
+	    SharedEventMgr /activate 4 -1 roll send	% fb
+	} if						% fb
+    } if
+
+    UserProfile /UsePaintRoot? false ?get {		% fb
+	/paint 1 index send				% fb
+    } if						% fb
+
+    pop							% -
+} forall
+
+%   Now that the framebuffers are instances of ClassFramebuffer, it
+%   is safe to register with the Defaults Service...
+%
+ClassFramebuffer /addclient DefaultsService send
+
+
+% REMIND: should we do this too?
+% systemdict /PaintRoot {/paint framebuffer send} put
+
+% ---------------------------------------------------------------------------
+
+% REMIND: Should ClassTextCanvas go in a separately loaded file?  It's not
+% clear if there's anything else it should be grouped with, now that
+% TransferInterest and the other selutils stuff is superseded by the
+% ReceptionService.  Possibly StaticSelection and StringSelection
+% should be moved out of selection.ps, but that's a NeWS level file and
+% this is a subclass of ClassCanvas, so mumble.
+%
+/ClassTextCanvas ClassCanvas nullarray
+classbegin
+
+% Class Variables:
+
+    /DragCanvas null def	% overlay for use while dragging
+    /DragCursor null def	% The cursor to use while dragging
+    /Margin 3 def		% gap between text and outline box
+
+    %	Maximum length of drag text before truncation.
+    %	Note that the D&D UI spec requires at least the first 3 chars.
+    /MaxChars 5 def
+
+    /Selectable? true def	% override
+    /SelectableType /Text def	% override
+
+    % override
+    %	We need to override /DragStart to put the text in the cursors;
+    %	but the rest of the /Drag* methods can safely be inherited from
+    %	ClassCanvas
+    /DragStart {    %	event  selection  =>  -
+	exch pop					% sel
+
+	20 dict begin
+	    dup /CurrentText self send			% sel str
+	    dup /Truncate? self send			% sel str str'
+	    /Text 1 index def				% sel str str'
+	    eq /All? exch def				% sel
+	    /Selection exch def				% -
+
+
+	% ------------------------------------------------------------
+
+	    TextFont setfont				% -
+	    Text stringwidth pop Margin add		% w
+	    TextFont fontheight Margin add		% w h
+
+	    /TSize	%++%				% w h /TS
+		1 index TextFont fontdescent sub 3 div cvi	% w h /TS int
+	    def		%--%				% w h
+
+	    %	Allow some extra width for the `more text' triangle
+	    %	if the text was truncated.
+	    All? not { TSize dup add 0 xyadd } if	% w' h
+
+	    Margin dup xyadd				% W H
+	    1 [ 1 0 0 -1 0  7 index ] null		% W H d mat proc
+	    5 copy buildimage /CursorCanvas exch def	% W H d mat proc
+	    buildimage /MaskCanvas exch def		% W H d mat proc
+
+
+	    %=%	Now render the data into the cursor bitmask
+
+	    CursorCanvas setcanvas erasepage		% -
+	    0 setgray					% -
+
+	    %	Offset from bottom left corner of the canvas to the text origin
+	    Margin dup .5 add moveto			% -
+	    0  TextFont fontdescent  rmoveto		% -
+	    Text show					% -
+
+	    %	If the text was truncated, draw the triangle at the end
+	    All? not {
+		TSize 0 rmoveto				% -
+		TSize dup rlineto			% -
+		TSize neg TSize rlineto			% -
+		closepath				% -
+		.5 setgray fill 0 setgray		% -
+	    } if
+
+
+	    %=%	Now make the mask from the cursor
+
+	    MaskCanvas setcanvas
+	    0 0 moveto CursorCanvas imagecanvas
+	    -1 0 translate false CursorCanvas imagemaskcanvas
+	    0 -1 translate false CursorCanvas imagemaskcanvas
+	    1  0 translate false CursorCanvas imagemaskcanvas
+	    1  0 translate false CursorCanvas imagemaskcanvas
+	    0  1 translate false CursorCanvas imagemaskcanvas
+	    0  1 translate false CursorCanvas imagemaskcanvas
+	    -1 0 translate false CursorCanvas imagemaskcanvas
+	    -1 0 translate false CursorCanvas imagemaskcanvas
+	    1 -1 translate
+
+
+	    %=%	Finally, tell the selection to use these images
+	    CursorCanvas MaskCanvas /setdragimage Selection send
+	end
+    } def
+
+
+    % Called when we are "starting over" whatever that means.  For
+    % us it just means clear up and free the overlay plane if we're
+    % in the middle of dragging text.
+    %
+    /SelectionCancel { % selection => -
+	/SelectionCancel super send
+	/DragCanvas promoted? {
+	    gsave
+		DragCanvas setcanvas erasepage
+		/DragCanvas unpromote
+	    grestore
+	} if
+    } def
+
+
+    % SubClasser
+    %	Obtain the text to display in the overlay.  Default is to send a
+    %	/ContentsAscii request to the selection, but subclassers may override
+    %	this with faster, specific access methods.
+    %
+    %	selection  =>  string
+    /CurrentText {  %	selection  =>  string
+	%   It is possible that the selection will want to transfer the
+	%   data using the incremental mechanism.  We don't want to
+	%   insert the data, so we must provide an alternate set of
+	%   /Increment* routines.  To keep it cheap, we will just define
+	%   a dict, not an instance (object).
+	%
+	4 dict dup begin				% sel dict
+	    /IncrementStart	{ pop pop pop true }	def
+	    /IncrementAppend	{
+		pop pop
+		currentdict /Value 3 -1 roll ?put
+	    } def
+	    /IncrementStop	{ pop pop Value }	def
+	end /begintransfer 3 index send			% sel
+
+	/ContentsAscii /query 3 index send		% sel  str true | false
+	not { (???) } if				% sel str
+
+	%   Tell the selection that the transfer failed to prevent any
+	%   automatic side-effects that might occur on success.
+	%
+	false /endtransfer 4 -1 roll send		% str
+    } def
+
+    % Truncate the string if it's too long.  Default behavior is to simply
+    % truncate the string to the initial MaxChars.
+    %
+    /Truncate? { % string => string'
+	dup length MaxChars gt {			% str
+	    0 MaxChars getinterval
+
+%%  Old code to replace the middle section with an ellipsis.
+%%	    % round up for length of front half, down for length of rear,
+%%	    % by using (Max-2)/2 for former and (Max-3)/2 for latter
+%%	    dup 0 MaxChars 2 sub 2 idiv getinterval	% str front
+%%	    (...) 3 -1 roll				% front (...) str
+%%	    dup length MaxChars 3 sub 2 idiv
+%%	    exch 1 index sub exch getinterval		% front (...) rear
+%%	    append append				% front...rear
+	} if
+    } def
+
+
+
+    %-%	    ClassTextSelection callbacks
+
+    %	These methods are called from ClassTextSelection instances.
+    %	Since it is likely that a subclass of ClassTextCanvas will
+    %	also use a (subclass of) ClassTextSelection, we will provide
+    %	backstops here.
+
+
+    % Subclasser
+    %	Given a rank, return the (text) contents of the selection of
+    %	that rank associated with this canvas.  It's not clear what
+    %	this aught to do if the selection is bigger than a string...
+    %
+    %	rank  =>  string
+    /CurrentSelection	{   %	rank  =>  string
+	/CurrentSelection SubClassResponsibility
+    } def
+
+
+    % Subclasser
+    %	Deselect a given selection
+    %
+    %	selection  =>  -
+    /DeSelect {	%   selection  =>  -
+	/DeSelect SubClassResponsibility
+    } def
+
+classend def	    %=%	    ClassTextCanvas

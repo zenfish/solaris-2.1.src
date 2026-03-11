@@ -1,0 +1,210 @@
+.\"
+.\" @(#)refc	1.1 8/9/90
+.\"
+.\" 	refc - when and how to refcount in code - C and PS
+.\"
+.bp
+.NH
+Reference Counting in Server Code
+.\"
+.LP
+References are manipulated directly in server C code via use 
+of the macros: \fLincref\fR, \fLdecref\fR, \fLharden\fR,
+\fLsoften\fR.
+References are manipulated indirectly when a counted
+datum is moved between a source and destination that both
+maintain a counted reference, e.g., moving a counted datum from a
+stack to an array has the net effect of transferring the
+reference.  In \*(Ps code, all references are manipulated
+indirectly as the result of operations performed.
+In both areas it is important to understand how any
+processing affects reference counts.  Because all
+references to a counted datum are \fInot\fR necessarily
+tallied in its reference count, it is also important to 
+understand what (and/or when) references are not counted.
+.\"
+.NH 2
+Counted References
+.LP
+In general, any reference in the form of a \fLref\fR to
+a datum whose type is a counted type is counted in that datum.
+Examples are: the reference to a canvas from a \*(Cs GC;
+the reference to a cursor from an xn_canvas; the reference to a
+tile from an \*(Xx GC.  
+.LP
+Where circular references are necessary, 
+only one is counted.  If both were counted, neither
+would go to 0, so neither would be garbage collected.
+The best example of a circular reference is 
+the canvas hierarchy: a child's reference to its
+parent is counted in the parent, but the parent's reference
+to the child is \fInot\fR counted in the child.  
+The decision 
+about which part of a circular reference to count is made
+during code design.
+.LP
+In \*(Ps code, circularity is handled using soft references.
+A decision is made during design that one reference will
+be soft and one will be hard.  An obsolescence handler must
+then be provided to correctly destroy the soft reference.
+Refer to the section entitled "Processing Counted Datums"
+for information about handling obsolescence.
+.\"
+.NH 3
+Containers
+.LP
+Some pieces of the system can be thought of as "containers"
+because they contain references to datums: stacks, dictionaries
+and arrays.  If the datum referenced by an entry in one of these
+containers is a counted datum, 
+the reference from the container is counted.
+For example, if a canvas is an item in an array, the array's 
+reference to the canvas is counted.  Likewise, when a counted
+datum is on a stack, the stack's reference is counted.
+.LP
+Conceptually, a counted datum's reference count is 
+incremented when it is put in a container and 
+decremented when it is removed from a container.
+But since these operations can be expensive, in cases where
+a counted datum is transferred from one container to another,
+its reference count is left unaltered.
+Examples: moving a canvas from a dictionary to the operand
+stack transfers a reference, but putting the current canvas
+on the operand stack adds a new reference.
+.LP
+Care must be exercised when manipulating the contents of a
+container.
+Stack clean-up in particular is very important for 
+avoiding memory leaks.
+If counted datums are left on the stack in \*(Ps code,
+they can not be garbage-collected because of the stack's
+reference.  If the code that leaves datums on the stack
+is executed more than once, multiple datums will be left
+in memory, taking up more space that can not be 
+reclaimed by the system.
+.\"
+.NH 2
+Uncounted References
+.\"
+.LP
+Uncounted references tend to fall into two categories
+in C code:
+one part of a circular reference and references to 
+counted datums represented by pointers to data
+structures (as opposed to \fLref\fRs).
+Circular references were discussed in the previous section.
+Pointers to data structures are not counted references;
+they are used when information is
+necessary for processing.
+.LP
+Examples of pointer references
+are the GC saved list and interest back-pointers.
+A \*(Cs GC contains a linked list of other GCs that 
+have been saved via use of the \fBgsave\fR primitive. 
+The list is linked using a pointer field in the GC.
+These pointers do not constitute counted references
+to the GCs in the list.
+Interest back-pointers are found in arrays and
+dictionaries.  If the array or dictionary is a
+field in an interest, the back-pointer is to the
+list of all interests that contain the field.  This
+is used to update interest information when the
+array or dictionary changes.  It is not a counted
+reference to the list of interests.
+.\"
+.\"
+.LP
+Because reference counting is not
+explicitly performed by \*(Ps code, it is necessary to understand
+what kinds of operations affect the
+reference count of a datum.  Example: the \fBcurrentcanvas\fR
+operator adds a reference to the specified canvas (from the GC). 
+.\"
+.\"
+.NH 2
+Cycles
+.\"
+.LP
+A cycle exists if a datum contains a reference to itself or
+to another datum that references itself.
+Cycles are a problem because they can be easy to create, prevent 
+the datum from
+being garbage-collected and are hard for tools such as \fBreffinder\fR
+to find.  Two typical examples follow.
+.LP
+\fBDictionary Entries\fR
+.LP
+.in +.5i
+\fLpsh> 2 dict dup begin
+.br
+psh> 	/Foo 1 def
+.br
+psh> 	/Bar currentdict def
+.br
+psh> end
+.br
+psh> pop\fR
+.in -.5i
+.\"
+.DS L
+.TS
+center box;
+c   s
+l | c.
+.sp .5
+DICT A
+.sp .5
+_
+.sp .5
+/Foo	1	
+.sp .5
+_
+.sp .5
+/Bar	ptr to DICT A
+.sp .5
+.TE
+.DE
+.\"
+.LP
+\fBProcess Termination Value\fR
+.LP
+A process' termination value indicates the exit status 
+if it exited with a reference count greater than zero.
+In this situation, it contains the contents of
+the top entry of the process' execution stack at the time of
+exit.
+.LP
+If a process exits with a reference count greater than
+zero, its state becomes 'zombie' and its termination
+value is set.  If a process exits with a reference count
+equal to zero, its state becomes 'dead' and its 
+termination value is not set.
+.LP
+If the termination value of a zombie process
+points to the process or contains a datum that
+references the process, a cycle occurs.  The following
+example is a bad idea:
+.sp
+.in +.5i
+\fLpsh> {currentprocess} fork\fR
+.in -.5i
+.\"
+.NH 2
+Forking Processes
+.\"
+.LP
+When a process is forked, it gets a copy of its parent's files
+(stdout and stderr), send contexts (the send entries in the
+execution stack), dictionary stack and operand stack.  This
+can cause unwanted references at the time something is
+cleaned up if the child has not exited.
+.LP
+It is also important to note that the stack algebra of a 
+forked array does \fInot\fR operate on the parent's stack:
+.sp
+.in +.5i
+\fLpsh> 1 1 {pop pop} fork pop\fR
+.in -.5i
+.sp .5
+leaves "1 1" on the stack.
+.\"

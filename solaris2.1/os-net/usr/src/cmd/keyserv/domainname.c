@@ -1,0 +1,36 @@
+/*
+ *	domainname.c
+ *
+ *	Copyright (c) 1988-1992 Sun Microsystems Inc
+ *	All Rights Reserved.
+ */
+
+#pragma ident	"@(#)domainname.c	1.7	92/07/14 SMI"
+
+/*
+ * domainname -- get (or set domainname)
+ */
+#include <stdio.h>
+
+char domainname[256];
+extern int errno;
+
+main(argc,argv)
+        char *argv[];
+{
+	int myerrno;
+
+	argc--;
+	argv++;
+	if (argc) {
+		if (setdomainname(*argv, strlen(*argv)))
+			perror("setdomainname");
+		myerrno = errno;
+	} else {
+		getdomainname(domainname, sizeof (domainname));
+		myerrno = errno;
+		printf("%s\n", domainname);
+	}
+	exit(myerrno);
+	/* NOTREACHED */
+}

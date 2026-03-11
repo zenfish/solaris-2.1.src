@@ -1,0 +1,103 @@
+.\" @(#)elf_rawfile.3e 1.22 92/05/21 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.\"#ident	"@(#)ci5-doc:req/libelf/rawfile.man	1.1"
+.nr X
+.TH elf_rawfile 3E "5 Jul 1990"
+.SH NAME
+elf_rawfile \- retrieve uninterpreted file contents
+.SH SYNOPSIS
+.LP
+.B cc
+.RI "[ " "flag" " \|.\|.\|. ] " "file" " \|.\|.\|."
+.B \-lelf
+.RI "[ " "library" " \|.\|.\|. ]"
+.LP
+.B
+#include <libelf.h>
+.LP
+.BI "char *elf_rawfile(Elf *" "elf" ,
+.BI "size_t *" "ptr" );
+.SH DESCRIPTION
+.IX "elf_rawfile" "" "\fLelf_rawfile\fP \(em retrieve uninterpreted file contents"
+.B elf_rawfile(\|)
+returns a pointer to an uninterpreted byte image of the file.
+This function should be used only to retrieve a file being read.
+For example, a program might use
+.B elf_rawfile(\|)
+to retrieve the bytes for an archive member.
+.P
+A program
+may not close or disable (see
+.BR elf_cntl (3E))
+the file descriptor associated with
+.I elf
+before the initial call to
+.B elf_rawfile(\|) ,
+because
+.B elf_rawfile(\|)
+might have to read the data from the file if it does not
+already have the original bytes in memory.
+Generally, this function is more efficient for unknown
+file types than for object files.
+The library implicitly translates object files in memory,
+while it leaves unknown files unmodified.
+Thus, asking for the uninterpreted image of an object file
+may create a duplicate copy in memory.
+.P
+.B elf_rawdata(\|)
+(see
+.BR elf_getdata (3E))
+is a related function, providing access to sections
+within a file.
+.P
+If
+.I ptr
+is non-null, the library also stores the file's size, in bytes,
+in the location to which
+.I ptr
+points.
+If no data are present,
+.I elf
+is null, or an error occurs, the return value is a null pointer,
+with zero stored through
+.IR ptr ,
+if 
+.I ptr
+is non-null.
+.SH "SEE ALSO"
+.BR elf (3E),
+.BR elf32_getehdr (3E),
+.BR elf_begin (3E),
+.BR elf_cntl (3E),
+.BR elf_getdata (3E),
+.BR elf_getident (3E),
+.BR elf_kind (3E)
+.SH NOTES
+A program that uses
+.B elf_rawfile(\|)
+and that also interprets the same file as an object file
+potentially has two copies of the bytes in memory.
+If such a program requests the raw image first,
+before it asks for translated information
+(through such functions as
+.BR elf32_getehdr(\|) ,
+.BR elf_getdata(\|) ,
+and so on), the library ``freezes'' its original memory
+copy for the raw image.
+It then uses this frozen copy as the source for creating
+translated objects, without reading the file again.
+Consequently, the application should view the raw file
+image returned by
+.B elf_rawfile(\|) 
+as a read-only buffer, unless it wants to alter its
+own view of data subsequently translated.
+In any case, the application may alter the translated
+objects without changing bytes visible in the raw image.
+.P
+Multiple calls to
+.B elf_rawfile(\|) 
+with the same
+.SM ELF
+descriptor return the same value;
+the library does not create duplicate copies of the file.

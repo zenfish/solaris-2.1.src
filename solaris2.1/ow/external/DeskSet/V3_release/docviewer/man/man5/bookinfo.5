@@ -1,0 +1,294 @@
+'\" t
+.\" @(#)bookinfo.5	1.8 92/09/28 Copyright 1991 Sun Microsystems, Inc.
+.TH bookinfo 5 "18 March 1992"
+.SH NAME
+.LP
+bookinfo \- AnswerBook configuration file
+.IX "bookinfo \- AnswerBook configuration file"
+.IX "AnswerBook configuration file - bookinfo"
+.IX "bookinfo file"
+.SH SYNOPSIS
+.LP
+.B ~/.bookinfo
+.br
+.B /etc/bookinfo
+.br
+.B bookinfo.byname
+.SH AVAILABILITY
+.LP
+.B bookinfo
+is available as part of OpenWindows Version 3.1 and 
+the Solaris 2.0 operating system.
+.SH DESCRIPTION
+.LP
+The
+.B bookinfo
+file is the configuration file that
+.BR docviewer (1),
+.BR navigator (1),
+and related utilities use to locate components of a document 
+collection.
+.LP
+AnswerBook users do not need to 
+consult the
+.B bookinfo
+file, 
+but administrators may need to edit it when 
+setting up AnswerBook files in multiple directory trees.
+.LP
+An AnswerBook document collection
+consists of three components: a set of
+.I books,
+a top-level 
+.I "table of contents"
+(TOC),
+and a
+.I "search index."
+.LP
+The top-level TOC is simply a book that refers to other books in the
+collection.  It serves as a starting point for TOC browsing operations
+such as that provided in
+.BR navigator (1).
+.LP
+The search index is basically an inverted index containing an entry
+for each and every unique word in every document in the collection; it
+supports full-text searching on the entire contents of the collection.
+This inverted index and its ancillary files are kept together in a
+special directory that comprises the search index.
+.LP
+Each book in a document collection consists of a TOC database
+and a directory containing PostScript files that represent
+the pages of the book.  Each book has a
+.I book-id
+ \(em a unique id used internally by
+the AnswerBook software to refer to a book.
+.LP
+All this collection configuration information is maintained in the
+.B bookinfo
+file.
+.BR navigator (1) 
+and 
+.BR docviewer (1) 
+consult this file at start-up time
+and any other time
+they need to locate any of the AnswerBook components.
+.LP
+The 
+.B bookinfo 
+file contains a one-line entry for each book in a document collection,
+and one entry for the collection (including the top-level TOC). Each
+line contains the following five fields, separated by colons:
+.IP
+.I
+book-id:TOC-database-path:PostScript-path:search-index-path:label
+.LP
+.TP 10
+.I book-id
+is the unique name assigned to the book.
+This field must be present in all 
+.B bookinfo 
+entries.
+.TP
+.I TOC-database-path
+is the full pathname of the directory containing the TOC database for
+the book.
+The TOC database is implemented using
+.BR ndbm (3B),
+which means that it consists of two files with the suffixes 
+.B .dir
+and 
+.B .pag.  
+By convention, these files are named
+\f2book-id\fP.\f3dir\fP and \fIbook-id\fP.\f3pag\fP.
+As an example, if the TOC database path for the
+.I ADMIN
+book
+is 
+.B /usr/book, 
+the two TOC database files for the
+.I ADMIN
+book would be:
+.IP
+.B /usr/book/ADMIN.dir
+and
+\f3/usr/book/ADMIN.pag\fP
+.\" .RE
+.TP
+.I PostScript-path
+is the full path name of the directory containing the book's
+PostScript directory.
+By convention the book's id is used as the name of its PostScript directory.
+For example, if the PostScript path is \f3/usr/book\fP,
+the directory
+.B /usr/book/ADMIN
+would contain the PostScript files for the
+.I ADMIN
+book. If this field is blank, its value defaults to that of the
+TOC database path.
+.TP
+.I search-index-path
+is the full path name of the search index for the document collection.
+Because there is only one search index for any given collection,
+the contents of this field are ignored in every 
+.B bookinfo 
+entry except
+the collection entry.
+.TP
+.I label
+is a comment field that typically contains version information
+for the given document collection.  
+.BR docviewer (1) 
+and 
+.BR navigator (1) 
+read
+and display the contents of this field.
+.LP
+Lines beginning with a pound-sign
+.RB ( # )
+are comment lines and are ignored by routines that read this file.
+.SH EXAMPLES
+.LP
+The following is a sample 
+.B bookinfo 
+file:
+.RS
+.ft B
+.nf
+.in -5n
+
+#
+# Sample bookinfo file for collection AnswerBook
+#
+answerbook:/usr/book:/cdrom:/usr/book/index/answerbook:AnswerBook version 1.0
+ADMIN:/usr/book:/cdrom::AnswerBook version 1.0
+STREAMS:/usr/book:/cdrom::AnswerBook version 1.0
+
+.in 
+.fi
+.ft R
+.RE
+In this example, the first entry is the collection entry for the
+.B answerbook
+collection.  Note that it has a search index.
+The second and third entries define
+the two books in the AnswerBook:
+.I ADMIN
+and
+.I STREAMS.
+According to this 
+.B bookinfo 
+file, the directory 
+.B /usr/book 
+should
+contain the following:
+.sp
+.RS 0.5i
+.ft B
+.TS
+l l .
+/usr/book/answerbook.{dir,pag} 	\f1(TOC database for AnswerBook)\fP
+/usr/book/ADMIN.{dir,pag}	\f1(TOC database for ADMIN book)\fP
+/usr/book/STREAMS.{dir,pag} 	\f1(TOC database for STREAMS book)\fP
+/usr/book/index/answerbook.*	\f1(search index for AnswerBook)\fP
+.TE
+.ft R
+.RE
+.sp
+and the directory 
+.B /cdrom 
+should contain the following:
+.sp
+.RS 0.5i
+.ft B
+.TS
+l l .
+/cdrom/answerbook/*	\f1(PostScript files for AnswerBook)\fP
+/cdrom/ADMIN/*	\f1(PostScript files for ADMIN)\fP
+/cdrom/STREAMS/*	\f1(PostScript files for STREAMS)\fP
+.TE
+.ft R
+.RE
+.sp
+.SH ENVIRONMENT
+.LP
+All AnswerBook utilities, including
+.BR docviewer (1)
+and
+.BR navigator (1),
+use the same scheme for locating the
+.B bookinfo
+entry for a particular book\(emthey search
+each of the following locations in turn, using the first
+.B bookinfo
+entry they find that has the correct
+.IB book-id .
+.
+.LP
+.PD 1
+.TP 20
+.B BOOKINFO 
+(Environment variable specifying the full pathname of the 
+.B bookinfo
+file)
+.TP 20
+.B ~/.bookinfo
+(Per-user 
+.B bookinfo 
+file)
+.TP 20
+.B /etc/bookinfo
+(Per-system 
+.B bookinfo 
+file)
+.TP 20
+.B bookinfo.byname
+(NIS map for network-wide 
+\f3bookinfo\fP)
+.PD
+.SH SEE ALSO
+.LP
+.BR bookinfo (1),
+.BR docviewer (1),
+.BR navigator (1),
+.BR mkbookinfo (8)
+.SH NOTES
+.LP
+The
+.B bookinfo
+file is set up automatically during AnswerBook installation.
+.LP
+Do not copy the TOC database files; they are in a special format and copies
+expand to many times the original size. If you need to move a TOC 
+database to a new location, the most reliable way to do this is to
+delete the entire collection then reinstall it in the desired place.
+.LP
+The file formats for the full-text index and for the TOC database are
+internal to the AnswerBook and are currently unpublished.
+.LP
+For networks using NIS, one method for making the 
+.B bookinfo
+configuration information available throughout the network is to put
+it in an NIS map. This eliminates the need for each individual
+AnswerBook user to set the BOOKINFO environment variable or maintain
+his or her own copy of the 
+.B bookinfo 
+file. This in turn simplifies
+.B bookinfo 
+maintenance and updates, and eliminates some of the more
+common per-user AnswerBook configuration problems.
+.LP
+This feature is entirely optional\(emit is offered only for convenience
+of administration. To use it, create an NIS map for your network
+called
+.B bookinfo.byname
+that contains the contents of your 
+.B bookinfo
+file, and uses the 
+.I book-id
+field of each entry in the file as that
+entry's key.
+.SH NOTES
+.LP
+PostScript is a trademark of Adobe Systems Incorporated.
+.br
+AnswerBook is a trademark of Sun Microsystems, Inc., licensed to SunSoft, Inc.

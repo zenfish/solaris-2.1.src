@@ -1,0 +1,214 @@
+.\" @(#)fsck_ufs.1m 1.26 92/08/24 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.nr X
+.TH fsck_ufs 1M "18 Dec 1991"
+.SH NAME
+fsck_ufs \- file system consistency check and interactive repair
+.SH SYNOPSIS
+.B fsck \-F ufs
+[
+.I generic_options
+] [
+.IR special " .\|.\|."
+]
+.br
+.B fsck \-F ufs
+[
+.I generic_options
+] [
+.B \-o 
+.I "specific-options"
+]
+.if n .ti +5n
+[
+.IR special " .\|.\|."
+]
+.SH DESCRIPTION
+.IX  "fsck_ufs command"  ""  "\fLfsck_ufs\fP \(em check and repair ufs"
+.IX  "file system"  "check and repair ufs"  ""  "check and repair ufs \(em \fLfsck_ufs\fP"
+.IX "ufs" "check and repair" "" "check and repair \(em \fLfsck_ufs\fP"
+.PP
+.B fsck
+audits and interactively repairs inconsistent conditions on file
+systems.  A file system to be checked may be specified by giving the name
+of the block or character special device or by giving the name of its mount
+point if a matching entry exists in 
+.BR  /etc/vfstab .
+If no special
+device is specified, all ufs file systems specified in the 
+.B vfstab
+with a
+.B fsckdev
+entry will be checked.  If the
+.B \-p
+(``preen'')
+option is specified, ufs file systems with an 
+.B fsck pass
+number greater
+than one are checked in parallel.
+See
+.BR fsck (1M).
+.PP
+In the case of correcting serious inconsistencies, by default, 
+.B fsck
+asks for confirmation before making a repair and waits for the operator to
+respond either
+.B yes
+or
+.BR no .
+If the operator does not have write
+permission on the file system, 
+.B fsck
+will default to a
+.B \-n
+(no
+corrections) action. See 
+.BR fsck (1M).
+.PP
+Repairing some file system inconsistencies may result in loss of data.  The
+amount and severity of data loss may be determined from the diagnostic
+output.
+.LP
+.B fsck
+automatically corrects innocuous inconsistencies such as
+unreferenced inodes, too-large link counts in inodes, missing blocks in the
+free list, blocks appearing in the free list and also in files, or
+incorrect counts in the super block automatically.  It displays a message
+for each inconsistency corrected that identifies the nature of the
+correction on which the file system took place.  After successfully
+correcting a file system, 
+.B fsck
+prints the number of files on that
+file system, the number of used and free blocks, and the percentage of
+fragmentation.
+.LP
+Inconsistencies checked are as follows:
+.RS
+.TP 2
+.PD 0
+\(bu
+Blocks claimed by more than one inode or the free list.
+.TP
+\(bu
+Blocks claimed by an inode or the free list outside the range of the file system.
+.TP
+\(bu
+Incorrect link counts.
+.TP
+\(bu
+Incorrect directory sizes.
+.TP
+\(bu
+Bad inode format.
+.TP
+\(bu
+Blocks not accounted for anywhere.
+.TP
+\(bu
+Directory checks, file pointing to unallocated inode,
+inode number out of range, absence of 
+\f1`\f4.\f1'
+and
+\f1`\f4.\|.\f1'
+as the first two entries in each directory.
+.TP
+\(bu
+Super Block checks:
+more blocks for inodes than there are in the file system.
+.TP
+\(bu
+Bad free block list format.
+.TP
+\(bu
+Total free block and/or free inode count incorrect.
+.PD
+.RE
+.LP
+Orphaned files and directories (allocated but unreferenced) are,
+with the operator's concurrence, reconnected by
+placing them in the 
+.B lost+found
+directory.
+The name assigned is the inode number.  If the
+.B lost+found
+directory does not exist, it is created.
+If there is insufficient space in the
+.B lost+found
+directory, its size is increased.
+.SH OPTIONS
+.LP
+See generic 
+.BR fsck (1M)
+for
+.I generic_options 
+and details for specifying
+.IR special .
+.TP
+.B \-o
+Specify
+.B ufs
+file system specific options.
+These options can be any combination of the
+following separated by commas (with no intervening spaces).
+.RS
+.TP 5
+.BI b= n
+Use block 
+.I n
+as the super block for the file system.
+Block 32 is always one of the alternate super blocks.  The location of
+other super blocks may be determined by running
+.BR newfs (1M)
+with the
+.B \-Nv
+options specified.
+.TP
+.B c
+If the file system is in the old (static table) format,
+convert it to the new (dynamic table) format.
+If the file system is in the new format, convert it to
+the old format provided the old format can support the
+filesystem configuration.
+In interactive mode,
+.BR fsck
+will list the direction the conversion is to be made
+and ask whether the conversion should be done.
+If a negative answer is given, no further operations are
+done on the filesystem.
+In preen mode, the direction of the conversion is listed
+and done if possible without user interaction.
+Conversion in preen mode is best used when all the file
+systems are being converted at once.
+The format of a file system can be
+determined from the first line of output from
+.BR fstyp (\|)
+.TP
+.B f
+Force checking of file systems regardless of the
+state of their super block clean flag.
+.TP
+.B p
+(``preen'') Check and fix the filesystem non-interactively.
+Exit immediately if there is a problem requiring intervention.
+This option is required to enable parallel file system checking.
+.TP
+.B w
+Check writable file systems only.
+.RE
+.SH FILES
+.PD 0
+.TP 15
+.B /etc/vfstab
+list of default parameters for each file system
+.PD
+.SH SEE ALSO
+.BR crash (1M),
+.BR fsck (1M),
+.\".BR fstyp (1M),
+.BR mkfs (1M),
+.BR newfs (1M),
+.BR fs_ufs (4)
+.SH NOTES
+It is usually faster to check the character special device than the 
+block special device.

@@ -1,0 +1,302 @@
+.\" @(#)ieee_handler.3m 1.24 92/10/09 SMI;
+.\" @(#)ieee_handler.3m 1.15 91/05/20 SMI;
+.TH ieee_handler 3M  "24 Jan 1992"
+.SH NAME
+ieee_handler \- IEEE exception trap handler function
+.SH SYNOPSIS
+.UC 4
+.de Pi		\" PI stuff sign
+.if n \\
+\\$2pi\\$1
+.if t \\
+\\$2\\(*p\\$1
+..
+.ds up \fIulp\fR
+.nf
+.B #include <floatingpoint.h>
+.LP
+.B int ieee_handler(action,exception,hdl)
+.B char action[\|], exception[\|];
+.B sigfpe_handler_type hdl;
+.fi
+.SH DESCRIPTION
+.IX "ieee_handler function" "" "\fLieee_handler()\fP function"
+.LP
+This function provides easy exception handling to
+exploit
+.SM ANSI/IEEE
+Std 754-1985 arithmetic in a C program.  The first two
+arguments are pointers to strings.
+For efficiency, results arising from invalid arguments and invalid combinations
+are undefined.
+.LP
+There are three types of
+.IR action :
+``get'', ``set'', and ``clear''.
+There are five types of
+.IR exception :
+.RS
+.PD 0
+.TP 15
+``inexact''
+.TP
+``division''
+\&.\|.\|. division by zero exception
+.TP
+``underflow''
+.TP
+``overflow''
+.TP
+``invalid''
+.TP
+``all''
+\&.\|.\|. all five exceptions above
+.TP
+``common''
+\&.\|.\|. invalid, overflow, and division exceptions
+.PD
+.RE
+.LP
+Note: ``all'' and ``common'' only make sense with ``set'' or ``clear''.
+.LP
+.B hdl
+contains the address of a signal-handling routine.
+.B <floatingpoint.h>
+defines
+.B sigfpe_handler_type .
+.LP
+``get'' will return the location of the current handler routine for
+.B exception
+cast to an int.
+``set'' will set the routine pointed at by
+.B hdl
+to be the handler routine
+and at the same time enable the trap on
+.IR exception ,
+except when
+.B hdl
+==
+.BR \s-1SIGFPE_DEFAULT\s0
+or
+.BR \s-1SIGFPE_IGNORE\s0 ;
+then
+.B ieee_handler(\|)
+will disable the trap on
+.IR exception .
+When
+.B hdl
+==
+.BR \s-1SIGFPE_ABORT\s0 ,
+any trap on
+.I exception
+will dump core using
+.BR abort (3C).
+``clear'' ``all'' disables trapping on all five exceptions.
+.LP
+Two steps are required to intercept an
+.SM IEEE\s0-related
+.BR \s-1SIGFPE\s0
+code with
+.BR ieee_handler :
+.TP
+1)
+Set up a handler with
+.BR ieee_handler .
+.TP
+2)
+Perform a floating-point operation that generates
+the intended 
+.SM IEEE
+exception.
+.LP
+.B ieee_handler(\|)
+also adjusts floating-point hardware mode bits affecting
+.SM IEEE
+trapping.  For ``clear'', ``set''
+.BR \s-1SIGFPE_DEFAULT\s0 ,
+or ``set''
+.BR \s-1SIGFPE_IGNORE\s0 ,
+the hardware trap is disabled.
+For any other ``set'', the hardware trap is enabled.
+.LP
+.BR \s-1SIGFPE\s0
+signals can be handled using
+.BR sigaction (2)
+or
+.BR ieee_handler (3M).
+
+In a particular program, to avoid confusion,
+use only one of these interfaces to handle
+.BR \s-1SIGFPE\s0
+signals.
+.SH BUGS
+If multiple FP exceptions occur, the unfinished
+instructions line up in the FP Queue. 
+After the top instruction is taken care of (by a signal handler),
+the kernel should pop the queue so that the next instruction
+is available for trapping.
+Currently the kernel is not doing that.
+That means a signal handler has to deal with the FP Queue
+(either zero the qcnt to tell the kernel nothing is in the queue or
+pop one entry off the queue by incrementing the q pointer and
+decrementing qcnt)         
+or it will
+loop indefinitely after it gets the signal.
+.BR ieee_handler
+fixes this problem by popping off the top entry of the 
+FP Queue of exceptions,
+so that the next trapped instruction
+if any will be handled correctly. Users of
+.BR sigaction
+will have to handle the FP Queue themselves.
+
+.SH DIAGNOSTICS
+.B ieee_handler(\|)
+normally returns 0 for ``set'';
+1 will be returned
+if the action is not available (for instance, not supported in hardware).
+For ``get'', the address of the current handler is returned, cast to an
+int.
+.br
+.ne 25
+.vs 11p
+.SH EXAMPLE
+.LP
+Here we give an example of how to trap an invalid signal 
+and change the default output (NaN) to a user given value if the
+exception is caused by zero/zero.
+Following is a user-specified signal handler:
+.RS
+.ft B
+.nf
+
+/*
+ * Sample user exception handler routine. In this example, we trap on the
+ * invalid signal. Then we check if the exception is of zero/zero type. If
+ * yes, we set the result = zero_over_zero_value (user given).
+ */
+
+#include <floatingpoint.h>
+#include <siginfo.h>
+#include <ucontext.h>
+
+extern double zero_over_zero_value;
+
+void zero_over_zero_handler(sig, sip, uap)
+	int		sig;
+	siginfo_t	*sip;
+	ucontext_t	*uap;
+{
+/* see <sys/reg.h> for structure fpregset_t */
+	fpregset_t *uc = &(uap->uc_mcontext.fpregs);
+	long  	i, j, k, fop, frd, frs1, frs2, fopshift = 5,
+		frdshift = 25, frs1shift = 14, frs2shift = 0;
+	long 	*con = (long *) (&zero_over_zero_value);
+/* 
+ * find out registers rd, rs1, rs2, and opf
+ */
+	fop = ((uc->fpu_q->FQu.fpq.fpq_instr)>>fopshift) &0x1ff;
+	frd = ((uc->fpu_q->FQu.fpq.fpq_instr)>>frdshift) &0x1f;
+	frs1= ((uc->fpu_q->FQu.fpq.fpq_instr)>>frs1shift)&0x1f;
+	frs2= ((uc->fpu_q->FQu.fpq.fpq_instr)>>frs2shift )&0x1f;
+/*
+ * check if both rs1 and rs2 are zero (0/0 case)
+ */
+	i = (uc->fpu_fr.fpu_regs[frs2]&0x7fffffff)|uc->fpu_fr.fpu_regs[frs2+1];
+	j = (uc->fpu_fr.fpu_regs[frs1]&0x7fffffff)|uc->fpu_fr.fpu_regs[frs1+1];
+	switch (fop) {
+      	case 0x4e:	/* fdivd */
+	    if((i|j)==0) {	/* 0/0 , set rd to be zero_over_zero_value */
+		uc->fpu_fr.fpu_regs[frd]    = con[0]; 
+		uc->fpu_fr.fpu_regs[frd+1] = con[1]; 	
+  	    }
+	    break;
+	}
+}
+
+.fi
+.RE
+.LP
+and it might be set up like this:
+.nf
+.RS
+.ft B
+
+#include <floatingpoint.h>
+#include <siginfo.h>
+#include <ucontext.h>
+extern void zero_over_zero_handler(\|);
+double zero_over_zero_value;
+
+main(\|)
+{
+        double x,w,sin();
+        int i,j,k;
+        sigfpe_handler_type hdl, old_handler1;
+/*
+ * save current invalid handlers
+ */
+        old_handler1 = (sigfpe_handler_type) ieee_handler("get","invalid", hdl);
+/* 
+ * set up new invalid handler 
+ */
+        hdl = (sigfpe_handler_type) zero_over_zero_handler;
+        ieee_handler("set","invalid",hdl);
+/*
+ *  compute (k*x)/sin(x) for k=2, x=0.5, 0.4, ..., 0.1, 0.0
+ */
+        k = 2.0;	/* user specified */
+        printf("Evaluating f(x) = (k*x)/sin(x)\\n\\n");
+        zero_over_zero_value = k;
+        for (i= 5;i>=0;i--) {
+                x = i*0.1;
+                w = (k*x)/sin(x);
+                printf("\\tx=%3.3f\\t f(x) = % 1.20e\\n",x,w);
+        }
+/*
+ * restore old invalid handlers
+ */
+        ieee_handler("set","invalid", old_handler1);
+        exit(0);
+}
+.fi
+.RE
+.LP
+Here is what the output look like:
+.nf
+.RS
+.ft B
+Evaluating f(x) = (k*x)/sin(x)
+
+        x=0.500  f(x) =  2.08582964293348816000e+00
+        x=0.400  f(x) =  2.05434596443822626000e+00
+        x=0.300  f(x) =  2.03031801709447368000e+00
+        x=0.200  f(x) =  2.01339581906893761000e+00
+        x=0.100  f(x) =  2.00333722632695554000e+00
+        x=0.000  f(x) =  2.00000000000000000000e+00
+.fi
+.RE
+.LP
+Note that when x=0, f(x) = 0/0 and an invalid exception occurs. The value of
+0/0 is set to be 2.0 in this example.
+.ft R
+.SH FILES
+.PD 0
+.TP 20
+.B /usr/include/floatingpoint.h
+.TP
+.B /usr/include/signal.h
+.TP
+.B /usr/include/siginfo.h
+.TP
+.B /usr/include/ucontext.h
+.TP
+.B /usr/lib/libm.a
+.PD
+.SH SEE ALSO
+.BR sigaction (2),
+.BR abort (3C),
+.BR signal (2),
+.BR siginfo (5),
+.BR signal (5),
+.BR ucontext (5)

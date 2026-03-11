@@ -1,0 +1,494 @@
+# Makefile - generic rules file
+#
+#
+# @(#)Makefile.rules	1.8	92/09/14 SMI
+#
+
+# Makefile rules. This is included at the bottom of all
+# Makefiles and includes all rules for building the various
+# possible targets. Inputs include:
+#
+#	TARGETS		a list of targets to build. can be any or all of:
+#
+#			    subdirs	- build contents of sub dirs
+#			    library	- build library (.a) target
+#			    objlib	- build library (.o) target
+#			    program	- build program target
+#			    sources	- check out source files
+#			    files	- check out/install files 
+#			    scripts	- check out/install shell scripts 
+#			    gensources	- generate sources from guide files
+#
+#			targets will be built in order specified. targets
+#			that exist in the Makefile may also be specified
+#			in addition to these.
+#
+#	TARGETS.install	additional install targets (to install sources,
+#			info files, etc.). use your own targets or
+#			some of the pre-defined install targets
+#			(e.g. instfiles - while setting FILES properly)
+#
+#	SUBDIRS		any sub directories to make first
+#
+#	LIBRARY		name of library .a target
+#	OBJLIB		name of library .o target
+# 	LIBSRCS		sources for building a library target 
+#	LIBHDRS		library headers
+#	LIBOBJS		library object files
+#
+#	PROGRAM		program target
+#	PROGSRCS	sources for building a program target
+#	PROGHDRS	program headers
+#	PROGOBJS	program object files
+#
+#	SOURCES		sources to check out & install (prog and lib rules)
+#	MAN		manuals to install (prog and lib rules)
+#	INFO		info files to install (prog rules)
+#	FILES		files to check out & install (in lib dir)
+#	SCRIPTS		shell scripts to check out & install (in bin dir)
+#	DIR.install.files   directory to install files (if not lib dir)
+#	DIR.install.scripts directory to install scripts (if not bin dir)
+#	DIR.install.program directory to install prog's (if not bin dir)
+#	DIR.install.library directory to install scripts (if not lib dir)
+#	DIR.install.info    directory to install info (help) files
+#	DIR.install.man	    directory to install man pages
+#
+#	DEFINES		any -D args
+#	INCLUDE		any -I args
+#	DEPENDLIBS	lib's that program depends on (path to .a files)
+#	LDLIBS		other (system) lib's (any -L and -l args)
+#
+
+.KEEP_STATE:
+.INIT:	$(OBJDIR) $(OBJDIR)/debug $(OBJDIR)/gprof $(OBJDIR)/opt ${PROGHDRS} ${LIBHDRS}
+
+# Try to figure out the build type (variant). Makefile.cfg will have
+# the default build type. However, each development tree may want its
+# own w/o the need to edit Makefile.cfg or specify on the command line.
+# To accomodate, we'll check for the file called ${BASEDIR}/.variant.
+# If it exists, use that....
+
+BUILDTYPE.METHOD = if [ -f ${BASEDIR}/.variant ] ; then \
+		      echo `cat ${BASEDIR}/.variant`; \
+		   else \
+		      echo ${VARIANT}; \
+		   fi
+
+BUILDTYPE	= ${BUILDTYPE.METHOD:sh}
+
+all:		all_${BUILDTYPE}
+
+all_debug:	debug
+all_gprof:	gprof
+all_opt:	opt
+
+all_:		${TARGETS}
+debug:		${TARGETS}
+gprof:		${TARGETS}
+opt:		${TARGETS}
+
+# where objects files are actually stored
+DIR.obj		= $(OBJDIR)
+
+# variant stuff
+
+debug	  	:= DIR.obj	= $(OBJDIR)/debug
+debug		:= CFLAGS	= -g -DDEBUG
+debug		:= LDFLAGS	= -g
+debug		:= MAKETARGET	= debug
+debug		:= DEBUGLIBS	= ${MPROF}
+debug		:= PRELD	= ${PURIFY}
+
+installdebug	:= DIR.obj	= $(OBJDIR)/debug
+installdebug	:= CFLAGS	= -g -DDEBUG
+installdebug	:= LDFLAGS	= -g
+installdebug	:= DEBUGLIBS	= ${MPROF}
+installdebug	:= PRELD	= ${PURIFY}
+
+opt		:= CFLAGS	= -O
+opt		:= DIR.obj	= $(OBJDIR)/opt
+opt		:= MAKETARGET	= opt
+
+installopt	:= CFLAGS	= -O
+installopt	:= DIR.obj	= $(OBJDIR)/opt
+
+gprof		:= CFLAGS	= -pg
+gprof		:= LDFLAGS	= -Bstatic -pg
+gprof		:= DIR.obj	= $(OBJDIR)/gprof
+gprof		:= MAKETARGET	= gprof
+
+installgprof	:= CFLAGS	= -pg
+installgprof	:= LDFLAGS	= -Bstatic -pg
+installgprof	:= DIR.obj	= $(OBJDIR)/gprof
+
+clean		:= MAKETARGET	= clean
+clobber		:= MAKETARGET	= clobber
+install		:= MAKETARGET	= install
+installdebug	:= MAKETARGET	= installdebug
+installopt	:= MAKETARGET	= installopt
+installgprof	:= MAKETARGET	= installgprof
+tags		:= MAKETARGET	= tags
+apply		:= MAKETARGET	= apply
+files		:= MAKETARGET	= files
+scripts		:= MAKETARGET	= scripts
+sources		:= MAKETARGET	= sources
+gensources	:= MAKETARGET	= gensources
+
+
+${OBJDIR} ${OBJDIR}/debug ${OBJDIR}/gprof ${OBJDIR}/opt:
+	@if [ ! -d $@ ]; then echo Creating $@ ; \
+	    mkdir -p $@ ; \
+	fi
+
+# yes, this looks confusing. ${TARGETS.install} are additional
+# install targets that the user wants to include
+#
+INSTALL.targets	= ${TARGETS:%=inst%} ${TARGETS.install}
+
+install:	install_${BUILDTYPE}
+
+install_debug: installdebug
+install_opt:	installopt
+install_gprof: installgprof
+
+install_:     	${INSTALL.targets}
+installdebug:	${INSTALL.targets}
+installgprof:	${INSTALL.targets}
+installopt:	${INSTALL.targets}
+
+CLEAN.targets = ${TARGETS:%=clean%}
+clean::		${CLEAN.targets}
+
+CLOBBER.targets = ${TARGETS:%=clobber%}
+clobber::	${CLOBBER.targets}
+
+TAGS.targets = ${TARGETS:%=tags%}
+tags::		${TAGS.targets}
+
+APPLY.targets = ${TARGETS:%=apply%}
+apply::		${APPLY.targets}
+
+#----------------------------------------------------------------------------
+# Library (.a) and Object-library (.o) Rules
+#----------------------------------------------------------------------------
+
+TARGET.library		= ${LIBRARY:%=${DIR.obj}/lib%.a}
+TARGET.objlib		= ${OBJLIB:%=${DIR.obj}/lib%.o}
+
+library: $${TARGET.library}
+objlib: $${TARGET.objlib}
+
+OBJECTS.library		= ${LIBOBJS:%=${DIR.obj}/%}
+OBJECTS.objlib		= ${LIBOBJS:%=${DIR.obj}/%}
+
+VARIANTS.library	= ${LIBRARY:%=${OBJDIR}/lib%.a} ${LIBRARY:%=${OBJDIR}/debug/lib%.a} ${LIBRARY:%=${OBJDIR}/gprof/lib%.a} ${LIBRARY:%=${OBJDIR}/opt/lib%.a} 
+VARIANTS.objlib		= ${OBJLIB:%=${OBJDIR}/lib%.o} ${OBJLIB:%=${OBJDIR}/debug/lib%.o} ${OBJLIB:%=${OBJDIR}/gprof/lib%.o} ${OBJLIB:%=${OBJDIR}/opt/lib%.o} 
+
+# hack to make sure we don't have null targets
+library-target ${VARIANTS.library}: $${OBJECTS.library}
+	${RM} $@
+	${AR} qv $@ ${OBJECTS.library}
+	${RANLIB} $@
+
+objlib-target ${VARIANTS.objlib}: $${OBJECTS.objlib}
+	${RM} $@
+	${LD} -r -o $@ ${OBJECTS.objlib}
+
+library-objects $${OBJECTS.library} : ${LIBSRCS}
+objlib-objects $${OBJECTS.objlib} : ${LIBSRCS}
+
+# don't install any library targets (by default)
+instlibrary: # $${TARGET.library}
+#	@echo installing library ${TARGET.library}
+instobjlib: # $${TARGET.objlib}
+#	@echo installing objlib ${TARGET.objlib}
+
+inst-library: $${TARGET.library} ${DIR.install.library}
+	@rm -f $(DIR.install.library)/lib${LIBRARY}.a-
+	@if [ -f $(DIR.install.library)/lib${LIBRARY}.a ] ; then \
+		echo "${DIR.install.library}/lib${PROGRAM}.a -> ${DIR.install.library}/lib${LIBRARY}.a-"; \
+		mv -f ${DIR.install.library}/lib${LIBRARY}.a ${DIR.install.library}/lib${LIBRARY}.a- ; \
+	fi
+	@echo "${TARGET.library} -> ${DIR.install.library}/lib${LIBRARY}.a
+	@${CP} -p ${TARGET.library} ${DIR.install.library}/lib${LIBRARY}.a
+	@${CHMOD} 644 ${DIR.install.library}/lib${LIBRARY}.a
+	@${RANLIB} -t ${DIR.install.library}/lib${LIBRARY}.a
+	@ls -l ${DIR.install.library}/lib${LIBRARY}.a
+
+#----------------------------------------------------------------------------
+# Program Rules
+#----------------------------------------------------------------------------
+
+TARGET.program		= ${PROGRAM:%=${DIR.obj}/%}
+TARGET.cplusplusprog	= ${CPLUSPLUSPROG:%=${DIR.obj}/%}
+
+program: $${TARGET.program}
+cplusplusprog: $${TARGET.cplusplusprog}
+
+OBJECTS.program		= ${PROGOBJS:%=${DIR.obj}/%}
+OBJECTS.cplusplusprog	= ${PROGOBJS:%=${DIR.obj}/%}
+
+VARIANTS.program	= ${PROGRAM:%=${OBJDIR}/%} ${PROGRAM:%=${OBJDIR}/debug/%} ${PROGRAM:%=${OBJDIR}/gprof/%} ${PROGRAM:%=${OBJDIR}/opt/%} 
+VARIANTS.cplusplusprog	= ${CPLUSPLUSPROG:%=${OBJDIR}/%} ${CPLUSPLUSPROG:%=${OBJDIR}/debug/%} ${CPLUSPLUSPROG:%=${OBJDIR}/gprof/%} ${CPLUSPLUSPROG:%=${OBJDIR}/opt/%} 
+
+# hack to make sure we don't have null targets
+program-target ${VARIANTS.program}: $${OBJECTS.program} $${DEPENDLIBS}
+	@echo Linking $@ ...
+	@${PRELD} ${CC} -o $@ ${LDFLAGS} ${OBJECTS.program} \
+		  ${DEPENDLIBS} ${LDLIBS} ${DEBUGLIBS}
+	@ls -l $@
+	@size $@
+
+# the -Bstatic at the end of the link line is to link libC statically. 
+cplusplusprog-target ${VARIANTS.cplusplusprog}: $${OBJECTS.cplusplusprog} $${DEPENDLIBS}
+	@echo Linking $@ ...
+	@${PRELD} ${CCC} -o $@ -Bdynamic ${LDFLAGS} ${OBJECTS.cplusplusprog} \
+		  ${DEPENDLIBS} ${LDLIBS} ${DEBUGLIBS} ${SYSLIBS} -Bstatic
+	@ls -l $@
+	@size $@
+
+# should this depend on ${PROGHDRS}? probably not ...
+program-objects $${OBJECTS.program} : ${PROGSRCS}
+cplusplus-objects $${OBJECTS.program} : ${PROGSRCS}
+
+instprogram: $${TARGET.program} ${DIR.install.program}
+	@rm -f $(DIR.install.program)/${PROGRAM}-
+	@if [ -f $(DIR.install.program)/${PROGRAM} ] ; then \
+		echo "${DIR.install.program}/${PROGRAM} -> ${DIR.install.program}/${PROGRAM}-"; \
+		mv -f ${DIR.install.program}/${PROGRAM} ${DIR.install.program}/${PROGRAM}- ; \
+	fi
+	@echo "${TARGET.program} -> ${DIR.install.program}/${PROGRAM}
+	@${CP} -p ${TARGET.program} ${DIR.install.program}/${PROGRAM}
+	@${CHMOD} 755 ${DIR.install.program}/${PROGRAM}
+	@ls -l ${DIR.install.program}/${PROGRAM}
+
+instcplusplusprog: $${TARGET.cplusplusprog} ${DIR.install.program}
+	@rm -f $(DIR.install.program)/${CPLUSPLUSPROG}-
+	@if [ -f $(DIR.install.program)/${CPLUSPLUSPROG} ] ; then \
+		echo "${DIR.install.program}/${CPLUSPLUSPROG} -> ${DIR.install.program}/${CPLUSPLUSPROG}-"; \
+		mv -f ${DIR.install.program}/${CPLUSPLUSPROG} ${DIR.install.program}/${CPLUSPLUSPROG}- ; \
+	fi
+	@echo "${TARGET.cplusplusprog} -> ${DIR.install.program}/${CPLUSPLUSPROG}
+	@${CP} -p ${TARGET.cplusplusprog} ${DIR.install.program}/${CPLUSPLUSPROG}
+	@${CHMOD} 755 ${DIR.install.program}/${CPLUSPLUSPROG}
+	@ls -l ${DIR.install.program}/${CPLUSPLUSPROG}
+
+#----------------------------------------------------------------------------
+# Subdir Rules
+#----------------------------------------------------------------------------
+
+instsubdirs: subdirs
+
+subdirs:
+	@for i in . ${SUBDIRS} ; do \
+	(if [ "x$$i" != "x." ] ; then \
+	    if [ -d "$$i" ]; then \
+		cd $$i; \
+		echo "----["`pwd`"]----"; \
+		${MAKE} ${MAKETARGET} ; \
+	    else \
+		echo "** WARNING: directory $$i does not exist, skipping ...";\
+	    fi \
+	 fi \
+	) done
+
+#----------------------------------------------------------------------------
+# Object Rules
+#----------------------------------------------------------------------------
+
+# should these rules depend on header macros? probably not
+# since we have .KEEP_STATE active ...
+$${DIR.obj}/%.o: %.c
+	${CC} -o $@ ${DEFINES} ${INCLUDE} ${CFLAGS} ${DEFS} ${SYSDEFS} -c $<
+
+$${DIR.obj}/%.o: %.cc
+	${CCC} -o $@ ${DEFINES} ${INCLUDE} ${CFLAGS} ${DEFS} ${SYSDEFS} -c $<
+
+saber-libsrc: ${LIBSRCS}
+	#load ${DEFINES} ${INCLUDE} ${CFLAGS} ${DEFS} ${LIBSRCS}
+
+saber-progsrc: ${PROGSRCS}
+	#load ${DEFINES} ${INCLUDE} ${CFLAGS} ${DEFS} ${PROGSRCS}
+
+
+#----------------------------------------------------------------------------
+# Devguide & Source Rules
+#----------------------------------------------------------------------------
+
+GXV		=	$(GUIDEHOME)/bin/gxv
+# Uncomment this if you want to automatically re-gen _ui.[ch] files from
+# guide .G files
+#
+# %_ui.c %_ui.h: %.G
+#	$(GXV) $<
+
+files: ${FILES}
+
+instfiles: ${FILES} ${DIR.install.files}
+	@for i in ${FILES} ; do \
+	  if cmp -s $$i ${DIR.install.files}/$$i ; \
+	    then \
+	     echo "$$i and ${DIR.install.files}/$$i are the same, skipping."; \
+	    else \
+	     echo "$$i => ${DIR.install.files}/$$i" ; \
+	     ${CP} -p $$i ${DIR.install.files}/$$i ; \
+	     ${CHMOD} 644 ${DIR.install.files}/$$i ; \
+	   fi \
+	done
+
+
+scripts: ${SCRIPTS}
+
+instscripts: ${SCRIPTS} ${DIR.install.scripts}
+	@for i in ${SCRIPTS} ; do \
+	  if cmp -s $$i ${DIR.install.scripts}/$$i ; \
+	    then \
+	     echo "$$i and ${DIR.install.scripts}/$$i are the same, skipping."; \
+	    else \
+	     echo "$$i -> ${DIR.install.scripts}/$$i" ; \
+	     ${CP} -p $$i ${DIR.install.scripts}/$$i ; \
+	     ${CHMOD} 755 ${DIR.install.scripts}/$$i ; \
+	  fi \
+	done
+
+sources: ${SOURCES}
+
+instsources: ${SOURCES} ${DIR.install.sources}
+	@for i in ${SOURCES} ; do \
+	  if cmp -s $$i ${DIR.install.sources}/$$i ; \
+	    then \
+	     echo "$$i and ${DIR.install.sources}/$$i are the same, skipping."; \
+	    else \
+	     echo "$$i -> ${DIR.install.sources}/$$i" ; \
+	     ${CP} -p $$i ${DIR.install.sources}/$$i ; \
+	     ${CHMOD} 644 ${DIR.install.sources}/$$i ; \
+	  fi \
+	done
+
+# for installing info files associated with a program
+info: ${INFO}
+
+instinfo: ${INFO} ${DIR.install.info}
+	@for i in ${INFO} ; do \
+	  if cmp -s $$i ${DIR.install.info}/$$i ; \
+	    then \
+	     echo "$$i and ${DIR.install.info}/$$i are the same, skipping."; \
+	    else \
+	     echo "$$i -> ${DIR.install.info}/$$i" ; \
+	     ${CP} -p $$i ${DIR.install.info}/$$i ; \
+	     ${CHMOD} 644 ${DIR.install.info}/$$i ; \
+	  fi \
+	done
+
+# for installing man pages associated with a program or library
+man: ${MAN}
+
+instman: ${MAN} ${DIR.install.man}
+	@for i in ${MAN} ; do \
+	  if cmp -s $$i ${DIR.install.man}/$$i ; \
+	    then \
+	     echo "$$i and ${DIR.install.man}/$$i are the same, skipping."; \
+	    else \
+	     echo "$$i -> ${DIR.install.man}/$$i" ; \
+	     ${CP} -p $$i ${DIR.install.man}/$$i ; \
+	     ${CHMOD} 644 ${DIR.install.man}/$$i ; \
+	  fi \
+	done
+
+instcustmakefile: Makefile.customer ${DIR.install.sources}
+	@if cmp -s Makefile.customer ${DIR.install.sources}/Makefile ; \
+	    then \
+	     echo "Makefile.customer and ${DIR.install.sources}/Makefile are the same, skipping."; \
+	    else \
+	     echo "Makefile.customer -> ${DIR.install.sources}/Makefile" ; \
+	     ${CP} -p Makefile.customer ${DIR.install.sources}/Makefile ; \
+	     ${CHMOD} 644 ${DIR.install.sources}/Makefile ; \
+	fi
+
+gensources: ${GSRCS}
+	@for i in . ${GSRCS} ; do \
+	(if [ "x$$i" != "x." ] ; then \
+	     ${GXV} ${GFLAGS} $$i ; \
+	 fi \
+	) done
+
+# this rule for fixed files should override the generic rule
+FIXEDOBJS	= ${OBJDIR}/_dummy_.o \
+		${FIXEDSRCS:%.c=${OBJDIR}/%.o} \
+		${FIXEDSRCS:%.c=${OBJDIR}/opt/%.o} \
+		${FIXEDSRCS:%.c=${OBJDIR}/debug/%.o} \
+		${FIXEDSRCS:%.c=${OBJDIR}/profile/%.o}
+
+${FIXEDOBJS}: fix.sed
+	-@rm -f $(@:${DIR.obj}/%.o=%_fixed.c)
+	sed -f fix.sed < $(@:${DIR.obj}/%.o=%.c) > $(@:${DIR.obj}/%.o=%_fixed.c)
+	${CC} -o $@ ${DEFINES} ${INCLUDE} ${CFLAGS} ${DEFS} -c $(@:${DIR.obj}/%.o=%_fixed.c)
+
+#----------------------------------------------------------------------------
+# Misc Rules
+#----------------------------------------------------------------------------
+
+# just blow away the object dir and all it's subdir's
+cleanlibrary:
+cleanobjlib:
+cleanprogram:
+cleancplusplusprog:
+cleansources:
+cleanfiles:
+cleanscripts:
+cleansubdirs: subdirs
+
+clobberlibrary:
+clobberobjlib:
+clobberprogram:
+clobbercplusplusprog:
+clobbersources:
+clobberfiles:
+clobberscripts:
+clobbersubdirs: subdirs
+
+clean::
+	-rm -rf $(OBJDIR)
+	-rm -f core *~ #* ,* .make.state .nse_depinfo
+
+clobber:: clean
+	@if [ "x" != "x$(GENSRCS)" ] ; then -rm -rf $(GENSRCS) ; fi
+
+tagslibrary: dotags
+tagsobjlib: dotags
+tagsprogram: dotags
+tagscplusplusprog: dotags
+tagssources: dotags
+tagssubdirs: subdirs
+tagsscripts:
+tagsfiles:
+
+dotags:: ${LIBSRCS} ${PROGSRCS} ${LIBHDRS} ${PROGHDRS}
+	etags ${LIBSRCS} ${PROGSRCS} ${LIBHDRS} ${PROGHDRS}
+
+
+#
+# this rule is to run a prog in all the package dir's. set the APPLYCMD
+# in your environment (e.g. setenv APPLYCMD "sccs info") an
+# "make apply" will run 'sccs info' in each dir in the source tree.
+
+applylibrary:
+applyobjlib:
+applyprogram:
+applycplusplusprog:
+applysources:
+applyfiles:
+applyscripts:
+applysubdirs: subdirs
+
+APPLYCMD:sh   = echo ${APPLYCMD:-"sccs info"}
+apply::
+	@eval $(APPLYCMD)
+
+# make sure directories exist
+install-directories ${DIR.install.program} ${DIR.install.library} ${DIR.install.scripts} ${DIR.install.files} ${DIR.install.headers} ${DIR.install.sources} ${DIR.install.info} ${DIR.install.man}::
+	@if [ ! -d $@ ] ; then \
+	    echo "[creating directory $@ ...]" ; \
+	    ${MKDIR} -p $@; \
+	fi
+

@@ -1,0 +1,238 @@
+.\" @(#)curs_kernel.3x 1.17 92/05/21 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.\" ident	"@(#)svid_ti:ti_lib/curs_kernel	1.4"
+.nr X
+.TH curs_kernel 3X "3 Jul 1990"
+.SH NAME
+curs_kernel, def_prog_mode, def_shell_mode, reset_prog_mode, reset_shell_mode, resetty, savetty, getsyx, setsyx, ripoffline, curs_set, napms \- low-level curses routines
+.SH SYNOPSIS
+.LP
+.B
+#include <curses.h>
+.LP
+.B
+int def_prog_mode(void);
+.LP
+.B
+int def_shell_mode(void);
+.LP
+.B
+int reset_prog_mode(void);
+.LP
+.B
+int reset_shell_mode(void);
+.LP
+.B
+int resetty(void);
+.LP
+.B
+int savetty(void);
+.LP
+.BI "int getsyx(int " "y" ,
+.BI "int " "x" );
+.LP
+.BI "int setsyx(int " "y" ,
+.BI "int " "x" );
+.LP
+.BI "int ripoffline(int " "line" ,
+.BI "int (*init)(\s-1WINDOW\s+1 *, int));"
+.LP
+.BI "int curs_set(int " "visibility" );
+.LP
+.BI "int napms(int " "ms" );
+.SH DESCRIPTION
+.IX "curses, low-level routines" "curs_kernel" "" "\(em \fLcurs_kernel\fP"
+.IX "curses, low-level routines" "def_prog_mode" "" "\(em \fLdef_prog_mode\fP"
+.IX "curses, low-level routines" "def_shell_mode" "" "\(em \fLdef_shell_mode\fP"
+.IX "curses, low-level routines" "reset_prog_mode" "" "\(em \fLreset_prog_mode\fP"
+.IX "curses, low-level routines" "reset_shell_mode" "" "\(em \fLreset_shell_mode\fP"
+.IX "curses, low-level routines" "resettty" "" "\(em \fLresettty\fP"
+.IX "curses, low-level routines" "savetty" "" "\(em \fLsavetty\fP"
+.IX "curses, low-level routines" "getsyx" "" "\(em \fLgetsyx\fP"
+.IX "curses, low-level routines" "setsyx" "" "\(em \fLsetsyx\fP"
+.IX "curses, low-level routines" "ripoffline" "" "\(em \fLripoffline\fP"
+.IX "curses, low-level routines" "curs_set" "" "\(em \fLcurs_set\fP"
+.IX "curses, low-level routines" "napms" "" "\(em \fLnapms\fP"
+The following routines give low-level access to various
+.B curses
+functionality.
+Theses routines typically are used inside library routines.
+.PP
+The
+.B def_prog_mode(\|)
+and
+.B def_shell_mode(\|)
+routines save the current terminal modes as the ``program''
+(in
+.BR curses )
+or ``shell'' (not in
+.B curses )
+state for use by the
+.B reset_prog_mode(\|)
+and
+.B reset_shell_mode(\|)
+routines.
+This is done automatically by
+.BR initscr(\|) .
+.PP
+The
+.B reset_prog_mode(\|)
+and
+.B reset_shell_mode(\|)
+routines restore the terminal to ``program''
+(in
+.BR curses )
+or ``shell''
+(out of
+.BR curses )
+state.
+These are done automatically by
+.BR endwin(\|)
+and, after an
+.BR endwin(\|) ,
+by
+.BR doupdate(\|) ,
+so they normally are not called.
+.PP
+The
+.B resetty(\|)
+and
+.B savetty(\|)
+routines save and restore the state of the terminal modes.
+.B savetty(\|)
+saves the current state in a buffer and
+.B resetty(\|)
+restores the state to what it was at the last call to
+.BR savetty(\|) .
+.PP
+With the
+.B getsyx(\|)
+routine, the current coordinates of the virtual screen cursor are returned in
+\f2y\f1 and \f2x.\f1
+If
+.B leaveok(\|)
+is currently
+.BR \s-1TRUE\s+1 ,
+then
+\f4\-1\f1,\f4\-1\f1 is returned.
+If lines have been removed from the top of the screen,
+using
+.BR ripoffline(\|) ,
+\f2y\f1 and \f2x\f1 include these lines;
+therefore, \f2y\f1 and \f2x\f1 should be used only as arguments for 
+.BR setsyx(\|) .
+.PP
+With the
+.B setsyx(\|)
+routine, the virtual screen cursor is set to
+\f2y\f1, \f2x\f1.
+If \f2y\f1 and \f2x\f1 are both \f4\-1\f1,
+then
+.B leaveok(\|)
+is set.
+The two routines
+.B getsyx(\|)
+and
+.B setsyx(\|)
+are designed to be used by a library routine,
+which manipulates
+.B curses
+windows but does not want
+to change the current position of the program's cursor.
+The library routine would call
+.B getsyx(\|)
+at the beginning, do its manipulation of its own windows,
+do a
+.B wnoutrefresh(\|)
+on its windows, call
+.BR setsyx(\|) ,
+and then call
+.BR doupdate(\|) .
+.PP
+The
+.B ripoffline(\|)
+routine provides access to the same facility that
+.B slk_init(\|)
+(see
+.BR curs_slk (3X))
+uses to reduce the size of the screen.
+.B ripoffline(\|)
+must be called before
+.B initscr(\|)
+or
+.B newterm(\|)
+is called.
+If \f2line\f1 is positive,
+a line is removed from the top of
+.BR stdscr(\|) ;
+if \f2line\f1 is negative, a line is removed from the bottom.
+When this is done inside
+.BR initscr(\|) ,
+the routine
+.B init(\|)
+(supplied by the user)
+is called with two arguments:
+a window pointer to the one-line window that has been allocated and
+an integer with the number of columns in the window.
+Inside this initialization routine, the integer variables
+.SB LINES
+and
+.SB COLS
+(defined in \f4<curses.h>\f1)
+are not guaranteed to be accurate and
+.B wrefresh(\|)
+or
+.B doupdate(\|)
+must not be called.
+It is allowable to call
+.B wnoutrefresh(\|)
+during the initialization routine.
+.PP
+.B ripoffline(\|)
+can be called up to five times before calling
+.B initscr(\|)
+or
+.BR newterm(\|) .
+.PP
+With the
+.B curs_set(\|)
+routine, the cursor state is set to invisible, normal, or very visible for
+.I visibility
+equal to \f40\f1, \f41\f1, or \f42\f1 respectively.
+If the terminal supports the 
+.IR visibility
+requested, the previous 
+.IR cursor
+state is returned; otherwise,
+.SB ERR
+is returned.
+.PP
+The
+.B napms(\|)
+routine is used to sleep for \f2ms\f1 milliseconds.
+.PP
+.SH "RETURN VALUES"
+Except for
+.BR curs_set(\|) ,
+these routines always return
+.BR \s-1OK\s+1 .
+.B curs_set(\|)
+returns the previous cursor state, or
+.SB ERR
+if the requested \f2visibility\fP is not supported.
+.SH NOTES
+.PP
+The header \f4<curses.h>\f1 automatically includes the headers 
+\f4<stdio.h>\f1 and \f4<unctrl.h>\f1.
+.PP
+Note that
+.B getsyx(\|)
+is a macro, so \f4&\f1 is not necessary before the variables \f2y\f1 and \f2x\f1.
+.SH SEE ALSO
+.BR curs_initscr (3X),
+.BR curs_outopts (3X),
+.BR curs_refresh (3X),
+.BR curs_scr_dump (3X),
+.BR curs_slk (3X),
+.BR curses (3X)

@@ -1,0 +1,211 @@
+.\" @(#)fsck.1m 1.28 92/09/26 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.nr X
+.TH fsck 1M "14 Sep 1992"
+.SH NAME
+fsck \- check and repair file systems
+.SH SYNOPSIS
+.B fsck
+[
+.B \-F
+.I  FSType
+] [
+.B \-V
+] [
+.B \-m
+] [
+.IR special " \|.\|.\|."
+]
+.br
+.B fsck
+[
+.B \-F
+.I FSType
+] [
+.B \-V
+]
+[\-
+.BR y " \||\|"
+.BR Y " \||\|"
+.BR n " \||\|"
+.B N
+]
+.if n .ti +5n
+[
+.B \-o
+.I FSType-specific_options
+] [
+.IR special " \|.\|.\|."
+]
+.SH AVAILABILITY
+.LP
+SUNWcsr
+.SH DESCRIPTION
+.IX  "fsck command"  ""  "\fLfsck\fP \(em check and repair file systems"
+.IX  "file system"  "check and repair"  ""  "check and repair \(em \fLfsck\fP"
+.B fsck
+audits and interactively repairs 
+inconsistent file system conditions. 
+If the file system is inconsistent
+the default action for each correction is to 
+wait for the user to respond 
+.B yes
+or 
+.BR no .
+If the user does not have write 
+permission 
+.B fsck
+defaults to a 
+.B no
+action.
+Some corrective actions 
+will result in loss of data.
+The amount and severity of data loss may be determined from the 
+diagnostic output. 
+.PP
+The file system should be unmounted when 
+.B fsck
+is used.
+If this is
+not possible, care should be taken that the system is quiescent and that
+it is rebooted immediately after
+.B fsck
+is run.
+.PP
+.I FSType-specific_options
+are options specified in a comma-separated 
+(with no intervening spaces) list of options or keyword-attribute pairs for
+interpretation by
+the
+.IR FSType- specific
+module of the command.
+.PP
+.I special
+represents the block or character special 
+device (for example,
+.BR /dev/rdsk/c1d0s7 )
+on which the file system resides.
+In general, the character special device should be used.
+.B fsck
+will not work on a block device if it is mounted.
+.PP
+If no 
+.I special
+device is specified, this indicates that 
+.B fsck
+should check file systems listed in in 
+.BR /etc/vfstab .
+Those entries in
+.B /etc/vfstab
+which have a character special device entry in the
+.B fsckdev
+field and have a non-zero numeric entry in the
+.B fsckpass
+field will be checked.  Specifying 
+.BI \-F " FSType"
+causes the list of file
+systems to be checked to be narrowed to those of the type indicated.
+.PP
+If a file system type supports parallel checking (for example, ufs) 
+some filesystems eligible for checking may be checked in parallel.
+Consult the file system-specific man page (for example
+.BR fsck_ufs (1M))
+for more information.
+.PP
+If
+.I special
+is specified, but 
+.B \-F
+is not, the file system type will
+be determined by looking for a matching entry in 
+.BR /etc/vfstab .
+If no
+entry is found, the default local file system type specified in
+.B /etc/default/fs
+will be used.
+.br
+.ne 15
+.SH OPTIONS
+.TP 10 
+.BI \-F \|\|FSType
+Specify the file system type on which to operate.
+.TP 10 
+.B \-V
+Echo the complete command line, but do not execute the command.
+This option may be used to verify and validate the command line.
+.TP
+.BR \-y \||\| Y
+Assume a yes response to all questions asked by 
+.BR fsck .
+.TP
+.BR \-n \||\| N
+Assume a no response to all questions asked by 
+.BR fsck ;
+do not open the file system for writing.
+.TP 10 
+.B \-m
+Check but don't repair. This option checks that the file system
+is suitable for mounting, returning the appropriate exit status.
+If the file system is
+ready for mounting, 
+.B fsck
+displays a message such as
+.RS
+.IP
+.B "ufs fsck: sanity check: /dev/rdsk/c0t3d0s1 okay"
+.RE
+.TP 10 
+.B \-o
+.IR FSType- specific
+options.
+.SH EXIT CODES
+.TP 10
+0
+file system is okay and does not need checking
+.TP 10
+32
+file system is unmounted and needs checking
+.RB ( "fsck \-m " only)
+.TP 10
+33
+file system is already mounted
+.TP 10
+34
+cannot stat device
+.TP 10
+36
+uncorrectable errors detected - terminate normally
+.TP 10
+37
+a signal was caught during processing
+.TP 10
+39
+uncorrectable errors detected - terminate immediately
+.TP 10
+40
+for root, same as 0.
+.\"(used by
+.\".B bcheckrc
+.\"to remount root)
+.SH FILES
+.PD 0
+.TP 15
+.B /etc/vfstab
+list of default parameters for each file system
+.TP 15
+.B /etc/default/fs
+default local file system type
+.PD
+.SH SEE ALSO
+.BR mkfs (1M),
+.BR vfstab (4)
+.\".BR default_fs (4)
+.br
+Manual pages for the
+.IR FSType -specific
+modules of
+.B fsck
+.SH NOTES
+This command may not be supported for all
+.IR FSTypes .

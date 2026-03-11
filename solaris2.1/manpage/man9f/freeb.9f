@@ -1,0 +1,83 @@
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.nr X
+.TH freeb 9F "11 Apr 1991"
+.SH NAME
+freeb \- free a message block
+.SH SYNOPSIS
+.nf
+.na
+.ft 3
+#include <sys/stream.h>
+.ft 1
+.sp 0.5
+.BI "void freeb(mblk_t *" bp ");"
+.ad
+.fi
+.SH ARGUMENTS
+.TP
+.I "bp"
+Pointer to the message block to be deallocated.
+.B "mblk_t"
+is an instance
+of the 
+.BR msgb (9S)
+structure.
+.SH "INTERFACE LEVEL"
+.LP
+Architecture independent level 1 (DDI/DKI).
+.SH DESCRIPTION
+.IX "STREAMS message blocks" "free one" "" "free one \(em \fLfreeb\fP"
+.BR "freeb" (\|)
+deallocates a message block.
+If the reference count of the 
+.B "db_ref"
+member of the 
+.BR datab (9S)
+structure is greater than 
+.BR "1" , 
+.BR "freeb" (\|)
+decrements the count.
+If 
+.B "db_ref"
+equals 
+.BR "1" , 
+it deallocates the message block and the
+corresponding data block and buffer.
+.LP
+If the data buffer to be freed was allocated with the 
+.BR esballoc (9F),
+the buffer may be a non-STREAMS resource.
+In that case, the driver must be notified that the attached data buffer
+needs to be freed, and run its own freeing routine.
+To make this process independent of the driver used in the stream,
+.BR "freeb" (\|)
+finds the 
+.BR free_rtn (9S)
+structure associated with the buffer.
+The 
+.B "free_rtn"
+structure contains a pointer to the
+driver-dependent routine, which releases the buffer.
+Once this is accomplished, 
+.BR "freeb" (\|)
+releases the STREAMS resources
+associated with the buffer.
+.SH "CONTEXT"
+.LP
+.B "freeb(\|)"
+can be called from user or interrupt context.
+.SH EXAMPLE
+See
+.BR copyb (9F)
+for an example of using
+.BR freeb (\|).
+.SH SEE ALSO
+.BR allocb (9F),
+.BR dupb (9F),
+.BR esballoc (9F),
+.BR free_rtn (9S)
+.LP
+.TZ DRIVER
+.br
+.TZ STREAMS

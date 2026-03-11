@@ -1,0 +1,568 @@
+% Copyright (c) 1989, Sun Microsystems, Inc.  RESTRICTED RIGHTS LEGEND:
+% Use, duplication, or disclosure by the Government is subject to
+% restrictions as set forth in subparagraph (c)(1)(ii) of the Rights in
+% Technical Data and Computer Software clause at DFARS 52.227-7013 and
+% in similar clauses in the FAR and NASA FAR Supplement.
+%	@(#)Xstruct.ps	1.15 92/07/30 SMI
+%	Xstruct.ps: 	Convert data between X11 and NeWS structures
+%	Copyright (c) 1989 Sun Microsystems, Inc.
+
+
+%   ----- NOTE -----
+%   This translation facility isn't documented, and is in the undocumented
+%   X11 package.  However, the interface must be considered stable and
+%   accessable to ISVs who are creating their own selection datatypes and
+%   require interoperability with X11.  Stable functions are marked `public'.
+%
+%   (The implementation may change, but the interfaces must remain availiable.)
+
+
+
+%   The TranslationsDict contains an entry for each known translation.
+%   Each entry is keyed by the name of the translation.  Each value is
+%   an array containing one of the following:
+%
+%   	For simple translations <NeWS object is simple or a magic dict>:
+%	    /Simple
+%	    The proc to translate from NeWS to X.
+%	    The proc to translate from X to NeWS.
+%
+%   	For arrays <NeWS object is an array>:
+%	    /Array
+%	    The size in bytes of each element as an X object.
+%		Note: For NeWS->X translation, the stringsize returned
+%		by each element translation is used.
+%	    The element type (name or array).
+%      
+%   	For structures <NeWS object is a dict>:
+%	    /Struct
+%	    The length in bytes of the X structure.  (Only used to allocate
+%	    	the string in NeWStoX.)
+%	    A dict describing each element of the struct.
+%	      Each value in the dict is an array containing:
+%		   The name of the element type, or type description.
+%		   The byte offset of the element into the struct.
+%		   The size in bytes of the element in the struct.
+%		       Note: For NeWS->X translation, the stringsize returned
+%		       by the element translation is used.
+%   	      Note: The dict created when translating from X to NeWS
+%	      will have the same maximum size as this type description
+%	      dict.
+%
+%   <<< The structure of an individual translation entry is public. >>>
+%   <<< The existance of the TranslationsDict itself is private.    >>>
+%
+%
+/TranslationsDict growabledict def
+
+
+% This dict contains other dicts or arrays used to translate specific
+% types, generally keyed by the type name.  The most common use is to
+% translate X enums by providing an array or dict of names.
+% 
+/Enums	     growabledict def
+
+Enums begin
+    /BITGRAVITY	[
+	/Forget
+	/NorthWest /North /NorthEast
+	/West /Center /East
+	/SouthWest /South /SouthEast
+	/Static 
+    ] def
+
+    /WINGRAVITY	[
+	/Unmap
+	/NorthWest /North /NorthEast
+	/West /Center /East
+	/SouthWest /South /SouthEast
+	/Static 
+    ] def
+
+    /BOOL [
+	false true
+    ] def
+end
+
+
+% public
+%   Add a translation.  Will not overwrite existing translation.
+%
+%   name  array  =>  -
+/addtranslation {   %   name  array  =>  -
+    TranslationsDict 3 1 roll ?put
+} def
+
+
+% public
+%   Return the translation description for a given name.
+%
+%   name  =>  array
+%   name  =>  null
+/gettranslation {
+    TranslationsDict exch null ?get
+} def
+
+
+% public
+%   Translate from NeWS object to string containing X structure.
+%   The type parameter can be either the name of a translation registered
+%   in the TranslationsDict, or an array defining a translation as
+%   described in the comments above.
+%
+%   value  type	    	    	  =>  string
+/NeWStoX {  %   any  type  =>   string
+    dup type /nametype eq { gettranslation } if
+    dup isarray? not {
+	pop [ /Default ]
+    } if
+    
+    dup 0 get {    	    	    	    	%  any array
+	/Simple   {	    	    	    	%  any [ /S NeWStoX XtoNeWS ]
+	    1 get exec
+	}
+
+	/Array  {	    	    	    	%  array [ /A size type ]
+	    2 dict begin
+		/Result nullstring def
+		
+		2 get				%  array type-descr
+		/ToX11 exch def
+		
+		{   	    	    	    	%  valn
+		    ToX11 NeWStoX
+		    /Result Result 3 -1 roll append def
+		} forall
+		
+		Result	    	    	    	%  string
+	    end
+	}
+	
+	/Struct {   	    	    	    	    %  dict [ /S len dict ]
+	    2 dict begin
+		/Result 1 index 1 get string def    %  valdict [ /S len dict ]
+		/Values 3 -1 roll def	    	    %  [ /S len dict ]
+		
+		Values isobject? {  	    	    %  [ /S len dict ]
+		    2 get {	     	    	    %  key [ type offset size ]
+			exch Values send
+			1 index 0 get  	    	    %  [] val type
+			NeWStoX 	    	    %  [] string
+			Result exch 3 -1 roll  	    %  result string []
+			1 get exch putinterval 	    %  -
+		    } forall			    %  -
+		} {   	    	    	    	    %  [ /S len dict ]
+		    2 get {	    	    	    %  key [ type offset size ]
+			Values 3 -1 roll get        %  [] val
+			1 index 0 get   	    %  [] val type
+			NeWStoX 	    	    %  [] string
+			Result exch 3 -1 roll       %  result string []
+			1 get exch putinterval      %  -
+		    } forall			    %  -
+		} ifelse			    %  -
+		
+		Result	    	    		    %  string
+	    end
+	}
+
+	/Default {
+	    % REMIND: Should this generate an error or log a message?
+	    pop pop ()
+	}
+    } case
+} def
+
+
+% public
+%  Translate from a string containing an X structure to a NeWS object
+%
+%  string  type  =>  any
+/XtoNeWS {  %  string  type  =>  any
+    dup type /nametype eq { gettranslation } if
+    dup isarray? not {
+	pop [ /Default ]
+    } if
+    
+    dup 0 get {    	    	    	    	%  str array
+	/Simple   {	    	    	    	%  str [ /S NeWStoX XtoNeWS ]
+	    2 get exec	    	    	    	%  any
+	}
+
+	/Array  {	    	    	    	%  str [ /A size type ]
+	    4 dict begin
+		/Values	3 -1 roll   		    	def	    %  [...]
+		/Size	1 index 1 get		    	def
+		/ToNeWS exch 2 get  		    	def	    %  -
+		/Result Values length  Size idiv array	def	    %  
+
+		0  1  Result length 1 sub  {		    %  i
+		    Values 1 index Size mul 		    %  i val index
+		    Size  getinterval	    		    %  i str
+		    ToNeWS XtoNeWS	    		    %  i val
+		    Result 3 1 roll put	    		    %  -
+		} for
+		
+		Result	    	    	    		    %  array
+	    end
+	}
+	
+	/Struct {   	    	    	    	    %  str [ /S len dict ]
+	    2 dict begin
+		dup 2 get maxlength dict /Result exch def
+		/Values 3 -1 roll def	    	    %  [...]
+		
+		2 get {	    	    	    	    %  key [ type offset size ]
+		    dup 1 get 1 index 2 get 	    %  key [] offset size
+		    Values 3 1 roll getinterval	    %  key [] str
+		    exch 0 get XtoNeWS	    	    %  key any
+		    Result 3 1 roll put	    	    %  -
+		} forall
+		
+		Result	    	    		    %  dict
+	    end
+	}
+
+	/Default {  	    	    	    	    %  string []
+	    % REMIND: Should this generate an error or log a message?
+	    pop pop null
+	}
+    } case
+} def
+
+
+
+%---------------------------------------------------------------------------
+% Types defined by X11 (as reported in O'Reilly Volumn 0
+%
+% So far, we only have translations for the ones that we need, or that
+% are especially easy to do...
+% 
+
+% name	    representation  	    NeWS equivalent
+% ARC	    	[x,y:INT16;width,height:CARD16;angle1,angle2:INT16]
+% ATOM	    	int29(atom)    	    nametype
+% BITGRAVITY	enum	    	    nametype
+% BOOL	    	{True,False}	    bool
+% BUTMASK   	SETofENUM
+% BUTTON    	CARD8
+% BYTE	    	8bit	    	    int
+% CARD16    	16bit unsigned	    int
+% CARD32    	32bit unsigned	    int (wrapped)
+% CARD8	    	8bit unsigned	    int
+% CHAR2B    	[byte1,byte2: CARD8]
+% COLORMAP  	int29(XId)
+% CURSOR    	int29(XId)
+% DEVICEEVENT 	enum	    	    event name
+% DRAWABLE  	WINDOW or PIXMAP
+% EVENT	    	enum	    	    event name
+% FONT	    	int29(XId)
+% FONTABLE  	FONT or GCONTEXT
+% GCONTEXT  	int29(XId)
+% HOST	    	[family:enum;address:LISTofBYTE]
+% INT16	    	16bit signed	    int
+% INT32	    	32bit signed	    int
+% INT8	    	8bit signed 	    int
+% KEYBUTMASK	KEYMASK or BUTMASK
+% KEYCODE   	CARD8
+% KEYMASK   	enum	    	    nametype
+% KEYSYM    	int29
+% PIXMAP	int29(XId)
+% POINT	    	[x, y: INT16]
+% POINTEREVENT	enum	    	    event name
+% RECTANGLE 	[x,y:INT16;width,height:CARD16]
+% STRING16  	LIST of CHAR2B
+% STRING8   	LIST of CARD8	    string
+% TIMESTAMP 	CARD32	    	    timeval
+% VALUE	    	32bit <only in LIST of VALUE>
+% VISUALID  	int29(XId)
+% WINDOW	int29(XId)    	    canvas
+% WINGRAVITY	enum	    	    nametype
+
+% REMIND: Generate an xid for NeWS objects that don't already have one.
+%   Certain objects (colormaps, cursors, fonts, etc.) have an XId when
+%   created by X11 clients enable sharing; but may not have one assigned
+%   when created from NeWS.  In this case, an XId should be assigned
+%   from a global pool.  Note that the reference in the X resource
+%   database must be soft to allow normal obsolescence, and that an
+%   obsolescence handler must be set up to remove it from the database.
+
+
+%   Convert X atoms
+%
+/ATOM [
+    /Simple
+    {
+	dup type {
+	    /nametype	    { false XInternAtom }
+	    /integertype    { }
+	    /Default	    { pop 0 }
+	} case
+	/CARD32 NeWStoX
+    }
+    { 0 getcard32 XGetAtomName }
+] addtranslation
+
+
+%   Convert a Bit Gravity enum
+%
+/BITGRAVITY [
+    /Simple
+    {
+	%   nametype  =>  int-string
+	%   int	      =>  int-string
+	dup type /nametype eq {
+	    Enums /BITGRAVITY get  exch  arrayindex
+	} if
+	4 string dup  0  4 -1 roll putcard32
+    }
+    { Enums /BITGRAVITY get exch 0 getcard32 get }
+] addtranslation
+
+
+%   Convert a boolean value
+%
+/BOOL [
+    /Simple
+    {
+	Enums /BOOL get exch arrayindex not { 0 } if
+	4 string  dup  0  4 -1 roll  putcard32
+    }
+    { Enums /BOOL get exch 0 getcard32 get }
+] addtranslation
+
+
+% Generic 32bit integer translation.
+% Using it for CARD32 will cause wrap-around, but NeWS doesn't have
+% unsigned numbers and converting it to a float will lose precision.
+%
+% INTEGER, INT32, CARD32:   4 bytes <=> int
+%
+/INTEGER [
+    /Simple
+    { cvi  4 string dup  0  4 -1 roll  putcard32 }
+    { 0 getcard32 }
+] addtranslation
+
+/INT32  /INTEGER gettranslation addtranslation
+/CARD32 /INTEGER gettranslation addtranslation
+
+
+%   Note:   There are no translations for INT16 or CARD16 because they
+%   	    haven't been needed, and the server doesn't provide get/put
+%   	    functions which will handle the byte order for us.  We could
+%   	    do something gross to try to figure it out for ourselves,
+%   	    but it isn't worth the trouble unless it will actually be used.
+
+
+%   Note:   Truncates high-order bits.
+%
+%   CARD8:  1 byte <=> int
+%
+/CARD8 [
+    /Simple
+    { cvi  1 string dup  0  4 -1 roll  put }
+    { 0 get }
+] addtranslation
+
+
+%   Note:   Truncates high-order bits if NeWS int was > 8 bits.
+%   
+%   INT8:  1 byte <=> int
+%
+/INT8 [
+    /Simple
+    /CARD8 gettranslation
+    { 0 get dup 127 gt { 16#ffffff00 or } if }
+] addtranslation
+
+
+%   Translate CHAR2B data.
+%   There really isn't anything to do, but we need to register
+%   routines to avoid the /Default action.
+%
+/CHAR2B [ /Simple nullproc nullproc ] addtranslation
+
+
+%   Translate a color in the current colormap.
+%   NOTE:   This conversion is of limited use because it is relative to
+%   	    the current colormap.  (X11 has no concept of abstract colors,
+%   	    only pixel values.)
+%
+%   X11:    Integer (pixel index)
+%   NeWS:   colortype
+%
+/COLOR [
+    /Simple
+    {	    	% NeWS -> X11
+	currentcolor exch   	    	%  color' color
+	setcolor currentpixel	    	%  color' int
+	exch setcolor	    	    	%  int
+	/CARD32 NeWStoX
+    }
+    { 	    	%  X11 -> NeWS
+	currentcolor exch   	    	%  color int
+	setpixel currentcolor		%  color color'
+	exch setcolor			%  color'
+    }
+] def
+
+
+%   Translate a Colormap reference: 	XId <=> colormap
+%   The problem is that there doesn't seem to be any way to determine
+%   the XId of a NeWS colormap object... probably because there is no
+%   single XId associated with each colormap.
+%
+/COLORMAP [
+    /Simple
+    { /XID 0 ?get /CARD32 NeWStoX }
+    { 0 getcard32 xlookupid not { null } if }
+] addtranslation
+
+
+%   Translate a Cursor reference:   XId <=> cursor
+%   See comments with /COLORMAP
+%
+/CURSOR [
+    /Simple
+    { /XID 0 ?get /CARD32 NeWStoX }
+    { 0 getcard32 xlookupid not { null } if }
+] addtranslation
+
+
+%   Translate a reference to a drawable (PIXMAP or WINDOW)
+%   Note that NeWS canvases don't have an XId, and aren't visible to
+%   X11 clients unless they were created via newXcanvas.
+%   	    	XId <=> canvas
+%
+/DRAWABLE [
+    /Simple
+    { /XID 0 ?get /CARD32 NeWStoX }
+    { 0 getcard32 xlookupid not { null } if }
+] addtranslation
+
+
+%   Translate a Font reference XId <=> font
+%   See comments under COLORMAP.
+%
+/FONT [
+    /Simple
+    { /XID 0 ?get /CARD32 NeWStoX }
+    { 0 getcard32 xlookupid not { null } if }
+] addtranslation
+
+
+%   Translate a Fontable (FONT or GCONTEXT) reference XId <=> font
+%   See comments under COLORMAP.
+%
+/FONTABLE [
+    /Simple
+    { /XID 0 ?get /CARD32 NeWStoX }
+    { 0 getcard32 xlookupid not { null } if }
+] addtranslation
+
+
+%   Translate a Graphic Context reference XId <=> font
+%   See comments under COLORMAP.
+%
+/GCONTEXT [
+    /Simple
+    { /XID 0 ?get /CARD32 NeWStoX }
+    { 0 getcard32 xlookupid not { null } if }
+] addtranslation
+
+
+%   Null translation - this is primarily for selection action requests
+%   that don't really have a value.
+%
+%   X11:    	    empty string
+%   NeWS (source):  any
+%   NeWS (dest):    null
+%
+/NULL [
+    /Simple
+    { pop () }
+    { pop null }
+] addtranslation
+
+
+%   Translate a PixMap reference XId <=> canvas
+%   Note that NeWS canvases don't have an XId, and aren't visible to
+%   X11 clients unless they were created via newXcanvas.
+%
+/PIXMAP [
+    /Simple
+    { /XID 0 ?get /CARD32 NeWStoX }
+    { 0 getcard32 xlookupid not { null } if }
+] addtranslation
+
+
+%   Translate a span.  A span is a simple array of two integers.
+%   The first specifies the starting position, and the second the
+%   ending position plus one.  The base is zero.  If they are the
+%   same, the span is zero-length, and before the specified position.
+%
+%   Note:   This implementation doesn't verify the array length...
+%
+/SPAN [ /Array 4 /CARD32 ] addtranslation
+
+
+%   Translate strings.  There really isn't anything to do here, but
+%   we need to register a null translation routine to prevent /Default
+%   action.
+%
+/STRING16 [ /Simple nullproc nullproc ] addtranslation
+/STRING8  [ /Simple nullproc nullproc ] addtranslation
+
+
+%   Translate time stamps.  	card32 <=> timeval
+%   Note that X11 timestamps are less precise in low order bits,
+%   and that they wrap around about every two weeks...
+%
+/TIMESTAMP [
+    /Simple
+    { servertoxtime /CARD32 NeWStoX }
+    { 0 getcard32 xtoservertime }
+] addtranslation
+
+
+%   Translate a visual reference XId <=> visual
+%   See comments under COLORMAP
+%
+/VISUALID [
+    /Simple
+    { /XID 0 ?get /CARD32 NeWStoX }
+    { 0 getcard32 xlookupid not { null } if }
+] addtranslation
+
+
+%   Translate a window reference XId <=> canvas
+%   Note that NeWS canvases don't have an XId, and aren't visible to
+%   X11 clients unless they were created via newXcanvas.
+%
+%   When translating from NeWS to X, if the input is an integer,
+%   assume that it is already an XID.
+%
+/WINDOW [
+    /Simple
+    { dup type /integertype ne { /XID 0 ?get } if /CARD32 NeWStoX }
+    { 0 getcard32 xlookupid not { null } if }
+] addtranslation
+
+
+%   Convert a Window Gravity enum
+%
+/WINGRAVITY [
+    /Simple
+    {
+	%   nametype  =>  int-string
+	%   int       =>  int-string
+	dup type /nametype eq {
+	    Enums /WINGRAVITY get  exch  arrayindex
+	} if
+	/CARD32 NeWStoX
+    }
+    { Enums /WINGRAVITY get exch 0 getcard32 get }
+] addtranslation
+
+
+% ---------------------------------------------------------------------------

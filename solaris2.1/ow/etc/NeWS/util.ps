@@ -1,0 +1,925 @@
+% Copyright (c) 1989, Sun Microsystems, Inc.  RESTRICTED RIGHTS LEGEND:
+% Use, duplication, or disclosure by the Government is subject to
+% restrictions as set forth in subparagraph (c)(1)(ii) of the Rights in
+% Technical Data and Computer Software clause at DFARS 52.227-7013 and
+% in similar clauses in the FAR and NASA FAR Supplement.
+%
+%   	@(#)util.ps	23.35 92/09/01
+%
+%  Simple utilities used by windows & input.
+%
+%  Note: this file should be usable when running NeWS as a filter.
+%  This means that it should "protect" defining and using utilities
+%  that depend on the framebuffer.
+%  See "setstandardcursor" for an example.
+%
+
+%
+% null-types to avoid building billions of empty object-bodies!
+% Note that "{} {} eq" will return false since they are different empty procs.
+% Similarly, strings and dicts need a common null representative.
+%
+/nullproc	{{} readonly}			def
+/nullstring	() readonly			def
+/nullarray	[] readonly			def
+% REMIND - the server cannot really support 0 length dicts.
+/nulldict	0 dict readonly 		def
+/nullnotify	{{pop} readonly}		def
+/nullprocess	{} fork dup /ProcessName (nullprocess) put readonly def
+/nullevent	createevent dup /TimeStamp timeval put readonly def
+
+%%%%%%%%%%%%%%%%%%%
+% array utilities %
+%%%%%%%%%%%%%%%%%%%
+
+/arraycontains? { % array value => bool ; returns true if value is in array.
+    exch false exch {			% value bool ai
+	2 index eq {pop true exit} if
+    } forall				% value bool
+    exch pop
+} def
+
+/arraysequal? { % A B => bool
+    dup length				% A B lengthB
+    2 index length			% A B lengthB lengthA
+    gt { exch } if			% Shorter array must be array of forall
+    0 exch {				% A i bi
+    	2 index 2 index get ne		% A i bool
+	{exit} {1 add} ifelse		% A i
+    } forall
+    exch length eq
+} def
+
+/arrayindex { 	% array value => index true -or- false
+    exch 0 exch {				% value i ai
+	2 index eq				% value i
+	    {exch pop true exit} {1 add} ifelse
+    } forall					% i true -or- value i
+    dup true ne {pop pop false} if		% i true -or- false
+} def
+
+
+%
+% reverse the elements of an array, e.g. [1 2 3] arrayreverse => [3 2 1]
+%
+
+/arrayreverse {		% array => rarray
+    dup length dup 1 sub exch array exch	% old new i'
+    2 copy 5 -1 roll				% new i' new i' old
+    {						% new i' new i' old[i]
+	put 1 sub 2 copy			% new i'-1 new i'-1
+    } forall
+    pop	pop pop					% new
+} def
+
+
+/arrayop { 	% A B proc => C   ;  C[i] via: i A[i] B[i] proc => i newval
+    cvx 2 index length array 4 1 roll		% C A B proc
+    0 1 4 index length 1 sub			% C A B proc 0 1 l-1
+    4 index isarray? {				% choose forbody for array or scalar
+        { 			 		% C A B proc i
+	3 index 1 index get 3 index 2 index get	% C A B proc i Ai Bi
+	3 index exec				% C A B proc i Ci
+	5 index 3 1 roll put			% C A B proc
+        } % forbody when B is an array
+    } {
+        { 					% C A b proc i
+	3 index 1 index get 3 index		% C A b proc i Ai b
+	3 index exec				% C A B proc i Ci
+	5 index 3 1 roll put			% C A B proc
+        } % forbody when B is a consant
+    } ifelse					% C A B proc 0 1 l-1 forbody
+    for 
+    pop pop pop
+} def
+
+% Delete the item at the given index from the array.
+% This does the deletion by copying the elements beyond the
+% index "down" one, returning a subarray of the original array.
+% Note this does not release the initial array.
+% If index beyond end of array, delete last item. 
+/arraydelete { % array index => array'; delete nth elem in place
+    1 index length 1 sub min		% a i; i legal
+    % compact the array by performing a putinterval:
+    % a i (a i+1 l-(1+1) getinterval) putinterval
+    2 copy 2 copy 1 add 2 copy		% a i a i a i+1 a i+1
+    exch length exch sub		% a i a i a i+1 l-(1+1)
+    getinterval putinterval		% a i; a modified
+    % return modified array's shortened subinterval
+    pop dup length 1 sub		% a l-1
+    2 copy null put			% a l-1
+    0 exch getinterval
+} def
+%/arraydelete { % array index => array'; delete nth elem in place
+%    % create result subarray
+%    1 index dup length 1 sub		% a i a l-1
+%    0 exch getinterval			% a i a'
+%    % now roll to result location & 
+%    dup 4 1 roll length min		% a' a i; i legal
+%    % compact the array by performing a putinterval:
+%    % a i (a i+1 l-(1+1) getinterval) putinterval
+%    2 copy 1 add 2 copy			% a' a i a i+1 a i+1
+%    exch length exch sub		% a' a i a i+1 l-(1+1)
+%    getinterval putinterval		% a'; elements moved
+%} def
+
+% Make new array = old array with object appended to end.
+/arrayappend { % array obj => array'; append obj to end of array
+    exch dup length 1 add array dup dup	% obj a a' a' a'
+    5 2 roll copy length		% a' a' obj l
+    exch put
+} def
+
+% Insert an item in an array.
+% If index beyond end of array, insert at end.
+/arrayinsert { % array index value => array'
+    3 1 roll				% v a i
+    1 index length min			% v a i
+    [ 2 index 0 3 index			% v a i [ a 0 i
+    getinterval aload length		% v a i [ a0..ai-1 i
+    4 add -3 roll			% [ a0..ai-1 v a i
+    1 index length 1 index sub		% [ a0..ai-1 v a i l-i
+    getinterval aload pop ]		% [a0..ai-1 v ai..al-1]
+} def 
+
+%%%%%%%%%%%%%%%%%%%%%%%%%
+% string/font utilities %
+%%%%%%%%%%%%%%%%%%%%%%%%%
+
+% show centered & right flush:
+/rshow { dup stringwidth exch neg exch rmoveto show } def
+/cshow { dup stringwidth exch 2 div neg exch rmoveto show } def
+
+%
+% cvis assumes "int" to be ascii and converts it to a single char string 
+% cvas converts an array of ints into a mutil char string.
+% 
+/cvis {				% int => ('int')
+    1 string dup 0 4 -1 roll put
+} def	
+
+/cvns { % name => str
+    dup length string cvs
+} def	
+
+/cvas { 			% array  =>  str  
+    dup length string 0		% array str i   (i is index into str)
+    3 -1 roll { 		% str i array
+        3 copy put		% add (ai) to the string
+        pop 			% remove an extra copy of ai
+        1 add			% i++
+    } forall			% for each ai: add to str
+    pop				% pop the index
+} def
+
+/fontheight { % font => int
+    begin 
+        FontBBox aload pop 	% x y 
+        exch pop exch sub exch pop
+        FontMatrix 3 get mul 
+    end 
+} ?def
+
+/fontascent { % font => int
+    begin 
+        FontBBox 3 get FontMatrix 3 get mul 
+    end
+} ?def
+
+/fontdescent { % font => int
+    begin 
+        FontBBox 1 get FontMatrix 3 get mul neg 
+    end 
+} ?def
+
+/fontscale { % font => scale; return fonts scale
+    begin
+	FontMatrix 0 get				% this font's scale
+	FontName findfont /FontMatrix get 0 get		% base font scale
+	div
+    end
+} def
+
+/fontspec { % font => name size encoding
+    begin
+	FontName
+	currentdict fontscale
+	Encoding
+    end
+} def
+
+/modifyfont { % name|null size|null encoding|null font => font
+    begin
+	dup null eq {pop Encoding} if		% name|null size|null encoding
+	exch					% name|null encoding size|null
+	dup null eq {
+	    pop currentdict fontscale
+	} if					% name|null encoding size
+	3 -1 roll				% encoding size name|null
+	dup null eq {pop FontName} if		% encoding size name
+	PrinterMatched 4 1 roll			% printermatched encoding size name
+    end
+    findfont exch scalefont exch encodefont
+    exch printermatchfont
+} def
+
+%
+% stringbbox is unusual.  It returns x y w h instead of x y x' y'
+%
+% Use the new getbbox operator, if present.  Otherwise, use
+% charpath.
+%
+% Using points2rect on the pathbbox output does the right thing.
+% If charpath hands an empty path, return an empty bbox.
+%
+
+currentdict /getbbox known {
+    /stringbbox {			% s => x y w h
+	false getbbox			% x y w h
+    } def
+} {
+    /stringbbox { 		% s => x y w h
+   	gsave 
+	0 0 moveto false charpath
+	emptypath {
+	    0 0 0 0
+	} {
+	    pathbbox 
+	    points2rect		% x y x' y' => x y w h
+	} ifelse
+	grestore
+    } def
+} ifelse
+
+%
+%
+% litstring replace escapes in strings with escaped escapes!
+% Thus (foo\n) produces (\(foo\\n\)) which prints as (foo\n)
+% Mainly used with printf when you want the arg to print as
+% the string you typed to the interpreter.
+% test: /s (\b\t\n\f\r\(\\\)\200\300) def s litstring
+%
+/litstring { 		% str => str'
+    [ 
+        40 3 -1 roll {
+            dup {
+                8 9 10 12 13 {	% \b \11 \n \f \r
+                    (\\ ) dup 1 (--------btn-fr) 4 index get put
+                    }
+                40 41 92 {	% ( ) & \
+                    (\\ ) dup 1 3 index put
+                    } 
+                /Default {	% all other chars
+                    dup 32 lt 1 index 126 gt or {
+                        (\\000) dup			% i s s
+                        2 index dup 0 lt {256 add} if % BUG workaround
+                        8 4 string cvrs		% i s s os
+                        dup length 4 exch sub exch putinterval
+                    } if
+                }
+            } case
+            dup type /stringtype eq {exch pop {} forall} if
+        } forall 41	% 41 is ')' 
+    ] cvas
+} def
+
+%
+%
+% gettail returns from the offset to the end of a string or array:
+%
+/gettail { % string offset => substring
+    2 copy exch length exch sub getinterval
+} def	
+
+%
+%
+% starmatch checks if a string matches the "regular expression" given
+% as the second argument.  The only symbols recognized are '*' to
+% match any string of 0 or more characters, and '?' to match any
+% single character.  All other characters are matched literally.
+% This code was produced by pdb (Arthur van Hoff, Turing Institute)
+% Trust me, it works...
+%
+/starmatch { % string rexp => boolean
+    0 _starmatch
+} def
+
+/_firstwild { % string => int
+    (*) search {exch pop exch pop} if
+    (?) search {exch pop exch pop} if
+    length
+} def
+
+/_starmatch { % string rexp offset => boolean
+    {
+	dup 0 eq {			% if offset==0
+	    pop dup _firstwild		% offset = firstwild(rexp)
+	    2 index			% name
+	    2 index 0 3 index getinterval % rexp[0..offset]
+	    anchorsearch {		% if no match return false
+		pop pop
+	    }{
+		pop pop pop pop false exit
+	    } ifelse
+	} if
+	2 copy exch length ge {		% if offset>length(rexp)
+	    exch pop exch length ge exit % return false
+	} if
+	2 copy get 42 eq {		% if rexp[offset] == '*'
+	    3 -1 roll 1 index gettail 3 1 roll % name = tail(name,offset)
+	    1 add gettail		% rexp = tail(rexp,offset+1)
+	    dup nullstring eq {		% if (rexp == "")
+		pop pop true		% return true
+	    } {
+		dup _firstwild		% offset = firstwild(rexp)
+		{			% for (;;)
+		    dup 0 gt {		% if (offset>0)
+			2 index 2 index 0 % search name for rexp[0..offset]
+			3 index getinterval
+			search {exch pop exch pop} if
+			length		% n = where found, length if not
+		    } {0} ifelse	% else n = 0
+		    dup 4 index length ge { % if n>=length(name) return false
+			pop pop pop pop false exit
+		    } if
+			% if starmatch(tail(name,n),rexp,offset) return true:
+		    3 index 1 index gettail
+		    3 index 3 index _starmatch {
+			pop pop pop pop true exit
+		    } if
+			% name = tail(name,n+1)
+		    4 -1 roll exch 1 add gettail 3 1 roll
+		} loop
+	    } ifelse
+	    exit
+	} if
+	% else character is a '?':
+	dup 3 index length ge {		% if offset>=length(rexp) return(false)
+	    pop pop pop false exit
+	} if
+	3 -1 roll 1 index 1 add gettail 3 1 roll % name = tail(name,offset+1)
+	1 add gettail 0			% rexp = tail(rexp,offset+1)
+    } loop
+} def
+
+
+%%%%%%%%%%%%%%%%%%%
+% point utilities %
+%%%%%%%%%%%%%%%%%%%
+
+
+/xyadd { % x1 y1 x2 y2 => x1+x2 y1+y2
+    3 -1 roll add 3 1 roll add exch
+} def
+
+/xysub { % x1 y1 x2 y2 => x1-x2 y1-y2
+    3 -1 roll exch sub 3 1 roll sub exch
+} def
+
+/xymax { % x y x' y' => max(x,x') max(y,y')
+    exch 4 -1 roll max 3 1 roll max
+} def
+
+/xymin { % x y x' y' => min(x,x') min(y,y')
+    exch 4 -1 roll min 3 1 roll min
+} def
+
+
+%%%%%%%%%%%%%%%%%%
+% rect utilities %
+%%%%%%%%%%%%%%%%%%
+
+
+/rect {				% w h => -  ; add a rect to path at current point
+    dup 0 exch rlineto 		
+    exch dup 0 rlineto 		
+    exch neg 0 exch rlineto     
+    neg 0 rlineto
+} ?def
+
+/points2rect { 			% x y x' y'  =>  x y w h
+    3 index 2 index min		% x y x' y' X
+    3 index 2 index min		% x y x' y' X Y
+    5 index 4 index sub abs	% x y x' y' X Y W
+    5 index 4 index sub abs	% x y x' y' X Y W H
+    8 -4 roll pop pop pop pop	% X Y W H
+} def
+
+/rect2points { 			% x y w h    =>    x y x' y'
+    2 index add			% x y w (h+y)
+    exch 3 index add exch	% x y (w+x) (h+y)
+} def
+
+/rectsoverlap { 	% r1 r2 => bool  ; r1 & r2 = x y w h quadruples
+    rect2points 4 array astore
+    5 1 roll rect2points 4 array astore exch
+    {2 index 1 le {max} {min} ifelse} arrayop
+    aload pop		% x y X Y (i.e. x0max y0max x1min y1min)
+    exch 4 1 roll	% X x y Y
+    lt 3 1 roll gt and	% x0max<x1min & y0max<y1min
+} def
+
+/pointinrect? { %  X Y x y w h => bool
+    2 index add exch 3 index add	%  X Y x y t r
+    5 index gt exch 4 index gt and	%  X Y x y R/T?
+    exch 4 -1 roll le and exch		%  X R/T/B? x
+    3 -1 roll le and			%  in?
+} def
+
+/pointinbox? { %  X Y xmin ymin xmax ymax => bool
+    exch
+    5 index gt exch 4 index gt and	%  X Y x y R/T?
+    exch 4 -1 roll le and exch		%  X R/T/B? x
+    3 -1 roll le and			%  in?
+} def
+
+/strokebbox {		% -  =>  -  ;  Strokes current rectangular path
+    pathbbox points2rect
+    4 2 roll
+    .5 add exch .5 add exch moveto 1 sub exch 1 sub exch rect
+    stroke
+} def
+
+
+%
+% /polypath is a procedure for drawing simple straight line
+% polygons.  It takes an x,y location; and an array of delta
+% motions (dx dy pairs; must be an even number).  The path
+% is closed via a closepath call.
+%
+% /polyline is the delta line drawer used by polypath; it does
+% no move or closepath and is intended more controlled usage.
+%
+% /polyrectpath is a rectangular version in which each delta
+% is represented by only one number, not two.  The first delta
+% is dx,0; the next is 0,dy; the next is dx,0; and so on.  The
+% array does not have to be an even length.
+%
+% /polyrectline is the delta line drawer used by polyrectpath and
+% is analogous to polyline.
+%
+% This example paints a 100x100 star and its bounding box at 100 100:
+%
+%    gsave
+%	framebuffer setcanvas
+%	100 100 translate 0 setgray
+%	20 0 [80 65 -100 0 80 -65 -30 100] polypath stroke
+%	0 0 [100 100 -100] polyrectpath stroke
+%    grestore
+%
+/polypath { % x y array => -; 
+    3 1 roll moveto polyline closepath
+} def
+/polyrectpath { % x y array => -; 
+    3 1 roll moveto polyrectline closepath
+} def
+/polyline { % array => -; 
+    null exch {				% null dx -or- close? null dx dy
+        1 index null ne {rlineto} if	% null dx -or- null
+    } forall
+    pop					% -
+} def
+/polyrectline { % array => -; 
+    false exch {		% dy? dx|dy
+        0 2 index {exch} if	% false dx 0 -or- true 0 dy
+        rlineto not		% dy?
+    } forall
+    pop				% -
+} def
+
+%
+% Mac-like bounding box graphics procs.  Very useful for edge-critical drawing.
+% The graphics prinitives are rects, ovals and round rects.
+% (A round rect has a quarter circle [radius r] at corners.)
+% The primitives are specified by their bounding box.
+% Each primitive as two flavors, path and frame:
+%    -foopath makes a path composed of a single foo, while
+%    -fooframe makes makes a path composed of two foo's, one inset
+%     from the other by "thickness".
+% This allows a "thick-line" style of frame to be drawn using eofill.
+% It also has a rather pleasing affect when stroked.
+%
+
+% The two insetting procs:
+/insetrect { 	% delta x y w h => x' y' w' h' ; return new rect inset by delta
+    3 index 5 index add		% delta x y w h x'
+    3 index 6 index add		% delta x y w h x' y'
+    3 index 7 index 2 mul sub	% delta x y w h x' y' w'
+    3 index 8 index 2 mul sub	% delta x y w h x' y' w' h'
+    mark 10 5 roll cleartomark
+} def
+
+/insetrrect { 	% delta r x y w h => r' x' y' w' h'  ; roundrect version of above
+    6 -2 roll 1 index sub 0 max exch 6 2 roll insetrect
+} def
+
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%
+% Scaling/Pixelization utilities.
+%
+% These utilities help with lining things up in a pixel-perfect manner.
+% This is generally important at small scales, or where things must line
+% up exactly (grid layout, for example).
+%
+% PostScript defines a pixel as a region from N to N.9999... in device space.
+% (e.g. % 0 <= x < 1 all refer to the same pixel.  Furthermore, any object that
+% touches a pixel at all will turn that pixel on.  On effect here is 
+% that when coordinates are integer values, small negative amount will
+% cause new pixels to be turned on, but positive values must be near one
+% to cause new pixels to be lighted.
+%
+% Note that all coordinates (user and device) are relative to the CURRENT
+% canvas.
+%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+% Gets the size of a pixel in the current logical (user) coordinate system
+%
+% Added during OLScaling
+% 
+/pixelsize { %  - => w h
+    1 1 idtransform exch abs exch abs
+} def
+
+
+% forces x,y values to be centered on a device pixel
+% 
+% I.e., the x,y pair returned references the same pixel as the input, but
+% it will be centered on that pixel.  This means that it will take equal
+% movement in any direction to turn on another pixel.  This is very useful
+% for lining up independent items or for properly positioning scaled object.
+%
+% Note that because the Y axis is flipped between NeWS and X, an anomoly 
+% occurs at integral Y values.  A good example of this is that, in NeWS,
+% the location (5,5) and (5.01,5.01) are different pixels -- the Y position
+% changes, but the X does not.  This means that (0,0) returns (.5,-.5), but
+% these two coordinates refer to the same device pixel.
+%
+% A corollary to the above problem, is that the bottom line of the
+% NeWS framebuffer is defined by the y values 0 to -0.999...
+%
+/xyforcepixel {	% x y => x y
+    transform exch floor .5 add exch floor .5 add itransform
+} def
+
+
+% forces distance dx,dy to represent an exact number of device pixels.
+% Any time objects are to be placed at regular intervals (e.g. tick marks),
+% the distance between them should be normalized using this routine.
+%
+% Added during OLScaling
+%
+/dxyforcepixel { % dx dy => dx' dy'
+    dtransform exch round exch round idtransform
+} def
+
+
+% The six path/frame procs:
+
+% rectpath changed because scaling could cause a one-pixel roundoff error
+% which caused a jagged line at certain scales.  This problem seems to have
+% something to do with early truncation in the server's rendering.
+%
+% Changed during OLScaling effort
+%
+/rectpath {     % l b w h => -
+    3 index 3 index 2 copy                      % l b w h l b l b
+    moveto                                      % l b w h l b
+    xyadd                                       % l b r t
+    4 -1 roll 1 index                           % b r t l t
+    lineto                                      % b r t
+    2 copy lineto                               % b r t
+    pop exch                                    % r b
+    lineto                                      % -
+    closepath                                   % -
+} def
+
+
+/rectframe { 	% thickness x y w h => -   ; make a rect frame
+    4 copy rectpath
+    insetrect rectpath
+} def
+
+/ovalpath { 	% x y w h  =>  -    ; make a oval path
+    matrix currentmatrix 5 1 roll
+    4 2 roll translate scale 
+    .5 .5 translate 
+    0 0 .5 0 360 arc 
+    closepath
+    setmatrix
+} def
+
+/ovalframe { 	% thickness x y w h => -   ; make a oval frame
+    4 copy ovalpath
+    insetrect ovalpath
+} def
+
+/rrectpath { %	r x y w h  =>  -    ; make a round rect path
+    2 index add 4 index sub exch	% r x y Y2 w
+    3 index add 4 index sub		% r x y Y2 X2
+    5 2 roll				% Y2 X2 r x y
+
+    % setcurrent point
+    2 copy 4 index add moveto
+
+    2 index add exch			% Y2 X2 r Y1 x
+    2 index add				% Y2 X2 r Y1 X1
+    5 2 roll exch			% Y1 X1 Y2 r X2
+    3 copy				% Y1 X1 Y2 r X2 Y2 r X2
+    8 -1 roll				% X1 Y2 r X2 Y2 r X2 Y1
+    2 index				% X1 Y2 r X2 Y2 r X2 Y1 r
+    8 index				% X1 Y2 r X2 Y2 r X2 Y1 r X1
+    2 index				% X1 Y2 r X2 Y2 r X2 Y1 r X1 Y1
+    2 index				% X1 Y2 r X2 Y2 r X2 Y1 r X1 Y1 r
+
+    180 270 arc
+    270   0 arc
+      0  90 arc
+     90 180 arc
+    closepath
+} def
+
+/rrectframe { % thickness r x y w h => -   ; make round rect frame
+    5 copy rrectpath
+    insetrrect rrectpath
+} def
+
+
+%%%%%%%%%%%%%%%%%%
+% dict utilities %
+%%%%%%%%%%%%%%%%%%
+
+% dict building utility (needed by class.ps users): 
+%	/foo dictbegin
+%		/foo value def
+%		/bar value def
+%		...
+%	dictend def
+
+% dictbegin:
+% a large size dict is created.  it will be allocated as a growable dict so
+% there is no trouble with its large size.  It must be large since growable
+% dicts use it as a hard max (ie they grow up to DICTBEGINSIZE but not beyond)
+%
+/DICTBEGINSIZE 50000 def % Size for dict; used elsewhere building similar dicts.
+/dictbegin {		% - => -   ; large, growable dict on dict stack
+    //DICTBEGINSIZE dict begin
+} def 
+
+/dictend { 		% - => dict  ;  see usage in comment above.
+    currentdict		% put dict on operand stack
+    end			% pop the dict stack
+} def
+
+/growabledict {	% - => dict   ; large, growable dict on dict stack
+    //DICTBEGINSIZE dict
+} def 
+
+% cleanoutdict undefs every key in the dict
+/cleanoutdict {	%  dict  =>  -- ; with every key in dict undef'd
+    %	Since a forall on a dict can miss keys if it defs or undefs
+    %	in the same dict, we need a backstop: do it `til the length
+    %	doesn't change.
+    dup {				%  d d
+	2 copy length 3 1 roll {	%  d oldlen d k v
+	    pop undef 1 index		%  d oldlen d
+	} forall
+	length eq {			%  d
+	    pop exit			%
+	} if
+	dup				%  d d; go round again
+    } loop
+} def
+
+%%%%%%%%%%%%%%%%%%%%
+% User interaction %
+%%%%%%%%%%%%%%%%%%%%
+systemdict /framebuffer known {
+%
+% This stuff used to be in input.ps and is a prime canidate for kruft.ps.  
+% However until there is some fuctional replacement we will leave it here.
+% This applies to the code down through dragcanvas
+%
+% Note: These is only defined if /framebuffer is defined.  This allows
+% this file to be included in non-window system invocations of NeWS.
+% 
+
+/dragframe? true def
+
+} if % systemdict /framebuffer known
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% buildsend / buildinterestsend %
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+% Build a callback which sends a message to an instance.
+% Note: it builds a procedure on the fly that contains the
+% actual object.  This may create a memory cycle that needs
+% a corresponding /Obsolete handler.
+% Usage:
+%	/foo bar buildsend		=> {/foo bar send}
+%	[1 2 /foo] bar buildsend	=> {1 2 /foo bar send}
+%	{pop 1 /foo} bar buildsend	=> {pop 1 /foo bar send}
+%
+/buildsend { % name|array ins => proc
+    begin
+	[   exch
+	    dup isarray? {aload pop} if
+	    currentdict /send cvx
+	] cvx
+    end
+} def
+
+% Build a callback which sends to the interest instance belonging to
+% the current event (i.e., the event on the stack at the time the
+% callback is invoked).
+% Usage:
+%   /foo buildinterestsend         =>
+%	{/foo 1 index /Interest get send}
+%
+%   [1 2 /foo] buildinterestsend   =>
+%	{1 2 /foo 3 index /Interest get send}
+%
+%   {pop 1 /foo} buildinterestsend =>
+%	{{pop 1 /foo} {exec cvx exec} 2 index /Interest get send}
+%
+% Note that the executable array cannot use the standard array style
+% because {pop 1 /foo 3 index /Interest get /Canvas get send}
+% would fail: the "pop" would make the "3 index" get a stack underflow!
+% It would be possible to use the executable form for the standard array:
+% {{1 2 /foo} {exec cvx exec} 2 index /Interest get /Canvas get send}
+%
+/buildinterestsend { % name|array => proc
+    [	exch
+    	dup type /nametype eq {1} {
+    	    dup xcheck {{exec cvx exec} 2} {aload length} ifelse
+    	} ifelse
+    	{index /Interest get send} aload pop
+    ] cvx
+} def
+
+%
+% timefor & timeit: Time a test for count repetitions.
+% timefor returns the average time for the operation, in milliseconds.
+% timeit prints that value in a little report.
+% They go to extremes to factor out timing overhead, but are still
+% subject to interference from system processes, etc; treat them as a
+% simple way to compare different ways of doing similar things.
+% Usage
+%	<args for test> 1000 {..test..} timefor
+%	<args for test> 1000 {..test..} timeit
+% Generally the test should be careful to not leave things on the operand
+% stack; it will overflow quickly with large counts.  It works to set up
+% some constant args on the stack for the test to use.  Thus:
+%	1 1000 {1 add} timeit
+% will time repeated additions of 1; the result will be 1001.
+%
+/Temp 10 dict dup begin
+    /timeitms { % - => int
+	% (T2-T1)*60000/Count -or- (T2-T1)/(minim*Count)
+	T2 T1 timeval subtimeval % ts
+	dup 0 get 1000 mul	 % ts wsec*1000
+	exch 1 get 1000 idiv add % wsec*1000+fsec/1000
+	Count div
+    } def
+end def
+/timefor { % count test => msecs
+    //Temp begin
+	/Proc 1 index def
+	/Count 2 index def
+	/T1 currenttime def
+    end
+    repeat currenttime
+    //Temp begin
+	/T2 exch def
+	timeitms
+    end
+} def
+
+/timeit { % count test => -
+    timefor
+    //Temp begin
+	[exch Count] (Time: % ms, Loops: %, Test: ) exch printf
+	/Proc load ==
+    end
+} def
+
+
+%%%%%%%%%%%%%%%%%%%%%%
+% Random Utilities...%
+%%%%%%%%%%%%%%%%%%%%%%
+
+%
+% follow a linked list looking for a dict that contains a given key;
+% can be used to look up the Parent canvas hierarchy for colors, etc.
+% Yields error (probably /typecheck) if reaches end of list.
+%
+% REMIND: Timings show this taking about 0.45ms on a depth-1 chain and
+% 1.25ms on depth-5, compared to 0.06 for simple "get".  This may prove
+% too slow for intensive use, in which case a C operator might be needed.
+%
+
+/linkedget { % dict linkkey key => value
+    exch 3 1 roll {				% linkkey dict key
+	2 copy known {
+	    get exch pop exit
+	}{
+	    exch 2 index get exch	% linkkey dict' key
+	} ifelse
+    } loop
+} ?def
+
+%
+% sort utilities: lets pick one.   quicksort is the fastest.
+%
+
+/quicksort { 		% array proc => array   ; sorted, reuses same storage
+			% from Don Woods
+    10 dict begin
+        /Bigger? exch cvx def               % a b bigger? => t if a<b
+        dup quickrecur                      % start recursion
+    end
+} def % quicksort
+
+/quickrecur { 		% array => -    ; sorts array in place, 
+			%               ; using Bigger? for comparisons
+
+    dup length dup 2 gt {               % A N
+	% the next lines (until but not incl /Key...) subsort three elements
+	% so we can use the median as the partitioning element; this improves
+	% performance for the case where the array is initially nearly sorted,
+	% but is not strictly necessary for the algorithm to work (it does
+	% seem to improve average runtime by about 10%)
+	2 copy 1 sub 2 copy 2 idiv 1 index 0    % A N A N-1 A (N-1)/2 A 0
+	6 copy get 5 1 roll get 3 1 roll get    % above & A[N-1] A[(N-1)/2] A[0]
+	2 copy Bigger? {exch} if                % subsort for three elements
+	3 1 roll 2 copy Bigger? {exch} if       %   ... (call them min mid max)
+	3 -1 roll 2 copy Bigger? {exch} if      %   ... subsort finished
+	9 index % A N A N-1 A (N-1)/2 A 0 min mid max N
+	3 eq {
+	    5 2 roll put 4 1 roll put put       % store min/mid/max back
+	    pop pop                             % pop A & N
+	} { % else store mid at 0, max at N-1, min at (N-1)/2, then partition
+	    3 -1 roll 5 2 roll put exch 4 1 roll put put        % A N
+	    /Key 2 index 0 get def              % partitioning value
+	    0                                   % A N 0, also known as A j i
+	    {   % main partitioning loop
+		% incr i until i=j or A[i]>=A[0]; note A[j] is rangecheck
+		{   1 add 2 copy gt {           % i++; A j i j>i?
+			dup 3 index exch get    % A j i A[i]
+			Key exch Bigger? not {exit} if
+		    } {exit} ifelse
+		} loop
+		% decr j until A[j]<=A[0]; happens at j=i-1 if not sooner
+		exch {                          % A i j
+		    1 sub dup 3 index exch get  % A i j A[j]
+		    Key Bigger? not {exit} if
+		} loop
+		2 copy gt {exit} if             % if i>=j, finished partition
+		% swap A[j] & A[i]; stack has: A i j
+		2 index 4 copy exch get         % A i j A A i A[j]
+		4 1 roll get                    % A i j A[j] A A[i]
+		3 index exch put                % A i j A[j]
+		4 copy exch pop put pop exch    % A j i
+	    } loop
+	    % finish partition by exchanging A[j] with A[0]; stack has: A i j
+	    exch pop 2 copy 4 copy get          % A j A j A j A[j]
+	    exch pop 0 exch put Key put         % A j
+	    % now recur on A[0..j-1] and A[j+1..N-1]
+	    2 copy 1 add 1 index length 1 index sub     % A j A j+1 N-1
+	    getinterval 3 1 roll 0 exch getinterval     % A[j+1..N-1] A[0..j-1]
+	    2 copy length exch length gt {exch} if      % put smaller on top
+	    quickrecur quickrecur       % tail recursion avoids deep stack
+	} ifelse 	% =3 or >3 elements
+    } { % handle 1- and 2-element cases specially for efficiency
+	2 eq {
+	    dup aload pop Bigger? {aload 3 1 roll exch 3 -1 roll astore} if
+	    } if
+	pop     % pop the array
+    } ifelse
+} def % quickrecur
+
+% Backwards compatibility operators for setting the font path.
+
+/BuildFontPath	{	% path => -
+    [
+	exch {
+	    (:) search {
+	    	3 1 roll pop
+	    } {
+		exit
+	    } ifelse
+	} loop
+    ] setfontpath
+} def
+
+/BuildDefaultFontPath	{
+    [] setfontpath
+} def
+
+/fontpath {
+    () currentfontpath
+    { append (:) append } forall
+    0 1 index length 1 sub getinterval
+} def

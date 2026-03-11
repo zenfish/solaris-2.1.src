@@ -1,0 +1,160 @@
+#  @(#)Makefile 1.31 92/10/02 SMI;
+#
+#  Description file for making the section 2 manual page sources.
+#
+#  NOTE that the list of filenames in the description file must be
+#  kept up to date with the actual manual pages, including ".so" files.
+ 
+HERE=man2
+  
+# --------------------------------------------------------------- #
+
+FILES=	\
+Intro.2 \
+List.2 \
+_exit.2 \
+access.2 \
+acct.2 \
+adjtime.2 \
+alarm.2 \
+brk.2 \
+chdir.2 \
+chmod.2 \
+chown.2 \
+chroot.2 \
+close.2 \
+creat.2 \
+dup.2 \
+exec.2 \
+execl.2 \
+execle.2 \
+execlp.2 \
+execv.2 \
+execve.2 \
+execvp.2 \
+exit.2 \
+fchdir.2 \
+fchmod.2 \
+fchown.2 \
+fchroot.2 \
+fcntl.2 \
+fork.2 \
+fpathconf.2 \
+fstat.2 \
+fstatvfs.2 \
+fsync.2 \
+getcontext.2 \
+getdents.2 \
+getegid.2 \
+geteuid.2 \
+getgid.2 \
+getgroups.2 \
+getitimer.2 \
+getmsg.2 \
+getpgid.2 \
+getpgrp.2 \
+getpid.2 \
+getpmsg.2 \
+getppid.2 \
+getrlimit.2 \
+getrusage.2 \
+getsid.2 \
+getuid.2 \
+intro.2 \
+ioctl.2 \
+kill.2 \
+lchown.2 \
+link.2 \
+llseek.2 \
+lseek.2 \
+lstat.2 \
+mincore.2 \
+mkdir.2 \
+mknod.2 \
+mmap.2 \
+mount.2 \
+mprotect.2 \
+msgctl.2 \
+msgget.2 \
+msgop.2 \
+msgrcv.2 \
+msgsnd.2 \
+munmap.2 \
+nice.2 \
+open.2 \
+pathconf.2 \
+pause.2 \
+pipe.2 \
+plock.2 \
+poll.2 \
+priocntl.2 \
+priocntlset.2 \
+profil.2 \
+ptrace.2 \
+putmsg.2 \
+putpmsg.2 \
+read.2 \
+readlink.2 \
+rename.2 \
+rmdir.2 \
+sbrk.2 \
+semctl.2 \
+semget.2 \
+semop.2 \
+setcontext.2 \
+setgid.2 \
+setgroups.2 \
+setitimer.2 \
+setpgid.2 \
+setpgrp.2 \
+setrlimit.2 \
+setsid.2 \
+setuid.2 \
+shmat.2 \
+shmctl.2 \
+shmdt.2 \
+shmget.2 \
+shmop.2 \
+sigaction.2 \
+sigaltstack.2 \
+sighold.2 \
+sigignore.2 \
+signal.2 \
+sigpause.2 \
+sigpending.2 \
+sigprocmask.2 \
+sigrelse.2 \
+sigsend.2 \
+sigsendset.2 \
+sigset.2 \
+sigsuspend.2 \
+stat.2 \
+statvfs.2 \
+stime.2 \
+swapctl.2 \
+symlink.2 \
+sync.2 \
+sysfs.2 \
+sysinfo.2 \
+time.2 \
+times.2 \
+uadmin.2 \
+ulimit.2 \
+umask.2 \
+umount.2 \
+uname.2 \
+unlink.2 \
+ustat.2 \
+utime.2 \
+utimes.2 \
+vfork.2 \
+vhangup.2 \
+wait.2 \
+waitid.2 \
+waitpid.2 \
+write.2 \
+writev.2
+
+# --------------------------------------------------------------- #
+
+include ../Makefile.master

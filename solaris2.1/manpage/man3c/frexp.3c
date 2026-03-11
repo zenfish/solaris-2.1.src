@@ -1,0 +1,180 @@
+.\" @(#)frexp.3c 1.22 92/05/21 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.nr X
+.TH frexp 3C "13 Jul 1990"
+.SH NAME
+frexp, ldexp, logb, modf, modff, nextafter, scalb \- manipulate parts of floating-point numbers
+.SH SYNOPSIS
+.LP
+.B cc
+.RI "[ " "flag" " \|.\|.\|. ] " "file" " \|.\|.\|."
+.B \-lm
+.RI "[ " "library" " \|.\|.\|. ]"
+.LP
+.B
+#include <math.h>
+.LP
+.BI "double frexp(double " "value" ,
+.BI "int *" "eptr" );
+.LP
+.BI "double ldexp(double " "value" ,
+.BI "int " "exp" );
+.LP
+.BI "double logb(double " "value" );
+.LP
+.BI "double modf(double " "value" ,
+.BI "double *" "iptr" );
+.LP
+.BI "float modff(float " "value" ,
+.BI "float *" "iptr" );
+.LP
+.BI "double nextafter(double " "value1" ,
+.BI "double " "value2" );
+.LP
+.BI "double scalb(double " "value" ,
+.BI "double " "exp" );
+.SH DESCRIPTION
+.IX "floating-point numbers, manipulate" "frexp" "" "\(em \fLfrexp\fP"
+.IX "floating-point numbers, manipulate" "ldexp" "" "\(em \fLldexp\fP"
+.IX "floating-point numbers, manipulate" "logb" "" "\(em \fLlogb\fP"
+.IX "floating-point numbers, manipulate" "modf" "" "\(em \fLmodf\fP"
+.IX "floating-point numbers, manipulate" "modff" "" "\(em \fLmodff\fP"
+.IX "floating-point numbers, manipulate" "nextafter" "" "\(em \fLnextafter\fP"
+.IX "floating-point, manipulate" "scalb" "" "\(em \fLscalb\fP"
+Every non-zero number can be written uniquely as
+.IR x\| "\(** 2" \u\s-2n\s+2\d ,
+where the ``mantissa'' (fraction)
+.I x\^
+is in the range
+.RI "0.5 \(<= |" \|x\| "| < 1.0,"
+and the ``exponent''
+.I n\^
+is an integer.
+.B frexp(\|)
+returns the mantissa of a double 
+.IR value ,
+and stores the exponent
+indirectly in the location pointed to by 
+.IR eptr .
+If
+.I value\^
+is zero,
+both results returned by
+.B frexp(\|)
+are zero.
+.PP
+.B ldexp(\|)
+and
+.B scalb(\|)
+return the quantity
+.IR value\| "\(** 2" \u\s-2exp\s+2\d .
+The only difference between the two is that
+.B scalb(\|)
+of a signaling NaN will result in the invalid operation
+exception being raised.
+.PP
+.B logb(\|)
+returns the unbiased exponent of its floating-point argument as
+a double-precision floating-point value.
+.PP
+.B modf(\|)
+and
+.B modff(\|)
+(single-precision version)
+return the signed fractional part of
+.I value\^
+and store the integral part indirectly
+in the location pointed to by 
+.IR iptr .
+.PP
+.B nextafter(\|)
+returns the next representable double-precision floating-point 
+value following 
+.IR value1
+in the direction of
+.IR value2 .
+Thus, if 
+.I value2\^
+is less than 
+.IR value1 ,
+.B nextafter(\|)
+returns the largest representable floating-point number less than 
+.IR value1 .
+.SH "RETURN VALUES"
+If
+.B ldexp(\|)
+would cause overflow,
+\f4\(+-HUGE\f1
+(defined in 
+\f4<math.h>\f1) is returned
+(according to the sign of
+.IR value ),
+and
+\f4errno\f1
+is set to
+.BR \s-1ERANGE\s+1 .
+If
+.B ldexp(\|)
+would cause underflow, zero is returned and
+\f4errno\f1
+is set to
+.BR \s-1ERANGE\s+1 .
+If the input
+.I value\^
+to
+.B ldexp(\|)
+is NaN or infinity, that input is returned and 
+\f4errno\f1
+is set to
+.BR \s-1EDOM\s+1 .
+The same error conditions apply to
+.B scalb(\|)
+except that a signaling NaN as input will result in the
+raising of the invalid operation exception.
+.br
+.ne 8
+.PP
+.B logb(\|)
+of NaN returns that NaN, 
+.B logb(\|)
+of infinity returns positive infinity, and
+.B logb(\|)
+of zero returns negative infinity and results in the raising of the
+divide by zero exception.  In each of these conditions
+\f4errno\f1
+is set to 
+.BR \s-1EDOM\s+1 .
+.PP
+.br
+.ne 6
+If input
+.I value1\^
+to 
+.B nextafter(\|)
+is positive or negative infinity, that input is returned
+and 
+\f4errno\f1
+is set to 
+.BR \s-1EDOM\s+1 .
+The overflow and inexact exceptions are signalled when input
+.I value1\^
+is finite, but
+\f4nextafter(\f2value1\fP, \f2value2\fP)\f1
+is not. 
+The underflow
+and inexact exceptions are signalled
+when
+\f4nextafter(\f2value1\fP, \f2value2\fP)\f1
+lies strictly between
+\+\|2\u\s-2\-1022\s+2\d and 
+\-\|2\u\s-2\-1022\s+2\d.
+In both cases 
+\f4errno\f1
+is set to
+.BR \s-1ERANGE\s+1 .
+.PP
+.\".SH "SEE ALSO"
+.\".BR intro (3M)
+.\"	@(#)frexp.3c	6.2 of 10/20/83
+.\".Ee

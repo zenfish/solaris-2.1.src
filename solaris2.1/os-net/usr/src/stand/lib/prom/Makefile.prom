@@ -1,0 +1,86 @@
+#ident	"@(#)Makefile.prom	1.15	92/07/22 SMI"
+#
+# Copyright (c) 1991, Sun Microsystems, Inc.
+#
+# stand/lib/prom/Makefile.prom
+#
+# Standalone Library promlib makefile
+#
+# This file is included by ../sun/Makefile and the target libraries
+# are built in ../sun
+# 
+
+#
+# NOTE that source is included from the uts/sun/promif directory
+#
+
+PROM_CFILES =			\
+	prom_alloc.c		\
+	prom_boot.c		\
+	prom_cpuctl.c		\
+	prom_devname.c		\
+	prom_devtype.c		\
+	prom_enter.c		\
+	prom_exit.c		\
+	prom_fb.c		\
+	prom_getchar.c		\
+	prom_gettime.c		\
+	prom_handler.c		\
+	prom_idprom.c		\
+	prom_init.c		\
+	prom_initgetkey.c	\
+	prom_inpath.c		\
+	prom_interp.c		\
+	prom_io.c		\
+	prom_kbd.c		\
+	prom_macaddr.c		\
+	prom_map.c		\
+	prom_node.c		\
+	prom_outpath.c		\
+	prom_panic.c		\
+	prom_path.c		\
+	prom_phandle.c		\
+	prom_printf.c		\
+	prom_prop.c		\
+	prom_putchar.c		\
+	prom_reboot.c		\
+	prom_string.c		\
+	prom_trap.c		\
+	prom_version.c		\
+	prom_wrtestr.c
+
+PROM_SFILES = \
+	prom_idp.s
+
+PROMDIR=../../../uts/sun/promif
+PROM_CSRC= $(PROM_CFILES:%.c=$(PROMDIR)/%.c)
+PROM_SSRC= $(PROM_SFILES:%.s=$(PROMDIR)/%.s)
+
+PROM_COBJ= $(PROM_CFILES:%.c=%.o)
+PROM_SOBJ= $(PROM_SFILES:%.s=%.o)
+
+PROMLINT=../llib-lprom.ln
+PROMLIST=libprom.list
+
+$(LIBPROM)	:=	CPPINCS	+= -I$(PROMDIR)
+$(LIBPROM)	:=	OBJECTS = $(PROM_COBJ) $(PROM_SOBJ)
+$(PROMLINT)	:=	LCOPTS += -I$(PROMDIR)
+
+objs/%.o: $(PROMDIR)/%.c
+	$(COMPILE.c) -o $@ $<
+	$(POST_PROCESS_O)
+
+objs/prom_idp.o: $(PROMDIR)/prom_idp.s
+	$(COMPILE.s) -o $@ $(PROMDIR)/prom_idp.s
+	$(POST_PROCESS_O)
+
+ 
+$(PROMLINT):	$(PROMSRC)
+	@-$(RM) $@
+	@-(for i in $(PROMSRC) ; do \
+		$(CC) -E $(LCOPTS) $$i | \
+		$(LINT1) $(LOPTS) >> $(PROMLINT); done ) 2>&1 | $(LTAIL)
+
+$(PROMLIST):	Makefile.prom
+	/bin/ls $(PROMSRC) $(PROMDIR)/*.h > $(PROMLIST)
+

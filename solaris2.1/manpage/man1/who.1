@@ -1,0 +1,387 @@
+.\" @(#)who.1 1.27 92/09/30 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.nr X
+.TH who 1 "26 Sep 1992"
+.SH NAME
+who \- who is on the system
+.SH SYNOPSIS
+.B who
+[
+.B \-uTlHqpdbrtas
+] [
+.I filename
+]
+.LP
+.B who
+.BI \-qn " x"
+[
+.I filename
+]
+.LP
+.B who am i
+.LP
+.B who am I
+.SH AVAILABILITY
+.LP
+SUNWcsu
+.SH DESCRIPTION
+.IX "who command" "" "\fLwho\fP \(em who is on the system"
+.IX "users" "who is on the system" "" "who is on the system \(em \fLwho\fP"
+\f3who\fP
+can list the user's name, terminal line, login time,
+elapsed time since activity occurred on the line,
+and the process-\s-1ID\s+1 of the command interpreter (shell)
+for each current \s-1UNIX\s+1 system user.
+It
+examines the
+\f3/var/adm/utmp\f1
+file to obtain its information.
+If
+.I filename
+is given, that file (which
+must be in
+.BR utmp (4)
+format) is examined.
+Usually,
+.I filename
+will be
+.BR /var/adm/wtmp ,
+which contains a history of all the logins since the file
+was last created.
+.LP
+\f3who\f1
+with the
+\f3am i\f1
+or
+\f3am I\f1
+option identifies the invoking user.
+.LP
+The general format for output is:
+.LP
+.RS
+name \|[\^state\^] \|line \|time \|[idle] \|[pid] \|[\^comment\^] \|[\^exit\^]
+.RE
+.LP
+The
+.IR name ,
+.IR line ,
+and
+.I time
+information is produced by all options except
+.BR \-q ;
+the
+.I state
+information is produced only by
+.BR \-T ;
+the
+.I idle
+and
+.I pid
+information is produced only by
+.B \-u
+and
+.BR \-l ;
+and
+the
+.I comment
+and
+\f3exit\fP
+information is produced only by
+.BR \-a .
+The information produced for
+.BR \-p ,
+.BR \-d ,
+and
+.B \-r
+is explained during the discussion of each option, below.
+.SH OPTIONS
+.LP
+With options,
+\f3who\fP
+can list
+logins, logoffs, reboots, and changes to the system clock, as well 
+as other
+processes spawned by the \f3init\fP process.
+These options are:
+.TP 10
+.B \-u
+This option lists only those users who are currently
+logged in.
+The
+.I name
+is the user's login name.
+The
+.I line
+is the name of the line as found in the directory
+.B /dev .
+The
+.I time
+is the time that the user logged in.
+The
+.I idle
+column contains the number of hours and minutes since activity last occurred on
+that particular line.
+A
+dot
+\f1(\f3\^.\^\f1)
+indicates that the terminal has seen activity in the last minute
+and is therefore ``current''.
+If more than twenty-four hours have elapsed or
+the line has not been used since boot time,
+the entry is marked
+\f3old\f1.
+This field is useful when trying to determine
+whether a person is working at the terminal or not.
+The
+.I pid
+is the process-\s-1ID\s+1 of the user's shell.
+The
+.I comment
+is the comment field associated with this line as found in
+.B /sbin/inittab
+(see
+.BR inittab (4)).
+This can contain information about where the terminal is located,
+the telephone number of the dataset, type of terminal if hard-wired,
+and so forth.
+.br
+.ne 5
+.TP 10
+.B \-T
+This option is the same as the
+.B \-s
+option, except that the
+.I state
+of the terminal line is printed.
+The
+.I state
+describes whether someone else can write to that terminal.
+A
+.B +
+appears if the terminal
+is writable by anyone;
+a
+.B \-
+appears
+if it is not.
+.B root
+can write to all lines having a
+.B +
+or a
+.B \-
+in the
+.I state
+field.
+If a bad line is encountered, a
+.B ?
+is printed.
+.br
+.ne 4
+.TP 10
+.B \-l
+This option lists only those lines on which
+the system is waiting
+for someone to login.
+The
+.I name
+field is
+.SM LOGIN
+in such cases.
+Other fields are the same as for user entries except that the
+.I state
+field does not exist.
+.TP 10
+.B \-H
+This option will print column headings above the regular output.
+.TP 10
+.B \-q
+This is a quick
+.B who ,
+displaying only the names and the number of users currently logged on.
+When this option is used, all other options are ignored.
+.TP 10
+.B \-p
+This option lists any other process which is currently active and has
+been previously spawned by
+.B init .
+The
+.I name
+field is
+the name of the program executed by
+.B init
+as found in
+.BR /sbin/inittab .
+The
+.IR state ,
+.BR line ,
+and
+.I idle
+fields have no meaning.
+The
+.I comment
+field shows
+the
+.B id
+field of the line from
+.B /sbin/inittab
+that spawned this process.
+See
+.BR inittab (4).
+.TP 10
+.B \-d
+This option displays all processes
+that have expired and not been respawned by 
+.B init .
+The
+.B exit
+field appears for dead processes and contains
+the termination and exit
+values (as returned by
+.BR wait (3B)),
+of the dead process.
+This can be useful in determining why a process
+terminated.
+.TP 10
+.B \-b
+This option indicates the time and date of the last reboot.
+.TP 10
+.B \-r
+This option indicates the current
+.I run-level
+of the
+.B init
+process.
+In addition,
+it produces the
+process termination status, process id, and process exit status
+(see
+.BR utmp (4))
+under the
+.IR idle ,
+.IR pid ,
+and
+.I comment
+headings, respectively.
+.TP 10
+.B \-t
+This option indicates the last
+change to the system clock (via the
+.B date
+command) by
+.B root .
+See
+.BR su (1M).
+.TP 10
+.B \-a
+This option processes
+.B /var/adm/utmp
+or the named
+.I filename
+with all options turned on.
+.TP 10
+.B \-s
+This option is the default and lists only the
+.IR name ,
+.IR line ,
+and
+.I time
+fields.
+.TP 10
+.BI \-n x
+This option takes a numeric argument, \f2x\f1, which specifies
+the number of users to display per line.
+\f2x\f1 must be at least \f31\f1.
+The
+.B \-n
+option must be used with
+.BR \-q .
+.LP
+Note to the super-user:
+after a shutdown to the single-user state,
+\f3who\f1
+returns a prompt;
+the reason is that since
+\f3/var/adm/utmp\f1
+is updated at login time and
+there is no login in single-user state,
+\f3who\f1
+cannot report accurately on this state.
+.B who am i ,
+however,
+returns the correct information.
+.br
+.ne 7
+.SH ENVIRONMENT
+.LP
+If any of the 
+.SB LC_* 
+variables (
+.SB "LC_CTYPE, LC_MESSAGES, LC_TIME, LC_COLLATE, LC_NUMERIC," 
+and 
+.SB LC_MONETARY
+) (see 
+.BR environ (5))
+are not set in the environment, the operational behavior of
+.B who
+for each corresponding locale category is determined by 
+the value of the 
+.SB LANG
+environment variable.  If
+.SB LC_ALL
+is set, its contents are used to override both the 
+.SB LANG
+and the other
+.SB LC_* 
+variables.  If none of the
+above variables is set in the environment, the "C"  (U.S. style)
+locale determines how
+.B who
+behaves.
+.br
+.ne 8
+.TP
+.SB LC_CTYPE
+Determines how 
+.B who
+handles characters. When 
+.SB LC_CTYPE
+is set to a valid value, 
+.B who
+can display and handle text and
+filenames containing valid characters for that locale.  
+.B who 
+can display and handle Extended Unix Code (EUC) characters where any individual 
+character can be 1, 2, or 3 bytes wide. 
+.B who
+can also handle 
+EUC characters of 1, 2, or more column widths. In the 
+"C" locale, only characters from ISO 8859-1 are valid.
+.TP
+.SB LC_TIME
+Determines how 
+.B who
+handles date and time formats.  In 
+the "C" locale, date and time handling follows the U.S.
+rules. 
+.SH FILES
+.PD 0
+.TP 20
+.B /sbin/inittab
+.TP
+.B /var/adm/utmp
+.TP
+.B /var/adm/wtmp
+.PD
+.SH "SEE ALSO"
+.BR date (1),
+.BR login (1),
+.BR mesg (1),
+.BR init (1M),
+.BR su (1M),
+.BR wait (3B),
+.BR inittab (4),
+.BR utmp (4),
+.BR environ (5)
+.\"	@(#)who.1	6.2 of 9/2/83
+.\".Ee

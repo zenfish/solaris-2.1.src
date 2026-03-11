@@ -1,0 +1,182 @@
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.nr X
+.TH segmap 9E "11 Apr 1991"
+.SH NAME
+segmap \- map device memory into user space
+.SH "SYNOPSIS"
+.nf
+.na
+.ft 3
+#include <sys/types.h>
+#include <sys/mman.h>
+#include <sys/param.h>
+#include <sys/vm.h>
+#include <sys/ddi.h>
+#include <sys/sunddi.h>
+.ft 1
+.sp 0.5
+.BI "int\0" prefix "segmap(dev_t " dev ", off_t " off\c
+.BI   ", struct as *" asp ", addr_t *" addrp ",
+.BI  "    off_t " len ", unsigned int " prot ", unsigned int " maxprot\c
+.BI ,
+.BI  "    unsigned int " flags ", cred_t *" cred_p ");"
+.ad
+.fi
+.SH ARGUMENTS
+.TP
+.I "dev"
+Device whose memory is to be mapped.
+.TP
+.I "off"
+Offset within device memory at which mapping begins.
+.TP
+.I "asp"
+Pointer to the address space into which the device
+memory should be mapped.
+.TP
+.I "addrp"
+Pointer to the address in the address space to which
+the device memory should be mapped.
+.TP
+.I "len"
+Length (in bytes) of the memory to be mapped.
+.TP
+.I "prot"
+Protection flag (from 
+.BR "sys/mman.h" )
+for example,
+.B "PROT_WRITE,"
+.B "PROT_READ, PROT_USER"
+(indicating the mapping is 
+being done as a result of a 
+.BR mmap (2)
+system call).
+.TP
+.I "maxprot"
+Maximum protection flag possible for attempted map
+(
+.B "PROT_WRITE"
+may be masked out if the user opened the
+special file read-only). If 
+.B "(maxprot & prot) != prot"
+then there is an access violation.
+.TP
+.I "flags"
+Flags indicating type of mmap (for example, 
+.B "MAP_SHARED"
+vs.
+.BR "MAP_PRIVATE" ),
+whether the user specified an address
+(
+.BR "MAP_FIXED" ).
+Found in
+.BR "sys/mman.h" .
+.TP
+.I "cred_p"
+Pointer to the 
+.BR cred (9S)
+user credentials structure.
+.SH "INTERFACE LEVEL"
+.LP
+Architecture independent level 2 (DKI only).
+.SH DESCRIPTION
+.IX "Driver entry point routines" "segmap" "" "\(em \fLsegmap\fP"
+.IX "devices, memory mapping" "map device memory into user space" "" "map device memory into user space \(em \fLsegmap\fP"
+.IX "memory mapping for devices" "map device memory into user space" "" "map device memory into user space \(em \fLsegmap\fP"
+The 
+.BR "segmap" (\|)
+entry point is an optional routine for character
+drivers that support memory mapping.  The 
+.BR mmap (2)
+system call,
+when applied to a character special file, allows device memory to be
+mapped into user space for direct access by the user application (no
+kernel buffering overhead is required).
+.LP
+Typically, a character driver that needs to support the 
+.BR mmap (2)
+system call supplies either a single 
+.BR mmap (9E)
+entry point, or both
+an 
+.BR "mmap" (9E)
+and a 
+.B "segmap(\|)"
+entry point routine (see the
+.BR mmap (9E)
+reference page). If no
+.BR "segmap" (\|)
+entry point is
+provided for the driver, the default kernel 
+.BR "segmap" (\|)
+routine is
+called to perform the mapping.
+.LP
+A driver for a memory-mapped device would provide a 
+.BR "segmap" (\|)
+entry point if it:
+.TP
+\(bu 
+requires the mapping to be done through a virtual memory (VM)
+segment driver other than the default 
+.B "seg_dev"
+driver provided
+by the kernel
+.TP
+\(bu 
+needs to control the selection of the user address at which the
+mapping occurs in the case where the user did not specify an address
+in the 
+.BR mmap (2)
+system call
+.LP
+Among the responsibilities of a 
+.B "segmap(\|)"
+entry point are:
+.TP
+\(bu 
+Select a segment driver and check the memory map flags for appropriateness
+to the segment driver.  For example, the 
+.B "seg_dev"
+segment driver does
+not support memory maps that are marked 
+.B "MAP_PRIVATE"
+(copy-on-write).
+.TP
+\(bu 
+Verify that the range to be mapped makes sense in the context of
+the device (do the offset and length make sense for the device
+memory that is to be mapped).  Typically, this task is performed by
+calling the 
+.BR mmap (9E)
+entry point.
+.TP
+\(bu 
+If 
+.B "MAP_FIXED"
+is not set in 
+.IR "flags" ,
+obtain a user address at which
+to map.  Otherwise, unmap any existing mappings at the user address specified. 
+.TP
+\(bu 
+Perform the mapping and return the error status if it fails.
+.SH "RETURN VALUES"
+The
+.BR segmap (\|)
+routine should return 0 if the driver is successful
+in performing the memory map of its
+device address space into the specified address space.
+An error number should be returned on failure.
+For example, valid error numbers would be 
+.B "ENXIO"
+if the
+offset/length pair specified exceeds the limits of the device
+memory, or 
+.B "EINVAL"
+if the driver detects an invalid type of
+mapping attempted. 
+.SH SEE ALSO
+.BR mmap (2),
+.BR mmap (9E)

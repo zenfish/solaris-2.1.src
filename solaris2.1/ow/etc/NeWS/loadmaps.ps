@@ -1,0 +1,35 @@
+% Copyright (c) 1990, Sun Microsystems, Inc.  RESTRICTED RIGHTS LEGEND:
+% Use, duplication, or disclosure by the Government is subject to
+% restrictions as set forth in subparagraph (c)(1)(ii) of the Rights in
+% Technical Data and Computer Software clause at DFARS 52.227-7013 and
+% in similar clauses in the FAR and NASA FAR Supplement.
+%
+%	@(#)loadmaps.ps	1.6  12 Aug 1992
+%
+% Loads encoding dictionary entries into the server from map files
+% in the font directory(ies).
+%
+(FONTPATH) { getenv } stopped {
+    pop
+    (OPENWINHOME) getenv (/lib/fonts) append
+} if
+filepathparse					% FONTPATH ==> array of strings
+{
+    (/map) append
+    {dup (r) file} stopped {
+	pop pop pop				% no map directory
+    }{
+	closefile				% close the file object
+	(/bin/sh -c "/bin/ls -1 ) exch append
+	(/*.ps 2> /dev/null") append
+	pipe
+	pop /f exch def
+	{
+	    % MAXPATHLEN is defined as 1024 in SunOS 5 Alpha 3.1
+	    f 1024 string readline		% get the next filename
+	    not {pop exit} if			% no more data in pipe--exit.
+	    (r) file cvx exec			% We've got one--run the file.
+	} loop
+    } ifelse
+} forall
+currentdict /f undef

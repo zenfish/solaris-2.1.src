@@ -1,0 +1,133 @@
+.\" @(#)t_sndudata.3n 1.20 92/05/21 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.nr X
+.TH t_sndudata 3N "3 Jul 1990"
+.SH NAME
+t_sndudata \- send a data unit
+.SH SYNOPSIS
+.LP
+.B cc
+.RI "[ " "flag" " \|.\|.\|. ] " "file" " \|.\|.\|."
+.B \-lnsl
+.RI "[ " "library" " \|.\|.\|. ]"
+.LP
+.B
+#include <tiuser.h>
+.LP
+.BI "int t_sndudata(int " "fildes" ,
+.BI "struct t_unitdata *" "unitdata" );
+.SH DESCRIPTION
+.IX "t_sndudata" "" "\fLt_sndudata\fP \(em send a data unit"
+.IX "transport functions" "send a data unit" "" "send a data unit \(em \fLt_sndudata\fP"
+.IX "communications" "send a data unit" "" "send a data unit \(em \fLt_sndudata\fP"
+This function is used
+in connectionless mode
+to send a data unit to another transport
+user.
+\f2fildes\fP
+identifies the local transport endpoint through which data will be
+sent, and
+\f2unitdata\fP
+points to a \f4t_unitdata\f1 structure containing the following members:
+.PP
+.nf
+.ft 4
+	struct netbuf	addr;
+	struct netbuf	opt;
+	struct netbuf	udata;
+.fi
+.ft
+.PP
+.B netbuf
+is described in
+.BR intro (3).
+In \f2unitdata\fP, \f4addr\fP specifies the protocol address of the
+destination user, \f4opt\fP identifies protocol-specific options that
+the user wants associated with this request, and \f4udata\fP
+specifies the user data to be sent.
+The user may choose not to specify what protocol
+options are associated with the transfer by setting the
+\f4len\fP field of \f4opt\fP to zero.
+In this case, the provider may use default options.
+.PP
+If the \f4len\fP field of \f4udata\fP is zero, and the sending of zero
+bytes is not supported by the underlying transport provider,
+\f4t_sndudata\fP will return \-1 with \f4t_errno\fP set to
+.BR \s-1TBADDATA\s+1 .
+.PP
+By default,
+.B t_sndudata(\|)
+operates in synchronous mode and
+may wait if flow control restrictions prevent the data from
+being accepted by the local transport provider at the time
+the call is made.
+However, if
+.SB O_NDELAY
+or
+.SB O_NONBLOCK
+is set (using
+.B t_open(\|)
+or
+.BR fcntl(\|) ),
+.B t_sndudata(\|)
+will execute in asynchronous mode and will fail under such conditions.
+.PP
+If
+.B t_sndudata(\|)
+is issued from an invalid state,
+or if the amount of data specified in \f4udata\fP exceeds the
+.SB TSDU
+size as returned in the \f4tsdu\fP field of the \f2info\fP argument of
+.B t_open(\|) 
+or
+.BR t_getinfo(\|) ,
+the provider will generate an
+.SB EPROTO
+protocol error.
+(See
+.SB TSYSERR
+below.)
+If the state is invalid, this error may not occur until a subsequent
+reference is made to the transport endpoint.
+.SH "RETURN VALUES"
+.B t_sndudata(\|)
+returns 0 on successful completion.
+On failure
+.B t_sndudata(\|)
+returns \-1, \f4t_errno\f1 is set to indicate the error,
+and possibly \f4errno\f1 is set.
+.SH ERRORS
+.PP
+On failure, \f4t_errno\f1 will be set to one of the following:
+.TP 18
+.SB TBADDATA
+\f4nbytes\fP is zero and sending zero bytes is not supported by the
+transport provider.
+.TP
+.SB TBADF
+The specified file descriptor does not refer to a transport endpoint.
+.TP
+.SB TFLOW]
+.SB O_NDELAY
+or
+.SB O_NONBLOCK
+was set, but the flow control mechanism
+prevented the transport provider from accepting data at this time.
+.br
+.ne 3
+.TP
+.SB TNOTSUPPORT
+This function is not supported by the underlying transport
+provider.
+.TP
+.SB TSYSERR
+A system error has occurred during execution of this function,
+\f4errno\fP will be set to the specific error.
+.SH SEE ALSO
+.BR intro (3),
+.BR t_rcvudata (3N),
+.BR t_rcvuderr (3N)
+.LP
+.TZ NETP
+.\".Ee

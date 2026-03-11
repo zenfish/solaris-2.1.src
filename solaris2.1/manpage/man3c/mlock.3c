@@ -1,0 +1,123 @@
+.\" @(#)mlock.3c 1.22 92/05/21 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+'\" ident	"@(#)svid_rt:rt_os/mlock	1.2"
+.\" @(#)mlock 1.4 88/09/26 SMI;
+'\" macro stdmacro
+.\" Sun's mlock.3
+.nr X
+.TH mlock 3C "12 Aug 1990"
+.SH NAME
+mlock, munlock \- lock (or unlock) pages in memory
+.SH SYNOPSIS
+.LP
+.B
+#include <sys/types.h>
+.LP
+.BI "int mlock(caddr_t " "addr" ,
+.BI "size_t " "len" );
+.LP
+.BI "int munlock(caddr_t " "addr" ,
+.BI "size_t " "len" );
+.SH DESCRIPTION
+.IX "memory management" "lock pages in memory" "" ""lock pages in memory \(em \fLmlock\fP"
+.IX "memory management" "unlock pages in memory" "" "unlock pages in memory \(em \fLmunlock\fP"
+.IX "lock memory pages" "mlock" "" "\(em \fLmlock\fP'
+.IX "unlock memory pages" "munlock" "" "\(em \fLmunlock\fP"
+The function
+.B mlock(\|)
+uses the mappings established for the address range
+[\f2addr, addr + len\f1\^)
+to identify pages to be locked in memory.
+If the page identified by a mapping changes, such as
+occurs when a copy of a writable
+.SB MAP_PRIVATE
+page is made upon the first store, the lock will be
+transferred to the newly copied private page.
+.PP
+.B munlock(\|)
+removes locks established with
+.BR mlock(\|) .
+.LP
+A given page may be locked multiple times by executing an
+.B mlock(\|)
+through different mappings.
+That is, if two different processes lock the same
+page, then the page will remain locked until both
+processes remove their locks.
+However, within a given mapping, page locks do not nest \- multiple
+.B mlock(\|)
+operations on the same address in the same process
+will all be removed with a single
+.BR munlock(\|) .
+Of course, a page locked in one process and mapped in another (or visible
+through a different mapping in the locking process) is still locked in memory.
+This fact can be used to create applications that do nothing other than
+lock important data in memory, thereby avoiding page
+I/O faults on references from other processes in the system.
+.LP
+If the mapping through which an
+.B mlock(\|)
+has been performed is removed, an
+.B munlock(\|)
+is implicitly performed.
+An
+.B munlock(\|)
+is also performed implicitly when a page is deleted
+through file removal or truncation.
+.PP
+Locks established with
+.B mlock(\|)
+are not inherited by a child process after a 
+.B fork(\|)
+and are not nested.
+.LP
+Because of the impact on system resources, the use of
+.B mlock(\|)
+and
+.B munlock(\|)
+is restricted to the super-user.
+.LP
+Attempts to
+.B mlock(\|)
+more memory than a system-specific limit will fail.
+.SH "RETURN VALUES"
+Upon successful completion, the functions
+.B mlock(\|)
+and 
+.B munlock(\|)
+return 0; otherwise, they return \-1 
+and set \f4errno\f1 to indicate the error.
+.SH ERRORS
+.TP 15
+.SB EAGAIN
+\f3mlock(\|)\fP only.
+Some or all of the memory identified by the range
+[\f2addr, addr + len\fP\^)
+could not be locked because of insufficient system
+resources.
+.TP
+.SB EINVAL
+.I addr
+is not a multiple of the page size as returned by
+.BR sysconf (3C).
+.TP
+.SB ENOMEM
+Addresses in the range
+[\f2addr, addr + len\fP\^)
+are invalid for the address space of a process,
+or specify one or more pages which are not mapped.
+.TP
+.SB EPERM
+The process's effective user
+.SM ID
+is not super-user.
+.SH SEE ALSO
+.BR fork (2),
+.BR memcntl (3),
+.BR mmap (2),
+.BR plock (2),
+.BR mlockall (3C),
+.BR sysconf (3C)
+.SH NOTES
+\f4mlock\f1 and \f4munlock\f1 require super-user privileges.

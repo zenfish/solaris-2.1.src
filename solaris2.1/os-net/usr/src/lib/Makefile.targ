@@ -1,0 +1,56 @@
+#
+#ident	"@(#)Makefile.targ	1.20	92/08/12 SMI"
+#
+# Copyright (c) 1989 by Sun Microsystems, Inc.
+#
+# lib/Makefile.targ
+#
+# included to define local library targets
+#
+
+# conditional assignment of default permissions for the installed DYNLIB.
+# set here and in Makefile.mach, instead of Makefile.lib, because ROOTLIBDIR
+# may be changed in the including makefile after it has included Makefile.lib.
+#
+$(ROOTLIBDIR)/$(DYNLIB) := FILEMODE= 755
+
+# install rules
+$(ROOTLIBDIR)/%: %
+	$(INS.file)
+
+$(ROOTLIBDIR)/libp/%: libp/%
+	$(INS.file)
+
+$(ROOTLIBDIR)/$(LIBLINKS): $(ROOTLIBDIR)/$(LIBLINKS)$(VERS)
+	$(INS.liblink)
+
+$(ROOTLIBDIR)/$(PLIB): $(ROOTLIBDIR)/libp
+
+$(ROOTLIBDIR)/libp:
+	$(INS.dir)
+
+objs profs pics libp:
+	-@mkdir $@
+
+$(LIBRARY): objs $$(OBJS)
+	$(BUILD.AR)
+	$(POST_PROCESS_A)
+
+$(DYNLIB): pics $$(PICS)
+	$(CC) -o $@ -dy -G $(DYNFLAGS) $(PICS) $(LDLIBS)
+	$(POST_PROCESS_SO)
+
+$(PLIB): profs libp $$(PROFS)
+	$(BUILD.AR)
+	$(POST_PROCESS_A)
+
+$(LINTLIB): $$(SRCS)
+	$(LINT.c) -o $(LIBNAME) $(SRCS) > $(LINTOUT) 2>&1
+
+clobber: clean
+	-$(RM) $(LIBS) $(PLIB) $(CLOBBERFILES)
+
+clean:
+	-$(RM) $(OBJS)
+	-$(RM) $(PROFS)
+	-$(RM) $(PICS) $(CLEANFILES)

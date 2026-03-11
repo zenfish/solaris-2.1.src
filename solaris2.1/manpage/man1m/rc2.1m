@@ -1,0 +1,166 @@
+.\" @(#)rc2.1m 1.18 92/09/14 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.nr X
+.TH rc2 1M "14 Sep 1992"
+'\" t
+.SH NAME
+rc2 \- run commands performed for multi-user environment
+.SH SYNOPSIS
+.B /sbin/rc2
+.SH AVAILABILITY
+.LP
+SUNWcsr
+.SH DESCRIPTION
+.IX "rc2 command" "" "\fLrc2\fP \(em run commands performed for multi-user environment"
+.IX "multi-user environment" "run commands performed for multi-user environment" "" "run commands performed for multi-user environment \(em \fLrc2\fP"
+.IX "initialization" "run commands performed for multi-user environment" "" "run commands performed for multi-user environment \(em \fLrc2\fP"
+This file is executed using an entry in
+.B /sbin/inittab
+and is responsible for those initializations
+that bring the system to a ready-to-use state
+(traditionally state \f32\f1) called the "multi-user" state.
+.LP
+The actions performed by
+\f3rc2\f1
+are found in files in the directory
+\f3/etc/rc.d\f1
+and files beginning with \f3S\f1 in \f3/sbin/rc2.d\f1.
+These files are executed by
+\f3/usr/bin/sh\f1
+in ASCII sort\-sequence order (see NOTES for more information).
+When functions are added that need to be initialized when the
+system goes into multi-user mode, an appropriate file should be added in
+\f3/sbin/rc2.d\f1.
+.LP
+The functions done by
+the \f3rc2\f1
+command and associated
+\f3/sbin/rc2.d\f1
+files include:
+.RS
+.sp
+Setting and exporting the \f3TIMEZONE\f1 variable.
+.sp
+Setting-up and mounting the user (\f3/usr\f1) file system.
+.sp
+Cleaning up (re-making) the
+\f3/tmp\f1
+and
+\f3/var/tmp\f1
+directories.
+.sp
+Loading the network interface and ports cards with program
+data and starting the associated processes.
+.sp
+Starting the
+\f3cron\fP
+daemon by executing
+\f3/usr/sbin/cron\f1.
+.sp
+Cleaning up (deleting) uucp locks 
+status, and temporary files in the
+\f3/var/spool/uucp\f1
+directory.
+.RE
+.LP
+Other functions can be added, as required, to support the
+addition of hardware and software features.
+.LP
+Files in
+.B /etc/rc.d
+that begin with a dot
+.RB ( . )
+will not be executed.
+This feature can be used to hide files that are
+not to be executed for the time being without removing them.
+The command can be used only by the super-user.
+.LP
+Files in
+.B /sbin/rc2.d
+must begin with an
+.B S
+or a
+.B K
+followed by a number and the rest of the file name.
+Upon entering run level 2,
+files beginning with
+.B S
+are executed with the
+.B start
+option; files beginning with
+.BR K 
+are executed with the
+.B stop
+option.
+Files beginning with other characters are ignored.
+.SH EXAMPLES
+The following are prototypical files found in
+.BR /sbin/rc2.d .
+These files are prefixed by an
+\f3S\f1
+and a number indicating the execution order
+of the files.
+.LP
+.B MOUNTFILESYS
+.br
+.RS
+.nf
+.tr ~
+#~~~~Set up and mount file systems
+.sp
+cd /
+/sbin/mountall /etc/fstab
+.fi
+.RE
+.br
+.ne 10
+.LP
+.B RMTMPFILES
+.br
+.RS
+.nf
+#~~~~clean up /tmp
+rm \-rf /tmp
+mkdir /tmp
+chmod 777 /tmp
+chgrp sys /tmp
+chown sys /tmp
+.fi
+.RE
+.LP
+.B uucp
+.br
+.RS
+#~~~~clean-up uucp locks, status, and temporary files
+.br
+.sp
+rm \-rf /var/spool/locks/*
+.br
+.RE
+.LP
+The file
+.B /etc/TIMEZONE
+is included early in
+.BR rc2 ,
+thus establishing the default time zone for all commands that follow.
+.SH NOTES 
+.LP
+The order in which files are executed is important.
+Since they are executed in ASCII sort\-sequence order,
+using the first character of the file name as a sequence
+indicator will help keep the proper order.
+Thus, files starting with the following characters would be:
+.RS
+.sp
+.nf
+[\f40-9\f1].~~~~very early
+[\f4A-Z\f1].~~~~early
+[\f4a-n\f1].~~~~later
+[\f4o-z\f1].~~~~last
+.sp
+.fi
+.RE
+.SH SEE ALSO
+.BR shutdown (1M)
+.\"	.Ee

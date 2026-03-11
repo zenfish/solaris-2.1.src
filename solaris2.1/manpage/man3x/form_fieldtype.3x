@@ -1,0 +1,100 @@
+.\" @(#)form_fieldtype.3x 1.20 92/05/21 SMI; from SVr4
+'\"!  tbl | mmdoc
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.\" ident	"@(#)svid_ti:ti_lib/form_fieldtype	1.2"
+.nr X
+.TH form_fieldtype 3X "3 Jul 1990"
+.SH NAME
+form_fieldtype, new_fieldtype, free_fieldtype, set_fieldtype_arg, set_fieldtype_choice, link_fieldtype \- forms fieldtype routines
+.SH SYNOPSIS
+.LP
+.B
+#include <form.h>
+.LP
+.BI "\s-1FIELDTYPE\s+1 *new_fieldtype(int (* field_check)(\s-1FIELD\s+1 *, char *),"
+.ti +5n
+.BI "int (* char_check)(int, char *));"
+.LP
+.BI "int free_fieldtype(\s-1FIELDTYPE\s+1 *" "fieldtype" );
+.LP
+.BI "int set_fieldtype_arg(\s-1FIELDTYPE\s+1 *" "fieldtype" ,
+.if n .ti +5n
+.BI "char *(* mak_arg)(va_list *),"
+.BI "char *(* copy_arg)(char *),"
+.ti +5n
+.BI "void (* free_arg)(char *));"
+.LP
+.BI "int set_fieldtype_choice(\s-1FIELDTYPE\s+1 *" "fieldtype" ,
+.if n .ti +5n
+.BI "int (* next_choice)(\s-1FIELD\s+1 *, char *),"
+.ti +5n
+.BI "int (* prev_choice)(\s-1FIELD\s+1 *, char *));"
+.LP
+.BI "\s-1FIELDTYPE\s+1 *link_fieldtype(\s-1FIELDTYPE\s+1 *" "type1" ,
+.BI "\s-1FIELDTYPE\s+1 *" "type2" );
+.SH DESCRIPTION
+.IX "forms fieldtype routines" "form_fieldtype" "" "\(em \fLform_fieldtype\fP"
+.IX "forms fieldtype routines" "new_fieldtype" "" "\(em \fLnew_fieldtype\fP"
+.IX "forms fieldtype routines" "free_fieldtype" "" "\(em \fLfree_fieldtype\fP"
+.IX "forms fieldtype routines" "set_fieldtype_arg" "" "\(em \fLset_fieldtype_arg\fP"
+.IX "forms fieldtype routines" "set_fieldtype_choice" "" "\(em \fLset_fieldtype_choice\fP"
+.IX "forms fieldtype routines" "link_fieldtype" "" "\(em \fLlink_fieldtype\fP"
+.B new_fieldtype(\|)
+creates a new field type.
+The application programmer must write the function \f2field_check\f1, which
+validates the field value, and the function \f2char_check\f1, which
+validates each character.
+.B free_fieldtype(\|)
+frees the space allocated for the field type.
+.PP
+By associating function pointers with a field type,
+.B set_fieldtype_arg(\|)
+connects to the field type additional arguments necessary for a
+.B set_field_type(\|)
+call.
+Function \f2mak_arg\f1 allocates a structure for the field specific
+parameters to
+.B set_field_type(\|)
+and returns a pointer to the saved data.
+Function \f2copy_arg\f1 duplicates the structure created by \f2make_arg\f1.
+Function \f2free_arg\f1 frees any storage allocated by \f2make_arg\f1 or
+\f2copy_arg\f1.
+.PP
+The
+.B form_driver(\|)
+requests
+.SB REQ_NEXT_CHOICE
+and
+.SB REQ_PREV_CHOICE
+let the user request the next or previous value of a
+field type comprising an ordered set of values.
+.B set_fieldtype_choice(\|)
+allows the application programmer to implement
+these requests for the given field type.
+It associates with the given field type those application-defined functions
+that return pointers to the next or previous choice for the field.
+.PP
+.B link_fieldtype(\|)
+returns a pointer to the field type built from the two given types.
+The constituent types may be any application-defined or pre-defined types.
+.SH "RETURN VALUES"
+Routines that return pointers always return
+.SB NULL
+on error.
+Routines that return an integer return one of the following:
+.nf
+.ta 20n +5n
+\s-1E_OK\s+1	\-	The function returned successfully.
+\s-1E_SYSTEM_ERROR\s+1	\-	System error.
+\s-1E_BAD_ARGUMENT\s+1	\-	An argument is incorrect.
+\s-1E_CONNECTED\s+1	\-	Type is connected to one or more fields.
+.DT
+.fi
+.SH NOTES
+.PP
+The header \f4<form.h>\f1 automatically includes the headers 
+\f4<eti.h>\fP and \f4<curses.h>\fP.
+.SH SEE ALSO
+.BR curses (3X),
+.BR forms (3X)

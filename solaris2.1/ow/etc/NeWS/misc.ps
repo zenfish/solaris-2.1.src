@@ -1,0 +1,160 @@
+% Copyright (c) 1989, Sun Microsystems, Inc.  RESTRICTED RIGHTS LEGEND:
+% Use, duplication, or disclosure by the Government is subject to
+% restrictions as set forth in subparagraph (c)(1)(ii) of the Rights in
+% Technical Data and Computer Software clause at DFARS 52.227-7013 and
+% in similar clauses in the FAR and NASA FAR Supplement.
+%
+%              @(#)misc.ps 1.3 92/05/06
+%
+
+
+/setstandardcursor { % /shape /mask canvas => - (set cursor from font)
+    3 1 roll                            % canvas /shape /mask
+    cursordict begin
+        load exch load exch             % canvas shape mask
+        cursorfont                      % canvas shape mask font
+    end
+    newcursor                           % canvas cursor
+    /Cursor exch                        % canvas /Cursor cursor
+    put                                 % -
+} def
+
+
+%
+% Utility to prevent defining proc previously defined.
+% This is used here to avoid defining in PostScript a
+% primitive recently implemented in C.
+%
+/?def { % key value => -
+    1 index where { pop pop pop } { def } ifelse
+} def
+
+%
+% ?put, ?get, ?load & ?getenv:
+% Similar to ?def: check if the value exists before acting.
+% Retreving operators take a default, which may be a proc creating the default.
+%
+/?put { % dict key value => -
+    2 index 2 index known { pop pop pop } { put } ifelse
+} def
+
+/?get { % dict key default => value
+    2 index 2 index known {pop get} {exec 3 1 roll pop pop} ifelse
+} def
+
+/?load { % key default => value
+    1 index where {exch pop exch get} {exec exch pop} ifelse
+} def
+
+/?getenv { % envstr defaultstr => str
+    exch {getenv} stopped {pop exec} {exch pop} ifelse
+} def
+
+/envknown? { % envstr => bool
+   { getenv } stopped exch pop not
+} def
+
+% sets per-process autobind flag
+/setautobind { % bool => -
+    currentprocess /AutoBind 3 -1 roll put
+} ?def
+
+% returns per-process autobind flag
+/currentautobind { % - => bool
+    currentprocess /AutoBind get
+} ?def
+
+% Return true if an object is an array.
+/isarray? { % any => boolean
+    type dup /arraytype eq  exch /packedarraytype eq or
+} ?def
+
+%
+% Sprintf: replace %'s in format string with argument as a string.
+% Note the args can either be before or after the format string.
+% If they precede the format string, they are in reverse order:
+% argN .. arg0 formatstring   -or-  formatstring [arg0 .. argN]
+%
+/sprintf { % args fmtstr -or- fmttstr [args] => str
+    dup isarray? {			% convert second form to first form
+	3 exch {			% fmtstr i+3 ai
+	    1 index 1 roll		% ai .. a1 fmtstr i+3 
+	    1 add
+	} forall
+	pop
+    } if				% aN .. ai fmtstr
+    () 250 string 3 -1 roll (%) {	% aN .. ai resultstr tempstr fmtstr (%)
+	search {			% aN .. ai result temp post (%) pre
+	    6 -1 roll			% aN .. result temp post (%) pre ai
+	    dup type /stringtype ne	% is ai a string?  If so, convert.
+	    	{4 index cvs} if	% aN .. result temp post (%) pre (ai)
+	    append			% aN .. result temp post (%) pre'
+	    5 -1 roll exch append	% aN .. temp post (%) result'
+	    4 1 roll			% aN .. result' temp post (%)
+	} {				% result temp fmt
+	    exch pop append exit
+	} ifelse
+    } loop
+} def
+
+%
+% Printing versions of sprintf.  Note: fprintf also flushes the file.
+%
+/printf {sprintf print} def 	% print sprintf on std out
+
+/fprintf { % file fmtstr argarray  .or. file args fmtstr  => -
+    sprintf 1 index exch writestring flushfile
+} def
+
+%
+% Extra color manipulation routines. These routines take a color and
+% return the appropriate HSB or RGB triple:
+/colorrgb { % color => r g b
+    gsave
+        setcolor
+        currentrgbcolor
+    grestore
+} ?def
+
+/colorhsb { % color => h s b
+    gsave
+        setcolor
+	currenthsbcolor
+    grestore
+} ?def
+
+
+%
+% A case/switch statement.  Takes a key for the case and an array.
+% Generally the array is executable to avoid evaluating the array
+% each time case is called:
+%	obj {
+%	    key1	{proc1}
+%	    key2 key3	{proc2}
+%	    key4	{proc3}
+%	    /Default	{proc4}
+%	} case
+%
+/case {			%  v { k {} k k {} .... /Default {} }  CASE  -
+    false exch {				% v bool k|{}
+	exch {					% v k|{}
+	    dup xcheck {exit} {pop true} ifelse	% v bool|{}
+	} {
+	    2 copy eq exch /Default eq or	% v bool
+	} ifelse
+    } forall					% v bool|{}
+    dup xcheck {exch pop exec} {pop pop} ifelse
+} ?def
+
+
+% The smallest and largest "fract" type:
+/minim 1.0 256.0 div 256.0 div def
+/maxim 32767.0 def
+
+
+/setvm { % vm => -
+    currentprocess /CurrentVM 3 -1 roll put
+} def
+/currentvm { % - => vm
+    currentprocess /CurrentVM get
+} def

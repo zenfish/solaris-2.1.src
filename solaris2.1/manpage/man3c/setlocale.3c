@@ -1,0 +1,201 @@
+.\" @(#)setlocale.3c 1.21 92/05/21 SMI; from SVr4
+'\"!  tbl | mmdoc
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.nr X
+.TH setlocale 3C "13 Jul 1990"
+.SH NAME
+setlocale \- modify and query a program's locale
+.SH SYNOPSIS
+.LP
+.B
+#include <locale.h>
+.LP
+.BI "char *setlocale(int " "category" ,
+.BI "const char *" "locale" );
+.SH DESCRIPTION
+.IX "setlocale" "" "\fLsetlocale\fP \(em modify and query a program's locale"
+.IX "locale" "modify and query a program's locale" "" "modify and query a program's locale \(em \fLsetlocale\fP"
+.B setlocale(\|)
+selects the appropriate piece of the program's
+locale as specified by the \f2category\f1 and \f2locale\f1 arguments.
+The \f2category\f1 argument may have the following values: 
+.BR \s-1LC_CTYPE\s+1 ,
+.BR \s-1LC_NUMERIC\s+1 ,
+.BR \s-1LC_TIME\s+1 ,
+.BR \s-1LC_COLLATE\s+1 ,
+.BR \s-1LC_MONETARY\s+1 ,
+.BR \s-1LC_MESSAGES\s+1 ,
+and
+.BR \s-1LC_ALL\s+1 .
+These names are defined in the \f4<locale.h>\fP header.
+.SB LC_CTYPE
+affects the behavior of the character handling functions
+.RB ( isdigit(\|) ,
+.BR tolower(\|) ,
+etc.) and the multibyte character functions (such as 
+.B mbtowc(\|)
+and
+.B wctomb(\|)
+(see
+.BR mbchar (3C)).
+.SB LC_NUMERIC
+affects the decimal-point character
+for the formatted input/output functions and
+the string conversion functions
+as well as the non-monetary formatting information returned
+by
+.BR localeconv(\|) .
+(See
+.BR localeconv (3C)).
+.SB LC_TIME
+affects the behavior of 
+.BR ascftime(\|) ,
+.BR cftime(\|) ,
+.BR getdate(\|) ,
+and
+.BR strftime(\|) .
+.SB LC_COLLATE
+affects the behavior of
+.B strcoll(\|)
+and
+.BR strxfrm(\|) .
+.SB LC_MONETARY
+affects the monetary formatted information returned by
+.BR localeconv(\|) .
+.SB LC_MESSAGES
+affects the behavior of
+.BR gettxt(\|) ,
+.BR catopen(\|) ,
+.BR catclose(\|) ,
+and
+.BR catgets(\|) .
+(See
+.BR catopen (3C)
+and
+.BR catgets (3C).)
+.SB LC_ALL
+names the program's entire locale.
+.PP
+Each category corresponds to a set of databases which contain the 
+relevant information for each defined locale.
+The location of a database is given by the following path,
+\f4/usr/lib/locale/\f2locale\f1/\f2category\f1, where \f2locale\f1 and
+\f2category\f1 are the names of locale and category, respectively.
+For example, the
+database for the
+.SB LC_CTYPE
+category for the "german" locale would be found
+in \f4/usr/lib/locale/german/LC_CTYPE\f1.
+.PP
+A value of "C" for \f2locale\f1 specifies the default environment.
+.PP
+A value of "" for \f2locale\f1 specifies that the locale should be taken
+from environment variables.
+The order in which the environment variables
+are checked for the various categories is given below:
+.ne 10
+.RS 
+.nf
+.ta 15n +15n +15n
+
+Category	1st Env. Var.	2nd Env. Var.	3rd Env. Var
+.ft 4
+.sp .2
+\s-1LC_CTYPE:	LC_ALL	LC_CTYPE	LANG
+LC_COLLATE:	LC_ALL	LC_COLLATE	LANG
+LC_TIME:	LC_ALL	LC_TIME	LANG
+LC_NUMERIC:	LC_ALL	LC_NUMERIC	LANG
+LC_MONETARY:	LC_ALL	LC_MONETARY	LANG
+LC_MESSAGES:	LC_ALL	LC_MESSAGES	LANG\s+1
+.DT
+.fi
+.RE
+.PP
+At program startup, the equivalent of
+.PP
+.RS
+\f3setlocale(LC_ALL, "C")\f1
+.RE
+.PP
+is executed.
+This has the effect of initializing each category to the
+locale described by the environment "C".
+.PP
+If a pointer to a
+string is given for \f2locale\f1,
+.B setlocale(\|)
+attempts to set the locale for the given category to
+\f2locale\f1.
+If
+.B setlocale(\|)
+succeeds, \f2locale\f1 is returned.
+If
+.B setlocale(\|)
+fails, a null pointer is returned and the program's locale
+is not changed.
+.PP
+For category
+.BR \s-1LC_ALL\s+1 ,
+the behavior is slightly different.
+If a pointer to a
+string is given for \f2locale\f1
+and
+.SB LC_ALL
+is given for \f2category\f1,
+.B setlocale(\|)
+attempts to set the locale for all the categories to \f2locale\f1.
+The \f2locale\f1 may be a simple locale, consisting of a single locale, or a
+composite locale.
+A composite locale is a string beginning with a "/"
+followed by the locale of each category separated by a "/".
+If
+.B setlocale(\|)
+fails to set the locale for any category,
+a null pointer is returnedand the program's locale
+for all categories is not changed.
+Otherwise, locale is returned.
+.PP
+A null pointer for \f2locale\f1 causes
+.B setlocale(\|)
+to return the current locale
+associated with the \f2category\f1.
+The program's locale is not changed.
+.SH FILES
+.PD 0
+.TP 40
+.B /usr/lib/locale/\f2locale\fP/LC_CTYPE
+character type database for \f2locale\fP
+.TP
+.B /usr/lib/locale/\f2locale\fP/LC_NUMERIC
+numeric format data for \f2locale\fP
+.TP
+.B /usr/lib/locale/\f2locale\fP/LC_TIME
+date and time formats for \f2locale\fP
+.TP
+.B /usr/lib/locale/\f2locale\fP/LC_COLLATE
+sort ordering information for \f2locale\fP
+.TP
+.B /usr/lib/locale/\f2locale\fP/LC_MESSAGES
+message catalogs for \f2locale\fP
+.TP
+.B /usr/lib/locale/\f2locale\fP/LC_MONETARY
+currency format data for \f2locale\fP
+.PD
+.SH "SEE ALSO"
+.BR ctime (3C),
+.BR ctype (3C),
+.BR getdate (3C),
+.BR gettxt (3C),
+.BR localeconv (3C), 
+.BR mbchar (3C),
+.BR printf (3S),
+.BR strcoll (3C),
+.BR strftime (3C),
+.BR strtod (3C),
+.BR strxfrm (3C),
+.\".BR mbtowc (3C),
+.\".BR wctomb (3C),
+.BR environ (5)
+.\"	@(#)setlocale.3c	
+.\".Ee

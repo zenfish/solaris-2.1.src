@@ -1,0 +1,844 @@
+% Copyright (c) 1990, Sun Microsystems, Inc.  RESTRICTED RIGHTS LEGEND:
+% Use, duplication, or disclosure by the Government is subject to
+% restrictions as set forth in subparagraph (c)(1)(ii) of the Rights in
+% Technical Data and Computer Software clause at DFARS 52.227-7013 and
+% in similar clauses in the FAR and NASA FAR Supplement.
+%
+%      @(#) list.ps 1.62 92/08/26
+%
+
+/ClassScrollList [ClassControl ClassCanvas] []
+classbegin
+
+% Class variables:
+
+    /Top		0 def			% top item number visible
+    /Bottom		-1 def			% bottom item number visible
+    /OccupiedRows	0 def			% number of occupied rows
+    /Width		0 def			% cached canvas width
+    /Height		0 def			% cached canvas height
+    /ScrollMinimum	4 def			% minimum rows to scroll
+
+    /BorderStroke	2 def
+    /ItemList		nullarray def		% item list
+    /ItemWidth		0 def			% maximum item width
+    /ItemHeight		0 def			% maximum item height
+    /ItemListValid?	false def
+    /Normalize?		true def
+
+    /Value		nullarray def		% chosen item number list
+    /ChoiceMode		/NonExclusive def
+
+    /RowGap		2 def
+
+% REMINDER: We forgot what this (line below) does, remember to see who
+% is relying on this to be set.
+    /RowHeight		{TextFont fontheight RowGap 2 mul add round} def
+
+    /ItemInset		12 def
+    /ChoiceInset	8 def
+
+    /Scrollbar		null def		% scrollbar instance
+
+% Canvas variables:
+
+    % REMIND : copyarea does not cause damage on a transparent canvas
+    /Transparent	false def
+    /Mapped		true def
+
+% Defaults
+    /HandleDefaults { % -  => -
+	/OpenWindows.ScrollingList.FractionalItems
+	/tnt.scrollingList.fractionalItems
+	/boolean /getvalue DefaultsService send {
+	    { /Normalize? false def }
+	    { /Normalize? true def }
+	    ifelse
+	} if
+    } def
+
+% Menus:
+
+    /Menuable? true def
+
+    /MenuStart { % invoker pos event => invoker' pos' event' menu true |
+		 % invoker pos event => invoker pos event false
+	VisualState /Active eq {
+	    /MenuStart super send
+	}{
+	    null true
+	} ifelse				% menu
+    } def
+
+    /MenuInit { % invoker pos event menu => invoker' pos' event' menu'
+	self /settarget 2 index send
+    } def
+
+    /ExclusiveMenus growabledict def
+    /NonExclusiveMenus growabledict def
+
+    /Menu { % - => menu
+	ChoiceMode /Exclusive ne {
+	    /MakeNonExclusiveMenu NonExclusiveMenus /LFBFindMenu self send
+	}{
+	    /MakeExclusiveMenu ExclusiveMenus /LFBFindMenu self send
+	} ifelse
+% Don't bother promoting Menu, since it's not used too often, and it would
+% need to be cleared by /setchoicemode, which would not be nice if the
+% instance's menu was explicitly set with /setmenu.
+%	/Menu 1 index promote
+    } def
+
+    /MakeScrollListMenu { % {data} => menu
+	/Grid /framebufferof self send /new ClassMenu send
+	exch {/sendtarget 3 -1 roll send} (tnt.info:scrollListMenu)
+	(Scrolling List) dup /GetLocalizedStrings self send
+				% menu {data} notifier helpstr title sdict
+	/buildTNTmenu 6 index send
+    } def
+
+    /MakeExclusiveMenu { % - => menu
+	{   % C-locale text:	notifier key:	help key:
+	    { (Locate Choice)	/locatechoice
+					(tnt.info:scrollListMenuLocateChoice) }
+	}
+	/MakeScrollListMenu self send
+    } def
+
+    /MakeNonExclusiveMenu { % - => menu
+	{   % C-locale text:	    notifier key:	help key:
+	    { (Locate Next Choice)  /locatechoice
+				    (tnt.info:scrollListMenuLocateNextChoice) }
+	    { (Clear All Choices)   /clearchoice
+				    (tnt.info:scrollListMenuClearAll) }
+	}
+	/MakeScrollListMenu self send
+    } def
+
+% Tracking:
+
+    /Trackable? true def
+
+    /TrackStart { % event => false | [/label...] true | /name true
+	/?validate self send
+	dup /Name get AdjustButton eq {
+	    pop
+	}{  % no tracking is performed for inactive instances
+	    VisualState /Active ne {
+		pop
+	    }{
+		gsave /setdrawable self send
+		/EventInItem? self send {		      % item#
+		    dup /chosen? self send {
+			ChoiceMode /Exclusive eq dup not {    % item# excl?
+			    1 index /RemoveChoice self send
+			} if
+		    }{
+			ChoiceMode dup /Exclusive eq
+			exch /ExclusiveVariation eq or {
+			    Value length 1 eq {
+				Value 0 get
+				/RemoveChoice self send
+			    } if
+			} if
+			dup /AddChoice self send
+			true
+		    } ifelse					% item# on?
+		    2 array astore
+		    /notifier self send /ExecuteNotifier self send
+		} if						% -
+		grestore
+	    } ifelse
+	} ifelse
+	nullarray true	% consume the mouse action but no further notifications
+    } def
+
+% Validation:
+
+    /invalidate { % => -
+	/invalidate super send
+	/Bottom unpromote
+	/OccupiedRows unpromote
+    } def
+
+    /validate { % => -
+	/itemcount self send 0 gt {
+	    /?ValidateItemList self send
+
+	    /ValidateView self send
+	    /ValidateScrollbar self send
+	} if
+
+	/validate super send
+    } def
+
+    /?ValidateItemList { % - => -
+	ItemListValid? not {
+	    /ValidateItemList self send
+	} if
+    } def
+
+    /ValidateItemList { % - => -
+	gsave /setdrawable self send
+	    /ItemListValid? true promote
+	    ItemList DisplayItemMaximumSize
+	    /ItemHeight exch promote
+	    /ItemWidth exch promote
+	    /SetRowHeight self send
+	grestore
+    } def
+
+    /ValidateItem { % item => -
+	ItemListValid? {
+	    ItemSize
+
+	    dup ItemHeight gt {
+		/ItemHeight exch promote
+		/SetRowHeight self send
+	    }{
+		pop
+	    } ifelse
+
+	    dup ItemWidth gt {
+		/ItemWidth exch promote
+	    }{
+		pop
+	    } ifelse
+	}{
+	    pop
+	} ifelse
+    } def
+
+    /ValidateView { % - => -
+	Top dup
+	/rows self send add 1 sub dup
+	/itemcount self send ge {
+	    pop /itemcount self send 1 sub
+	} if
+
+	/Bottom 1 index promote
+	exch sub 1 add /OccupiedRows exch promote
+
+    } def
+
+    /ValidateScrollbar { % - => -
+	Scrollbar null ne {
+	    Top
+	    /rows self send
+	    /itemcount self send
+	    /setparameters Scrollbar send
+	} if
+    } def
+
+    /ValidateValue { % item-index adjust => -
+	Value length 1 sub -1 0 {
+	    Value exch 2 copy get dup
+	    5 index ge {
+		3 index add put
+	    }{
+		pop pop pop exit
+	    } ifelse
+	} for
+	pop pop
+    } def
+
+% Item methods:
+
+    /itemlist { % - => [item item ...]
+	ItemList
+    } def
+
+    /setitemlist { % [item item ...] => -
+	/invalidate self send
+
+	/Top unpromote
+	/Value unpromote
+	/ItemListValid? unpromote
+
+	dup length 0 gt {
+	    /ItemList exch promote
+	}{
+	    pop
+	    /ItemList unpromote
+	} ifelse
+    } def
+
+    /item { % item-index => item
+	/itemlist self send exch get
+    } def
+
+    /itemcount { % - => number-of-items
+	/itemlist self send length
+    } def
+
+    /itemvisible? { % item-index => boolean
+	OccupiedRows 0 gt {
+	    dup Top ge exch Bottom le and
+	}{
+	    pop false
+	} ifelse
+    } def
+
+    % Item utilities
+
+    /ItemToYLocation { % item-index => item-y
+	Top sub 1 add
+	RowHeight mul
+	Height exch sub
+	RowGap sub
+%%	0 exch xyforcepixel exch pop
+    } def
+
+    /EventInItem? { % event => item-index true | false
+	begin YLocation end
+	Height RowGap sub 2 copy lt {
+	    exch sub RowHeight div cvi Top add
+	    dup Bottom le {
+		true
+	    }{ % below bottom item
+		pop false
+	    } ifelse
+	 }{ % above top item
+	    pop pop false
+	 } ifelse
+    } def
+
+    /ItemSize { % item => item-width item-height
+	currentfont exch
+	TextFont setfont
+	DisplayItemSize
+	3 -1 roll setfont
+    } def
+
+    /appenditem { % item => -
+	/invalidate self send
+	dup ItemList exch arrayappend
+	/ItemList exch promote
+
+	/ValidateItem self send
+    } def
+
+    /insertitem { % item-index item => -
+	/invalidate self send
+	exch
+
+	dup Top lt {
+	    /Top Top 1 add promote
+	} if
+
+	% The choice indices might need to be incremented.
+	dup 1 ValidateValue
+
+	ItemList exch 2 index arrayinsert
+	/ItemList exch promote
+
+	/ValidateItem self send
+    } def
+
+    /deleteitem { % item-index => -
+	/invalidate self send
+
+	ItemList length 1 eq {
+	    pop nullarray /setitemlist self send
+	}{
+	    dup Top le Top 0 gt and {
+		/Top Top 1 sub promote
+	    } if
+
+	    dup /chosen? self send {
+		dup /RemoveChoice self send
+	    } if
+
+	    % The choice indices might need to be decremented.
+	    dup -1 ValidateValue
+
+	    ItemList 1 index get exch
+	    ItemList exch arraydelete
+	    /ItemList exch promote
+
+	    % Did the deleted item determine the item height and width?
+	    ItemListValid? {
+		ItemSize
+		ItemHeight eq exch ItemWidth eq or {
+		    /ItemListValid? unpromote
+		} if
+	    }{
+		pop
+	    } ifelse
+	} ifelse
+    } def
+
+    /replaceitem { % item-index item => -
+	/invalidate self send
+
+	ItemList 3 -1 roll 2 copy get
+
+	ItemListValid? {
+	    ItemSize
+	    ItemHeight eq exch ItemWidth eq or {
+		/ItemListValid? unpromote
+	    } if
+	}{
+	    pop
+	} ifelse
+
+	2 index put
+	/ValidateItem self send
+    } def
+
+    /setvalue { % [value value ...] => -
+	dup length 0 eq {				% new-value
+	    pop /clearchoice self send			% -
+	}{
+	    {gt} quicksort				% new-value
+	    /valid? self send {
+		VisualState /Active eq {
+		    /value self send			% new-value old-value
+		    dup length array copy {		%
+			% erase old choices not present in new value
+			2 copy arrayindex {		%
+			    exch pop arraydelete
+			}{
+			    /RemoveChoice self send
+			} ifelse
+		    } forall
+
+		    {	% paint new choices not present in old value
+			/AddChoice self send
+		    } forall
+
+		}{  % simple repaint when instance is inactive and valid
+		    /setvalue super send
+		    /paint self send
+		} ifelse
+
+	    }{  % no repaint when instance is invalid
+		/setvalue super send
+	    } ifelse
+	} ifelse
+    } def
+
+    /setvisualstate { % state => -
+	/setvisualstate super send
+	/valid? self send {
+	    /paint self send
+	} if
+    } def
+
+    /setchoicemode { % mode => -
+	/ChoiceMode exch promote
+	/clearchoice self send
+    } def
+
+    /choicemode { % - => mode
+	ChoiceMode
+    } def
+
+    /chosen? { % item-index => boolean
+	Value exch arraycontains?
+    } def
+
+    /AddChoice { % item-index => -
+	dup /itemvisible? self send /valid? self send and {
+	    gsave /setdrawable self send
+	    BorderStroke /bbox self send insetrect rectpath clip newpath
+		dup ItemToYLocation dup /PaintChoice self send
+		1 index /PaintItem self send
+	    grestore
+	} if
+
+	Value dup length 3 -1 roll arrayinsert
+	dup length 1 gt {
+	    {gt} quicksort
+	} if
+	/Value exch promote
+    } def
+
+    /RemoveChoice { % item-index => -
+	dup /itemvisible? self send /valid? self send and {
+	    gsave /setdrawable self send
+	    BorderStroke /bbox self send insetrect rectpath clip newpath
+		dup ItemToYLocation dup /EraseChoice self send
+		1 index /PaintItem self send
+	    grestore
+	} if
+
+	Value dup 3 -1 roll arrayindex pop arraydelete
+	/Value exch promote
+    } def
+
+    /clearchoice { % - => -
+	/valid? self send {
+	    gsave /setdrawable self send
+	    BorderStroke /bbox self send insetrect rectpath clip newpath
+		Value {
+		    dup /itemvisible? self send {
+			dup ItemToYLocation dup /EraseChoice self send
+			exch /PaintItem self send
+		    }{
+			pop
+		    } ifelse
+		} forall
+	    grestore
+	} if
+	/Value unpromote
+    } def
+
+    /locatechoice { % - => -
+	Value length 0 gt {
+	    ChoiceMode /NonExclusive eq {
+		Value {
+		    dup Bottom gt {
+			/scrolltohere self send
+			exit
+		    }{
+			pop
+		    } ifelse
+		} forall
+	    }{
+		Value 0 get
+		dup /itemvisible? self send not {
+		    /scrolltohere self send
+		}{
+		    pop
+		} ifelse
+	    } ifelse
+	} if
+    } def
+
+    /ChoiceBBox { % item-y => choice-x choice-y choice-width choice-height
+	ChoiceInset exch RowGap 2 div add
+	ItemWidth ItemInset ChoiceInset sub 2 mul add
+	RowHeight RowGap sub
+    } def
+
+    /PaintChoice { % item-y => -
+	.5 exch /ChoiceBBox self send insetrect 
+	3D? /PaintBox self send
+    } def
+
+    /EraseChoice { % item-y => -
+	.5 exch /ChoiceBBox self send insetrect 
+	BackgroundColor setcolor
+	/EraseBox self send
+    } def
+
+    /minsize { % - => width height
+	/?validate self send
+	ItemWidth ItemInset 2 mul add BorderStroke add
+	RowHeight RowGap add BorderStroke add 1 add
+	TransformSize
+    } def
+
+    /normalizesize { % w h => w' h'
+	Normalize? {
+	    ITransformSize
+	    RowGap sub BorderStroke sub 1 sub
+	    RowHeight div .5 add cvi RowHeight mul
+	    RowGap add BorderStroke add 1 add
+	    TransformSize
+	} if
+    } def
+
+    /reshape { % - => -
+	/reshape super send
+	/SelfSize self send
+	/Height exch promote
+	/Width exch promote
+    } def
+
+    /settextfont { % font => -
+	/settextfont super send
+	/ItemListValid? unpromote
+    } def
+
+    /destroy { % - => -
+	/Scrollbar unpromote
+	/destroy super send
+    } def
+
+    /BorderStyle /ChiselBox def
+
+    /Paint { % - => -
+	/Paint super send
+
+	% The background needs to be stippled to ensure that the
+	% borders are painted before the clip is initiated.
+	VisualState /Active ne {
+	    BackgroundColor setcolor
+	    /bbox self send StippleRect
+	} if
+
+	ItemListValid? {
+	    BorderStroke /bbox self send insetrect rectpath clip
+	    newpath Top OccupiedRows /PaintItems self send
+	} if
+    } def
+
+    /PaintItems { % item-index number-to-paint => -
+	1 index ItemToYLocation 3 1 roll
+	1 index add 1 sub 1 exch {
+
+	  1 index exch
+	    dup /chosen? self send {
+		1 index /PaintChoice self send
+	    } if
+
+	    /PaintItem self send
+
+	    VisualState /Active ne {
+		0 1 index Width RowHeight
+		BackgroundColor setcolor StippleRect
+	    } if
+
+	    RowHeight sub
+	} for
+	pop
+    } def
+
+    /PaintItem { % item-y item-index => -
+	TextFont setfont
+	ForegroundColor setcolor
+	/item self send exch 1 index
+	DisplayItemSize exch pop
+	RowHeight exch sub 2 div add
+	ItemInset exch
+	moveto
+	DisplayItemPaint
+    } def
+
+    /setrowgap { % gap => -
+	/invalidate self send
+	/RowGap exch promote
+	/SetRowHeight self send
+    } def
+
+    /rowgap { % - => gap
+	RowGap
+    } def
+
+    /SetRowHeight { % - => -
+	/RowHeight
+	0 ItemHeight RowGap 2 mul add dxyforcepixel
+	exch pop promote
+    } def
+
+    /rows { % - => rows
+	Height RowHeight div round cvi
+    } def
+
+    /heightfromrows { % rows => height
+	RowHeight mul RowGap 2 mul add
+	0 exch /TransformSize self send exch pop
+    } def
+
+    /setscrollbar { % scrollbar => -
+	dup null eq {
+	    pop /Scrollbar unpromote
+	}{
+	    /Scrollbar exch soften promote
+	    ItemListValid? {
+		/ValidateScrollbar self send
+	    } if
+	    /scroll /setnotifier Scrollbar send
+	    /scroll /setpreviewer Scrollbar send
+	    self /settarget Scrollbar send
+	} ifelse
+    } def
+
+    % REMIND : Top is checked because the scrollbar notifies on mouse
+    % down in drag box.
+    %
+    /scroll { % item-index scrollbar => -
+	pop round cvi dup Top ne {
+	    /scrolltohere self send
+	}{
+	    pop
+	} ifelse
+    } def
+
+    /Scroll? { % - => boolean
+	/valid? self send not {
+	    false
+	}{
+	    OccupiedRows ScrollMinimum ge {
+		Top PreviousBottom gt Bottom PreviousTop lt or not
+	    }{
+		false
+	    } ifelse
+	} ifelse
+    } def
+
+    /scrolltohere { % item-index => -
+	/PreviousTop Top promote
+	/PreviousBottom Bottom promote
+	/Top exch promote
+	/ValidateView self send
+
+	gsave /setdrawable self send
+	BorderStroke /bbox self send insetrect rectpath clip newpath
+
+	    /Scroll? self send {
+		ItemWidth ItemInset ChoiceInset sub 2 mul add 1 add
+		Width ChoiceInset sub BorderStroke sub
+		2 copy gt {
+		    exch pop
+		}{
+		    pop
+		} ifelse
+		/CopiedWidth exch promote
+		Top PreviousTop lt {
+		    /ScrollBackward self send
+		}{
+		    /ScrollForward self send
+		} ifelse
+		/CopiedWidth unpromote
+	    }{
+		/?validate self send
+		/Paint super send
+		Top OccupiedRows
+	    } ifelse
+
+	    /PaintItems self send
+	grestore
+	/PreviousTop unpromote
+	/PreviousBottom unpromote
+	/ValidateScrollbar self send
+    } def
+
+    /ScrollForward { % - => item-index number-to-paint
+	10 dict begin
+	    % calculate copied items
+	    PreviousBottom Top sub dup RowHeight mul
+	    /CopiedHeight exch def
+	    /CopiedItems exch def
+
+	    % rectangle containing copied items
+	    ChoiceInset				% x
+	    Height RowGap sub
+	    PreviousBottom PreviousTop sub
+	    RowHeight mul sub			% x y
+	    CopiedWidth CopiedHeight		% x y w h
+	    4 2 roll 1 .5 xysub 4 2 roll 1 0 xyadd
+	    rectpath
+
+	    % the "scrolling" effect
+	    0 Top PreviousTop sub RowHeight mul
+	    copyarea
+
+	    % background fill the rectangle for new items
+	    ChoiceInset				% x
+	    BorderStroke			% x y
+	    CopiedWidth				% x y w
+	    Height RowGap sub CopiedHeight sub BorderStroke sub
+	    4 2 roll 1 0 xysub 4 2 roll 1 0 xyadd
+	    rectpath BackgroundColor setcolor fill
+
+	    % return parameters for /PaintItems
+	    Top CopiedItems add OccupiedRows CopiedItems sub
+	end
+    } def
+
+    /ScrollBackward { % - => item-index number-to-paint
+	10 dict begin
+	    % calculate copied items
+	    Bottom PreviousTop sub 1 add dup
+	    RowHeight mul
+	    /CopiedHeight exch def
+	    /CopiedItems exch def
+
+	    % rectangle containing copied items
+	    ChoiceInset				% x
+	    Height RowGap sub
+	    CopiedHeight sub			% x y
+	    CopiedWidth CopiedHeight		% x y w h
+	    4 2 roll 1 .5 xysub 4 2 roll 1 0 xyadd
+	    rectpath
+
+	    PreviousTop Top sub RowHeight mul
+	    /MovedHeight exch def
+	    % the "scrolling" effect
+	    0 MovedHeight neg copyarea
+
+	    % fill the rectangle where items will be repainted
+	    ChoiceInset				% x
+	    Height  RowGap sub
+	    MovedHeight sub			% x y
+	    CopiedWidth				% x y w
+	    MovedHeight				% x y w h
+	    4 2 roll 1 .5 xysub 4 2 roll 1 0 xyadd
+	    rectpath BackgroundColor setcolor fill
+
+	    % return parameters for /PaintItems
+	    Top OccupiedRows CopiedItems sub
+	end
+    } def
+
+
+    IncludeDemos? {
+	/demo { % - => window instance
+	   growabledict begin
+	       % instantiate a scrolling list
+	       /list framebuffer /new ClassScrollList send def
+	       /BeginLocale list send
+
+	       % create and assign the itemlist -- all the class names
+	       [
+		   countdictstack array dictstack {
+		       {
+			   isclass? {
+			       40 string cvs
+			   }{
+			       pop
+			   } ifelse
+		       } forall
+		   } forall
+	       ] {gt} quicksort
+
+	       /setitemlist list send
+
+	       (GillSans) findfont 20 scalefont /settextfont list send
+	       /minsize list send pop
+	       5 /heightfromrows list send 2 array astore cvx
+	       /preferredsize exch /promote list send
+
+	       % instantiate a vertical scrollbar
+	       /scrollbar framebuffer /new ClassVScrollbar send def
+
+	       % ensure that the scrolling list can move the scrollbar
+	       scrollbar /setscrollbar list send
+
+	       % instantiate a window and insert the list
+	       /win list framebuffer /new ClassBaseWindow send def
+	       /West scrollbar /addclient win send
+	       0 0 0 5 /setgaps win send
+
+	       win /settarget list send
+	       /Report /setnotifier list send
+	       /Report { % [index bool] list => -
+		   /ClickCount exch send 1 gt {(Multiclick )} {()} ifelse
+		   exch aload pop 3 array astore (% [% %]) exch sprintf
+		   () exch /setfooter self send
+	       } /installmethod win send
+
+	       (Items are the classes in systemdict!) /tnt dgettext
+	       () /setfooter win send
+
+	       ClassName (% Demo) /tnt dgettext sprintf
+	       dup /setlabel win send
+	       dup /seticonlabel win send
+	       /new ClassEventMgr send
+	       dup /ProcessName 4 -1 roll put
+	       /place win send
+	       /activate win send
+	       /map win send
+	       /EndLocale list send
+
+	       win list
+	   end
+	} def
+    } if
+
+classend def
+
+ClassScrollList /addclient DefaultsService send

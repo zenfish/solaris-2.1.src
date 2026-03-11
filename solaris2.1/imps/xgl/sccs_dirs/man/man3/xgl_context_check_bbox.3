@@ -1,0 +1,187 @@
+.\" @(#)xgl_context_check_bbox.3 1.10 92/10/22 SMI;
+.so man3/xgl.macs
+.TH xgl_context_check_bbox 3 "7 December 1992" "XGL Release 3.0" "XGL Graphics Library"
+.SH NAME
+xgl_context_check_bbox \- calculates the geometry status of a bounding box
+.SH SYNOPSIS
+.nr F1 \w'Xgl_primitive_type     'u
+.nr F2 \w'geom_status );     'u
+.ta .25i +\n(F1u +\n(F2u
+.B "#include\ <xgl/xgl.h>"
+.LP
+.nf
+.IP \fBvoid\fP 5
+.B xgl_context_check_bbox (
+.B	Xgl_ctx	ctx,
+.B	Xgl_primitive_type	prim_type,
+.B	Xgl_bbox	*bbox,
+.B	Xgl_geom_status	*geom_status );
+.fi
+.SH DESCRIPTION
+.IX xgl_context_check_bbox
+.IX Operator xgl_context_check_bbox
+.LP
+.SS Purpose
+.LP
+This operator calculates the geometry status of the bounding box \fIbbox\fP,
+using the transformations in the Context \fIctx\fP.  A geometry status can
+be used by \s-1XGL\s0 to optimize the clipping operations when rendering
+primitives.
+.LP
+.SS Parameters
+.IP \fIctx\fP
+The \s-1XGL\s0 Context containing the graphics state used when
+processing xgl_\%context_\%check_\%bbox.
+.IP \fIprim_type\fP
+The bounding box primitive type.
+.IP \fIbbox\fP
+A pointer to a bounding box which can be one of the following
+structures (see
+.BR xgl_\%struct (3)
+for a complete description of the possible data structures).
+.sp .5
+.RS 15
+.nf
+Xgl_bbox_i2d
+Xgl_bbox_f2d
+Xgl_bbox_d2d
+Xgl_bbox_f3d
+Xgl_bbox_d3d
+.fi
+.RE
+.IP \fIgeom_status\fP
+A pointer to \fIXgl_geom_status\fP in which the calculated geometry
+status is stored.  The calculated geometry status is a
+combination of the following flags:
+.RS 7.35
+.IP \s-2XGL_GEOM_STATUS_VIEW_ACCEPT\s0
+This flag is set if the bounding box is completely inside
+the view clip planes - that is, not clipped.
+.IP \s-2XGL_GEOM_STATUS_VIEW_REJECT\s0
+This flag is set if the bounding box is completely outside
+the view clip planes - that is, totally clipped.
+.IP \s-2XGL_GEOM_STATUS_VIEW_SMALL\s0
+This flag is set if the bounding box is completely inside
+the view clip planes, and the area occupied by the bounding
+box after transformation to device coordinates is less than
+or equal to the context threshold value for the primitive
+type prim_type.
+The \s-2XGL_\%GEOM_\%STATUS_\%VIEW_\%ACCEPT\s0 flag is set when
+this flag is set.  See
+.BR \s-2XGL_\%CTX_\%THRESHOLD (3)\s0
+for more information about the usage of the context threshold values.
+.bp
+.IP \s-2XGL_GEOM_STATUS_MODEL_ACCEPT\s0
+This flag is set if model clip planes exist and the bounding
+box is completely inside the model clip planes - that is,
+not clipped.  If no model clip planes exist, this flag is
+always set.
+.IP \s-2XGL_GEOM_STATUS_MODEL_REJECT\s0
+This flag is set if model clip planes exist and the bounding
+box is completely outside the model clip planes - that is, totally
+clipped.
+.RE
+.IP
+If none of the above flags are set (e.g. the geometry status
+is zero), the bounding box will be partially clipped
+by the view clip planes and the model clip planes.
+.LP
+Most \s-1XGL\s0 drawing primitives accept bounding box information.  For these
+primitives, the application can either pass the bounding box or its
+geometry status to \s-1XGL\s0.  If the application wants to pass the geometry
+status to \s-1XGL\s0, it can first call xgl_\%context_\%check_\%bbox
+to find out the geometry status of the bounding box and then pass the status to
+\s-1XGL\s0 using the \fIXgl_\%bbox_\%status\fP structure.  The following is an
+example of how to use xgl_\%context_\%check_\%bbox
+to calculate the geometry
+status of a bounding box and pass the status to an \s-1XGL\s0 primitive:
+.LP
+.RS
+.ft L
+.ps 8
+.nf
+.ta +0.5i +1.0i
+{
+Xgl_ctx		ctx;
+Xgl_primitive_type	prim_type;
+Xgl_bbox_f2d	bbox_f2d;
+Xgl_bbox_status	bbox_status;
+Xgl_geom_status	geom_status;
+Xgl_pt_list	pl; 
+.fi
+.sp .5
+prim_type = \s-1XGL_PRIM_MULTIMARKER\s0;
+.sp .5
+/* set up the bounding box for the 2d markers */
+.br
+bbox_f2d.bbox_type = XGL_BBOX_F2D;
+.br
+bbox_f2d.box.f2d.xmin = bbox_f2d.box.f2d.ymin = 100.0;
+.br
+bbox_f2d.box.f2d.xmax = bbox_f2d.box.f2d.ymax = 200.0;
+.sp .5
+xgl_context_check_bbox(ctx, prim_type, (Xgl_bbox *)(&bbox_f2d), &geom_status);
+.sp .5
+/* set up the Xgl_bbox_status structure */
+.br
+bbox_status.bbox_type = XGL_BBOX_STATUS;
+.br
+bbox_status.box.status = geom_status;
+.sp .5
+pl.bbox = (Xgl_bbox *)(&bbox_status);
+.br
+xgl_multimarker(ctx, &pl);
+.br
+}
+.ft
+.ps
+.RE
+.LP
+The geometry status calculated by xgl_\%context_\%check_\%bbox
+only applies
+to \s-1XGL\s0 non-gcache primitives such as
+.BR xgl_\%multimarker (3) .
+For \s-1XGL\s0
+gcache operators, such as
+.BR xgl_\%gcache_\%multimarker (3) ,
+applications should use one of the following bounding box structures,
+instead of \fIXgl_bbox_status\fP, to pass bounding box information to
+\s-1XGL\s0:
+.bp
+.RS
+.nf
+Xgl_bbox_i2d
+Xgl_bbox_f2d
+Xgl_bbox_d2d
+Xgl_bbox_f3d
+Xgl_bbox_d3d
+.fi
+.RE
+.LP
+For polygonal primitives, if the application knows that the primitives
+contained in the bounding box are all front facing (or back facing),
+it can give this hint to \s-1XGL\s0 by logically OR'ing the flag
+\s-2XGL_GEOM_STATUS_FACING_FRONT\s0 (or \s-2XGL_GEOM_STATUS_FACING_BACK\s0)
+with the
+geometry status calculated by xgl_\%context_\%check_\%bbox,
+before the application passes the geometry status to \s-1XGL\s0
+non-gcache drawing operators using the Xgl_bbox_status structure.
+.LP
+It is the application's responsibility to ensure that all geometry
+statuses it passes to \s-1XGL\s0 operators are correct.  Thus, if any of
+the \s-1XGL\s0 context attributes affecting the \s-1MC\s0 to \s-1DC\s0
+transformation and clipping (or affecting the front/back facing status)
+is modified, the geometry status needs to be re-calculated.
+.LP
+If the application does not want to take advantage of the optimization
+provided by the geometry status feature, it can always set the
+geometry status to zero.
+.SH "RETURN VALUE"
+.LP
+Nothing is returned.
+.SH "SEE ALSO"
+.LP
+.nf
+.BR xgl_\%struct (3)
+.BR \s-2XGL_\%CTX_\%THRESHOLD (3)\s0
+.fi

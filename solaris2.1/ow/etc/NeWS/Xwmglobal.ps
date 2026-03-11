@@ -1,0 +1,800 @@
+% Copyright (c) 1989, Sun Microsystems, Inc.  RESTRICTED RIGHTS LEGEND:
+% Use, duplication, or disclosure by the Government is subject to
+% restrictions as set forth in subparagraph (c)(1)(ii) of the Rights in
+% Technical Data and Computer Software clause at DFARS 52.227-7013 and
+% in similar clauses in the FAR and NASA FAR Supplement.
+%	@(#)Xwmglobal.ps 23.3 92/05/06
+%
+%	Copyright (C) 1988 Sun Microsystems, Inc.
+%
+%	Global classes for NDE-based X11 window manager
+
+% ====================== ClassXPropertyUtilities ===========================
+
+% ClassXPropertyUtilities is a library class for extracting fields from
+% the WM_HINTS and WM_NORMAL_HINTS window manager properties.
+
+/ClassXPropertyUtilities Object [] classbegin
+
+    % property flags and field names
+    %
+    /WMNormalHintsKeys dictbegin
+	/flags			0  def
+	/x		    	1  def
+	/y		    	2  def
+	/width			3  def
+	/height			4  def
+	/min_width	    	5  def
+	/min_height	    	6  def
+	/max_width	    	7  def
+	/max_height	    	8  def
+	/width_inc	    	9  def
+	/height_inc	    	10 def
+	/min_aspect_x   	11 def
+	/min_aspect_y   	12 def
+	/max_aspect_x   	13 def
+	/max_aspect_y   	14 def
+	/base_width	    	15 def
+	/base_height    	16 def
+    dictend def
+
+    /WMNormalHintsFlags dictbegin
+	/USPosition		1 0 bitshift def
+	/USSize			1 1 bitshift def
+	/PPosition		1 2 bitshift def
+	/PSize			1 3 bitshift def
+	/PMinSize		1 4 bitshift def
+	/PMaxSize		1 5 bitshift def
+	/PResizeInc		1 6 bitshift def
+	/PAspect		1 7 bitshift def
+
+	/min_aspect_x		1 7 bitshift def
+	/min_aspect_y		1 7 bitshift def
+	/PAspect		1 7 bitshift def
+	/PAspect		1 7 bitshift def
+	/base_width		1 8 bitshift def  % PBaseSize
+	/base_height		1 8 bitshift def  % PBaseSize
+    dictend def
+
+    /WMHintsKeys dictbegin
+	/flags			0 def
+	/input			1 def
+	/initial_state		2 def
+	/icon_pixmap		3 def
+	/icon_window		4 def
+	/icon_x			5 def
+	/icon_y			6 def
+	/icon_mask		7 def
+	/window_group		8 def
+	/messages		9 def
+    dictend def
+
+    /WMHintsFlags dictbegin
+	/input			1 0 bitshift def
+	/initial_state		1 1 bitshift def
+	/icon_pixmap		1 2 bitshift def
+	/icon_window		1 3 bitshift def
+	/icon_x			1 4 bitshift def	% IconPositionHint
+	/icon_y			1 4 bitshift def	% IconPositionHint
+	/icon_mask		1 5 bitshift def
+	/window_group		1 6 bitshift def
+	/messages		1 7 bitshift def
+    dictend def
+
+    % Extracts the named field from a WM_NORMAL_HINTS property value.
+    % Returns the field and true if the field is present, otherwise false.
+    %
+    /getwmnormalhint { % key string => value true
+		       %            => false
+	dup WMNormalHintsKeys /flags get getcard32	% key data flags
+	2 index WMNormalHintsFlags exch get and 0 ne	% key data flagset?
+	{						% key data
+	    exch WMNormalHintsKeys exch get		% data index
+	    { getcard32 } stopped
+	    {
+		pop pop false
+	    } {
+		true 
+	    } ifelse
+	} {
+	    pop pop false
+	} ifelse
+    } def
+
+    % Extracts the named field from a WM_HINTS property value.
+    % Returns the field and true if the field is present, otherwise false.
+    %
+    /getwmhint { % key string => value true
+		 %            => false
+	dup WMHintsKeys /flags get getcard32		% key data flags
+	2 index WMHintsFlags exch get and 0 ne		% key data flagset?
+	{						% key data
+	    exch WMHintsKeys exch get			% data index
+	    { getcard32 } stopped
+	    {
+		pop pop false
+	    } {
+		true 
+	    } ifelse
+	} {
+	    pop pop false
+	} ifelse
+    } def
+
+    /wmhintsflag { % flagname => flagmask
+	WMHintsFlags exch get
+    } def
+
+    /wmnormalhintsflag { % flagname => flagmask
+	WMNormalHintsFlags exch get
+    } def
+
+classend def
+
+
+% ======================== ClassXWindowManager =============================
+
+% This is the global window manager class.  It maintains a global database
+% of X client windows.  It creates them as necessary, forwards MapRequest
+% events to them, and handles ConfigureRequest events on unmapped X windows.
+
+/ClassXWindowManager CanvasEventMgr [
+
+    /RootWindow
+    /RootHeight
+    /RootWidth
+    /ClientWindows
+    /WindowGroups
+    /ManagerInterests
+    /ResourceDB
+
+] classbegin
+
+    % Class variables.
+    %
+    /Managers 5 dict def		% dict of global managers
+    /QueueTimeout 1 def			% time for blockinputqueue
+    /Debugging? false def
+
+% Creation and destruction.
+
+    % Create a new window manager for this canvas.  This window manager will
+    % manage X windows created on only this canvas.  The canvas passed
+    % in is typically a root canvas, but it doesn't have to be.  Returns
+    % the instance and true if the manager was created successfully,
+    % otherwise false.  A new window manager will not be created if
+    % one is already running on this canvas.
+    %
+    % REMIND: must check to see if any other process has selected for
+    % SubstructureRedirect on the root window.
+    %
+    /new { % canvas => instance true
+	   %        => false
+	Managers 1 index known {
+	    pop false
+	} {				% canvas
+	    /new super send		% instance
+	    true
+	} ifelse
+    } def
+
+    % Initialize a new window manager.
+    %
+    /newinit { % canvas => -
+	/RootWindow exch def
+	gsave
+	    RootWindow setcanvas
+	    initclip clippath pathbbox points2rect
+	    /RootHeight exch def
+	    /RootWidth exch def
+	    pop pop
+	grestore
+	/ClientWindows growabledict def
+	/WindowGroups growabledict def
+	/ResourceDB /new XResource send def
+	Managers RootWindow self put
+
+	% Set up focus code.
+	%
+	RootWindow addfocusclient
+
+	% Put a mask into the root's NeWS event mask.  This is so that the X
+	% interpreter will think an X client is interested in these events,
+	% so XSendEvent requests will actually send the event instead of
+	% short-circuiting it.
+	%
+	% From X.h:
+	%   #define SubstructureNotifyMask	(1L<<19)
+	%   #define SubstructureRedirectMask	(1L<<20)
+	%
+	% (SubstructureNotifyMask|SubstructureRedirectMask) == 0x00180000
+	%
+	RootWindow /Eventmask 16#00180000 put
+
+	CreateManagerInterests
+	RootWindow ManagerInterests /newinit super send
+	newprocessgroup
+	/getprocess self send
+	dup /ProcessName (X Window Manager) put
+	dup /Stdout console put
+	dup /Stderr console put
+	RootWindow /SubstructureRedirect 3 -1 roll put
+        % Does this really belong here?
+        %
+	% /ptr /ptr_m RootWindow setstandardcursor
+	% /makerobust self send
+
+	% Build a list of X windows that are children of the root window.
+	%
+	mark RootWindow /TopChild get
+	{						% canvas
+	    dup null eq { pop exit } if
+	    dup /Mapped get				% cv bool
+	    1 index /XID get 0 ne and			% cv bool
+	    1 index /OverrideRedirect get not and	% cv bool
+	    { dup } if					% cv || cv cv
+	    /CanvasBelow get				% cv || cv sib
+	} loop ] arrayreverse				% cvarray
+
+	% For each window in this list, turn it into an instance
+	% and decorate it.  REMIND: this is currently done by unmapping,
+	% the mapping it.  This should be done in a better way.
+	% NOTE: /maprequest supposedly takes an "event" argument, but
+	% it ignores it.  Armed with this knowledge, we simply pass a null.
+	%
+	{						% cv
+	    self exch /new XClientWindow send		% instance
+	    /unmap 1 index send				% instance
+	    null /maprequest 3 -1 roll send		% -
+	} forall
+    } def
+	
+    % Destroy a window manager by killing its event manager, and
+    % disengaging it from all of its active client windows.
+    %
+    /destroy { % - => -
+	Managers RootWindow known {
+	    [ ClientWindows { pop } forall ] {
+		/disengage exch send
+	    } forall
+	    /XKillClient ResourceDB send
+	    /ResourceDB null def
+	    RootWindow /SubstructureRedirect null put
+	    Managers RootWindow undef
+
+	    % REMIND: need to make sure this focus stuff is really the
+	    % right thing to do.
+	    %
+	    /ReDistribute setinputfocus
+	    RootWindow removefocusclient
+	    RootWindow /Eventmask undef
+
+	    % NOTE: we can't do "/destroy super send", because we're very
+	    % probably a robust event manager.  So, we have to kill the
+	    % manager by telling it to kill itself.
+	    %
+	    /removeallclients self send
+	    { quit } /callmanager self send
+	} if
+    } def
+
+% Public methods.
+
+    % Return the window manager for this canvas.  Returns the manager and
+    % true, if there is one, otherwise false.
+    %
+    /getwm { % canvas => wmgr true
+	     %	      => false
+	Managers 1 index known {
+	    Managers exch get true
+	} {
+	    pop false
+	} ifelse
+    } def
+
+    % Return the root canvas of this window manager.
+    %
+    /root { % - => root
+	RootWindow
+    } def
+
+    % Create a new resource id for this canvas and add it to the
+    % resource database.
+    %
+    /addresource { % cv => -
+	/XNextResourceID ResourceDB send	% cv id
+	2 copy /XID exch put			% cv id
+	/Xrc_core /Xrt_window null		% cv id class type func
+	5 -1 roll				% id class type func dec
+	3 array astore				% id class [...]
+	/XAddResource ResourceDB send		% bool
+	not {
+	    console (failed to add decorator to X resource database!\n)
+	    fprintf % REMIND
+	} if
+    } def
+
+    % Remove this canvas from the resource database.
+    %
+    /removeresource { % cv => -
+	/XID get			% xid
+	/XFreeResource ResourceDB send	% -
+    } def
+
+    % Add an X window as a client of this window manager.
+    % Get a new XID for the decorator window and install it into the
+    % resource database.
+    %
+    /addwindow { % xcanvas decorator => -
+	ClientWindows				% xc dec CW
+	3 -1 roll				% dec CW xc
+	2 index					% dec CW xc dec
+	put					% dec
+	/addresource self send			% -
+    } def
+
+    % Remove an X client window from this window manager.
+    %
+    /removewindow { % client => -
+	ClientWindows 1 index known {		% xclient
+	    ClientWindows 1 index get		% xclient decor
+	    dup /removeresource self send	% xclient decor
+	    /XID 0 put				% xclient
+	    ClientWindows exch undef
+	} if
+    } def
+
+    % Get the decorator frame for the given client window.
+    %
+    /getframe { % client => frame true
+		%	 => client false
+	ClientWindows 1 index known {
+	    ClientWindows exch get true
+	} {
+	    false
+	} ifelse
+    } def
+
+    % Test if this canvas is a client of this window manager.
+    %
+    /clientknown? { % client => bool
+	ClientWindows exch known
+    } def
+
+    % Send a message to the client of this decorator frame.
+    %
+    /sendtoclient { % ... args method frame => ...
+	/client exch send
+	send
+    } def
+
+    /debug { % bool => -
+	/Debugging? exch store
+    } def
+
+    /debugging? { % - => bool
+	Debugging?
+    } def
+
+% Event Handler methods.
+
+    % Handle receipt of a MapRequest event.
+    %
+    /handlemaprequest { % ev => -
+	CanvasFromEvent dup null ne {		% ev cv
+	    Debugging? {
+	      /Mapped true put pop
+	    } {
+	      dup /clientknown? self send not {	% ev cv
+		dup isinstance? {
+		    /cleanoutinstance /understands? 2 index send {
+			/cleanoutinstance 1 index send
+		    } if
+		} if				% ev cv
+		self exch /new			% ev wm cv /new
+		XClientWindow send soften	% ev xclient
+	      } if				% ev xclient
+	      /maprequest exch send		% -
+	    } ifelse
+	} {
+	    % It seems to have disappeared from the resource
+	    % database, so ignore the request.
+	    pop pop
+	} ifelse
+    } def
+
+    % Handle receipt of a ConfigureRequest event.
+    %
+    /handlecfgrequest { % ev => -
+	CanvasFromEvent dup null ne {		% ev cv
+	    dup isinstance? not {		% ev cv
+		/new ClassXWindow send		% ev cv
+	    } if				% ev cv
+	    /configurerequest exch send
+	} {
+	    % It seems to have disappeared from the resource
+	    % database, so ignore the request.
+	    pop pop
+	} ifelse
+    } def
+
+    % Handle receipt of synthetic events.  The Action
+    % key contains the actual event data.  We must
+    % decode the X event format.  The first byte of the event is the event
+    % code, usually with the 0x80 bit turned on.
+    %
+    /recvsynthevent { % event => -
+	/Action get				% estr
+	dup 0 get 16#7F and			% estr ecode
+	{
+	    33 {				% ClientMessage
+		dup 1 getcard32
+		/synthclientmessage exch true	% estr msg xid true
+	    }
+	    18 {				% UnmapNotify
+		dup 2 getcard32
+		/synthunmapnotify exch true	% estr msg xid true
+	    }
+	    /Default {
+		pop false
+	    }
+	} case		    % estr msg xid true || false
+	{						% estr msg xid
+	    /XLookupID XResource send dup null ne {	% estr msg cv
+		dup isinstance? {
+		    /classname 1 index send /XClientWindow eq {
+			% estr msg cv
+			send
+		    } {
+			pop pop pop
+		    } ifelse
+		} {
+		    pop pop pop
+		} ifelse
+	    } {
+		pop pop pop
+	    } ifelse
+	} if
+    } def
+
+% Private methods.
+
+    % Create interests in MapReqest, ConfigureRequest, et. al.
+    % on this window manager's root window.
+    %
+    /CreateManagerInterests {
+	/ManagerInterests [
+
+	    /MapRequest					% name
+	    { /handlemaprequest } self soften buildsend	% handler
+	    null					% action
+	    RootWindow					% canvas
+	    eventmgrinterest
+
+	    /ConfigureRequest				% name
+	    { /handlecfgrequest } self soften buildsend	% handler
+	    null					% action
+	    RootWindow					% canvas
+	    eventmgrinterest
+
+	    /ClientMessage				% name
+	    { /recvsynthevent } self soften buildsend	% handler
+	    null					% action
+	    RootWindow					% canvas
+	    eventmgrinterest
+
+	    PointButton					% name
+	    { pop /PrimarySelection clearselection }	% handler
+	    /DownTransition				% action
+	    RootWindow					% canvas
+	    eventmgrinterest
+
+	    /DoItEvent					% name
+	    { /ClientData get cvx exec }		% handler
+	    /WMglobal					% action
+	    null					% canvas
+	    eventmgrinterest
+
+	] def
+    } def
+
+    % Get the canvas out of the event, depending upon the type of event.
+    % Make sure the canvas reference is soft, so that we can get /Obsolete
+    % events on it.
+    %	    CreateNotify	Action = canvas
+    %	    MapRequest		Action = canvas ID
+    %	    ConfigureRequest    Action = dict[/Window = canvas ID]
+    %	    ReparentNotify	Action = canvas
+    %
+    /CanvasFromEvent { % ev => ev cv
+	dup /Name get				    % ev name
+	{
+	    /CreateNotify
+	    /ReparentNotify
+		{ dup /Action get }
+	    /MapRequest
+		{ dup /Action get /XLookupID XResource send }
+	    /ConfigureRequest
+		{ dup /Action get /Window get /XLookupID XResource send }
+	} case					    % ev cv
+	soften					    % ev cv
+    } def
+
+classend def
+
+% ========================== XDecoratorFrame ===============================
+%
+% This class is a subclass of the default implementation of ClassFrame.
+% Its purpose is to handle negotiation between the frame and its client,
+% an X client window.  For example, /reshape is overridden to supply
+% a ConfigureNotify event at the right time.
+%
+% This class has a different notion of client than that of the frame.
+% In a frame, the client is always a child of the frame.  In this class,
+% the X client may not always be a child.  For example, when the window
+% is unmapped, the X client window is removed from the frame.  However,
+% the association between the frame and X window still exists.  This
+% relationship is maintained in the XClient instance variable.  The frame's
+% client is either null or is equal to XClient.
+
+/DefaultClassFrame	    /defaultclass ClassFrame	    send def
+/DefaultClassBaseFrame	    /defaultclass ClassBaseFrame    send def
+/DefaultClassCommandFrame   /defaultclass ClassCommandFrame send def
+/DefaultClassHelpFrame	    /defaultclass ClassHelpFrame    send def
+/DefaultClassNoticeFrame    /defaultclass ClassNoticeFrame  send def
+/DefaultClassIconFrame	    /defaultclass ClassIconFrame    send def
+
+/XFrameMixin [] dictbegin
+
+    /XClient null def
+    /WindowManager null def
+
+dictend classbegin
+
+    % Class Variables.
+    %
+    /BlanketCanvas null def
+
+    % Initialize, then install the window manager.
+    %
+    /newinit { % wmgr client [...avlist...] root => -
+	Canvas /Retained false put
+	/newinit super send				% wmgr
+	/WindowManager exch def
+    } def
+
+    /handlecfgrequest { % event => -
+	XClient null ne {
+	    /configurerequest XClient send
+	} {
+	    pop
+	} ifelse
+    } def
+
+    /MakeInterests { % - => interests
+	/MakeInterests super send
+
+	/ConfigureRequest				% name
+	{ /handlecfgrequest } self soften buildsend	% handler
+	null						% action
+	/canvas self send				% canvas
+	eventmgrinterest
+    } def
+
+    % Install canvas as the XClient for this frame.
+    %
+    /setxclient { % canvas => -
+	/XClient exch def
+    } def
+
+    % Return this frame's X client, if any.
+    /xclient {
+	XClient
+    } def
+
+    % Destroy the XClient, and also remove the association
+    % between this frame and the XClient.
+    %
+    /DestroyXClient { % - => -
+	XClient null ne {
+	    /destroy XClient send
+	    /XClient null def
+	} if
+    } def
+
+    % Destroy this frame, after first having destroyed the XClient.
+    %
+    /destroy { % - => -
+	DestroyXClient 
+	/WindowManager null def
+	/destroy super send
+    } def
+
+    % Send a ConfigureNotify event to let the X client know that it's
+    % about to be reshaped.
+    %
+    /reshape { % x y w h => -
+	4 copy /unfitclient self send	    % x y w h x' y' w' h'
+	/sendconfigurenotify XClient send   % x y w h
+	/reshape super send
+    } def
+
+    % Given the client's lower left outer corner, calculate a lower left
+    % corner such that the decorator's upper left corner coincides
+    % with the client's.
+    %
+    /corneroffset {			% x y
+	BorderHeights sub		% x' y'
+    } def
+
+    % Do the inverse of corneroffset.
+    %
+    /cornerunoffset {			% x y
+	BorderHeights add		% x' y'
+    } def
+
+    % Tell the client that focus should be transferred to it.
+    %
+    /TransferFocus {
+	/transferfocus XClient send
+    } def
+
+    % Override freeze here -- the exclusive-event method doesn't
+    % work, because it tends to swallow things like X events and
+    % replies that it shouldn't.  Instead, use a blanket canvas
+    % that consumes all user events.  REMIND: uses hourglass
+    % cursor instead of stopwatch.
+    %
+    /freeze { % bool => -
+	dup /BlanketCanvas promoted? ne {
+	    {
+		/BlanketCanvas Canvas /new ClassCanvas send promote
+		gsave
+		    Canvas setcanvas
+		    BlanketCanvas /Transparent true put
+		    0 0 Width Height rectpath BlanketCanvas reshapecanvas
+		    /totop BlanketCanvas send
+		    BlanketCanvas /EventsConsumed /AllEvents put
+		    /hourg /hourg_m /setcursor BlanketCanvas send
+		    BlanketCanvas /Mapped true put
+		grestore
+	    } {
+		/BlanketCanvas unpromote
+	    } ifelse
+	} {
+	    pop
+	} ifelse
+    } def
+
+    % override
+    % Send /dismissall to the client instead of dismissing SubFrames.
+    %
+    /DismissAllNotify { % ins => -
+	pop
+	XClient null ne {
+	    /dismissall XClient send
+	} if
+    } def
+
+    % override
+    % Update the pin state even if it's being pulled out.
+    %
+    /PinNotify { % object => -
+	/NotifyPin /setnotifyreason self send
+	/callnotify self send
+	/value 1 index send {
+	    pop
+	}{
+	    /DismissNotify self send
+	} ifelse
+    } def
+
+classend def
+
+/XBaseFrame [XFrameMixin DefaultClassBaseFrame] [] classbegin
+
+    /frametype /BaseFrame def
+    /IconFrameClass { XIconFrame } def
+
+    % Handle the Quit menu item.
+    %
+    /destroyfromuser { % - => -
+	XClient null ne {
+	    /destroyfromuser XClient send
+	} if
+    } def
+
+    % Forward /commandstring requests to the client.
+    %
+    /commandstring { % - => string true || false
+	XClient null ne {
+	    /commandstring XClient send
+	} {
+	    false
+	} ifelse
+    } def
+
+classend def
+
+/XCommandFrame [XFrameMixin DefaultClassCommandFrame] [] classbegin
+
+    /frametype /CommandFrame def
+
+    /open { % bool => -
+	{
+	    true /open super send
+	} {
+	    /deletewindow XClient send not {
+		false /open super send
+	    } if
+	} ifelse
+    } def
+
+classend def
+
+/XHelpFrame [XFrameMixin DefaultClassHelpFrame] [] classbegin
+
+    /frametype /HelpFrame def
+
+    % duplicated from XCommandFrame
+    /open { % bool => -
+	{
+	    true /open super send
+	} {
+	    /deletewindow XClient send not {
+		false /open super send
+	    } if
+	} ifelse
+    } def
+
+classend def
+
+/XNoticeFrame [XFrameMixin DefaultClassNoticeFrame] [] classbegin
+
+    /frametype /NoticeFrame def
+
+classend def
+
+/XIconFrame [DefaultClassIconFrame] dictbegin
+    /LabelLayoutHack? true def
+dictend classbegin
+
+    /frametype /IconFrame def
+    /Label false def
+
+    /commandstring { % - => string true || false
+	/commandstring /sendsuperframe self send
+    } def
+
+    % If LabelLayoutHack? is set, lay the icon label underneath the icon
+    % image instead of overlapping it.
+    %
+    /BorderBottom { % - => int
+	BorderEdge
+	LabelLayoutHack? {
+	    /Label /getbyname self send {
+		/minsize exch send exch pop add
+	    } if
+	} if
+    } def
+
+classend def
+
+% ============================= Utilities ==================================
+
+% REMIND
+%
+% These utilities are merely convenience routines for use from psh.
+% They are not intended to be part of the standard interface.
+
+/getwm {
+    framebuffer /getwm ClassXWindowManager send pop
+} def
+
+/getclients {
+    framebuffer /getwm ClassXWindowManager send {
+	/ClientWindows exch send
+    } {
+	nulldict
+    } ifelse
+} def

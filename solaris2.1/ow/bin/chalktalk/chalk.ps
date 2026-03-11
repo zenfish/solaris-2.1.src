@@ -1,0 +1,864 @@
+
+% #ident "@(#)chalk.ps	1.12 91/07/26 SMI"
+%
+% This file is a product of Sun Microsystems, Inc. and is provided for
+% unrestricted use provided that this legend is included on all tape
+% media and as a part of the software program in whole or part.  Users
+% may copy or modify this file without charge, but are not authorized to
+% license or distribute it to anyone else except as part of a product
+% or program developed by the user.
+%
+% THIS FILE IS PROVIDED AS IS WITH NO WARRANTIES OF ANY KIND INCLUDING THE
+% WARRANTIES OF DESIGN, MERCHANTIBILITY AND FITNESS FOR A PARTICULAR
+% PURPOSE, OR ARISING FROM A COURSE OF DEALING, USAGE OR TRADE PRACTICE.
+%
+% This file is provided with no support and without any obligation on the
+% part of Sun Microsystems, Inc. to assist in its use, correction,
+% modification or enhancement.
+%
+% SUN MICROSYSTEMS, INC. SHALL HAVE NO LIABILITY WITH RESPECT TO THE
+% INFRINGEMENT OF COPYRIGHTS, TRADE SECRETS OR ANY PATENTS BY THIS FILE
+% OR ANY PART THEREOF.
+%
+% In no event will Sun Microsystems, Inc. be liable for any lost revenue
+% or profits or other special, indirect and consequential damages, even
+% if Sun has been advised of the possibility of such damages.
+%
+% Sun Microsystems, Inc.
+% 2550 Garcia Avenue
+% Mountain View, California  94043
+%
+%
+% @(#)Chalk Talk 1.1 91/07/26
+% written by Karl Jacob
+%
+% Copyright (c) 1991 by Sun Microsystems, Inc.
+%
+%
+%	This file contains the cps stuff that gets sent across the wire
+%	when the corresponding PS call is made
+%
+
+%
+% If it is OpenWindows v3 use packages
+%
+
+version cvr 3.0 ge {
+/NeWS 3 0 findpackage beginpackage
+/TNTCore 3 0 findpackage beginpackage
+/TNT 3 0 findpackage beginpackage
+} if
+
+/username exch def
+
+/ClassChalkCanvas [ ClassCanvas ] []
+classbegin
+    /startX 0 def
+    /startY 0 def
+    /textX  0 def
+    /textY  0 def
+    /stextX  0 def
+    /OverlayCanvas null def
+    /OverlayRefs 0 def
+    /ChalkModes null def
+    /Text [] def
+    /ChalkFont /Times-Roman findfont 18 scalefont def
+    
+   
+    /Trackable? true def
+    /Keyable? true def
+    /Menuable? true def
+
+%   Modes
+%   0 Draw
+%   1 Line
+%   2 Rectangle
+%   3 Circle
+%   4 Erase
+%   5 Text
+%   This is a reference to the drawing modes that the user
+%   can set.  Rather than duplicating the data structure
+%   I just use the one already in place in the ClassSettings
+%   code.  When I want to know the current drawing mode
+%   I can just send /value to ChalkModes
+%
+
+    /SetChalkModes { % ClassSettings object => -
+	/ChalkModes exch promote
+    } def
+
+%
+% Keyboard input we don't really care where the key is typed since we are
+% using point to click to start typing    
+%
+
+    /KeyStart { % ev => names true
+	pop
+	/Default true
+    } def
+
+%
+%   When a key event occurs in a Chalk Window the window
+%   sends a tag down the wire to the client side.  The
+%   client side then calls this method on all the other windows
+%
+
+    /FakeStandardKey { % letter x y
+	FG setcolor
+	self setcanvas
+	ChalkFont setfont
+	moveto cvis show
+    } def	
+
+%   
+%   This method is different enough from Standard key that
+%   I put it into its own method
+%
+
+    /FakeDeleteKey { % x y w h
+	self setcanvas
+	BG0 setcolor
+	TextFont setfont
+	rectpath fill
+    } def	
+
+%
+%   This method modifies the return value of stringbbox so that
+%   if it gets a space it returns a reasonable sized space rather
+%   than what gettbbox returns
+%
+
+    /chbbox % string => x y width height or the size of a space
+    { dup
+	( ) eq {
+	 pop   0 0 6 6 
+	} {
+	    false getbbox
+	} ifelse
+    } def
+
+%
+%   This method gets called whenever a key is pressed.  
+%   It operates differently than the Track service since it returns
+%   the coordinates of the first keypress rather than that of the 
+%   current keypress.  So I have to do a little massaging to advance 
+%   the key position.  This is taken care of by textX and Y
+%
+
+    /StandardKey { % event => -
+	/value ChalkModes send aload pop    % current drawing mode
+	5 eq {	    	    	    	    % if were not in text mode
+	    FG setcolor			    % we don't care
+	    self setcanvas
+	    ChalkFont setfont
+	    dup /Coordinates get    	    % event [x y]
+	    exch    	    	    	    % [x y] event
+	    /Name get dup   	    	    % [x y] keypressed (int)
+	    { % case [x y] char char 
+
+		127 {  % delete key pressed
+		    [ Text dup   	    
+		    	    	    	    % key [ [(char) ..] [(char) ..] 
+		    	    	    	    % Text is an array that holds
+		    	    	    	    % the characters since the 
+		    	    	    	    % last return
+		    	    	    	    % Remind include Backspace
+		    length 0 ne {	         % key [ [char ...]
+			aload pop		 % key [ char char ...
+			counttomark 1 add 1 roll % key dchar [ char char ... 
+			] /Text exch promote     % key dchar
+			chbbox textX 2 index	 % x y w h tx w
+			sub 4 index sub	    	 % x y w h tx-w-x
+			/textX exch promote	 % x y w h 
+			4 2 roll textX textY xyadd % w h x y
+			    4 2 roll	    	 % x y w h
+			4 copy [ 5 1 roll ] 	 % x y w h [x y w h]
+			/DELETE self wiresend 	 % x y w h
+			rectpath    	    	 % -
+			BG0 setcolor fill
+			textX textY moveto
+			} if
+			pop pop
+		    }   
+
+		13 {	% return key press
+		    exch pop textX textY         % char x y
+		    ChalkFont fontheight cvi sub % char x y-fontheight
+		    /textY exch promote	     % char x
+		    pop
+		    /textX stextX promote
+		    /Text [] def    	     % redefine text buffer
+		    pop
+		}
+
+		 /Default {   % any other key 
+		     [ 1 index textX textY ]  % char [ char x y ]
+		     /KEY self wiresend
+		     textX textY moveto       % [ x y] char
+		     cvis dup	    	      % [x y] (char) (char)
+		     /Text Text 3 -1 roll arrayappend promote % [x y] char
+		     dup show	    	      % [x y] char
+		     chbbox pop 3 1 roll pop  % [x y] w x
+		     textX add add /textX exch promote % [x y]
+		     pop
+		 }
+	    } case
+	} {
+	    pop
+	} ifelse
+    } def
+
+%
+%   Given the x and y position and the drawing mode
+%   Draw mirroring the event that has occured within one of the windows
+%
+
+    /FakeTrackStart { % x y mode
+	self setcanvas
+	FG setcolor
+	{ %	case
+	    0 4 { moveto }
+	    1 2 3 {
+		OverlayRefs 0 eq {
+		    self createoverlay
+		    /OverlayCanvas exch promote
+		} if
+		/OverlayRefs OverlayRefs 1 add promote
+		    pop pop
+	    }
+	} case
+    } def
+    
+
+%
+%   Process a track start event from the user and send the necessary
+%   data to the client side
+%
+
+    /TrackStart{ % event => false | [/label *] true | name true
+	self setcanvas	    
+	FG setcolor	
+	/value ChalkModes send	% event [mode]
+	aload pop exch	    	% mode event
+	/Coordinates get    	% mode [x y]
+	dup 2 index arrayappend % mode [x y] [mode x y]
+	/TRACKSTART self wiresend
+	aload pop 2 copy  	    	% mode x y x y
+	/startY exch promote	% mode x y x
+	/startX exch promote	% mode x y
+	3 -1 roll   	    	% x y mode
+	{   % case
+	    0 4	{
+		moveto 
+		[/TrackMotion /TrackStop] true
+	    }
+
+	    1 2 3 {
+		pop pop
+		OverlayRefs 0 eq {
+			self createoverlay	% create an overlay to draw on
+			/OverlayCanvas exch promote
+			} if
+		/OverlayRefs OverlayRefs 1 add promote
+		[ /TrackMotion /TrackStop] true	
+	    }
+
+	    5 {
+		/textY exch promote
+		/textX exch promote
+		/stextX textX promote
+		[ /TrackStop] true
+	    }
+	/Default   {pop pop false}
+	} case
+    } def
+    
+%
+%   As with the other fake events this is called from the client side
+%   to draw the appropriate object
+%
+
+    /FakeTrackMotion { % x y sx sy mode
+	self setcanvas
+	0 setgray
+	0 setlinewidth
+	{
+	    0 { moveto lineto stroke }
+	    1 { 
+		OverlayCanvas setcanvas 
+		erasepage
+		newpath moveto lineto stroke
+	    }
+
+	    2  {
+		OverlayCanvas setcanvas 
+		erasepage
+		3 index 3 index xysub
+		newpath rectpath stroke
+	    }
+
+	    3 { 
+		OverlayCanvas setcanvas 
+		erasepage
+		3 index 3 index xysub
+		newpath ovalpath stroke
+	    }
+	    4 {
+		pop pop 5 5 xysub 10 10 rectpath
+		BG0 setcolor fill
+		FG setcolor
+	    }
+		/Default { pop pop pop pop }
+	} case
+} def
+
+%
+%   Process track motion events from the user 
+%
+
+    /TrackMotion { % event => -
+	self setcanvas
+	FG setcolor
+	/value ChalkModes send aload pop exch   % mode event
+	/Coordinates get    	    	    	% mode [x y]
+	dup 2 index arrayappend	    	    	% mode [x y] [ x y mode ]
+	startX  arrayappend startY arrayappend  % mode [x y] [ x y mode sx sy]
+	/TRACKMOTION self wiresend 		% mode [x y]
+	aload pop   	    	    	    	% mode x y 
+	2 copy	    	    	    	    	% mode x y x y
+	5 -1 roll   	    	    	    	% x y x y mode
+	0 setlinewidth
+	0 setgray
+	{
+	    0 { 
+		startX startY moveto
+		lineto stroke
+		/startY exch promote
+		/startX exch promote 
+	    }
+
+	    1 { 
+		OverlayCanvas setcanvas 
+		erasepage
+		newpath
+		moveto	    	    	    	% x y
+		startX startY lineto stroke	% x y
+		pop pop	    	    	    	% -
+	    }
+
+	    2 {
+		startX startY  4 2 roll xysub  % x y sx-x sy-y
+		OverlayCanvas setcanvas
+		erasepage
+		newpath rectpath stroke	       % -
+	    }
+
+	    3 {
+		startX startY  4 2 roll xysub
+		OverlayCanvas setcanvas
+		erasepage
+		newpath ovalpath stroke
+	    }
+	    4 {
+		5 5 xysub 10 10 rectpath    	% x y 
+		BG0 setcolor fill
+		FG setcolor
+		pop pop
+	    }
+		/Default { pop pop pop pop}
+	} case
+    } def
+
+%
+%   Same as other Fake events
+%
+
+    /FakeTrackStop { % x y sx sy mode
+	self setcanvas
+	FG setcolor
+	 {
+	    0 4 { pop pop pop pop }
+	    1 {
+		newpath moveto	    	    	    % x y
+		lineto stroke	    	    	    % -
+		OverlayCanvas setcanvas erasepage
+	    }
+
+	    2 {
+		2 copy 6 2 roll xysub	    	    % x y x-sx y-sy
+		newpath	rectpath stroke	    	    % -
+		OverlayCanvas setcanvas erasepage
+	    }
+
+	    3 {
+		2 copy 6 2 roll xysub
+		newpath	ovalpath stroke
+		OverlayCanvas setcanvas erasepage
+	    }
+
+	     /Default {pop pop pop pop}
+	} case
+	framebuffer setcanvas
+    } def
+
+
+%
+%   Process track stop events from the user and send them to the 
+%   client side
+%
+
+    /TrackStop { % event
+	self setcanvas
+	FG setcolor
+	/value ChalkModes send aload pop exch	    % mode event
+	/Coordinates get    	    	    	    % mode [x y]
+	dup 2 index arrayappend 	  	    % mode [x y] [x y mode]
+	startX arrayappend startY arrayappend	    % mode [x y] [x y m sx sy]
+	/TRACKSTOP self wiresend		    % mode [x y]
+	aload pop				    % mode x y
+	3 -1 roll {				    % x y mode
+	    0 { pop pop}
+	    1 { 
+		startX startY moveto
+		lineto stroke
+		OverlayCanvas setcanvas
+		erasepage
+		}
+
+	    2 {
+		startX startY 2 copy 6 2 roll xysub % x y x-sx y-sy
+		newpath	rectpath stroke
+		OverlayCanvas setcanvas erasepage
+		/OverlayRefs OverlayRefs 1 sub promote
+		OverlayRefs 0 eq {
+		    /OverlayCanvas unpromote
+		} if
+	    }
+
+	    3 {
+		startX startY 2 copy 6 2 roll xysub % x y x-sx y-sy
+		newpath	ovalpath stroke
+		OverlayCanvas setcanvas erasepage
+		/OverlayRefs OverlayRefs 1 sub promote
+		OverlayRefs 0 eq {
+		    /OverlayCanvas unpromote
+		} if
+	    }
+
+	    4 5 { pop pop}
+	    /Default { pop pop }
+	} case
+	/startX unpromote
+	/startY unpromote
+	self setcanvas
+	framebuffer setcanvas
+    } def
+
+    /TrackCancel {
+	EventMgr dup null ne
+	exch /State get /zombie ne and {
+	/TrackStop self send
+	} {
+	    pop
+	} ifelse
+    } def
+    
+    /minsize { % - => w h
+	400 400
+    } def
+
+% Looks a little strange, but is perfectly legit in PostScript.  I want the 
+% ChalkCanvas to be painted when it is initially mapped.  Since the canvas
+% is retained and the server repairs any damage I do not want to paint over the
+% repair that the server does.  So after it's first use I declare /Paint to be
+% a no op.  Isn't PS neat.
+
+    /Paint {
+	BG0 /FillCanvas self send
+	/Paint {} def
+    } def
+
+
+    /destroy {
+	framebuffer setcanvas
+	/destroy super send
+    } def
+
+classend def
+
+    /ClassChalkBaseWindow [ ClassBaseWindow] []
+        classbegin
+	    /QuitFromUser {
+		[] /QUIT /Center /client self send pop dup /wiresend exch send
+		null /seticonimage self send
+		/QuitFromUser super send    
+	    }def
+	classend def
+
+%
+%   Make an instance of the ClassChalkCanvas
+%
+    /can framebuffer /new ClassChalkCanvas send def
+
+%
+%	Make a menu for the canvas
+%
+
+	/canmenu
+		/Grid framebuffer /new ClassMenu send
+	 def
+
+
+    [
+	[ (Clear) { /BG0 can send can setcanvas /FillCanvas can send } ]
+	[ (Network...) {/open network send  } ]
+    ] /setitemlist canmenu send
+
+
+
+%
+% Make a PopUp for the Network window that holds a scrolling list of
+% the hosts and users that you are connected to.  Also contains a field
+% that allows the user to type a machine name to connect to.
+%
+
+   /network null framebuffer /new ClassPopupWindow send def
+   8 5 5 5 /setgaps network send
+
+   (Network) /setlabel network send
+		    
+   /hostlist framebuffer /new ClassScrollList send def
+   /preferredsize {100 100} /promote hostlist send
+   /Exclusive /setchoicemode hostlist send		    
+
+%
+% Change setitemlist so that it will paint the list everytime the
+% users change
+%
+
+    /setitemlist { % [item item ...] => -
+	/setitemlist super send
+	/paint self send
+    } /installmethod hostlist send
+   /scrollbar framebuffer /new ClassVScrollbar send def
+              
+
+   scrollbar /setscrollbar hostlist send
+
+
+/hostfield framebuffer /new ClassTextField send def
+
+10 /setminimumvisible hostfield send
+
+/hostlabel (Connect To:) network /new ClassLabel send def
+
+/listlabel (Connected To:) framebuffer /new ClassLabel send def
+/list_label_panel /Spaced framebuffer /new ClassPanel send def
+/host_field_panel /Calculated framebuffer /new ClassPanel send def
+
+
+/LISTLABEL listlabel /addclient list_label_panel send
+
+%
+% Use calculated so layout is correct for resize
+%
+
+/HOSTLABEL hostlabel [ /West { /West PARENT POSITION } ] 
+		    /addclient host_field_panel send
+
+/HOSTFIELD hostfield [ /West { /East PREVIOUS POSITION 5 -2 xyadd} ] 
+		    /addclient host_field_panel send
+
+/North list_label_panel /addclient network send
+/Center hostlist /addclient network send
+/East scrollbar /addclient network send
+/South host_field_panel /addclient network send
+
+hostlist /settarget hostfield send
+
+%
+%   Check to see if the pin is pinned of so connect to machine and leave
+%   window up otherwise kill it.
+%
+
+
+    {
+       pop [exch] /CONNECT can /wiresend can send
+	(Chalk Talk: Attempting Connection) (May Take A While...)
+	/setfooter win send
+       /pinned? network send
+	false eq {
+	    /close network send
+	} if
+    } 
+	/setnotifier hostfield send
+
+    /place network send
+
+    (Chalk Talk) /setlabel canmenu send
+
+    canmenu /setmenu can send
+
+
+
+%
+%   Make the canvas opaque and retained so the server repairs damage
+%   that it can.
+%
+    can /Transparent false put
+    can /Retained true put
+
+%
+%    Set up the settings for the drawing mode that we are in
+%
+		    
+    /Modes
+	    /Grid framebuffer /new ClassSettings send
+    def
+	    
+    [ 
+	{ 
+	    /size eq {
+		40 40
+	    } { 
+		gsave
+		0 5 rmoveto
+		/ZapfDingbats findfont 40 scalefont setfont
+		46 cvis show
+		grestore
+	    }ifelse
+	} 
+	
+	
+	{
+	    /size eq {
+		40 40
+	    } {
+		gsave
+		2 setlinewidth 40 40 rlineto stroke
+		grestore
+	    } ifelse
+	} 
+			
+	{
+	    /size eq {
+		40 40
+	    } {
+		gsave
+		2 setlinewidth
+		currentpoint 40 40 rectpath
+		stroke 
+		grestore
+	    }ifelse
+	} 
+	
+	{
+	    /size eq {
+		40 40
+	    } {
+		gsave
+		2 setlinewidth
+		currentpoint 40 40 newpath ovalpath stroke
+		grestore }ifelse} 
+	
+	{ 
+	    /size eq {
+		40 40
+	    } { 
+		gsave
+		2 4 rmoveto
+		/ZapfDingbats findfont 40 scalefont
+		setfont
+		36 cvis show
+		grestore
+	    }ifelse
+	} 
+	
+	{
+	    /size eq {
+		40 40
+	    } {
+		gsave
+		/Times-Roman findfont
+		[ 60 0 0 55 0 0 ] makefont setfont
+		(A) show
+		grestore
+	    }ifelse
+	} 
+    ] /setitemlist Modes send
+
+    [ true 6 1 ] /setlayoutparameters Modes send
+    can /settarget Modes send
+
+%
+%   This allows me to refer to the Modes from within my canvas instance
+%   This make it poosible for me to extract the currently selected mode
+%   rather then duplicating the data structure in ClassChalkCanvas 
+%
+
+    Modes /SetChalkModes can send
+
+%
+%   Make the window and insert the canvas and then the settings
+%
+
+    /win
+    	 can framebuffer /new ClassChalkBaseWindow send 
+    def
+    network /addsubwindow win send
+    5 5 5 5 /setgaps win send
+    /Reshape? false /setattribute win send		    
+
+%
+% Set up a notice to send to the machine(s) that chalk wishes to talk
+% to
+%
+
+    /notice
+    	 null framebuffer /new ClassNotice send
+     def
+
+    [ (Chalk Talk Requesting Access) () 
+     username () 
+    (Wants to Chat)]
+    /settext notice send
+
+    /noticebuttons
+    	 /Spaced framebuffer /new ClassButtons send
+     def
+
+    [
+	(Connect to Daemon) (Refuse Connection)
+    ] /setitemlist noticebuttons send
+
+    notice /settarget noticebuttons send
+    0 /setdefault noticebuttons send
+    10 0 /setgaps noticebuttons send
+
+     { /Parent exch send  /close exch send
+	 dup
+	 0 eq {
+	     pause /new ClassEventMgr send
+	     dup /ProcessName (ChalkTalk 1.1) put
+	     /activate win send
+	     /map win send
+	     [ exch ]
+	     /ACCESS can /wiresend can send
+	 } {
+	     [ exch ]
+	     /ACCESS can /wiresend can send
+	 } ifelse
+	 /deactivate notice send
+	 /paint win send
+     } /setnotifier noticebuttons send
+
+    noticebuttons /setbuttons notice send
+      /new ClassEventMgr send /activate notice send		    
+
+
+
+
+
+
+ 
+%
+% Icon code courtesy of Kurt Jacob
+%
+
+{
+    /size eq {
+	64 64
+    } {
+	/BG self send setcolor
+	0 0 68 68 rectpath fill
+	0 dup dup rgbcolor setcolor
+	1 1 moveto
+	62 0 rlineto
+	0 64 rlineto
+	stroke
+	
+	4 13 55 38 rectpath fill
+	0 0 moveto
+	14 2 rmoveto 
+	/Bookman-Demi findfont 15 scalefont setfont
+	(Talk) show
+	-39 50 rmoveto 
+	(Chalk) show
+	.2 dup dup rgbcolor setcolor
+	1 dup dup rgbcolor setcolor
+	0 0 moveto
+	0 64 rlineto
+	64 0 rlineto
+	
+	-63 -30 rmoveto
+	1 1 7
+	{
+	    4 eq{
+		7 -4 rmoveto
+		currentpoint 4 4 rectpath 
+		-4 10 rmoveto
+		4 -4 rlineto
+		0 4 rmoveto
+		-4 -4 rlineto
+		4 -3 rmoveto
+	    } {
+		9 -4 rmoveto
+		currentpoint 2 copy
+		stroke
+		2 0 360 arc
+		moveto
+		-2 8 rmoveto
+		4 -4 rlineto
+		0 4 rmoveto
+		-4 -4 rlineto
+	    }ifelse 
+	}for
+	-19 -8 rmoveto
+	currentpoint 2 copy
+	stroke
+	2 0 360 arc
+	moveto
+	20 -5 15 -20 19 19 rcurveto
+	1 -4 rlineto
+	-3 0 rmoveto
+	2 4 rlineto
+	stroke
+
+    }ifelse
+} /seticonimage win send
+
+
+%
+%  Check to see if we are on the machine that started us if so don't
+%  put up notice asking for access
+%		    
+		    
+username (USER) (Unknown) ?getenv ne {
+    framebuffer /open notice send
+  }  {
+    pause
+    /new ClassEventMgr send dup
+    /activate win send
+     /ProcessName (Chalk Talk 1.1) put
+ }ifelse
+
+
+    /West Modes /addclient win send
+
+    /place win send
+
+    (Chalk Talk 1.1) /setlabel win send
+    [0] /setvalue Modes send
+
+    win /Colormap get installcolormap
+    /map win send
+
+
+
+
+
+
+
+
+
+

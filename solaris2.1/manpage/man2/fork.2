@@ -1,0 +1,217 @@
+.\" @(#)fork.2 1.24 92/09/18 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.nr X
+.TH fork 2 "17 Dec 1991"
+.SH NAME
+fork \- create a new process
+.SH SYNOPSIS
+.LP
+.nf
+.ft 3
+#include <sys/types.h>
+#include <unistd.h>
+.ft
+.fi
+.LP
+.B
+pid_t fork(void);
+.SH DESCRIPTION
+.IX "fork" "" "\fLfork\fP \(em create a new process"
+.IX "processes" "create a new one" "" "create a new one \(em \fLfork\fP"
+.B fork(\|)
+causes creation of a new process.
+The new process (child process) is an
+exact copy of the calling process (parent process).
+This means the child process inherits the following attributes from the parent
+process:
+.PP
+.PD 0
+.RS
+.PP
+real user \s-1ID\s+1, real group \s-1ID\s+1, effective user \s-1ID\s+1, effective group \s-1ID\s+1
+.PP
+environment
+.PP
+open file descriptors
+.PP
+close-on-exec flags (see
+.BR exec (2))
+.PP
+signal handling settings (that is,
+\f4SIG_DFL\f1, \f4SIG_IGN\f1, \f4SIG_HOLD\f1,
+function address)
+.PP
+supplementary group IDs
+.PP
+set-user-\s-1ID\s+1 mode bit
+.PP
+set-group-\s-1ID\s+1 mode bit
+.PP
+profiling on/off status
+.PP
+nice value (see 
+.BR nice (2))
+.PP
+scheduler class (see
+.BR priocntl (2))
+.PP
+all attached shared memory segments (see
+.BR shmop (2))
+.PP
+process group
+.SM ID
+.PP
+session
+.SM ID
+(see
+.BR exit (2))
+.PP
+current working directory
+.PP
+root directory
+.PP
+file mode creation mask (see
+.BR umask (2))
+.PP
+resource limits (see 
+.BR getrlimit (2))
+.PP
+controlling terminal
+.PP
+saved user
+.SM ID
+and group
+.SM ID
+.RE
+.PD
+.PP
+Scheduling priority and any per-process scheduling parameters that are specific
+to a given scheduling class may or may not be inherited according to the
+policy of that particular class (see
+.BR priocntl (2)).
+.PP
+The child process differs from the parent process in the following ways:
+.IP
+The child process has a unique process
+.SM ID\*S
+which does not match any active process group
+.SM ID\*S.
+.IP
+The child process has a different parent process
+.SM ID
+(that is, the
+process
+.SM ID
+of the parent process).
+.IP
+The child process has its own copy of the parent's file descriptors and
+directory streams.
+Each of the child's file descriptors shares a common file pointer with the
+corresponding file descriptor of the parent.
+.IP
+Each attached shared memory segment is detached and the value of
+.B shm_nattach
+in the data structure associated with its shared memory identifier
+is incremented by 1.
+.IP
+All
+.B semadj
+values are cleared (see
+.BR semop (2)).
+.IP
+Process locks, text locks, data locks, and other memory locks
+are not inherited by the child (see
+.BR plock (2)
+and
+.BR memcntl (3)).
+.IP
+The child process's \f4tms\fP structure is cleared:
+\f4tms_utime\fP, \f4stime\fP, \f4cutime\fP,
+and
+\f4cstime\fP
+are set to 0 (see
+.BR times (2)).
+.IP
+.\"The time left until an alarm clock signal is reset to 0.
+The child processes resource utilizations are set to 0; see
+.BR getrlimit (2).
+The
+.B it_value
+and
+.B it_interval   
+values for the
+.SB ITIMER_REAL
+timer are reset to 0; see
+.BR getitimer (2).
+.IP
+The set of signals pending for the child process is initialized to the empty
+set.
+.PP
+Record locks set by the parent process are not inherited by the child process
+(see
+.BR fcntl (2)).
+.SH "RETURN VALUES"
+Upon successful completion,
+.B fork(\|)
+returns a value of \f40\fP to the child process and returns the process
+.SM ID
+of the
+child process to the parent process.
+Otherwise, a value of \f4(pid_t)\-1\fP is
+returned to the parent process, no child process is created, and
+\f4errno\fP
+is set to indicate the error.
+.SH ERRORS
+.PP
+.B fork(\|)
+will fail and no child process will be created if one or more of the
+following are true:
+.TP 15
+\f4EAGAIN\fP
+The system-imposed limit on the total number of processes under execution
+by a single user would be exceeded.
+.TP
+\f4EAGAIN\fP
+Total amount of system memory
+available when reading via raw I/O
+is temporarily insufficient.
+.TP
+\f4ENOMEM\fP
+There is not enough swap space.
+.SH "SEE ALSO"
+.BR alarm (2),
+.BR exec (2),
+.BR exit (2),
+.BR fcntl (2),
+.BR getitimer (2),
+.BR getrlimit (2),
+.BR nice (2),
+.BR plock (2),
+.BR priocntl (2),
+.SH NOTES
+Be careful to call
+.B _exit(\|)
+rather than
+.BR exit (3C)
+if you cannot
+.BR execve(\|) ,
+since
+.BR exit (3C)
+will flush and close standard I/O channels, and thereby corrupt the
+parent processes standard I/O data structures.
+Using
+.BR exit (3C)
+will flush buffered data twice.
+See
+.BR exit (2).
+.BR ptrace (2),
+.BR semop (2),
+.BR shmop (2),
+.BR signal (2),
+.BR times (2),
+.BR umask (2),
+.BR wait (2),
+.BR system (3S)
+.\"	@(#)fork.2	6.2 of 9/6/83
+.\"	.Ee

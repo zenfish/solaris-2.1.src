@@ -1,0 +1,68 @@
+#!/sbin/sh
+#	Copyright (c) 1984, 1986, 1987, 1988, 1989 AT&T
+#	  All Rights Reserved
+
+#	THIS IS UNPUBLISHED PROPRIETARY SOURCE CODE OF AT&T
+#	The copyright notice above does not evidence any
+#	actual or intended publication of such source code.
+
+#
+#	Copyright (c) 1991, Sun Microsystems Inc.
+#
+
+#ident	"@(#)buildmnttab	1.3	92/07/22 SMI"
+
+if [ "${_DVFS_RECONFIG}" = "YES" -o -f /reconfigure ]
+then
+	/usr/bin/rm -f /reconfigure
+	/sbin/sync
+fi
+/usr/sbin/prtconf -F > /dev/null 2>&1
+if [ $? -eq 0 ]
+then
+	fbdev=`ls /devices\`/usr/sbin/prtconf -F 2>&1\`* 2>/dev/null`
+	if [ $? -eq 0 ]
+	then
+		set `echo ${fbdev}`
+		rm -f /dev/fb
+		ln -s $1 /dev/fb
+	fi
+fi
+
+#
+# Mount other file systems to be available in single user mode. Currently,
+# this is only /var. A change here will require a modification to the
+# following scripts (and documentation):
+#	/sbin/mountall
+#	/sbin/umountall
+#	/sbin/rc0
+#	/sbin/rc6
+#
+for fs in /var
+do
+	exec < ${vfstab}; readvfstab ${fs}
+	if [ "${mountp}" ]
+	then
+		checkfs ${fsckdev} ${fstype} ${mountp}
+		if [ "${mntopts}" != "-" ]
+		then
+			/sbin/mount -m -o ${mntopts} ${mountp}
+		else
+			/sbin/mount -m ${mountp}
+		fi
+		mntlist="${mntlist}${special} ${mountp}\n"
+	fi
+done
+
+#
+# Update the mount table.
+#
+echo "${mntlist}" | /usr/sbin/setmnt
+
+#
+# Load the keymap for the attached keyboard.
+#
+if [ -x /usr/bin/loadkeys ]
+then
+	/usr/bin/loadkeys -e
+fi

@@ -1,0 +1,168 @@
+% Copyright (c) 1990, Sun Microsystems, Inc.  RESTRICTED RIGHTS LEGEND:
+% Use, duplication, or disclosure by the Government is subject to
+% restrictions as set forth in subparagraph (c)(1)(ii) of the Rights in
+% Technical Data and Computer Software clause at DFARS 52.227-7013 and
+% in similar clauses in the FAR and NASA FAR Supplement.
+%
+%      @(#) panel.ps 1.19 92/09/16
+%
+
+/ClassPanel [ClassLayout ClassBag] []
+classbegin
+
+    /Trackable?	true def
+    /Menuable?  true def
+
+    % A window with multiple panels should allow each panel to forward
+    % focus within that panel when the mouse enters or clicks there.
+    /FocusForwardable? true def
+
+    /ForAllElements { % proc => -
+	ClientDict [ /exch cvx /pop cvx 5 -1 roll /exec cvx ] cvx forall
+    } def
+
+    /Count {
+	/clientcount self send
+    } def
+
+    /List {
+	/clientlist self send
+    } def
+
+    /Move { % x y client => -
+        /move exch send
+    } def
+
+    /Size { % client => width height
+        /size exch send
+    } def
+
+    /Location { % client => x y
+        /location exch send
+    } def
+
+    % Map names to client canvases, and assume anything that is
+    % not found is a client already.
+    %
+    /ResolveReference { % client-name => client-canvas
+                        % canvas      => canvas
+	dup /client self send {
+	    exch pop
+	} if
+    } def
+
+    /CellSize { % - => <cell width> <cell height>
+	gsave /setdrawable self send
+        0 0 {
+            /size exch send
+            4 -1 roll max 3 1 roll max
+            pause
+        } ForAllElements
+        exch
+	dxyforcepixel		% force cell size is exact pixels (OLScaling)
+	grestore
+    } def
+
+    /PropagateMatrix {	% - => -
+	/PropagateMatrix super send
+
+	% Our clients need to adjust their sizes to fit the new matrix
+	gsave
+	    /setdrawable self send
+	    /clientlist self send
+	    { /adjustsize exch send } forall
+	grestore
+    } def
+
+    /NewInit {
+        /NewInit super send
+        /Placement exch promote
+    } def
+
+    /addclient { % name instance layout => -
+        Placement dup /Absolute eq exch /Calculated eq or {
+            1 index exch /SetLayoutData self send
+        } if
+
+%        Placement dup /Calculated eq exch /Spaced eq or {
+%            /Contents Contents 2 index arrayappend promote
+%        } if
+
+	dup 3 1 roll /addclient super send
+
+%% OLScaling stuff again
+        /reshaped? 1 index send not {
+	    gsave /setdrawable self send
+            0 0 /preferredsize 3 index send
+            /reshape 6 -1 roll send
+	    grestore
+        } {
+	    pop
+	} ifelse
+
+     } def
+
+    /removeclient { % name => client true  |  false
+	/removeclient super send {
+%            Placement dup /Calculated eq exch /Spaced eq or {
+%                Contents 2 copy exch arrayindex pop arraydelete
+%                /Contents exch promote
+%            } if 	 
+	    dup /TNTLayout undef true
+	}{
+	    false
+	} ifelse
+    } def
+
+    /destroy {
+	{/TNTLayout undef} ForAllElements
+%        /Contents unpromote
+	/destroy super send
+    } def
+
+%    /clientlist {
+%        Placement dup /Calculated eq exch /Spaced eq or {
+%            Contents
+%        }{
+%            /clientlist super send
+%        } ifelse
+%    } def
+
+    % Reshapes clients according to their preferredsize.
+    % This is a handy way to help "relayout" a panel.
+    /adjustclients { % array|null => -
+	dup null eq {pop /clientlist self send} if		% array
+	{ /adjustsize exch send} forall				% -
+	/invalidate self send
+	/damageall self send
+    } def
+
+    /minsize {
+	gsave /setdrawable self send
+	/minsize super send
+	grestore
+	TransformSize
+    } def
+
+    /preferredsize {
+	gsave /setdrawable self send
+	/preferredsize super send
+	grestore
+	TransformSize
+    } def
+
+    /normalizesize {
+	2 copy ITransformSize		% w h w' h'
+	gsave /setdrawable self send
+	2 copy /normalizesize super send % w h w' h' w'' h''
+	grestore
+	% only replace the original dimensions if the normalize did
+	% something, else there will be round-off errors:
+	dup 3 index ne 2 index 5 index ne or {
+	    TransformSize 6 2 roll
+	} if
+	pop pop pop pop
+    } def
+
+classend def
+

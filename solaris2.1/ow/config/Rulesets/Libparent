@@ -1,0 +1,652 @@
+#ident @(#)Libparent	1.2 92/02/01
+
+#
+# Copyright (c) 1987 by Sun Microsystems, Inc.
+#
+
+#
+# Template file for building XView
+#
+
+#
+#	Preconditions
+#		LIBPARENT
+#		SUBDIRS
+#		LIBMAJORVER
+#		LIBMINORVER
+#
+#		DIR.optimized
+#		DIR.debug
+#		DIR.gprof
+#
+
+##########      Public targets                  ##########
+
+all::			       static        shared
+install::		installstatic installshared
+
+
+##########      Database Queries                ##########
+  ######## Database query commands
+  #
+  l.LIBP.commonGBTflags		=-S ${SOURCEDIR} -f ${CONFIG.DB} -n ${LIBPARENT}
+  l.LIBP.get_build_type		= ${db_lookup.build} ${l.LIBP.commonGBTflags} \
+					-P l.LIBP.default.build
+  l.LIBP.get_install_type	= ${db_lookup.build} ${l.LIBP.commonGBTflags} \
+					-P l.LIBP.default.install
+  #
+  ########
+
+default::               $${l.LIBP.get_build_type:sh}
+installdefault::        $${l.LIBP.get_install_type:sh}
+
+l.LIBP.default.build::
+l.LIBP.default.buildshared::		sharedoptimized
+l.LIBP.default.buildoptimized::		optimized
+l.LIBP.default.builddebug::		debug
+l.LIBP.default.buildgprof::		gprof
+
+l.LIBP.default.install::
+l.LIBP.default.installshared::		installsharedoptimized
+l.LIBP.default.installoptimized::	installoptimized
+l.LIBP.default.installdebug::		installdebug
+l.LIBP.default.installgprof::		installgprof
+
+##########      Semi-public LIBRARY targets     ##########
+
+## Aliases
+static::                optimized
+shared::                sharedoptimized
+
+#       If there were only a way to say:
+#               if (${STATIC}==static) then
+#                       optimized depends on ${l.LIBP.opt_name}
+#               else
+#                       optimized depends on nothing
+#       These lines do the same thing, but in an ugly way
+
+optimized::		l.build${STATIC}optimized
+debug::			l.build${STATIC}debug
+gprof::			l.build${STATIC}gprof
+
+#
+#       SunOS4.x uses libfoo.so and libfoo.sa
+#       SunOS5.x only uses libfoo.so
+# This is another gross, ugly hack to let us configure this
+# behavior in the Compilers definition file
+#
+sharedoptimized::       l.build${SHARED}optimized
+shareddebug::           warning.not.supported
+sharedgprof::           warning.not.supported
+
+installlintlib lintlib lint::
+	@${ECHO} "This lint target is completely untested"
+
+lint::                  $${l.LIBP.lint_sources}
+lintlib::               $${l.LIBP.lintlib_base_name}
+installlintlib::	$${l.LIBP.lintlib_install_name}
+
+installstatic::		installoptimized
+installshared::		installsharedoptimized
+
+installoptimized::	l.instl${STATIC}optimized
+installdebug::		l.instl${STATIC}debug
+installgprof::		l.instl${STATIC}gprof
+
+installsharedoptimized::l.instl${SHARED}optimized
+installshareddebug::    warning.not.supported
+installsharedgprof::    warning.not.supported
+
+
+warning.not.supported::
+	@${ECHO} "Warning: only optimized shared libraries are supported"
+
+clean::			step
+clobber::		step
+populate::		step
+depopulate::		step
+
+reordered::		step
+
+########## End of user accessable targets ##########
+
+
+l.buildoptimized::
+l.buildstaticoptimized::step
+l.buildstaticoptimized::$${l.LIBP.opt_name}
+ 
+l.builddebug::
+l.buildstaticdebug::    step
+l.buildstaticdebug::    $${l.LIBP.debug_name}
+ 
+l.buildgprof::
+l.buildstaticgprof::    step
+l.buildstaticgprof::    $${l.LIBP.gprof_name}
+
+l.buildoptimized::
+l.buildsharedoptimized::step
+l.buildsharedoptimized::$${SharedLib_types:%=l.LIBP.%}    # From Compiler file
+ 
+l.buildshareddebug::	warning.not.supported
+l.buildsharedgprof::	warning.not.supported
+
+l.LIBP.build_so:: 	$${l.LIBP.so_name.version}
+l.LIBP.build_sa::	$${l.LIBP.sa_base_name.version}
+
+
+
+l.instloptimized::
+l.instlstaticoptimized::l.buildstaticoptimized
+l.instlstaticoptimized::$${l.LIBP.opt_install_name}
+
+l.instldebug::
+l.instlstaticdebug::	l.buildstaticdebug
+l.instlstaticdebug::	$${l.LIBP.debug_install_name}
+
+l.instlgprof::
+l.instlstaticgprof::	l.buildstaticgprof
+l.instlstaticgprof::	$${l.LIBP.gprof_install_name}
+
+l.instlsharedoptimized::l.buildsharedoptimized
+l.instlsharedoptimized::$${SharedLib_types:build%=l.LIBP.instl%}
+
+l.instlshareddebug::	warning.not.supported
+l.instlsharedgprof::	warning.not.supported
+
+l.LIBP.instl_so:: 	$${l.LIBP.so_install_name.version}
+l.LIBP.instl_sa::	$${l.LIBP.sa_install_name.version}
+
+
+
+
+l.LIBP.opt_base_name	      = ${LIBPARENT:%=lib%.a}
+l.LIBP.opt_name		      = ${DIR.targetarch}/${l.LIBP.opt_base_name}
+l.LIBP.opt_install_name	      = ${INSTALL.directory}/${l.LIBP.opt_base_name}
+
+${l.LIBP.opt_install_name}:: $${l.LIBP.opt_name}
+	@if [ "x${INSTALL.directory}" = "x" ] ; then \
+		: ; \
+	else \
+		if [ ! -d ${INSTALL.directory} ] ; then \
+			${DINSTALL} ${INSTALL.directory}; \
+		fi ;\
+		${ECHO} ${l.LIBP.opt_name} "	=>" ${INSTALL.directory}; \
+		${TINSTALL} ${l.LIBP.opt_name} ${INSTALL.directory} ; \
+		${RANLIB} $@ ; \
+	fi
+
+
+l.LIBP.debug_base_name	      = ${LIBPARENT:%=lib%_d.a}
+l.LIBP.debug_name	      = ${DIR.targetarch}/${l.LIBP.debug_base_name}
+l.LIBP.debug_install_name     = ${INSTALL.directory}/${l.LIBP.debug_base_name}
+
+${l.LIBP.debug_install_name}: ${l.LIBP.debug_name}
+	@if [ "x${INSTALL.directory}" = "x" ] ; then \
+		: ; \
+	else \
+		if [ ! -d ${INSTALL.directory} ] ; then \
+			${DINSTALL} ${INSTALL.directory}; \
+		fi ;\
+		${ECHO} ${l.LIBP.debug_name} "	=>" ${INSTALL.directory}; \
+		${TINSTALL} ${l.LIBP.debug_name} ${INSTALL.directory} ; \
+		${RANLIB} $@ ; \
+	fi
+
+l.LIBP.gprof_base_name	      = ${LIBPARENT:%=lib%_p.a}
+l.LIBP.gprof_name	      = ${DIR.targetarch}/${l.LIBP.gprof_base_name}
+l.LIBP.gprof_install_name     = ${INSTALL.directory}/${l.LIBP.gprof_base_name}
+
+${l.LIBP.gprof_install_name}: ${l.LIBP.gprof_name}
+	@if [ "x${INSTALL.directory}" = "x" ] ; then \
+		: ; \
+	else \
+		if [ ! -d ${INSTALL.directory} ] ; then \
+			${DINSTALL} ${INSTALL.directory}; \
+		fi ;\
+		${ECHO} ${l.LIBP.gprof_name} "	=>" ${INSTALL.directory}; \
+		${TINSTALL} ${l.LIBP.gprof_name} ${INSTALL.directory} ; \
+		${RANLIB} $@ ; \
+	fi
+
+l.LIBP.so_base_name	      = ${LIBPARENT:%=lib%.so}
+l.LIBP.so_base_name.version   = ${l.LIBP.so_base_name}.${LIBVER}
+l.LIBP.so_name		      = ${DIR.targetarch}/${l.LIBP.so_base_name}
+l.LIBP.so_name.version	      = ${DIR.targetarch}/${l.LIBP.so_base_name.version}
+l.LIBP.so_install_name	      = ${INSTALL.directory}/${l.LIBP.so_base_name}
+l.LIBP.so_install_name.version= ${INSTALL.directory}/${l.LIBP.so_base_name.version}
+
+DOTsoDIRS=	${SUBDIRS:%=%/${DIR.shared}}
+DOTsoFILES=	${DOTsoDIRS:%=%/*.o}
+
+${l.LIBP.so_name.version}:: FRC
+	@echo "====["`date`" <linking ${l.LIBP.so_name.version}>]===="
+	${RM} ${l.LIBP.so_name.version}
+	@${ECHO} "${SHLIBCMD} ${PURETEXT} -o ${l.LIBP.so_name.version}"
+	@for file in  ${DOTsoDIRS} ; do \
+		${ECHO} "	$$file/*.o"; \
+	done
+	@${SHLIBCMD} ${PURETEXT} -o ${l.LIBP.so_name.version} ${DOTsoFILES}
+	${RM} ${l.LIBP.so_name}
+	${LN} ${l.LIBP.so_base_name.version} ${l.LIBP.so_name}
+#JMCK#	${LN} ${l.LIBP.so_name} ${l.LIBP.so_name.version}
+	@if [ "${TARGET_ARCH}" = "-sun4-svr4" ] ; then \
+		if [ "x${SVR4-REORDER}" != "x" ] ; then \
+			${MAKE} ${SVR4-REORDER} ; \
+		fi ; \
+	fi
+	@echo "====["`date`" <done>]===="
+
+${l.LIBP.so_install_name.version}:: ${l.LIBP.so_name.version}
+	@if [ "x${INSTALL.directory}" = "x" ] ; then \
+		: ; \
+	else \
+		if [ ! -d ${INSTALL.directory} ] ; then \
+			${DINSTALL} ${INSTALL.directory}; \
+		fi ;\
+		${ECHO} ${l.LIBP.so_name.version} "	=>" ${INSTALL.directory}; \
+		${TINSTALL} ${l.LIBP.so_name.version} ${INSTALL.directory} ; \
+		${RM} ${INSTALL.directory}/${l.LIBP.so_base_name}; \
+		${ECHO} ${l.LIBP.so_base_name.version} "	=>" ${l.LIBP.so_base_name} ; \
+		${LN} ${l.LIBP.so_base_name.version} \
+		      ${INSTALL.directory}/${l.LIBP.so_base_name} ; \
+	fi
+
+l.LIBP.sa_base_name	      = ${LIBPARENT:%=lib%.sa}
+l.LIBP.sa_base_name.version   = ${l.LIBP.sa_base_name:%=%.${LIBVER}}
+
+l.LIBP.sa_name		      = ${DIR.targetarch}/${l.LIBP.sa_base_name}
+l.LIBP.sa_name.version	      = ${DIR.targetarch}/${l.LIBP.sa_base_name.version}
+
+l.LIBP.sa_name.version	      = ${l.LIBP.sa_base_name}.${LIBVER}
+l.LIBP.sa_install_name	      = ${INSTALL.directory}/${l.LIBP.sa_base_name}
+l.LIBP.sa_install_name.version= ${INSTALL.directory}/${l.LIBP.sa_base_name.version}
+
+${l.LIBP.sa_name.version}:: FRC
+	@echo "====["`date`" <linking ${l.LIBP.sa_name.version}>]===="
+	${RM} ${l.LIBP.sa_name.version}
+	@( \
+	    type=${DIR.name.shared.sa}; \
+	    for dir in ${SUBDIRS} ; do \
+		if [ -d $$dir/${DIR.targetarch}/$$type ]; then \
+		(   \
+		    cd $$dir/${DIR.targetarch}/$$type; \
+		    files=`ls`; \
+		    if [ "x$$files" != "x" ]; then \
+		        ${ECHO} "${AR} ${AROPT.xview} ../../../${l.LIBP.sa_name.version} *.o	<$$dir>"; \
+		        ${AR} ${AROPT.xview} ../../../${l.LIBP.sa_name.version} *.o ; \
+		    fi \
+		) \
+		fi ; \
+	    done; \
+	)
+	${RANLIB} ${l.LIBP.sa_name.version}
+	${RM} ${l.LIBP.sa_name}
+	${LN} ${l.LIBP.sa_base_name.version} ${l.LIBP.sa_name}
+	@echo "====["`date`" <done>]===="
+
+${l.LIBP.sa_install_name.version}: ${l.LIBP.sa_name.version}
+	@if [ "x${INSTALL.directory}" = "x" ] ; then \
+	    : ; \
+	else \
+	    if [ ! -d ${INSTALL.directory} ] ; then \
+		${DINSTALL} ${INSTALL.directory}; \
+	    fi ; \
+	    if [ -f ${l.LIBP.sa_name.version} ] ; then \
+		${ECHO} ${l.LIBP.sa_name.version} "	=>" ${INSTALL.directory}; \
+		${TINSTALL} ${l.LIBP.sa_name.version} ${INSTALL.directory} ; \
+		${RANLIB} $@ ; \
+		${RM} ${INSTALL.directory}/${l.LIBP.sa_base_name}; \
+		${ECHO} ${l.LIBP.sa_base_name} "	->" ${l.LIBP.sa_base_name.version} ; \
+		${LN} ${l.LIBP.sa_name.version} \
+		      ${INSTALL.directory}/${l.LIBP.sa_base_name} ; \
+	    fi ; \
+	fi
+
+
+
+# REORDERING
+
+#
+# Reordering stuff from the XView Makefile
+#
+
+PWD			= pwd 
+CURRDIR			= ${PWD:sh}
+REORDER.tooldir		= ${CURRDIR:%=%/${SOURCEDIR}/proto-tool-Obj-sun4}
+REORDER.pacman		= ${CURRDIR:%=%/${SOURCEDIR}/proto-tool-Obj-sun4/pacman}
+REORDER.pacorder	= ${CURRDIR:%=%/${SOURCEDIR}/proto-tool-Obj-sun4/pacorder}
+REORDER.Tools		= as_filter pacman pacorder
+ 
+# These should be in the apropriate COMPILERS file! 
+ASOPTION		= -Qpath ${REORDER.tooldir} -Qoption as -split_functions
+PIC			= -PIC
+ 
+SVR4-REORDER		= svr4-reorder
+
+#
+#
+#
+ 
+l.LIBP.so_reord_base_name	= ${l.LIBP.so_base_name}.reord.${LIBVER}
+l.LIBP.sa_reord_base_name	= ${l.LIBP.sa_base_name}.reord.${LIBVER}
+l.LIBP.so_reord_name		= ${DIR.targetarch}/${l.LIBP.so_reord_base_name}
+l.LIBP.sa_reord_name		= ${l.LIBP.sa_name}
+ 
+reordered::   ${REORDER.Tools} NameSpace buildsharedreordered
+ 
+reordered     := MAKETARGET=reordered
+ 
+buildsharedreordered: step.reordered ${DIR.targetarch} \
+			${l.LIBP.so_reord_name} ${l.LIBP.sa_reord_name}
+ 
+DATASETS = CommonA clock perf cmdtoolA texteditA mailtoolA cmA filemgrA CommonB \
+		   cmdtoolB texteditB mailtoolB cmB filemgrB
+ 
+NameSpace:    MakeNameSpace CFiles
+	@${ECHO} "Namespace db built"
+	@MakeNameSpace
+ 
+MakeNameSpace: MakeNameSpace.c
+	${CC} -o MakeNameSpace MakeNameSpace.c
+ 
+CFiles.listing = ${CURRDIR:%=%/XView.cfiles}
+ 
+CFiles:
+	@${ECHO} "Building Cfiles"
+	@rm -f CFiles XView.cfiles
+	@for file in ${SUBDIRS}; do \
+		(cd $$file; make CFiles.SOURCE=${CFiles.listing} CFiles) ; \
+	done
+	@awk 'BEGIN{FS="."} {print $$1}' XView.cfiles | sort > CFiles
+	@rm XView.cfiles
+ 
+mapfile:
+	@${ECHO} "Mapfile...."
+	@rm XView.mapfile
+	@for file in ${SUBDIRS}; do \
+		ls $$file/Obj-sun4/reordered/*.o >> XView.mapfile ; \
+	done
+ 
+ 
+as_filter:
+	@if [ \! -f ${SOURCEDIR}/proto-tool-Obj-sun4/as ] ; then \
+		( cd ../ReorderingTools; make install_tool) ; \
+	fi
+ 
+pacman:
+	@if [ \! -f ${SOURCEDIR}/proto-tool-Obj-sun4/pacman ] ; then \
+		( cd ../ReorderingTools; make install_tool) ; \
+	fi
+ 
+pacorder:
+	@if [ \! -f ${SOURCEDIR}/proto-tool-Obj-sun4/pacorder ] ; then \
+		( cd ../ReorderingTools; make install_tool) ; \
+	fi
+ 
+REORDER.Tooldir-sun4-svr4 = ${SOURCEDIR}/proto-tool-Obj-sun4-svr4
+REORDER.Tools-sun4-svr4	 = fixnmlist pacman-svr4
+BUILDPACNMLIST		 = ../ReorderingTools/fixnmlist
+MAPFILE			= Reordering.data/xview.order
+ 
+pacman-svr4:
+	@if [ \! -f ${SOURCEDIR}/proto-tool-Obj-sun4-svr4/pacman-svr4 ] ; then \
+		( cd ../ReorderingTools; make install_tool) ; \
+	fi
+ 
+fixnmlist:
+	@if [ \! -f ../ReorderingTools/fixnmlist ] ; then \
+		( cd ../ReorderingTools; make install_tool) ; \
+	fi
+ 
+svr4-reorder:	${REORDER.Tools-sun4-svr4}
+	@${ECHO} "Reordering libxview"
+	@nm -p ${l.LIBP.so_name} | awk '$$2=="t"||$$2=="T"{print $$0}' | \
+		sort +2 > AddrSymb
+	@rm -f FileSymb
+	@for i in ${SUBDIRS}; do \
+	( \
+		echo "----["`${PWDCMD}`/$$i"]----"; \
+		nm -p -r $$i/${DIR.targetarch}/shared/*.o | \
+			awk '$$2=="t"||$$2=="T"{print $$3}' >> FileSymb ; \
+	) done
+	@${BUILDPACNMLIST} AddrSymb FileSymb
+	@${ECHO} "Building order list"
+	@( cd Reordering.data ; make; rm -f pacman.nmlist ; ln -s ../pacman.nmlist . ; \
+	  ../${REORDER.Tooldir-sun4-svr4}/pacman-svr4 -p pacman.nmlist \
+		-c pacscript.svr4 > pac.log 2>&1 ; \
+	  cat ${DATASETS} > xview.order )
+	@${ECHO} "Linking library using mapfile ${MAPFILE}"
+	@${SHLIBCMD} ${PURETEXT} ${HNAME} -M ${MAPFILE} -o ${l.LIBP.so_name} \
+		${DOTsoFILES}
+
+${l.LIBP.so_reord_name}: ${REORDER.Tools} mapfile
+	@${ECHO} "Starting on reorder"
+	@if [ -f ${l.LIBP.so_reord_name} ] ; then ${RM} ${l.LIBP.so_reord_name} ; fi
+	@rm -f lxview.nmlist
+	@(cd Reordering.data; make)
+	@${ECHO} "Building namelist"
+	@for i in ${SUBDIRS}; do \
+	( cd $$i; \
+			echo "----["`${PWDCMD}`"]----"; \
+			nm Obj-sun4/reordered/*+*.o >> ../lxview.nmlist ; \
+	) done
+	@awk -f Reordering.data/cvr.awk lxview.nmlist > libxview.nmlist
+	@${	ECHO} "Pacman........."
+	@(cd Reordering.data; \
+	 ${REORDER.pacman} -p ../libxview.nmlist -c pacscript; \
+	 cat ${DATASETS} | awk '{print $$1, $$2}' > Order )
+	@${REORDER.pacorder} Reordering.data/Order XView.mapfile LNK ${l.LIBP.so_reord_name}
+	@${ECHO} "Linking shared library: "${l.LIBP.so_reord_name}
+	@sh LNK
+#	@mv ${l.LIBP.so_reord_name} ${l.LIBP.so_name}
+	@${ECHO} "Done. Reordered library is: " ${l.LIBP.so_reord_name}
+#	@rm -f NameSpace CFiles LNK lxview.nmlist
+
+doreorder: mapfile
+	@${ECHO} "Starting on reorder"
+	@if [ -f ${l.LIBP.so_reord_name} ] ; then ${RM} ${l.LIBP.so_reord_name} ; fi
+	@rm -f lxview.nmlist
+	@(cd Reordering.data; make)
+	@${ECHO} "Building namelist"
+	@for i in ${SUBDIRS}; do \
+	( cd $$i; \
+		echo "----["`${PWDCMD}`"]----"; \
+		nm Obj-sun4/reordered/*+*.o >> ../lxview.nmlist ; \
+	) done
+	@awk -f Reordering.data/cvr.awk lxview.nmlist > libxview.nmlist
+	@${ECHO} "Pacman........."
+	@(cd Reordering.data; \
+	 ${REORDER.pacman} -p ../libxview.nmlist -c pacscript; \
+	 cat ${DATASETS} | awk '{print $$1, $$2}' > Order )
+	@${REORDER.pacorder} Reordering.data/Order XView.mapfile LNK ${l.LIBP.so_reord_name}
+	@${ECHO} "Linking shared library: "${l.LIBP.so_reord_name}
+	@sh LNK
+#	@mv ${l.LIBP.so_reord_name} ${l.LIBP.so_name}
+	@${ECHO} "Done. Reordered library is: " ${l.LIBP.so_reord_name}
+#	@rm -f NameSpace CFiles LNK lxview.nmlist
+
+
+step.reordered: ${SUBDIRS}
+	@echo MAKETARGET=${MAKETARGET}
+	@for i in . ${SUBDIRS}; do \
+	(NAMESPACE=`${PWDCMD}`/NameSpace; export NAMESPACE; \
+		if [ "x$$i" != "x." ]; then \
+			cd $$i; \
+			echo "----["`${PWDCMD}`"]----"; \
+			${MAKE} CFLAGS="${CFLAGS.shared} ${ASOPTION}" ${MAKETARGET}; \
+		fi \
+	) done
+
+
+##### End of reordering stuff from XView Makefile
+
+# String extraction stuff for Localization
+
+i18n::	strings
+strings::
+	-@${RM} ${MSG_PATH}/${TEXTDOMAIN}.po
+strings:: step
+
+
+l.LIBP.target	= unknown-target-error
+all		:= l.LIBP.target=all
+default		:= l.LIBP.target=default
+optimized	:= l.LIBP.target=optimized
+reordered	:= l.LIBP.target=reordered
+strings		:= l.LIBP.target=strings
+debug		:= l.LIBP.target=debug
+gprof		:= l.LIBP.target=gprof
+static		:= l.LIBP.target=static
+shared		:= l.LIBP.target=shared
+clean		:= l.LIBP.target=clean
+clobber		:= l.LIBP.target=clobber
+install		:= l.LIBP.target=install
+installoptimized:= l.LIBP.target=installoptimized
+installdebug	:= l.LIBP.target=installdebug
+installgprof	:= l.LIBP.target=installgprof
+installshared	:= l.LIBP.target=installshared
+install_headers	:= l.LIBP.target=install_headers
+lint		:= l.LIBP.target=lint
+lintlib		:= l.LIBP.target=lintlib
+populate	:= l.LIBP.target=populate
+depopulate	:= l.LIBP.target=depopulate
+
+install_headers:: step # usually done from within include/xview* dirs...
+
+PWDcommand      = ${SOURCEDIR}/tools/pwdcmd/pwdcmd
+${PWDcommand}: 
+	@(cd ${SOURCEDIR}/tools/pwdcmd; make optimized); 
+ 
+step: ${PWDcommand} ${SUBDIRS}
+	@echo "====["`date`" <${l.LIBP.target}>]===="
+	@for i in . ${SUBDIRS}; do \
+	(if [ "x$$i" != "x." ] ; then \
+	    ${PWDcommand} $$i ${SOURCEDIR}; \
+	    cd $$i; \
+	    ${MAKE} ${l.LIBP.target}; \
+	 fi \
+	) done
+	@echo "====["`date`" <done>]===="
+
+
+l.LIBP.library_to_build = ${l.LIBP.opt_name}
+${l.LIBP.opt_name}		:= l.LIBP.library_to_build=${l.LIBP.opt_name}
+${l.LIBP.debug_name}		:= l.LIBP.library_to_build=${l.LIBP.debug_name}
+${l.LIBP.gprof_name}		:= l.LIBP.library_to_build=${l.LIBP.gprof_name}
+
+l.LIBP.DATABASE_probe_type		= `${db_lookup.build} \
+					     -S ${SOURCEDIR} \
+					     -f ${CONFIG.DB} \
+					     -n ${LIBPARENT}/$$dir \
+					 | sed -e "s: ::"`
+
+l.LIBP.obj_dir = ${l.LIBP.DATABASE_probe_type}
+${l.LIBP.opt_name}		:= l.LIBP.obj_dir=${DIR.name.optimized}
+${l.LIBP.debug_name}		:= l.LIBP.obj_dir=${DIR.name.debug}
+${l.LIBP.gprof_name}		:= l.LIBP.obj_dir=${DIR.name.gprof}
+
+${l.LIBP.opt_name}		::link
+${l.LIBP.debug_name}		::link
+${l.LIBP.gprof_name}		::link
+
+#
+#	the ../../.. below is relative to the build location:
+#	i.e., the "${AR}" takes place in the directory
+#		lib/libxview/packagename/Obj/optimized,
+#	but the resulting library goes into the directory
+#		lib/libxview/Obj/libxview.a
+#
+
+link:: FRC
+	@echo "====["`date`" <linking ${l.LIBP.library_to_build}>]===="
+	${RM} ${l.LIBP.library_to_build}
+	@( for dir in ${SUBDIRS} ; do \
+		type=${l.LIBP.obj_dir} ; \
+		(   \
+		    if [ ! -d $$dir/${DIR.targetarch}/$$type ] ; then \
+			( \
+			 cd $$dir; \
+			 echo "----[<$$type> "`${PWDCMD}`"]----"; \
+			 make $$type \
+			) \
+		    fi; \
+		    cd $$dir/${DIR.targetarch}/$$type; \
+		    ${ECHO} "${AR} ${AROPT.xview} ../../../${l.LIBP.library_to_build} *.o	<$$dir>"; \
+		    ${AR} ${AROPT.xview} ../../../${l.LIBP.library_to_build} *.o \
+		) ; \
+	 done; \
+	)
+	${RANLIB} ${l.LIBP.library_to_build}
+	@echo "====["`date`" <done>]===="
+
+#
+# Lint rules
+#
+
+l.LIBP.lintlib_base_name   =${LIBPARENT:%=llib-l%.ln}
+l.LIBP.lintlib_name        =${l.LIBP.lintlib_base_name:%=${DIR.targetarch}/%}
+l.LIBP.lintlib_install_name=${l.LIBP.lintlib_base_name:%=${INSTALL.lintlib.dir}/%}
+l.LIBP.lint_sources      = ${SOURCES:%.c=${DIR.lint}/%.ln}
+
+
+
+%.ln::			${DIR.lint}/%.ln
+
+${DIR.lint}/%.ln::	%.c ${HEADERS}
+	-@${LINT.c} -u ${ln.flag} $< -o $@ > ${@:.ln=.lo} 2>&1
+	 @if [ -s ${@:.ln=.lo} ] ; then \
+	    ${ECHO} "Warning: lint problems: $<" ; \
+	    ${ECHO} "         See `pwd`/${@:.ln=.lo} for the lint output" ; \
+	 else \
+		${RM} ${@:.ln=.lo} ; \
+	 fi
+
+
+${l.LIBP.lintlib_name}::	$${l.LIBP.lint_sources}
+	-@${LINT.c} -nu -C${LIBPART} ${SOURCES} -o ${l.LIBP.lintlib_name} \
+		> ${DIR.lint}/llib-l${LIBPART}.lo 2>&1
+
+${l.LIBP.lintlib_install_name}: ${l.LIBP.lintlib_name}
+	@if [ "x${INSTALL.lintlib.dir}" = "x" ] ; then \
+		: ; \
+	else \
+		if [ ! -d ${INSTALL.lintlib.dir} ] ; then \
+			${DINSTALL} ${INSTALL.lintlib.dir}; \
+		fi ;\
+		${ECHO} ${l.LIBP.lintlib_name} "	=>" ${INSTALL.lintlib.dir}; \
+		${TINSTALL} ${l.LIBP.lintlib_name} ${INSTALL.lintlib.dir} ; \
+	fi
+
+
+#
+# Other generic user callable targets
+#
+
+checkmakefile::
+	@echo "Libparent:	Building ${LIBPARENT}"
+	@echo "Libparent:	STATIC=      ${STATIC}"
+	@echo "Libparent:	SHARED=      ${SHARED}"
+	@echo "Libparent:	DB lookup=   ${l.LIBP.get_build_type:sh}"
+
+Imakefile: Makefile
+	@if [ -f Imakefile ] ; then \
+	    if [ -f Imakefile- ] ; then \
+		${RM} Imakefile-; \
+	    fi; \
+	    ${MV} Imakefile Imakefile- ;\
+	fi
+	@( \
+	echo "#include <LIBRARY.tmpl>"; \
+	echo; \
+	echo "#include \"../../../XView.config\""; \
+	echo; \
+	echo "/**/############################" ;\
+	echo "/**/# @(#)Libparent	1.2 92/02/01";\
+	echo "/**/############################" ;\
+	echo ;\
+	echo "MORE TO DO";\
+	echo ;\
+	echo "#include \"../Imakefile.master\"" ;\
+	echo ;\
+	) > Imakefile
+

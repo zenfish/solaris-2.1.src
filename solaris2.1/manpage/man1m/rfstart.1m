@@ -1,0 +1,109 @@
+.\" @(#)rfstart.1m 1.21 92/09/19 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.nr X
+.TH rfstart 1M "14 Sep 1992"
+.SH NAME
+rfstart \- start Remote File Sharing
+.SH SYNOPSIS
+\f4rfstart\f1
+[\f4\-v\f1] [\f4\-p\f2 primary_addr\f1]
+.SH AVAILABILITY
+.LP
+SUNWrfsu
+.SH DESCRIPTION
+.IX "RFS" "start" "" "start \(em \fLrfstart\fP"
+\f4rfstart\f1 starts Remote File Sharing and defines an authentication
+level for incoming requests.  This command can only be used
+after the domain name server is set up and the
+domain name and network specification have been defined using
+.BR dname (1M).
+.P
+If the host password has not been set, \f4rfstart\f1
+will prompt for a password.  The password prompting process must
+match the password entered for your machine at the primary
+domain name server (see
+.BR rfadmin (1M)).
+If you remove the \f4loc.passwd\f1 file or change domains, you will
+also have to reenter the password.
+.P
+Also, when \f4rfstart\f1 is run on a domain name server, entries
+in the
+.BR rfmaster (4)
+file are syntactically validated.
+.P
+This command is restricted to the super-user.
+.SH OPTIONS
+.TP 10
+.B \-v
+Specify that verification of all clients is required in response to
+initial incoming mount requests; any host not in  the file
+\f4/etc/rfs/auth.info/\f2domain\f1/\f4passwd\f1 for the
+\f4domain\f1 they belong to, will not be allowed to mount resources from
+your host.  If \f4\-v\f1 is not specified, hosts named in
+\f2domain\f1/\f4passwd\f1 will be verified.  Other hosts will be allowed
+to connect without verification.
+.TP 10
+.BI \-p \0primary_addr
+Indicate the primary domain name server for your domain.
+\f2primary_addr\f1 can specify any of the following:
+the network address of the primary name server for a domain (\f2addr\f1);
+a list of address tuples when RFS is used over multiple transport providers
+(\f2transport1:addr1,transport2:addr2, ...\f1).  An example of each type
+of specification follows:
+.nf
+
+	\f4example% rfstart \-p \f2addr\f1
+	\f4example% rfstart \-p \f2transport1:addr1,transport2:addr2, ...\f1
+
+.fi
+If the \f4\-p\f1 option is not specified, the address of the
+domain name server is taken from the associated \f4rfmaster\f1 files.
+The \f4\-p \f2addr\f1 specification is valid only when one transport
+provider is being used.  See 
+.BR rfmaster (4)
+for a description of the valid address syntax.
+.SH "ERRORS"
+.P
+If syntax errors are found when validating an
+.BR rfmaster (4)
+file, a warning that describes each error will be sent to standard error.
+.P
+An error message will be sent to standard error if any of the
+following conditions are true:
+.nf
+
+	Remote file sharing is already running.
+	There is no communications network.
+	A domain name server cannot be found.
+	A domain name server does not recognize the machine.
+	The command is run without super-user privileges.
+.fi
+.P
+Remote file sharing will not start if a host password in
+\f4/etc/rfs/\f2<transport>\f4/loc.passwd\f1 is corrupted.  If you suspect this
+has happened, remove the file and run \f4rfstart\f1 again to
+re-enter your password.
+.P
+.SH FILES
+.ft 4
+.nf
+/etc/rfs/<\f2transport\f1>/rfmaster
+/etc/rfs/<\f2transport\f1>/loc.passwd
+.fi
+.ft
+.SH "SEE ALSO"
+.BR dname (1M),
+.BR mount (1M),
+.BR rfadmin (1M),
+.BR rfstop (1M),
+.BR share (1M),
+.BR unshare (1M),
+.BR rfmaster (4)
+.SH NOTES
+\f4rfstart\f1 will NOT fail if your host password does not match
+the password on the domain name server.  You will simply receive a
+warning message.  However, if you try to mount a resource
+from the primary or any other host that validates your password, the
+mount will fail if your password does not match the one that the host has
+listed for your machine.

@@ -1,0 +1,196 @@
+.\" @(#)XGL_CTX_NEW_FRAME_ACTION.3 2.15 92/10/22 SMI;
+.so man3/xgl.macs
+.TH XGL_CTX_NEW_FRAME_ACTION 3 "7 December 1992" "XGL Release 3.0" "XGL Graphics Library"
+.SH NAME
+XGL_CTX_NEW_FRAME_ACTION \- sets the actions performed
+by the operator xgl_context_new_frame
+.SH SYNOPSIS
+.nf
+.B "#include\ <xgl/xgl.h>"
+.LP
+.B "Xgl_ctx		ctx;"
+.LP
+.Bs "xgl_object_set(ctx, " "XGL_CTX_NEW_FRAME_ACTION\s+1,\s0" " Xgl_ctx_new_frame_action, 0);"
+.Bs "xgl_object_get(ctx, " "XGL_CTX_NEW_FRAME_ACTION\s+1,\s0" " Xgl_ctx_new_frame_action *);"
+.fi
+.SH DESCRIPTION
+.\" indexing
+.IX XGL_CTX_NEW_FRAME_ACTION
+.IX Attribute XGL_CTX_NEW_FRAME_ACTION
+.\" also index on other Primary index terms
+.IX Device XGL_CTX_NEW_FRAME_ACTION
+.IX "Z-Buffer" XGL_CTX_NEW_FRAME_ACTION
+.LP
+This Context attribute is used to indicate the actions
+to be performed by the \s-1XGL\s0 operator
+.BR xgl_\%context_\%new_\%frame (3)
+on the Device attached
+to the Context \fIctx\fP.
+The purpose of xgl_\%context_\%new_\%frame is to clear the Device attached to
+the current Context.
+.LP
+The value of this attribute is the combination by logical \s-1OR\s0 of
+the new frame actions listed below.
+The available new frame actions are specified by
+the enumerated data type \fIXgl_\%ctx_\%new_\%frame_\%action\fP.
+.LP
+Possible actions are:
+.TP
+\s-2XGL_CTX_NEW_FRAME_NONE\s0
+Nothing happens.
+In this mode, xgl_context_new_frame
+is equivalent to a no-operation.
+.TP
+\s-2XGL_CTX_NEW_FRAME_VRETRACE\s0
+Wait for the frame buffer to enter vertical retrace
+before executing the xgl_\%context_\%new_\%frame operation.
+This is useful for color-map double buffering,
+or when an application needs to synchronize
+on the device's vertical retrace.
+.TP
+\s-2XGL_CTX_NEW_FRAME_CLEAR\s0
+The action taken by xgl_context_new_frame when this
+flag is set depends on the value of the attribute
+.BR \s-2XGL_\%CTX_\%VDC_\%MAP (3)\s0 .
+When \s-2XGL_\%CTX_\%VDC_\%MAP\s0 is
+\s-2XGL_\%CTX_\%VDC_\%MAP_\%ALL\s0,
+\s-2XGL_\%CTX_\%VDC_\%MAP_\%ASPECT\s0, or
+\s-2XGL_\%CTX_\%VDC_\%MAP_\%DEVICE\s0,
+xgl_\%context_\%new_\%frame clears the entire
+drawing area associated with the Device.
+When \s-2XGL_\%CTX_\%VDC_\%MAP\s0 is
+\s-2XGL_\%CTX_\%VDC_\%MAP_\%OFF\s0,
+it clears only the device coordinate viewport (see
+.BR \s-2XGL_\%CTX_\%DC_\%VIEWPORT (3)\s0
+)
+portion of the Device.
+The cleared area is set to the color given by the
+Context attribute
+.BR \s-2XGL_\%CTX_\%BACKGROUND_\%COLOR (3)\s0 .
+When the Device is cleared, the
+.BR \s-2XGL_\%CTX_\%ROP (3)\s0
+attribute is ignored and the Raster operation (\s-1ROP\s0)
+is forced to \s-2XGL_ROP_COPY\s0.
+.TP
+\s-2XGL_CTX_NEW_FRAME_HLHSR_ACTION\s0
+Perform the \s-1HLHSR\s0 (hidden line, hidden surface removal)
+action associated with the current value of the Context attribute
+.BR \s-2XGL_\%3D_\%CTX_\%HLHSR_\%MODE (3)\s0 ,
+using the current
+.BR \s-2XGL_\%3D_\%CTX_\%HLHSR_\%DATA (3)\s0
+value.
+.TP
+\s-2XGL_CTX_NEW_FRAME_SWITCH_BUFFER\s0
+This flag is used to switch both the values of
+.BR \s-2XGL_\%WIN_\%RAS_\%BUF_\%DRAW (3)\s0
+and
+.BR \s-2XGL_\%WIN_\%RAS_\%BUF_\%DISPLAY (3)\s0
+and the actual hardware buffers.
+Before the switch, \s-1XGL\s0 will wait
+for the frame buffer to enter vertical retrace.
+In other words, the application does not have to set
+\s-2XGL_\%CTX_\%NEW_\%FRAME_\%VRETRACE\s0 when this flag is set.
+If this flag is set,
+.BR xgl_\%context_\%new_\%frame (3)
+sets
+\s-2XGL_\%WIN_\%RAS_\%BUF_\%DRAW\s0 to the
+prior value of \s-2XGL_\%WIN_\%RAS_\%BUF_\%DISPLAY\s0,
+and it sets \s-2XGL_\%WIN_\%RAS_\%BUF_\%DISPLAY\s0 to the
+prior value of \s-2XGL_\%WIN_\%RAS_\%BUF_\%DRAW\s0.
+.IP
+To initialize \s-2XGL_WIN_RAS_BUF_DISPLAY\s0 and
+\s-2XGL_WIN_RAS_BUF_DRAW\s0 to different values,
+use
+.BR xgl_\%object_\%set (3) .
+If their initial values do not differ,
+setting the flag \s-2XGL_CTX_NEW_FRAME_SWITCH_BUFFER\s0
+has no effect.
+.IP
+To allocate multiple buffers, request the desired number of
+buffers by setting
+.BR \s-2XGL_\%WIN_\%RAS_\%BUFFERS_\%REQUESTED (3)\s0 .
+Inquire the number of buffers actually allocated via
+.BR \s-2XGL_\%WIN_\%RAS_\%BUFFERS_\%ALLOCATED (3)\s0 .
+.IP          
+If both \s-2XGL_CTX_NEW_FRAME_CLEAR\s0 and this attribute are
+set, the  new display buffer is visible before the new
+draw buffer is  cleared.
+.IP
+After a buffer switch where \s-2XGL_\%WIN_\%RAS_\%BUF_\%DRAW\s0 is
+not equal to \s-2XGL_\%WIN_\%RAS_\%BUF_\%DISPLAY\s0,
+the contents of \s-2XGL_\%WIN_\%RAS_\%BUF_\%DRAW\s0 are
+device-dependent unless the following flags are set:
+.sp .5v
+.in +0.5i
+.ta +0.2i
+.ti -0.2i
+\(bu	\s-2XGL_CTX_NEW_FRAME_CLEAR\s0
+.sp .5v
+.ti -0.2i
+\(bu	\s-2XGL_CTX_NEW_FRAME_HLHSR_ACTION\s0 (if \fIz\fP-buffering 
+is being used)
+.IP
+This device dependency falls into two categories:
+.sp .5v
+.in +0.5i
+.ta +0.2i
+.ti -0.2i
+\(bu	After the switch, the pixels in the \s-2XGL_WIN_RAS_BUF_DISPLAY\s0
+are equivalent to the pixels in the \s-2WIN_RAS_BUF_DRAW\s0.
+.sp .5v
+.ti -0.2i
+\(bu	Both buffer contents are unchanged.
+.jP
+To determine the type of your device, check the
+.BR xgl_\%inquire (3)
+operator 
+and your accelerator guide.
+.\" .LP
+.\" No matter what the setting of \s-2XGL_CTX_\%NEW_\%FRAME_\%ACTION\s0, a
+.\" \s-1CGM\s0 Metafile context will start a new picture in the Metafile
+.\" and close the current arc, if there is one.
+.\" not equal to \s-2XGL_\%WIN_\%RAS_\%BUF_\%DISPLAY\s0, the contents
+.\" of \s-2XGL_\%WIN_\%RAS_\%BUF_\%DRAW\s0 are undefined unless the
+.\" flags \s-2XGL_\%CTX_\%NEW_\%FRAME_\%CLEAR\s0 and, if \fIz\fP-buffering
+.\" is being used, \s-2XGL_\%CTX_\%NEW_\%FRAME_\%HLHSR_\%ACTION\s0 are
+.\" also set.
+.\" On some devices, however, the buffer contents are unchanged
+.\" (assuming \s-2XGL_\%CTX_\%NEW_\%FRAME_\%CLEAR\s0 and
+.\" \s-2XGL_\%CTX_\%NEW_\%FRAME_\%HLHSR_\%ACTION\s0 are not set).
+.\" This flag is used to switch the hardware buffers.
+.\" If both \s-2XGL_CTX_NEW_FRAME_CLEAR\s0 and this
+.\" attribute are set, the hardware buffers are switched
+.\" before the current buffer is cleared.
+.\" This action is device-dependent.
+.\" To determine its usability, the application should first
+.\" set the
+.\" .BR XGL_WIN_RAS_BUFFERS_REQUESTED (3)
+.\" attribute
+.\" to the number of desired buffers and then inquire the
+.\"
+.\" .BR XGL_WIN_RAS_BUFFERS_ALLOCATED (3)
+.\" attribute of the
+.\" Device attached to the current Context.
+.LP
+The default value is \s-2XGL_CTX_NEW_FRAME_CLEAR\s0.
+.LP
+This attribute is pushed by
+.BR xgl_\%context_\%push (3) .
+.SH "SEE ALSO"
+.nf
+.BR xgl_\%object_\%set (3)
+.BR xgl_\%object_\%get (3)
+.BR xgl_\%context_\%push (3)
+.BR xgl_\%context_\%new_\%frame (3)
+.fi
+.LP
+.nf
+.BR \s-2XGL_\%3D_\%CTX_\%HLHSR_\%DATA (3)\s0
+.BR \s-2XGL_\%3D_\%CTX_\%HLHSR_\%MODE (3)\s0
+.BR \s-2XGL_\%CTX_\%BACKGROUND_\%COLOR (3)\s0
+.BR \s-2XGL_\%CTX_\%DC_\%VIEWPORT (3)\s0
+.BR \s-2XGL_\%CTX_\%ROP (3)\s0
+.BR \s-2XGL_\%CTX_\%VDC_\%MAP (3)\s0
+.BR \s-2XGL_\%WIN_\%RAS_\%BUFFERS_\%REQUESTED (3)\s0
+.BR \s-2XGL_\%WIN_\%RAS_\%BUFFERS_\%ALLOCATED (3)\s0
+.fi

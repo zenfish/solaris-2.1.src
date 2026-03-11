@@ -1,0 +1,217 @@
+.\" @(#)xdr_create.3n 1.23 92/05/21 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+'\"macro stdmacro
+.nr X
+.TH xdr_create 3N "3 Jul 1990"
+.SH NAME
+xdr_create, xdr_destroy, xdrmem_create, xdrrec_create, xdrstdio_create \- library routines for external data representation stream creation
+.SH DESCRIPTION
+.IX "XDR stream creation library routines" "xdr_create" "" "\(em \fLxdr_create\fP"
+.IX "XDR stream creation library routines" "xdr_destroy" "" "\(em \fLxdr_destroy\fP"
+.IX "XDR stream creation library routines" "xdrmem_create" "" "\(em \fLxdrmem_create\fP"
+.IX "XDR stream creation library routines" "xdrrec_create" "" "\(em \fLxdrrec_create\fP"
+.IX "XDR stream creation library routines" "xdrstdio_create" "" "\(em \fLxdrstdio_create\fP"
+.SM XDR
+library routines allow C programmers to describe
+arbitrary data structures in a machine-independent fashion.
+Protocols such as remote procedure calls (\s-1RPC\s+1)
+use these routines to describe the format of the data.
+.PP
+These routines deal with the creation of XDR streams.
+.SM XDR
+streams have to be created before any data can be translated into
+.SM XDR
+format.
+.SS Routines
+See
+.BR rpc (3N)
+for the definition of the 
+.BR \s-1XDR\s+1 ,
+.BR \s-1CLIENT\s+1 ,
+and
+.SB SVCXPRT
+data structures.
+Note that any buffers passed to the
+.SM XDR
+routines must be properly aligned. It is suggested that
+.B malloc(\|) 
+be used to allocate these buffers or that the programmer insure 
+that the buffer address is divisible evenly by four.
+.sp
+.PP
+.B
+#include <rpc/xdr.h>
+.PP
+.BI "void xdr_destroy(\s-1XDR\s+1 *" "xdrs" );
+.IP
+A macro that invokes the destroy routine associated with the
+.SM XDR
+stream,
+\f2xdrs\f1.
+Destruction usually involves freeing private data structures
+associated with the stream.
+Using
+\f2xdrs\f1
+after invoking
+.B xdr_destroy(\|)
+is undefined.
+.sp
+.PP
+.BI "void xdrmem_create(\s-1XDR\s+1 *" "xdrs" ,
+.BI "const caddr_t " "addr" ,
+.if n .ti +5n
+.BI "const u_int " "size" ,
+.if t .ti +5n
+.BI "const enum xdr_op " "op" );
+.IP
+This routine initializes the
+.SM XDR
+stream object pointed to by
+\f2xdrs\f1.
+The stream's data is written to,
+or read from,
+a chunk of memory at location
+\f2addr\f1
+whose length is no less than
+\f2size\f1
+bytes long.
+The
+\f2op\f1
+determines the direction of the
+.SM XDR
+stream (either
+.BR \s-1XDR_ENCODE\s+1 ,
+.BR \s-1XDR_DECODE\s+1 ,
+or
+.BR \s-1XDR_FREE\s+1 ).
+.sp
+.PP
+.BI "void xdrrec_create(\s-1XDR\s+1 *" "xdrs" ,
+.BI "const u_int " "sendsz" ,
+.if n .ti +5n
+.BI "const u_int " "recvsz" ,
+.if t .ti +5n
+.BI "const caddr_t " "handle" ,
+.if n .ti +5n
+.BI "const int (*" "readit" ")(const void *" "read_handle" ,
+.BI "char *" buf ,
+.if n .ti +5n
+.if t .ti +5n
+.BI "const int " len ),
+.BI "const int (*" "writeit" ")(const void *" "write_handle" ,
+.BI "const char *" buf ,
+.if t .ti +5n
+.if n .ti +5n
+.BI "const int " len ));
+.IP
+This routine initializes the
+read-oriented
+.SM XDR
+stream object pointed to by
+\f2xdrs\f1.
+The stream's data is written to a buffer of size
+\f2sendsz\f1;
+a value of \f40\f1 indicates the system should use a suitable
+default.
+The stream's data is read from a buffer of size
+\f2recvsz\f1;
+it too can be set to a suitable default by passing a \f40\f1
+value.
+When a stream's output buffer is full,
+\f2writeit\f1
+is called.
+Similarly, when a stream's input buffer is empty,
+\f2readit\f1
+is called.
+The behavior of these two routines is similar to the system calls
+.B read(\|)
+and
+.B write(\|)
+(see
+.BR read (2)
+and
+.BR write (2),
+respectively),
+except that an appropriate handle
+.RI ( read_handle
+or
+.IR write_handle )
+is passed to the former routines as the first parameter
+instead of a file descriptor.
+Note:
+the
+.SM XDR
+stream's
+\f2op\f1
+field must be set by the caller.
+.br
+.ne 3
+.IP
+Warning: this
+.SM XDR
+stream implements an intermediate record stream.
+Therefore there are additional bytes in the stream
+to provide record boundary information.
+.sp
+.PP
+.BI "void xdrstdio_create(\s-1XDR\s+1 *" "xdrs" ,
+.BI "\s-1FILE\s+1 *" "file" ,
+.if n .ti +5n
+.BI "const enum xdr_op " "op" );
+.IP
+This routine initializes the
+.SM XDR
+stream object pointed to by
+\f2xdrs\f1.
+The
+.SM XDR
+stream data is written to,
+or read from, the standard
+.SM I/O
+stream
+\f2file\f1.
+The parameter
+\f2op\f1
+determines the direction of the
+.SM XDR
+stream (either
+.BR \s-1XDR_ENCODE\s+1 ,
+.BR \s-1XDR_DECODE\s+1 ,
+or
+.BR \s-1XDR_FREE\s+1 ).
+.IP
+Warning:
+the destroy routine associated with such
+.SM XDR
+streams calls
+.B fflush(\|)
+on the
+\f2file\f1
+stream,
+but never
+.B fclose(\|)
+(see
+.BR fclose (3S)
+).
+.LP
+Failure of any of these functions can be detected by first initializing 
+the \f2x_ops\f1 field in the
+.B XDR
+structure
+(\f2xdrs\f3\(->\f2x_ops\f1)
+to 
+.B NULL
+before calling the xdr*_create() function.  After the return from the
+xdr*_create() function, if the \f2x_ops\f1 field is still 
+.B NULL ,
+the call has failed.  If the \f2x_ops\f1 field contains some other
+value, the call can be assumed to have succeeded.
+.SH SEE ALSO
+.BR read (2),
+.BR write (2),
+.BR fclose (3S),
+.BR rpc (3N),
+.BR xdr_admin (3N),
+.BR xdr_complex (3N),
+.BR xdr_simple (3N)

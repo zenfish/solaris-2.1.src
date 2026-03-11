@@ -1,0 +1,99 @@
+.\" @(#)spray.3n 1.19 92/05/21 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.nr X
+.TH spray 3N "3 Jul 1990"
+.SH NAME
+spray \- scatter data in order to test the network
+.SH SYNOPSIS
+.LP
+.B cc
+.RI "[ " "flag" " \|.\|.\|. ] " "file" " \|.\|.\|."
+.B "\-lsocket \-lnsl"
+.RI "[ " "library" " \|.\|.\|. ]"
+.LP
+.B
+#include <rpcsvc/spray.h>
+.LP
+.BI "bool_t xdr_sprayarr(\s-1XDR\s+1 *" "xdrs" ,
+.BI "sprayarr *" "objp" );
+.LP
+.BI "bool_t xdr_spraycumul(\s-1XDR\s+1 *" "xdrs" ,
+.BI "spraycumul *" "objp" );
+.SH DESCRIPTION
+.IX "spray" "" "\fLspray\fP \(em scatter data in order to test the network"
+.IX "communications" "scatter data in order to test the network" "" "scatter data in order to test the network \(em \fLspray\fP"
+The spray program sends packets to a given
+machine to test the speed and reliability of communications with that
+machine.
+.PP
+The spray program is not a C function interface, per se, but can be
+accessed using the generic remote procedure calling interface
+.B clnt_call(\|)
+(see
+.BR rpc_clnt_calls (3N)).
+The program sends a packet to the called host.
+The host acknowledges receipt of the packet.
+The program counts the number of acknowledgments and
+can return that count.
+.PP
+The spray program currently supports the following procedures, which
+should be called in the order given:
+.TP
+.SB SPRAYPROC_CLEAR
+This procedure clears the counter.
+.TP
+.SB SPRAYPROC_SPRAY
+This procedure sends the packet.
+.TP
+.SB SPRAYPROC_GET
+This procedure returns the count and the amount of time since the last
+.BR \s-1SPRAYPROC_CLEAR\s+1 .
+.SH EXAMPLE
+The following code fragment demonstrates how the spray program is used:
+.ft 4
+.nf
+#include <rpc/rpc.h>
+#include <rpcsvc/spray.h>
+
+ \&.  .  .
+	spraycumul	spray_result;
+	sprayarr	spray_data;
+	char		buf[100];		/* arbitrary data */
+	int		loop = 1000;
+	CLIENT	*clnt;
+	struct timeval timeout0 = {0, 0};
+	struct timeval timeout25 = {25, 0};
+
+	spray_data.sprayarr_len = (u_int)100;
+	spray_data.sprayarr_val = buf;
+	
+	clnt = clnt_create("somehost", SPRAYPROG, SPRAYVERS, "netpath");
+	if (clnt == (CLIENT *)NULL) {
+		/* handle this error */
+	}
+	if (clnt_call(clnt, SPRAYPROC_CLEAR,
+		xdr_void, NULL, xdr_void, NULL, timeout25)) {
+			/* handle this error */
+	}
+	while (loop-- > 0) {
+		if (clnt_call(clnt, SPRAYPROC_SPRAY,
+			xdr_sprayarr, &spray_data, xdr_void, NULL, timeout0)) {
+				/* handle this error */
+		}
+	}
+	if (clnt_call(clnt, SPRAYPROC_GET,
+		xdr_void, NULL, xdr_spraycumul, &spray_result, timeout25)) {
+			/* handle this error */
+	}
+	printf("Acknowledged %ld of 1000 packets in %d secs %d usecs\en",
+		spray_result.counter,
+		spray_result.clock.sec,
+		spray_result.clock.usec);
+
+.fi
+.ft 1
+.SH SEE ALSO
+.BR spray (1M),
+.\".BR sprayd (1M),
+.BR rpc_clnt_calls (3N)

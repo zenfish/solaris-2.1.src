@@ -1,0 +1,157 @@
+.\" @(#)get_pktiopb.9f 1.19 92/09/17 SMI; from _source_
+.TH get_pktiopb 9F "17 Sep 1992"
+.SH NAME
+get_pktiopb, free_pktiopb \- allocate/free a SCSI packet in the iopb map
+.SH SYNOPSIS
+.LP
+.B #include <sys/scsi/scsi.h>
+.LP
+.BI "struct scsi_pkt\0*get_pktiopb(struct scsi_address *" ap ","
+.if n .ti +5n
+.BI "caddr_t *" datap ","
+.BI "int " cdblen ","
+.if t .ti +.5i
+.BI "int " statuslen ","
+.if n .ti +5n
+.BI "int " datalen ","
+.BI "int " readflag ","
+.BI "int (*" callback ")(void));"
+.LP
+.BI "void\0free_pktiopb(struct scsi_pkt *" pkt ","
+.if n .ti +5n
+.BI "caddr_t " datap ","
+.BI "int " datalen ");"
+.SH ARGUMENTS 
+.TP 10
+.I "ap"
+Pointer to the target's 
+.B scsi_address 
+structure.
+.TP 
+.I "datap"
+Pointer to the address of the packet, set by this function.
+.TP
+.I cdblen
+Number of bytes required for the
+.SM SCSI
+command descriptor block (CDB).
+.TP
+.I statuslen
+Number of bytes required for the
+.SM SCSI
+status area.
+.TP
+.I datalen
+Number of bytes required for the data area of the
+.SM SCSI
+command.
+.TP 
+.I "readflag"
+If non-zero, data will be transferred from the
+.SM SCSI
+target.
+.TP
+.I "callback"
+Pointer to a callback function, or
+.SB NULL_FUNC
+or
+.SB SLEEP_FUNC
+(refer to 
+.BR scsi_pktalloc (9F)
+for details on the usage of callback).
+.TP
+.I pkt
+Pointer to a
+.BR scsi_pkt (9S)
+structure.
+.SH "INTERFACE LEVEL"
+SPARC architecture specific (SPARC DDI).
+.SH DESCRIPTION
+.IX "SCSI packet" "allocate a SCSI packet in iopb map" "" "request a packet in iopb map \(em \fLget_pktiopb\fP"
+.IX "SCSI packet" "free a SCSI packet in iopb map" "" "free a packet in iopb map \(em \fLfree_pktiopb\fP"
+.LP
+.B get_pktiopb(\|)
+allocates a
+.B scsi_pkt
+structure that has a small data area allocated. 
+It is used by some
+.SM SCSI
+commands such as 
+.BR \s-1REQUEST_SENSE\s0 ,
+which involve a small amount of data 
+and require cache-consistent memory for proper operation.
+It uses 
+.BR ddi_iopb_alloc (9F)
+for allocating the data area and
+.BR scsi_resalloc (9F)
+to allocate the packet and
+.SM DMA
+resources.
+.LP
+.I callback
+indicates what
+.B get_pktiopb(\|)
+should do when
+.SM DMA
+resources are not available:
+.RS 3
+.TP 15
+.SB NULL_FUNC
+Do not wait for resources. Return a
+null pointer.
+.TP
+.SB SLEEP_FUNC
+Wait indefinitely for resources.
+.TP
+Other Values
+.I callback
+points to a function which is called when resources may become available.
+.I callback
+.B must
+return either
+.B 0
+(indicating that it attempted to allocate
+a
+.SM DMA
+mapping but failed to do so again), in which case
+it is put back on a list to be called again later, or
+.B 1
+indicating either success
+in allocating
+.SM DMA
+resources or indicating that it no longer
+cares for a retry.
+.LP
+.B free_pktiopb(\|)
+is used for freeing the packet and its associated resources.
+.RE
+.SH "RETURN VALUES"
+.LP
+.B get_pktiopb(\|)
+returns a pointer to the newly allocated 
+.B scsi_pkt
+or a
+.SB NULL
+pointer.
+.SH "CONTEXT"
+.LP
+.B get_pktiopb(\|)
+can be called from user or interrupt context except when
+.I callback
+is set to a value other than
+.SB NULL_FUNC,
+in which case it can be called from user context only.
+.LP
+.B free_pktiopb(\|)
+can be called from user or interrupt context.
+.SH SEE ALSO
+.BR ddi_iopb_alloc (9F),
+.BR scsi_pktalloc (9F),
+.BR scsi_resalloc (9F),
+.BR scsi_pkt (9S)
+.LP
+.TZ DRIVER
+.SH "NOTES"
+.LP
+.B get_pktiopb(\|)
+uses scarce resources. Use it selectively.

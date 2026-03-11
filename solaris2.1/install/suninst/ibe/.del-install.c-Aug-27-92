@@ -1,0 +1,62 @@
+/*	Copyright (c) 1991 Sun Microsystems, Inc.  All Rights Reserved.
+	Sun considers its source code as an unpublished, proprietary
+	trade secret, and it is available only under strict license
+	provisions.  This copyright notice is placed here only to protect
+	Sun in the event the source is deemed a published work.  Dissassembly,
+	decompilation, or other means of reducing the object code to human
+	readable form is prohibited by the license agreement under which
+	this code is provided to the user or company in possession of this
+	copy.
+
+	RESTRICTED RIGHTS LEGEND: Use, duplication, or disclosure by the
+	Government is subject to restrictions as set forth in subparagraph
+	(c)(1)(ii) of the Rights in Technical Data and Computer Software
+	clause at DFARS 52.227-7013 and in similar clauses in the FAR and
+	NASA FAR Supplement.
+ */
+
+#ident	"@(#).del-install.c-Aug-27-92 1.15 92/03/31 SMI"
+
+#include <time.h>
+#include "ibe.h"
+#include "ibe_externs.h"
+#include "ibe_install.h"
+
+FILE	* soft_file;
+char g_basedir[PATHNAMELENGTH + 1];
+
+int
+install(
+	u_int install_flag,
+	ADMIN_FILES * admin_files,
+	PRODUCT_DEF * product_def,
+	REQ_PROPS * req_props)
+{
+#ifdef DEBUG
+	fprintf (debug_file,"==> beginning the install\n");
+#endif
+
+	write_status(INSTALL_INTRO, (char *) NULL, (char *) NULL,
+	    (char *) NULL);
+
+	write_status(get_time(), (char *)NULL,
+	    (char *)NULL, (char *)NULL);
+
+	if(build_prod(product_def, req_props) ==
+	    ERROR) {
+		write_status(MSG_BUILD_PROD, MSG_FATAL, (char *)NULL,
+		    (char *)NULL);
+		return (ERROR);
+	}
+
+	/*
+	 * return values are:
+	 *	noerr   : every product/package went down successfully
+	 *	warning : some product/products not installed
+	 *	error   : installation halted due to some error condition
+	 */
+	return (install_prod(install_flag, product_def, admin_files,
+	    req_props));
+
+}
+

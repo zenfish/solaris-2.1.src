@@ -1,0 +1,57 @@
+#
+# @(#)Makefile.common 1.6 91/11/26 SMI
+#
+
+CC	= cc
+CFLAGS	= -O
+CMDBASE	= ..
+DESTDIR =
+HFILES	= $(MACHINC)/sgs.h $(SRC)/defs.h $(SRC)/process.h \
+		$(MACHINC)/rel_common.h $(MACHINC)/rel_date.h
+GRP	= bin
+INSTALL	= install
+LIBELF	= -lelf
+LINT	= lint
+LINTFLAGS=
+MACHINC	= ../../inc/common/sys
+OBJECTS	= main.o process.o fcns.o
+OWN	= bin
+PRODUCTS= size
+SOURCES	= $(SRC)/main.c $(SRC)/process.c $(SRC)/fcns.c
+SRC	=../src
+STRIP	= strip
+
+INCLIST	= -I$(MACHINC) -I$(SRC)
+CC_CMD	= $(CC) $(CFLAGS) -c $(DEFLIST) $(INCLIST)
+
+all:	$(PRODUCTS)
+
+$(PRODUCTS):	$(OBJECTS)
+	$(CC) -o size $(OBJECTS) $(LIBELF)
+
+lint:	$(OBJECTS) $(LIBELF)
+	$(LINT) -o size $(OBJECTS) $(LIBELF)
+
+main.o:	$(MACHINC)/sgs.h $(SRC)/defs.h $(SRC)/main.c $(SRC)/process.h \
+		$(MACHINC)/rel_common.h $(MACHINC)/rel_date.h
+	$(CC_CMD) $(SRC)/main.c
+
+process.o: $(SRC)/defs.h $(SRC)/process.c $(MACHINC)/sgs.h $(SRC)/process.h
+	$(CC_CMD) $(SRC)/process.c
+
+fcns.o:	$(MACHINC)/sgs.h $(SRC)/defs.h $(SRC)/fcns.c
+	$(CC_CMD) $(SRC)/fcns.c
+
+install_unbundled install: all
+	install -d $(DESTDIR)/tools
+	$(STRIP) size
+	$(INSTALL) -f $(DESTDIR)/tools size
+
+lintit: $(SOURCES) $(HFILES)
+	$(LINT) $(LINTFLAGS) $(DEFLIST) $(INCLIST) $(SOURCES)
+
+clean:
+	-rm -f $(OBJECTS)
+
+clobber: clean
+	-rm -f $(PRODUCTS)

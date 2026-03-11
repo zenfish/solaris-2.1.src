@@ -1,0 +1,83 @@
+%%	@(#)NGetText.ps1.3	92/03/25
+%%  Provide server-side messaging (LC_MESSAGES) via the ngettext daemon
+%%
+%%  @(#)
+
+    %=%	    Functions from the MESSAGES component
+
+    % this is nasty. We start the gettext daemon here the first time
+    % this file is read. This will be in response to setting the locale
+    % to a non-C one. We check to see if the server had been
+    % started already and if not we start it. The server is not
+    % immortal - so if it dies for some reason it will have to
+    % be restarted manually.
+
+    % this next line allows things to run without the auto-load
+    % monitor blocking.
+
+    ClassComponent pop
+
+    null /GetTextService /findservice ServiceRegistry send not
+    {
+       (OPENWINHOME) () ?getenv (/bin/ngettext &) append runprogram 
+       [ 2 0 ] sleep 
+    } {
+       pop
+    } ifelse
+
+    % public
+    % 	Translate a string into the local language using the
+    % 	given textdomain.
+    %
+    %	string textdomain  =>  string'
+    /dgettext {	%   string textdomain  =>  string'
+	%   Now find a gettext server that will handle this local and
+	%   that text domain.  For our first implementation; we won't
+	%   worry about caching a reference to the gettext server.  This
+	%   is more robust in the face of the possiblity that the gettext
+	%   server will crash and restart; at the expense of some performance.
+	%   I don't think that the performance hit will be too big a
+	%   percentage of the total; given that we are shipping a message
+	%   up the wire and back.
+	%
+	dup 	    	    	    	    	    	    %  str td td
+	null /GetTextService /findservice ServiceRegistry send { %  s td td ob
+	    %  string name dict name object
+            LocaleDescription /LC_MESSAGES get dup
+	    4 2 roll 	    	                	    %  str td LN td ob
+	    /providers exch send	    	    	    %  str td arr
+	    dup length 0 eq {				    %  str td []
+		%   There is a gettext service; but no servers will handle
+		%   this locale/textdomain combination.  Just return the
+		%   original string
+		pop pop pop	    	    	    	    %  str
+	    } {						    %  str td arr
+		%   Ok, now we've got a string, text domain name, and
+		%   an array of gettext servers.  Select a server from
+		%   the array (just use the first for now) and ask it
+		%   to translate the string for us.
+		0 get	    	    	    	    	    %  str td obj
+	        3 1 roll exch 3 -1 roll			    %  str LN td obj
+		/gettext exch send			    %  str'
+	    } ifelse					    %  str'
+	} {	    	    	    	    	    	    %  str td td
+	    %   No gettext service at all -> just return the original string
+	    pop pop			    	    	    %  str
+	} ifelse					    %  str'
+    } def
+
+
+    % public
+    % 	Translate a string into the local language.
+    % 	This code assumes that /textdomain will be defined somewhere
+    % 	in the current send/dictionary context.  Typically, it will
+    % 	be a method which grovels up the container hierarchy until
+    % 	it finds an appropriate value.
+    %
+    %	string  =>  string'
+    /gettext {	%   string  =>  string'
+	%   Get the name of the current text domain
+	textdomain  	    	    	    	    	    %  str td
+	dgettext					    %  str'
+    } def
+

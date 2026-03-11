@@ -1,0 +1,43 @@
+#
+#ident	"@(#)Makefile.targ	1.1	91/08/29 SMI"
+#
+# Copyright (c) 1991 by Sun Microsystems, Inc.
+#
+# classes/lib/Makefile.targ
+#
+# included to define local library targets
+#
+
+# install rules
+
+$(ROOTADMINCLASSLIBDIR):
+	$(INS.dir)
+
+$(ROOTADMINCLASSLIBDIR)/libp/%: libp/%
+	$(INS.file)
+
+$(ROOTADMINCLASSLIBDIR)/$(PLIB): $(ROOTADMINCLASSLIBDIR)/libp
+
+$(ROOTADMINCLASSLIBDIR)/libp:
+	$(INS.dir)
+
+objs profs pics libp:
+	-@mkdir $@
+
+$(LIBRARY): objs $(OBJS)
+	$(BUILD.AR)
+
+$(DYNLIB): pics $(PICS)
+	$(LD) -G -z text $(SOFLAGS) -o $@ $(PICS)
+
+$(PLIB): profs libp $(PROFS)
+	$(BUILD.AR)
+
+$(LINTLIB): $(SRCS)
+	$(LINT.c) -o $(LIBRARY:lib%.a=%) $(SRCS) > $(LINTOUT) 2>&1
+
+clobber: clean
+	$(RM) $(LIBS) $(PLIB) $(CLOBBERFILES)
+
+clean:
+	$(RM) $(OBJS) $(PROFS) $(PICS) $(CLEANFILES)

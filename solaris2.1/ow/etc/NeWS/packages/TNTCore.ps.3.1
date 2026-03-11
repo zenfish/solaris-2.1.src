@@ -1,0 +1,259 @@
+%       TNTCore.ps.3.1 1.35 92/07/28
+
+true setpacking
+
+/NeWS 3 0 findpackage beginpackage
+
+% Establish a valid default current font.
+% All NeWS processes should automatically
+% have a default font but they don't. Do the
+% same thing that is done in redbook.ps until
+% this gets fixed in the interpreter.
+%
+/Courier findfont 12 scalefont setfont
+
+/TNTCore 200 dict dup begin
+    /PackageType        1 def
+    /PackageName        /TNTCore def
+    /MajorVersion       3 def
+    /MinorVersion       1 def
+    
+[
+    /ClassTrackInterest			(NeWS/track.ps)
+    /TrackService			(NeWS/track.ps)
+    /MotionService			(NeWS/track.ps)
+
+    /ObsoleteService			(NeWS/obsolete.ps)
+    /HandleObsoleteTarget		(NeWS/obsolete.ps)
+    /ClassObsoleteService		(NeWS/obsolete.ps)
+    /DefaultsService			(NeWS/defaults.ps)
+    /ClassDefaultsService		(NeWS/defaults.ps)
+
+    /ClassKeyboard			(NeWS/keyboard.ps)
+    /ClassRepeatKeys			(NeWS/repeat.ps)
+    /KeyService				(NeWS/keysint.ps)
+    /ClassKeyService			(NeWS/keysint.ps)
+    /ClassKeysInterest			(NeWS/keysint.ps)
+    /ClassShiftInterest			(NeWS/keysint.ps)
+
+    /ClassFullScreenInterest		(NeWS/fullscreen.ps)
+    /StopService			(NeWS/tnt/stopkey.ps)
+
+    /ClassDrawable			(NeWS/tnt/drawable.ps)
+    /ClassCanvas			(NeWS/tnt/canvas.ps)
+    /ClassFramebuffer			(NeWS/tnt/canvas.ps)
+    /ClassTextCanvas			(NeWS/tnt/canvas.ps)
+    /ClassFunctionKey			(NeWS/tnt/UI.ps)
+    /ClassUI				(NeWS/tnt/UI.ps)
+
+    /DamageService			(NeWS/tnt/UI.ps)
+    /ReceptionService			(NeWS/tnt/UI.ps)
+    /FrontService			(NeWS/tnt/UI.ps)
+    /HelpService			(NeWS/tnt/UI.ps)
+    /OpenService			(NeWS/tnt/UI.ps)
+
+    /ClassSelection                     (NeWS/selection.ps)
+    /ClassStaticSelection               (NeWS/selection.ps)
+    /ClassStringSelection               (NeWS/selection.ps)
+    /ClassTextSelection			(NeWS/selection.ps)
+    /TextFieldSelection			(NeWS/selection.ps)
+    /getselection                       (NeWS/selection.ps)
+    /clearselection                     (NeWS/selection.ps)
+
+    /ClassFocus				(NeWS/focus.ps)
+    /currentinputfocus			(NeWS/focus.ps)
+    /setinputfocus			(NeWS/focus.ps)
+
+    /ClassInterest			(NeWS/interest.ps)
+    /ClassNotifyInterest		(NeWS/interest.ps)
+    /ClassFocusSelfInterest		(NeWS/interest.ps)
+    /ClassFocusSubtreeInterest		(NeWS/interest.ps)
+    /ClassDependentInterest		(NeWS/interest.ps)
+
+    /SharedCursors			(NeWS/sharecurs.ps)
+
+    /ClassCollection			(NeWS/collect.ps)
+    /ServiceRegistry			(NeWS/collect.ps)
+
+% Locale Service
+    /LocaleService                      (NeWS/tnt/locale.ps)
+    /ClassLocaleService                 (NeWS/tnt/locale.ps) 
+
+] DefineAutoLoads
+
+(NeWS/eventmgr.ps) LoadFile pop
+
+% Note: both of these are used during the initialization which follows.
+% Thus they cannot be defined after this package is defined, either in
+% init.ps or after the package is created in this file.
+/GlobalEventMgr /new ClassEventMgr send def
+    GlobalEventMgr /ProcessName (GlobalEventMgr) put
+    /initglobalmanager GlobalEventMgr send
+
+/GlobalSystemEventMgr /new ClassEventMgr send def
+    GlobalSystemEventMgr /Priority SystemPriority put
+    GlobalSystemEventMgr /ProcessName (GlobalSystemEventMgr) put
+    /initglobalmanager GlobalSystemEventMgr send
+
+    %	This event manager is primarily to provide a LEM for the framebuffers
+    %	(so that /Paint, etc won't run in the GEM).  It may also be used
+    %	by any other toolkit code or services that should execute in a LEM,
+    %	but where none is otherwise available.  (For example as the LEM for
+    %	X11 canvases - see Xcanvas.ps.)
+    %
+    /SharedEventMgr /new ClassEventMgr send def
+    SharedEventMgr /ProcessName (SharedEventMgr) put
+    /initglobalmanager SharedEventMgr send
+    rootcanvases {
+	%   The framebuffers don't get converted into instances of
+	%   ClassFrameBuffer until canvas.ps is loaded.  If it is
+	%   set up to be autoloaded, it probably isn't done yet. If
+	%   it has, it couldn't activate them because the SharedEventMgr
+	%   hadn't been defined yet...
+	dup isinstance? {
+	    /active? 1 index send {
+		pop
+	    } {
+		SharedEventMgr /activate 3 -1 roll send
+	    } ifelse
+	} {
+	    pop
+	} ifelse
+    } forall
+
+end definepackage beginpackage	%++%
+
+    % Now initialize any code that is dependent on the
+    % existence of the TNTCore package
+
+    {
+	/NeWS 3 0 findpackage beginpackage
+	/TNTCore 3 0 findpackage beginpackage
+
+	% Gak! Hack!  REMIND!
+	% The reason this is needed is so that the "Services" can be
+	% found by code running in the GEM.  Without this, for example,
+	% the windows will not find the FreezeService during Obsolescense.
+	%
+	% We were delaying this until the TNT package was actually
+	% loaded, but currently some of the objects in TNTCore
+	% know about, and send messages to, classes in TNT (mostly
+	% ClassUI sending to ClassSelectUI).  So these classes
+	% must be defined (or at least auto-loadable) before TNTCore
+	% tries to access them.
+	%
+	/TNT 3 0 findpackage beginpackage
+    } /callmanager GlobalEventMgr send
+
+    {
+	/NeWS 3 0 findpackage beginpackage
+    } /callmanager GlobalSystemEventMgr send
+
+
+    {
+	/X11 3 0 findpackage beginpackage
+	/NeWS 3 0 findpackage beginpackage
+	/TNTCore 3 0 findpackage beginpackage
+
+	%   If the TNT package has been loaded, go ahead and put it on
+	%   the package stack for the shared event manager.
+	PackageDirectory /TNT known {
+	    /TNT 3 0 findpackage beginpackage
+	} if
+    } /callmanager SharedEventMgr send
+
+endpackage  %--%	% TNTCore
+
+
+% Define UserProfile default values since those are hard to set
+% up as autoloads.
+UserProfile 	%++%
+    dup /StopKey	/FunctionL1		?put
+    dup /AgainKey	/FunctionL2		?put
+    dup /PropsKey	/FunctionL3		?put
+    dup /UndoKey	/FunctionL4		?put
+    dup /FrontKey	/FunctionL5		?put
+    dup /CopyKey	/FunctionL6		?put
+    dup /OpenKey	/FunctionL7		?put
+    dup /PasteKey	/FunctionL8		?put
+    dup /FindKey	/FunctionL9		?put
+    dup /CutKey		/FunctionL10		?put
+
+    dup /PointButton	/LeftMouseButton	?put
+    dup /FocusButton	/LeftMouseButton	?put
+    dup /AdjustButton	/MiddleMouseButton	?put
+    dup /RestoreButton	/MiddleMouseButton	?put
+    dup /MenuButton	/RightMouseButton	?put
+
+    % Note: Use array rather than the pseudo-name /Control, because these
+    % values may be used in places other than ClassKeyboard's /modifierdown?.
+    dup /DuplicateModifier  	[/LeftControl /RightControl]   	?put
+    dup /panModifier	    	[/LeftControl /RightControl]   	?put
+    dup /ConstrainModifier  	[/LeftControl /RightControl]   	?put
+    dup /SetMenuDefaultModifier	[/LeftControl /RightControl]   	?put
+
+    dup /DragThresh		  5		?put	%  this is pixels
+    dup /ScrollDelay		[0 200000] 	?put	%  these 3 are usecs
+    dup /ScrollThresh		[0 400000]	?put
+    dup /MultiClickThresh	[0 390000]	?put
+
+    %	Cheat a little.  We want these values to be updated automatically
+    %	when the Defaults database updates.  We could assign that
+    %	responsability to each class that uses one of these values, but
+    %	a few values are shared among several classes.  We don't want
+    %	duplication of effort, and we don't want to worry about whether
+    %	the `owner' class has been loaded, so we'll pretend that UserProfile
+    %	is an object and make it directly responsible for those variables
+    %	listed above.  [ We're taking shameless advantage of the fact that
+    %	NeWS allows us to `send' to a dict... ]
+    %
+    %	<<< Note that all of the key/button related valuez above are	>>>
+    %	<<< controled via xmodmap, not the defaults/resource database.	>>>
+    %
+    %	-  =>  -
+    dup /HandleDefaults {	%   -  =>  -
+	/OpenWindows.ScrollBar.RepeatDelay /tnt.scrollbar.repeatDelay
+	/integer /getvalue DefaultsService send {
+	    1000 mul timeval settimeval
+	    UserProfile  /ScrollThresh  3 -1 roll  put
+	} {
+	    /ScrollBar.RepeatDelay /scrollbar.repeatDelay
+	    /integer /getvalue DefaultsService send {
+		1000 mul timeval settimeval
+		UserProfile  /ScrollThresh  3 -1 roll  put
+	    } if
+	} ifelse
+
+	/OpenWindows.ScrollBar.LineInterval /tnt.scrollbar.lineInterval
+	/integer /getvalue DefaultsService send {
+	    1000 mul timeval settimeval
+	    UserProfile  /ScrollDelay  3 -1 roll  put
+	} {
+	    /ScrollBar.LineInterval /scrollbar.lineInterval
+	    /integer /getvalue DefaultsService send {
+		1000 mul timeval settimeval
+		UserProfile  /ScrollDelay  3 -1 roll  put
+	    } if
+	} ifelse
+	
+	/OpenWindows.MultiClickTimeout /tnt.multiclicktimeout
+	/integer /getvalue DefaultsService send {
+	    10 div timeval storetimeval
+	    UserProfile  /MultiClickThresh  3 -1 roll  put
+	} if
+
+	/OpenWindows.DragThreshold /tnt.dragthreshold
+	/integer /getvalue DefaultsService send {
+	    UserProfile  /DragThresh  3 -1 roll  put
+	} if
+    } ?put
+
+    %  We can't do the /addclient yet because the TNTCore package
+    %  is still being defined.  And we don't want to just move it
+    %  after the `endpackage' because we want to delay the loading
+    %  of the Defaults Service (and everything it depends on, and
+    %  everything that depends on, etc.) until a TNT program is run.
+    %  
+pop 	%--%
+
+endpackage % NeWS

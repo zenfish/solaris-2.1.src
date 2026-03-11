@@ -1,0 +1,104 @@
+#ifndef lint
+#ident   "@(#).del-inst.c-Sep-15-92 1.1 92/07/14 SMI"
+#endif	/* lint */
+/*
+ * Copyright (c) 1991 Sun Microsystems, Inc.  All Rights Reserved. Sun
+ * considers its source code as an unpublished, proprietary trade secret, and
+ * it is available only under strict license provisions.  This copyright
+ * notice is placed here only to protect Sun in the event the source is
+ * deemed a published work.  Dissassembly, decompilation, or other means of
+ * reducing the object code to human readable form is prohibited by the
+ * license agreement under which this code is provided to the user or company
+ * in possession of this copy.
+ * 
+ * RESTRICTED RIGHTS LEGEND: Use, duplication, or disclosure by the Government
+ * is subject to restrictions as set forth in subparagraph (c)(1)(ii) of the
+ * Rights in Technical Data and Computer Software clause at DFARS 52.227-7013
+ * and in similar clauses in the FAR and NASA FAR Supplement.
+ */
+
+#include <stdio.h>
+#include <ctype.h>
+#include <stdlib.h>
+#include <unistd.h>
+#include <string.h>
+#include <sys/types.h>
+#include <sys/mkdev.h>
+
+/*
+ * pathname - input:  /dev/... name
+ * str      - output: entry for the path_to_inst file
+ *
+ * entries are in the form:
+ *   "<OBP name>" <instance number>
+ *
+ * instance numbers are allocated sequentially, from 0
+ * if called with a non-disk device, an instance number of 0 is always allocated
+ *
+ * returns 0 if the value in the str is a new entry
+ * returns 1 if the entry has already been allocated
+ * returns 2 if a system error occured
+ *
+ * the value in str should only be used of 0 is returned
+ */
+int gen_inst(char *pathname, char *str)
+{
+	int len;
+	char buff[512], *pbuf;
+	static int cnt=0;
+	struct state {
+		char	*name;
+		int	num;
+		struct	state	*next;
+	};
+	static struct state *pstate = NULL;
+	struct state *tmp;
+
+	/* printf("%s\n", pathname);*/
+
+	/* relies on /dev... being a symlink to OBP name */
+	if ((len = readlink(pathname, buff, 512)) == -1)
+		return(2);
+	buff[len] = 0;
+
+	/* strip off trailing :x stuff */
+	if ((pbuf = strrchr(buff, (int) ':')) != NULL)
+		*pbuf = 0;
+
+	/* strip off leading stuff up to ../devices */
+	if ((pbuf = strstr(buff, "devices")) == NULL)
+		return(2);
+
+	/* see if this name already allocated */
+	for (tmp = pstate; tmp; tmp = tmp->next)
+		if (strcmp(pbuf+7, tmp->name) == 0)
+			return(1);
+
+	/* new name - allocate a new struct to keep track of it */
+	if (pstate == 0) {
+		if ((pstate = (struct state *) malloc(sizeof(struct state)))
+			== NULL)
+			return(2);
+		tmp = pstate;
+	}
+	else {
+		for (tmp = pstate; tmp->next; tmp = tmp->next);
+		if ((tmp->next = (struct state *) malloc(sizeof(struct state)))
+			== NULL)
+			return(2);
+		tmp = tmp->next;
+	}
+
+	if ((tmp->name = malloc(strlen(pbuf+7)+1)) == NULL)
+		return(2);
+	strcpy(tmp->name, pbuf+7);
+	/* if its not a disk device, always use an instance number of 0 */
+	if (strstr(pathname, "dsk") == NULL)
+		tmp->num = 0;
+	else
+		tmp->num = cnt;
+	tmp->next = 0;
+	sprintf(str, "\"%s\" %d", tmp->name, tmp->num);
+	cnt++;
+	return(0);
+}

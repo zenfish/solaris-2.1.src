@@ -1,0 +1,177 @@
+.\" @(#)ddi_dma_setup.9f1.31 92/09/17 SMI; from 5.0/Zeus
+.TH ddi_dma_setup 9F "13 Sep 1992"
+.SH NAME
+ddi_dma_setup \- setup DMA resources
+.SH SYNOPSIS
+.LP
+.nf
+.ft 3
+#include <sys/ddi.h>
+.br
+#include <sys/sunddi.h>
+.sp .5v
+.BI "int\0ddi_dma_setup(dev_info_t " *dip ", ddi_dma_req_t " *dmareqp ",\c
+.BI " ddi_dma_handle_t " *handlep );
+.ft 1
+.fi
+.LP
+.SH ARGUMENTS
+.TP 15
+.I dip
+A pointer to the device's
+.B dev_info
+structure.
+.TP
+.I dmareqp
+A pointer to a
+.SM DMA
+request structure (see
+.BR ddi_dma_req (9S)).
+.TP
+.I handlep
+A pointer to a
+.SM DMA
+handle to be filled in. See below for
+a discussion of a handle.
+If
+.I handlep
+is
+.SB NULL,
+the call to
+.BR ddi_dma_setup (\|)
+is considered an advisory call, in which case no resources are allocated,
+but a value indicating the legality and the feasibility of the request
+is returned.
+.SH "INTERFACE LEVEL"
+.LP
+SPARC architecture specific (SPARC DDI).
+.SH DESCRIPTION
+.IX "DDI direct memory access services" "setup DMA resources" "" "setup DMA resources \(em \fLddi_dma_setup\fP"
+.LP
+.BR ddi_dma_setup (\|)
+allocates resources for a memory object such that a device
+can perform
+.SM DMA
+to or from that object.
+.LP
+A call to
+.BR ddi_dma_setup (\|)
+informs the system that device referred
+to by
+.I dip
+wishes to perform
+.SM DMA
+to or from
+a memory object. The memory object, the device's
+.SM DMA
+capabilities, the
+device driver's policy on whether to wait for resources,
+are all specified in the
+.B ddi_dma_req
+structure pointed to by
+.IR dmareqp .
+.LP
+A successful call to
+.BR ddi_dma_setup (\|)
+fills in the value
+pointed to by
+.IR handlep .
+This is an opaque
+object called a
+.SM DMA
+handle. This handle is then used
+in subsequent
+.SM DMA 
+calls, until
+.BR ddi_dma_free (9F)
+is called.
+.LP
+Again a
+.SM DMA
+handle is opaque\(emdrivers may
+.B not
+attempt
+to interpret its value. When a driver wants to
+enable its
+.SM DMA
+engine, it must retrieve the appropriate address
+to supply to its
+.SM DMA
+engine using a call to
+.BR ddi_dma_htoc (9F),
+which takes a pointer to a 
+.SM DMA
+handle and returns the appropriate
+.SM DMA
+address.
+.LP
+When
+.SM DMA
+transfer completes, the driver should free up the
+the allocated
+.SM DMA
+resources by calling
+.BR ddi_dma_free (\|).
+.SH "RETURN VALUES"
+.LP
+.BR ddi_dma_setup (\|)
+returns:
+.LP
+.RS
+.TP 30
+.SB DDI_DMA_MAPPED 
+Successfully allocated resources for the object. In the case
+of an
+.I advisory
+call, this indicates that the request is legal.
+.TP
+.SB DDI_DMA_PARTIAL_MAP
+Successfully allocated resources for a
+.I part
+of the object. This is acceptable when
+partial transfers are allowed using a flag setting in the
+.B ddi_dma_req
+structure (see
+.BR ddi_dma_req (9S)
+and
+.BR ddi_dma_movwin (9F)).
+.TP
+.SB DDI_DMA_NORESOURCES
+When no resources are available.
+.TP
+.SB DDI_DMA_NOMAPPING
+The object cannot be reached by the device
+requesting the resources.
+.TP
+.SB DDI_DMA_TOOBIG
+The object is too big and exceeds the available resources. The
+maximum size varies depending on machine and configuration.
+.RE
+.SH "CONTEXT"
+.LP
+.BR ddi_dma_setup (\|)
+can be called from user or interrupt context, except when the
+.B dmar_fp
+member of the
+.B ddi_dma_req
+structure pointed to by
+.I dmareqp
+is set to
+.SB DDI_DMA_SLEEP,
+in which case it can be called from user context only.
+.SH "SEE ALSO"
+.BR ddi_dma_addr_setup (9F),
+.BR ddi_dma_buf_setup (9F),
+.BR ddi_dma_htoc (9F),
+.BR ddi_dma_sync (9F),
+.BR ddi_dma_req (9S)
+.LP
+.TZ DRIVER
+.SH NOTES
+.LP
+The construction of the
+.B ddi_dma_req
+structure is complicated. Use of
+the provided interface functions such as
+.BR ddi_dma_buf_setup (9F)
+simplifies this task.

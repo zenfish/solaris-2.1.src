@@ -1,0 +1,209 @@
+.\" @(#)su.1m 1.23 92/09/14 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.nr X
+.TH su 1M "14 Sep 1992"
+.SH NAME
+su \- become super-user or another user
+.SH SYNOPSIS
+\f4su\f1
+[
+\f4\-\f1
+] [ \f2username\f1 [ \f2arg\f1 .\|.\|. ] ]
+.SH AVAILABILITY
+.LP
+SUNWcsr
+.SH DESCRIPTION
+.IX "su command" "" "\fLsu\fP \(em become super-user or another user"
+.IX "super-user" "" "super-user command \(em \fLsu\fP"
+.IX "user IDs" "become super-user or another user" "" "become super-user or another user \(em \fLsu\fP"
+\f4su\fP
+allows one to become another user without logging off.
+The default user
+.I name\^
+is
+\f4root\f1
+(super-user).
+.PP
+To use
+\f4su\fP,
+the appropriate password must be supplied
+(unless one is already \f4root\fP).
+If the password is correct,
+\f4su\fP
+creates a new shell process that has the real and effective user ID, group IDs,
+and supplementary group list set to those of the specified \f2username\f1.
+The new shell will be the shell specified
+in the shell field of \f2username's\f1 password
+file entry (see
+.BR passwd (4)).  
+If no shell is specified,
+\f4/usr/bin/sh\f1 is used. 
+(See
+.BR sh (1)).
+To return to normal user \s-1ID\s0 privileges,
+type an
+EOF
+character (\f4CTRL-d\f1) to exit the new shell.
+.PP
+Any additional arguments given on the command line are
+passed to the new shell.
+When using programs such as
+\f4sh\fP,
+an
+.I arg\^
+of the form
+\f4\-c\f1
+.I string\^
+executes
+.I string\^
+using the shell and an arg of
+\f4\-r\f1
+gives the user a restricted shell.
+.PP
+The following statements are true only if the optional program named
+in the shell field of the specified user's password file entry is
+like \f4sh\fP.
+If the first argument to \f4su\fP is a \f4\-\f1,
+the environment will be changed
+to what would be expected if the user
+actually logged in as the specified user.
+This is done by invoking the program used as the shell with an
+.I arg0\^
+value whose first character is
+\f4\-\f1,
+thus causing first the system's profile (\f4/etc/profile\fP)
+and then the specified user's profile
+(\f4.profile\fP in the new \s-1HOME\s+1 directory)
+to be executed.
+Otherwise, the environment is passed along with the possible exception of
+\f4$PATH\f1,
+which is set to
+\f4/sbin:/usr/sbin:/usr/bin:/etc\fP
+for
+\f4root\f1.
+Note that if the optional program used as the shell is
+\f4/usr/bin/sh\f1,
+the user's \f4.profile\fP can check
+.I arg0\^
+for
+\f4\-sh\f1
+or
+\f4\-su\f1
+to determine if it was invoked by \f4login\fP or \f4su\fP,
+respectively.
+If the user's program is other than \f4/usr/bin/sh\fP, then \f4.profile\fP
+is invoked with an
+.I arg0\^
+of
+\f4\-\f2program\f1
+by both \f4login\fP and \f4su\fP.
+.PP
+All attempts to become another user
+using \f4su\fP are logged in the \f4log\f1 file
+\f4/var/adm/sulog\f1.
+.SH EXAMPLES
+.PP
+To become user \f4bin\fP while retaining your previously
+exported environment, execute:
+.RS
+\f4example% su bin\f1
+.RE
+.PP
+To become user \f4bin\fP but change the environment
+to what would be expected if \f4bin\fP had originally logged in,
+execute:
+.RS
+\f4example% su \- bin\f1
+.RE
+.PP
+To execute \f2command\fP with the temporary environment and permissions of
+user \f4bin\fP, type:
+.sp .5
+.in +.4i
+\f4example% su \- bin \-c "\f2command \f2args\fP"
+.in -.4i
+.SH ENVIRONMENT
+.LP
+If any of the 
+.SB LC_* 
+variables (
+.SB "LC_CTYPE, LC_MESSAGES, LC_TIME, LC_COLLATE, LC_NUMERIC," 
+and 
+.SB LC_MONETARY
+) (see 
+.BR environ (5))
+are not set in the environment, the operational behavior of
+.B su
+for each corresponding locale category is determined by 
+the value of the 
+.SB LANG
+environment variable.  If
+.SB LC_ALL
+is set, its contents are used to override both the 
+.SB LANG
+and the other
+.SB LC_* 
+variables.  If none of the
+above variables are set in the environment, the "C"  (U.S. style)
+locale determines how
+.B su
+behaves.
+.TP
+.SB LC_CTYPE
+Determines how 
+.B su
+handles characters. When 
+.SB LC_CTYPE
+is set to a valid value, 
+.B su
+can display and handle text and
+filenames containing valid characters for that locale.  
+.B su 
+can display and handle Extended Unix Code (EUC) characters where any individual 
+character can be 1, 2, or 3 bytes wide. 
+.B su
+can also handle 
+EUC characters of 1, 2, or more column widths. In the 
+"C" locale, only characters from ISO 8859-1 are valid.
+.TP
+.SB LC_MESSAGES
+Determines how diagnostic and informative messages
+are presented. This includes the language and style of the messages,
+and the correct form of affirmative and negative responses.  In
+the "C" locale, the messages are presented in the default form
+found in the program itself (in most cases, U.S. English).
+.SH FILES
+.nf
+.ta 1.6i
+\f4/etc/passwd\f1	system's password file
+\f4/etc/profile\f1	system's profile
+\f4$HOME/.profile\f1	user's profile
+\f4/var/adm/sulog\f1	log file
+\f4/etc/default/su\f1	the default parameters that live here are:
+.RS
+.TP 20
+\f4SULOG\fP:
+If defined, all attempts to \f4su\fP to
+another user are logged in the indicated file.
+.TP
+\f4CONSOLE\fP:
+If defined, all attempts to \f4suroot\fP
+are logged on the console.
+.TP
+\f4PATH\fP:
+Default path.
+.TP
+\f4SUPATH\fP:
+Default path for a user invoking \f4suroot\fP.
+.RE
+.fi
+.SH SEE ALSO
+.BR env (1),
+.BR login (1),
+.BR sh (1),
+.BR passwd (4),
+.BR profile (4),
+.BR environ (5)
+.\"	@(#)su.1a	6.3 of 9/2/83
+.\".Ee

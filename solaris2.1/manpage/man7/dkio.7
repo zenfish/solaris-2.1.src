@@ -1,0 +1,280 @@
+.\" @(#)dkio.7 1.39 92/10/08 SMI;
+.TH dkio 7 "21 Feb 1992"
+.SH NAME
+dkio \- disk control operations
+.SH SYNOPSIS
+.nf
+.B #include <sys/dkio.h>
+.B #include <sys/vtoc.h>
+.fi
+.SH DESCRIPTION
+.IX  "dkio device"  ""  "\fLdkio\fP \(em disk control operations"
+.IX  "disk control operations"  ""  "disk control operations \(em \fLdkio\fP"
+.LP
+Disk drivers support a set of
+.BR ioctl (2)
+requests for disk controller, geometry, and partition information.
+Basic to these 
+.B ioctl(\|)
+requests are the definitions in
+.BR <sys/dkio.h>.
+.SH IOCTLS
+.LP
+.IX  "ioctls for disks"  "DKIOCGGEOM"  "\fLioctl\fPs for disks" "\fLDKIOCGGEOM\fP \(em get disk geometry"
+.IX  "DKIOCGGEOM get disk geometry"  ""  "\fLDKIOCGGEOM\fP \(em get disk geometry"
+.IX  "ioctls for disks"  "DKIOCSGEOM"  "\fLioctl\fPs for disks"  "\fLDKIOCSGEOM\fP \(em set disk geometry"
+.IX  "DKIOCSGEOM set disk geometry"  ""  "\fLDKIOCSGEOM\fP \(em set disk geometry"
+.IX  "ioctls for disks"  "DKIOCGAPART"  "\fLioctl\fPs for disks"  "\fLDKIOCGAPART\fP \(em get full disk partition table"
+.IX  "DKIOCGAPART get full disk partition table"  ""  "\fLDKIOCGAPART\fP \(em get full disk partition table"
+.IX  "ioctls for disks"  "DKIOCSAPART"  "\fLioctl\fPs for disks"  "\fLDKIOCSAPART\fP \(em set disk partition info"
+.IX  "DKIOCSPART set disk partition info"  ""  "\fLDKIOCSAPART\fP \(em set disk partition info"
+.IX  "ioctls for disks"  "DKIOCINFO"  "\fLioctl\fPs for disks"  "\fLDKIOCINFO\fP \(em get disk controller info"
+.IX  "DKIOCINFO get disk info"  ""  "\fLDKIOCINFO\fP \(em get disk controller info"
+.IX  "ioctls for disks"  "DKIOCEJECT"  "\fLioctl\fPs for disks"  "\fLDKIOCEJECT\fP \(em disk eject"
+.IX  "DKIOCEJECT disk eject"  ""  "\fLDKIOCEJECT\fP \(em disk eject"
+.IX  "ioctls for disks"  "DKIOCGVTOC"  "\fLioctl\fPs for disks"  "\fLDKIOCGVTOC\fP \(em get volume table of contents (vtoc)"
+.IX  "DKIOCGVTOC get volume table of contents (vtoc)"  ""  "\fLDKIOCGVTOC\fP \(em get volume table of contents (vtoc)"
+.IX  "ioctls for disks"  "DKIOCSVTOC"  "\fLioctl\fPs for disks"  "\fLDKIOCSVTOC\fP \(em set volume table of contents (vtoc)"
+.IX  "DKIOCSVTOC set volume table of contents (vtoc)"  ""  "\fLDKIOCSVTOC\fP \(em set volume table of contents (vtoc)"
+.LP
+The following
+.B ioctl(\|)
+requests set and/or retrieve the current disk controller, partitions, or geometry information:
+.TP 15
+.SB DKIOCINFO
+The argument is a pointer to a 
+.BR dk_cinfo
+structure (described below).  This structure tells the type of the controller and
+attributes about how bad-block processing is done on the controller.
+.br
+.ne 12
+.LP
+.RS
+.nf
+.ft 3
+/*
+ * Structures and definitions for disk I/O control commands
+ */
+#define	\s-1DK_DEVLEN\s0		16		/* device name max length, */
+						/* including */
+/*
+ * Used for controller info
+ */
+struct dk_cinfo {
+	char	dki_cname[\s-1DK_DEVLEN\s0];	/* controller name (no unit #) */
+	u_short	dki_ctype;			/* controller type */
+	u_short	dki_flags;			/* flags */
+	u_short	dki_cnum;			/* controller number */
+	u_int	dki_addr;			/* controller address */
+	u_int	dki_space;			/* controller bus type */
+	u_int	dki_prio;			/* interrupt priority */
+	u_int	dki_vec;			/* interrupt vector */
+	char	dki_dname[\s-1DK_DEVLEN\s0];	/* drive name (no unit #) */
+	u_int	dki_unit;			/* unit number */
+	u_int	dki_slave;			/* slave number */
+	u_short	dki_partition;			/* partition number */
+	u_short	dki_maxtransfer;		/* max. transfer size in DEV_BSIZE */
+};
+/*
+ * Controller types
+ */
+#define	\s-1DKC_UNKNOWN\s0	0
+#define	\s-1DKC_CDROM\s0		1		/* CD-ROM, SCSI or otherwise */
+#define	\s-1DKC_WDC2880\s0		2
+#define	\s-1DKC_XXX_0\s0		3		/* unassigned */
+#define	\s-1DKC_XXX_1\s0		4		/* unassigned */
+#define	\s-1DKC_DSD5215\s0		5
+#define	\s-1DKC_XY450\s0		6
+#define	\s-1DKC_ACB4000\s0		7
+#define	\s-1DKC_MD21\s0		8
+#define	\s-1DKC_XXX_2\s0		9		/* unassigned */
+#define	\s-1DKC_NCRFLOPPY\s0	10
+#define	\s-1DKC_XD7053\s0	1	1
+#define	\s-1DKC_SMSFLOPPY\s0	12
+#define	\s-1DKC_SCSI_CCS\s0		13		/* SCSI CCS compatible */
+#define	\s-1DKC_INTEL82072\s0	14		/* native floppy chip */
+#define	\s-1DKC_PANTHER\s0		15
+#define	\s-1DKC_SUN_IPI1\s0	\s-1DKC_PANTHER\s0		/* Sun Panther VME/IPI controller */
+#define	\s-1DKC_MD\s0		16		/* meta-disk (virtual-disk) driver */
+#define	\s-1DKC_CDC_9057\s0		17		/* CDC 9057-321 (CM-3) IPI String */
+						/* Controler */
+#define	\s-1DKC_FJ_M1060\s0		18		/* Fujitsu/Intellistor M1060 IPI-3 SC */
+/*
+ * Sun reserves up through 1023
+ */
+#define	\s-1DKC_CUSTOMER_BASE\s0	1024
+/*
+ * Flags
+ */
+#define	\s-1DKI_BAD144\s0		0x01		/* use DEC std 144 bad sector fwding */
+#define	\s-1DKI_MAPTRK\s0		0x02		/* controller does track mapping */
+#define	\s-1DKI_FMTTRK\s0		0x04		/* formats only full track at a time */
+#define	\s-1DKI_FMTVOL\s0		0x08		/* formats only full volume at a time */
+#define	\s-1DKI_FMTCYL\s0		0x10		/* formats only full cylinders */
+						/* at a time */
+#define	\s-1DKI_HEXUNIT\s0		0x20		/* unit number is printed as */
+						/* 3 hex digits */
+.fi
+.ft 1
+.RE
+.TP 15
+.SB DKIOCGAPART
+The argument is a pointer to a
+.BR dk_allmap
+structure (described below).  This
+.B ioctl(\|)
+gets the controller's notion of the current partition table for disk drive.
+.LP
+.TP 15
+.SB DKIOCSAPART
+The argument is a pointer to a
+.BR dk_allmap
+structure (described below).  This
+.B ioctl(\|)
+sets the controller's notion of the partition table without changing the disk itself.
+.br
+.ne 12
+.LP
+.RS
+.nf
+.ft 3
+/*
+ * Partition map (part of dk_label) 
+ */
+struct dk_map {
+	daddr_t	dkl_cylno;			/* starting cylinder */
+	daddr_t	dkl_nblk;			/* number of blocks */
+};
+/*
+ * Used for all partitions
+ */
+struct dk_allmap {
+	struct dk_map	dka_map[\s-1NDKMAP\s0];
+};
+.fi
+.ft 1
+.RE
+.TP 15
+.SB DKIOCGGEOM
+The argument is a pointer to a
+.BR dk_geom
+structure (described below).  This
+.B ioctl(\|)
+gets the controller's notion of the current geometry of the disk drive.
+.LP
+.TP 15
+.SB DKIOCSGEOM
+The argument is a pointer to a
+.BR dk_geom
+structure (described below).  This
+.B ioctl(\|)
+sets the controller's notion of the geometry without changing the disk itself.
+.br
+.ne 12
+.LP
+.RS
+.nf
+.ft 3
+/* 
+ * Definition of a disk's geometry 
+ */
+struct dk_geom {
+	unsigned short	dkg_ncyl;		/* # of data cylinders */
+	unsigned short	dkg_acyl;		/* # of alternate cylinders */
+	unsigned short	dkg_bcyl;		/* cyl offset (for fixed head area) */
+	unsigned short	dkg_nhead;		/* # of heads */
+	unsigned short	dkg_obs1;		/* obsolete */
+	unsigned short	dkg_nsect;		/* # of sectors per track */
+	unsigned short	dkg_intrlv;		/* interleave factor */
+	unsigned short	dkg_obs2;		/* obsolete */
+	unsigned short	dkg_obs3;		/* obsolete */
+	unsigned short	dkg_apc;		/* alternates per cyl (\s-1SCSI\s0 only) */
+	unsigned short	dkg_rpm;		/* revolutions per minute */
+	unsigned short	dkg_pcyl;		/* # of physical cylinders */
+	unsigned short	dkg_write_reinstruct;	/* # sectors to skip, writes */
+	unsigned short	dkg_read_reinstruct;	/* # sectors to skip, reads */
+	unsigned short	dkg_extra[7];		/* for compatible expansion */
+};
+.br
+.ne 9
+.fi
+.ft 1
+.RE
+.TP 15
+.SB DKIOCGVTOC
+The argument is a pointer to a
+.BR vtoc
+structure (described below).  This
+.B ioctl(\|)
+returns the device's current \s-1VTOC\s0 (volume table of contents).
+.TP 15
+.SB DKIOCSVTOC
+The argument is a pointer to a
+.BR vtoc
+structure (described below).  This
+.B ioctl(\|)
+changes the \s-1VTOC\s0 associated with the device.
+.br
+.ne 12
+.LP
+.RS
+.nf
+.ft 3
+struct partition	{
+	ushort	p_tag;					/* ID tag of partition */
+	ushort	p_flag;					/* permission flags */
+	daddr_t p_start;					/* start sector no of partition */
+	long	p_size;					/* # of blocks in partition */
+};
+
+struct vtoc {
+	unsigned long	v_bootinfo[3];			/* info needed by mboot */
+							/* (unsupported) */
+	unsigned long	v_sanity;			/* to verify vtoc sanity */
+	unsigned long	v_version;			/* layout version */
+	char		v_volume[\s-1LEN_DKL_VVOL\s0];	/* volume name */
+	ushort		v_sectorsz;			/* sector size in bytes */
+	ushort		v_nparts;			/* number of partitions */
+	unsigned long	v_reserved[10];			/* free space */
+	struct partition	v_part[\s-1V_NUMPAR\s0];		/* partition headers */
+	time_t		timestamp[\s-1V_NUMPAR\s0];	/* partition timestamp */
+							/* (unsupported) */
+	char		v_asciilabel[\s-1LEN_DKL_ASCII\s0];	/* for compatibility */
+};
+
+
+/*
+ * Partition permission flags
+ */
+#define	\s-1V_UNMNT\s0		0x01			/* Unmountable partition */
+#define	\s-1V_RONLY\s0		0x10			/* Read only */
+
+/*
+ * Partition identification tags
+ */
+#define	\s-1V_UNASSIGNED\s0	0x00			/* unassigned partition */
+#define	\s-1V_BOOT\s0		0x01			/* Boot partition */
+#define	\s-1V_ROOT\s0		0x02			/* Root filesystem */
+#define	\s-1V_SWAP\s0		0x03			/* Swap filesystem */
+#define	\s-1V_USR\s0			0x04			/* Usr filesystem */
+#define	\s-1V_BACKUP\s0		0x05			/* full disk */
+#define	\s-1V_STAND\s0		0x06			/* Stand partition */
+#define	\s-1V_VAR\s0			0x07			/* Var partition */
+#define	\s-1V_HOME\s0		0x08			/* Home partition */
+.fi
+.ft 1
+.RE
+.TP 15
+.SB DKIOCEJECT
+This 
+.BR ioctl(\)
+request the disk drive to eject it's disk, if that
+drive supports removable media.
+.SH "SEE ALSO"
+.BR ipi (7),
+.BR xd (7),
+.BR xy (7),
+.BR cdio (7),
+.BR fdio (7),
+.BR hdio (7),
+.BR sd (7)

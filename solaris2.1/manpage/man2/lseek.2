@@ -1,0 +1,103 @@
+.\" @(#)lseek.2 1.18 92/05/21 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.nr X
+.TH lseek 2 "29 Jul 1991"
+.SH NAME
+lseek \- move read/write file pointer
+.SH SYNOPSIS
+.LP
+.nf
+.ft 3
+#include <sys/types.h>
+#include <unistd.h>
+.ft
+.fi
+.LP
+.BI "off_t lseek(int " "fildes" ,
+.BI "off_t " "offset" ,
+.BI "int " "whence" );
+.SH DESCRIPTION
+.IX "lseek" "" "\fLlseek\fP \(em move read/write file pointer"
+.IX "files" "move read/write file pointer" "" "move read/write file pointer \(em \fLlseek\fP"
+.IX "read/write file pointer" "move" "" "move \(em \fLlseek\fP"
+.IX "file pointer, read/write" "move" "" "move \(em \fLlseek\fP"
+.B lseek(\|)
+sets the file pointer associated with the
+open file descriptor specified by
+.I fildes
+as follows:
+.RS
+.HP 6
+If
+.I whence\^
+is \f4SEEK_SET\fP, the pointer is set to
+.I offset\^
+bytes.
+.HP 6
+If
+.I whence\^
+is \f4SEEK_CUR\fP, the pointer is set to its current location plus
+.IR offset .
+.HP 6
+If
+.I whence\^
+is \f4SEEK_END\fP, the pointer is set to the size of the
+file plus
+.IR offset .
+.RE
+.PP
+On success,
+.B lseek(\|)
+returns the resulting pointer location,
+as measured in bytes from the beginning of the file.
+Note that if \f2fildes\f1 is a remote file descriptor
+and \f2offset\f1 is negative, 
+.B lseek(\|)
+returns the file pointer 
+even if it is negative.
+.PP
+.B lseek(\|)
+allows the file pointer to be set beyond the existing data
+in the file. If data are later written at this point, subsequent reads
+in the gap between the previous end of data and the newly written data
+will return bytes of value 0 until data are written into the gap.
+.SH "RETURN VALUES"
+Upon successful completion, the resulting file pointer is returned.
+Remote file descriptors are the only ones that allow negative file pointers.
+Otherwise, a value of \-1 is returned and
+\f4errno\fP
+is set to indicate the error.
+.SH ERRORS
+.PP
+.B lseek(\|)
+fails and the file pointer remains unchanged
+if one or more of the following are true:
+.TP 15
+\f4EBADF\fP
+.I fildes\^
+is not an open file descriptor.
+.TP
+\f4EINVAL\fP
+.I whence\^
+is not \f4SEEK_SET\fP, \f4SEEK_CUR\fP, or \f4SEEK_END\fP.
+.TP
+\f4EINVAL\fP
+\f2fildes\f1 is not a remote file descriptor, and
+the resulting file pointer would be negative.
+.TP
+\f4ESPIPE\fP
+.I fildes\^
+is associated with a pipe or fifo.
+.PP
+Some devices are incapable of seeking.
+The value of the file pointer associated with such a device
+is undefined.
+.SH "SEE ALSO"
+.BR creat (2),
+.BR dup (2),
+.BR fcntl (2),
+.BR open (2)
+
+.\"	@(#)lseek.2	6.2 of 9/6/83
+.\"	.Ee

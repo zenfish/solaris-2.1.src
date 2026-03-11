@@ -1,0 +1,151 @@
+# postinstall script for the End User AnswerBook
+#
+#
+
+trap 'exit 3' 15
+
+ABrelease=8
+AB_Home=SUNWabe
+ABissue=1
+AB_OS=5
+AB_Type=UBAB
+AB_Name="Solaris 2.1 End User"
+AB_Pkg_Name=SUNWabe
+
+
+# location of the restore utility:
+RESTORE=/usr/lib/fs/ufs/ufsrestore
+
+#
+# notify pkgadd that the answerbook startup script is to be created:
+#
+	installf  $PKGINST ${BASEDIR}/${ABHOME}/answerbook f 755 bin bin
+#
+# notify pkgadd that the bookinfo file is to be created:
+#
+	installf  $PKGINST ${BASEDIR}/${ABHOME}/bookinfo f 755 bin bin
+
+BOOKINFO_TEMPLATE=${INST_DATADIR}/${PKG}/reloc/PostScriptDEST/list_of_books
+
+INDEXDIR=${IndicesDEST}
+BOOKDIR=${PostScriptDEST}
+SEARCHDIR=${PostScriptDEST}/sr_index/SUNW${ABrelease}_${ABissue}
+
+# The OS install code begins with a temporary mount of everything on 
+# a mount point which is the concatenation of PKG_INSTALL_ROOT and the
+# value of BASEDIR in pkginfo.  PKG_INSTALL_ROOT is actually only in
+# Mars as of consolidation: ??? .   We will use our own symbol,
+# OUR_PKG_PREPEND which we will assign via a CONDITIONAL ASSSIGNMENT
+# construct which should be valid now and in the future:
+# (The current standard value for the transient prepend value is '/a' .)
+OUR_PKG_PREPEND=${PKG_INSTALL_ROOT:-/a}
+
+BASEDIR_FIXED=`echo $BASEDIR | sed -e "s:^${OUR_PKG_PREPEND}::" `
+
+# BASEDIR_FIXED is ONLY needed at the time the sed commands are evaluated,
+# at the other loci in this file, they will have appropriate values 
+# at the time pkgadd uses them.
+
+# select a sed based on whether AB_Name already contains the word 'answerbook'
+
+if echo $AB_Name | grep -i answerbook >/dev/null
+then
+sed -e 's;$;:'${BASEDIR_FIXED}/$INDEXDIR':'${BASEDIR_FIXED}/$BOOKDIR':;' \
+    -e '1s;$;'${BASEDIR_FIXED}/$SEARCHDIR':;' \
+    -e '2,$s;$;:;' \
+    -e 's;$;'"$AB_Name"';' \
+        < $BOOKINFO_TEMPLATE \
+        > ${BASEDIR}/${ABHOME}/bookinfo
+else
+sed -e 's;$;:'${BASEDIR_FIXED}/$INDEXDIR':'${BASEDIR_FIXED}/$BOOKDIR':;' \
+    -e '1s;$;'${BASEDIR_FIXED}/$SEARCHDIR':;' \
+    -e '2,$s;$;:;' \
+    -e 's;$;'"$AB_Name"' AnswerBook;' \
+        < $BOOKINFO_TEMPLATE \
+        > ${BASEDIR}/${ABHOME}/bookinfo
+fi
+chmod 644 ${BASEDIR}/${ABHOME}/bookinfo
+chown bin ${BASEDIR}/${ABHOME}/bookinfo
+chgrp bin ${BASEDIR}/${ABHOME}/bookinfo
+
+Dest=${BASEDIR}/${IndicesDEST}
+export Dest
+if [ ! -d "$Dest" ]
+then
+	mkdir $Dest
+	installf -c DATA $PKGINST ${Dest} d 755 bin bin
+fi
+chmod 755 $Dest
+
+cd ${Dest}
+cd ..
+
+echo "----- Installing " $NFILES " Book Contents databases -----"
+echo "The destination for the Book Contents databases is ${BASEDIR_FIXED}/${IndicesDEST} "
+echo ""
+
+$RESTORE xf ./_data/ndbmdump . <<EOF 2>/dev/null
+1
+y
+EOF
+
+# make sure all the ndbm files were unpacked:
+for sname in ` nawk '{if(NR != 1)print $0}' ${Dest}/list_of_books `
+do
+	if [ ! -f "${Dest}/${sname}.pag"  -o ! -f "${Dest}/${sname}.dir" ]
+	then
+		echo "ERROR: ${Dest}/${sname} was not unpacked from ndbmdump!"
+		exit 1
+	fi
+done
+
+# fix owner and perms of the ndbm files which were unpacked from ndbm dump:
+
+for filename in ${BASEDIR}/${PKG}/_data/*.dir
+do
+	chown bin $filename
+	chmod 0644 $filename
+done
+
+for filename in ${BASEDIR}/${PKG}/_data/*.pag
+do
+	chown bin $filename
+	chmod 0644 $filename
+done
+
+
+# announce to pkg* that ndbmdump will be removed
+removef $PKGINST ${BASEDIR}/${PKG}/_data/ndbmdump
+rm ${BASEDIR}/${PKG}/_data/ndbmdump
+
+# finalize removals:
+removef -f $PKGINST
+
+HostOS="${AB_OS}."
+COLLECTION="SUNWab_${ABrelease}_${ABissue}"
+
+echo ""
+echo "After installation, use ${BASEDIR_FIXED}/${ABHOME}/answerbook to start the AnswerBook."
+echo ""
+	cp ${INST_DATADIR}/${PKG}/install/answerbook.template /tmp/answerbook.tmp
+ sed  -e  's:<<abhome>>:'${BASEDIR_FIXED}/$ABHOME\:g \
+         -e 's:<<collection_id>>:'$COLLECTION\:g  \
+         -e 's:<<ab_os>>:'$HostOS\:g  \
+/tmp/answerbook.tmp > ${BASEDIR}/${ABHOME}/answerbook
+
+chmod 755 ${BASEDIR}/${ABHOME}/answerbook
+chown bin ${BASEDIR}/${ABHOME}/answerbook
+chgrp bin ${BASEDIR}/${ABHOME}/answerbook
+
+rm /tmp/answerbook.tmp
+
+
+# Here we should notify pkg* tools of finalization of the addtions,
+# however pkg* tools can't handle ndbm files, SO they CANNOT be finalized
+# (because finalization entails computing a checksum of the file !!!)
+# Therefore since this a fixed 'heavy' install of the End User AnswerBook,
+# we will announce the dbm files to pkg*, BUT NOT FINALIZE.
+
+exit 0
+ 
+

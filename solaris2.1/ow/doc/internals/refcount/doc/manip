@@ -1,0 +1,106 @@
+.\"
+.\" @(#)manip	1.1 3/28/89
+.\"
+.\" 	manip - counted datum manipulation
+.\"
+.bp
+.NH
+Manipulation of Counted Datums
+.\"
+.LP
+System processing of counted datums includes creation, obsolescence,
+destruction
+and manipulation of their reference counts during their
+lifespan.
+The code that implements this processing is
+found at the Core system layer.  Within the server, the interface
+to the processing is primarily in the form of references passed
+to macros, which can be invoked from any system layer.  Some
+processing is also available in the form of \*(Ps operators.
+.LP
+During system initialization, a table is created that holds
+information about all counted datum types.  
+It contains information about the size of a datum of the
+particular type and pointers to functions that will properly
+handle initialization, obsolescence and destruction processing
+for the type.
+Initialization for a particular system layer includes making
+entries for its associated types in the counted type table.
+Processing specified is found at that same system layer.
+.\"
+.NH 2
+Creation
+.\"
+.LP
+Creation of a counted datum and an associated reference is 
+accomplished by calling the function \fLnew()\fR with a 
+type value provided as an argument.  A datum of the specified
+type is created, usually by allocating appropriate data
+structures, and initialized.  Initialization at the core level
+primarily consists of clearing the datum's memory, setting the
+\fLentity\fR fields (initial reference count, type, etc.), and 
+attaching and initializing a reference
+to the datum.  A counted datum is created with an initial
+reference count of one, for the associated reference.  It is 
+the responsibility of the caller to initialize
+type-specific information.  The reference is returned to the
+caller.
+.LP
+Type-specific initialization is typically only
+used for debugging.  For example, if a new counted type is added,
+it can initially be put in the system with
+an initialization function that sets the reference count to the
+maximum allowed.  Doing this prohibits the datums from being
+garbage-collected.  This kind of initialization
+would be a temporary measure while other debugging is going on.  Once
+the code became stable, the initialization function would be 
+removed and correct garbage collection on the type tested.
+.\"
+.NH 2
+Obsolescence
+.\"
+.LP
+Obsolescence processing is automatically invoked by
+\fLdecref\fR when the total reference count equals
+the soft reference count for a datum.  The obsolete function specified
+for the type is responsible for taking appropriate action, such as
+sending an \fL/obsolete\fR event to a client.
+.LP
+Obsolescence is associated with soft references to a datum.  If
+a soft reference to a datum is created, the process that created it
+must also express interest in \fL/obsolete\fR events.  When the datum
+becomes obsolete, all processes interested in obsolescence are
+sent events notifying them of the state of this datum.  It is 
+the responsibility of the process to remove its soft reference to
+the datum upon receiving this notification.  If a process ignores
+an \fL/obsolete\fR event or does not express the interest, the total count
+on the datum will never reach zero, causing it to never be
+garbage-collected.
+.\"
+.NH 2
+Destruction
+.\"
+.LP
+Destruction of a counted datum occurs automatically when the
+datum's total reference count becomes zero.  Since holders of
+references to a datum do not know of other references, 
+the processing that decrements the reference count checks the total
+count.  When it becomes zero, type-specific destruction processing 
+is invoked on the datum.  
+.LP
+Destruction processing for a type is defined during system 
+initialization.  It typically cleans up any references the datum
+is holding to other datums and then frees the memory associated
+with the datum.  
+.LP
+Processing for one type currently does not literally destroy the datum.
+Because of the overhead associated with creating a new process in
+the system, datums of type \fLprocess_type\fR are not literally
+destroyed when they are no longer in use.  Instead, datums of this
+type have an associated state.  At destruction time, references to
+other counted datums are cleaned up and the process state set to
+indicate that the process is dead.  The datum is then put in a queue
+of available processes.  The next time a process is created, this
+queue is checked.  If it is not empty, one of the available datums
+is used; if it is empty, a new datum is allocated and initialized.
+.\"

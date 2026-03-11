@@ -1,0 +1,96 @@
+# This smergefile is used to take new deltas from one SCCS hierarchy
+# and add then to the SCCS files in another SCCS hierarchy.
+# (based on example from smerge man page)
+#
+
+# build_tree will receive all the updates
+tree1=$(NMW)/src/SCCS_DIRECTORIES/audio/tools/audiotool.v3-release
+build_tree=$(tree1)
+
+# dev_tree contains recent development
+tree2=$(NMW)/src/SCCS_DIRECTORIES/audio/tools/audiotool
+dev_tree=$(tree2)
+
+#
+# This is the hard case; both heirarchies have changed and someone
+# is going to have to manually inspect and merge the files.
+# Do some diffs and get the SCCS history for each version.
+# The last line is separate because the exit code from diff is the
+# only one to ignore.
+#
+merge:
+	@echo "echo need to merge $(file), creating .DIFF ..."
+	@cd $(build_tree)/$(dir);     \
+	rm -f $(file).prs1 $(file).prs2;   \
+	for sid in $(newsid1); do     \
+	 sccs prs -r$$sid $(build_tree)/$(dir)/SCCS/s.$(file) >> $(file).prs1;\
+	done;     \
+	for sid in $(newsid2); do     \
+	 sccs prs -r$$sid $(dev_tree)/$(dir)/SCCS/s.$(file) >> $(file).prs2; \
+	done;     \
+	sccs get -p -k $(build_tree)/$(dir)/SCCS/s.$(file) > $(file).OFC; \
+	sccs get -p -k $(dev_tree)/$(dir)/SCCS/s.$(file) > $(file).MINE;
+	-@cd $(build_tree)/$(dir); diff -c $(file).OFC $(file).MINE > $(file).DIFF;
+
+#
+# These are various "subroutine" targets
+#
+head:
+	@echo '# $(dir)/$(file) tops($(top1),$(top2)) bases($(base1),$(base2))';\
+	echo '# newsid1 = $(newsid1)';\
+	echo '# newsid2 = $(newsid2)';
+
+newhead:
+	@echo "# NORMAL         "
+
+ahead:
+	@echo "# AMBIGUOUS "
+nbhead:
+	@echo "# NOBASE         "
+nfhead: head
+	@echo "# NEWFILE   "
+
+#
+# All the hard cases
+#
+new.new: newhead head merge
+ambiguous: ahead head merge
+nobase: nbhead head merge
+# no change
+old.old:
+new.old: old.old
+
+# The file does not exist in build_tree
+none.old: nfhead
+	@echo 'echo new file $(build_tree)/$(dir)/SCCS/s.$(file)'
+	@echo cp $(dev_tree)/$(dir)/SCCS/s.$(file) $(build_tree)/$(dir)/SCCS/s.$(file)
+
+#
+# Add each of the new revisions to the official SCCS file.
+# Maintain the original delta commentary.
+#
+old.new:
+	@echo perl smerge-update.pl -c -p $(build_tree) $(dev_tree) $(dir) $(file) $(newsid2)
+
+old.none:
+	@echo "# old.none $(dir)/$(file)
+	@echo "echo rm -f $(build_tree)/$(dir)/SCCS/s.$(file)"
+	@echo "rm -f $(build_tree)/$(dir)/SCCS/s.$(file)"
+
+none.none:
+	@echo "# Bogus file name $(dir)/$(file)"
+
+#
+# Smerge has already printed a message giving the SCCS file name and the
+
+# type of corruption before executing the sccserror target.
+#
+sccserror:
+	@if [ $(state1) = "sccserror" ]; \
+	then \
+	     echo echo WARNING $(build_tree)/$(dir)/$(file) IS CORRUPT; \
+	fi; \
+	if [ $(state2) = "sccserror" ]; \
+	then \
+	     echo echo WARNING $(build_tree)/$(dir)/$(file) IS CORRUPT; \
+	fi

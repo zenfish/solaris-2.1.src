@@ -1,0 +1,296 @@
+.\" @(#)bc.1 1.16 92/09/14 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.nr X
+.TH bc 1 "14 Sep 1992"
+.SH NAME
+bc \- arbitrary precision arithmetic language
+.SH SYNOPSIS
+.B bc
+[
+.B \-c
+] [
+.B \-l
+] [
+.IR filename .\|.\|.\
+]
+.SH AVAILABILITY
+.LP
+SUNWesu
+.SH DESCRIPTION
+.IX "bc" "" "\fLbc\fP \(em arbitrary precision arithmetic language"
+.IX "programming tools" "arbitrary precision arithmetic language" "" "arbitrary precision arithmetic language \(em \fLbc\fP" 
+.B bc
+is an interactive processor for a language that resembles
+C but provides unlimited precision arithmetic.
+It takes input from any files given, then reads
+the standard input.
+.B bc
+is actually a preprocessor for the desk calculator program
+.BR dc ,
+which it invokes automatically unless the
+.B \-c
+option is present.
+In this case the
+.B dc
+input is sent to the standard output instead.
+.PP
+The syntax for 
+.B bc
+programs is as follows:
+.I L
+means letter
+.BR a \- z ,
+.I E
+means expression,
+.I S
+means statement.
+.SH USAGE
+.SS Comments
+.RS 6
+Are enclosed in
+.B /\(**
+and
+.BR \(**/ .
+.RE
+.LP
+.SS Names
+.RS 6
+Simple variables:
+.IR L .
+.br
+Array elements:
+.I L
+[
+.I E
+].
+.br
+The words
+.BR ibase ,
+.BR obase ,
+and
+.BR scale .
+.RE
+.LP
+.SS Other Operands
+.RS 6
+Arbitrarily long numbers with optional sign and decimal point.
+.br
+.B (
+.I E
+.B )
+.br
+.B sqrt (
+.I E
+.B )
+.br
+.B length (
+.I E
+.BR ) "	Number of significant decimal digits."
+.br
+.B scale (
+.I E
+.BR ) " 	Number of digits right of decimal point."
+.br
+.I L
+.B (
+.IR E " , ... , " E
+.B )
+.RE
+.LP
+.SS Operators
+.RS 6
+.B "+   \-   \(**   /   %   ^"
+.RB "	(" % "is remainder; " ^ "is power)"
+.br
+.BR "++   \-\-   " "	(prefix and postfix; apply to names)"
+.br
+.B "==   <=   >=   !=   <   >"
+.br
+.B "=   =+   =\-   =\(**   =/  "
+.B "=%   =^"
+.RE
+.LP
+.SS Statements
+.RS 6
+.I E
+.br
+.B {
+.I S
+.BR ; ".\|.\|.\"
+.B ;
+.I S
+.B }
+.br
+.B "if ("
+.I E
+.B )
+.I S
+.br
+.B "while ("
+.I E
+.B )
+.I S
+.br
+.B "for ("
+.I E
+.B ;
+.I E
+.B ;
+.I E
+.B )
+.I S
+.br
+null statement
+.br
+.B break
+.br
+.B quit
+.RE
+.br
+.ne 5
+.LP
+.SS Function Definitions
+.RS 6
+.B define
+.I L
+.B (
+.I L
+.BR , ".\|.\|.\" ,
+.I L
+.B ") {"
+.br
+.B "	auto"
+.I L
+.BR , ".\|.\|.\" ,
+.I L
+.br
+.I "	S"
+.BR ;  ".\|.\|.\"
+.I S
+.br
+.B "	return ("
+.I E
+.B )
+.br
+.B }
+.RE
+.LP
+.SS "Functions in \-l Math Library"
+.RS 6
+.TP 8
+.BI s( x )
+sine
+.PD 0v
+.TP
+.BI c( x )
+cosine
+.TP
+.BI e( x )
+exponential
+.TP
+.BI l( x )
+log
+.TP
+.BI a( x )
+arctangent
+.TP
+.BI j( n , x)
+Bessel function
+.RE
+.PD
+.PP
+All function arguments are passed by value.
+.PP
+The value of a statement that is an expression is printed
+unless the main operator is an assignment.
+Either semicolons or new-lines may separate statements.
+Assignment to
+.B scale
+influences the number of digits to be retained on arithmetic
+operations in the manner of
+.BR dc .
+Assignments to
+.B ibase
+or
+.B obase
+set the input and output number radix respectively.
+.PP
+The same letter may be used as an array, a function,
+and a simple variable simultaneously.
+All variables are global to the program.
+.B auto
+variables are pushed down during function calls.
+When using arrays as function arguments
+or defining them as automatic variables,
+empty square brackets must follow the array name.
+.SH OPTIONS
+.TP 10
+.B \-c
+Compile only. The output is sent to the standard output.
+.TP
+.B \-l
+Argument stands for the name
+of an arbitrary precision math library.
+.SH EXAMPLES
+Defines a function to compute an approximate value of
+the exponential function:
+.LP
+.RS
+.ft 4
+.nf
+scale = 20
+define e(x){
+	auto a, b, c, i, s
+	a = 1
+	b = 1
+	s = 1
+	for(i=1; 1==1; i++){
+		a = a\(**x
+		b = b\(**i
+		c = a/b
+		if(c == 0) return(s)
+		s = s+c
+	}
+}
+.fi
+.ft 1
+.RE
+.LP
+Prints approximate values of the exponential function of
+the first ten integers:
+.LP
+.RS
+.ft 4
+for(i=1; i<=10; i++) e(i)
+.ft 1
+.RE
+.SH FILES
+.PD 0
+.TP 25
+.B /usr/bin/dc
+desk calculator proper
+.TP
+.B /usr/lib/lib.b
+mathematical library
+.PD
+.SH "SEE ALSO"
+.BR dc (1)
+.SH NOTES
+The
+.B bc
+command does not recognize the logical operators
+.B &&
+and
+.BR \(bv\|\(bv .
+.PP
+The
+.B for
+statement must have all three expressions
+.RI ( E 's).
+.PP
+The
+.B quit
+statement is interpreted when read, not when executed.
+.\"	@(#)bc.1	6.2 of 9/2/83
+.\".Ee

@@ -1,0 +1,26 @@
+#!/bin/sh
+#
+# %Z%%I% %M% %E% SMI
+#
+# Creates "tokenized" FCode programs from Forth source code.
+#
+# Usage:  tokenize xxx.fth
+#
+# xxx.fth is the name of the source file, which must end in ".fth"
+# The output file will be named xxx.fcode .  It will have an a.out header
+# so that it can be downloaded to a PROM burner with "pburn"
+
+#
+# Get tokenizer.exe from same directory that this command is in.
+#
+mypath=`dirname $0`
+
+infile=/tmp/$$
+echo 'fcode-version1' > $infile
+cat $1 >> $infile
+echo 'end0' >> $infile
+outfile=`basename $1 .fth`.fcode
+(set -x; ${mypath}/forth ${mypath}/tokenizer.exe -s "tokenize $infile $outfile")
+mv $outfile $infile
+dd if=$infile of=$outfile bs=32 skip=1 2>/dev/null
+rm $infile

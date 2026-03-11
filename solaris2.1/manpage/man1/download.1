@@ -1,0 +1,149 @@
+.\" @(#)download.1 1.17 92/05/21 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.nr X
+.TH download 1 "29 Oct 1991"
+.SH NAME
+download \- host resident PostScript font downloader
+.SH SYNOPSIS
+.LP
+.B download
+[\f3\-f\f1]
+[\f3\-p\f1 \f2printer\f1]
+[\f3\-m\f1 \f2name\f1]
+[\f3\-H\f1 \f2directory\f1]
+.RI [ filename .\|.\|.\|]
+.SH DESCRIPTION
+.IX "download" "" "\fLdownload\fP \(em prepends host resident PostScript fonts to files"
+.IX "PostScript" "prepends host resident PostScript fonts to files" "" "prepends host resident PostScript fonts to files \(em \fLdownload\fP"
+.IX "fonts" "prepends host resident PostScript fonts to files" "" "prepends host resident PostScript fonts to files \(em \fLdownload\fP"
+.IX "print files" "prepends host resident PostScript fonts to files" "" "prepends host resident PostScript fonts to files \(em \fLdownload\fP"
+\f4download\fP prepends host resident fonts to
+.I files
+and writes the results on the standard output.
+If no
+.I filenames
+are specified, or if \f4\-\fP is one of the input
+.IR filenames ,
+the standard input is read.
+.I download
+assumes the input
+.I filenames
+make up a single PostScript job and that requested fonts
+can be included at the start of each input
+.I file.
+.PP
+Requested fonts are named in
+a comment (marked with \f4%%DocumentFonts:\fP)
+in the input
+.IR filenames .
+Available fonts are the ones listed in the map table
+selected using the
+\f4\-m\fP
+option.
+.PP
+The map table consists of fontname\-filename pairs.
+The fontname is the full name of the PostScript font,
+exactly as it would appear in a \&\f4%%DocumentFonts:\fP
+comment.
+The filename is the pathname of the host resident font.
+A filename that begins with a \f4/\fP is used as is.
+Otherwise the pathname is relative to the host font
+directory.
+Comments are introduced by % (as in PostScript) and
+extend to the end of the line.
+.PP
+The only candidates for downloading are 
+fonts listed in the map table 
+that point \f4download\fP to readable files.
+A font is downloaded once, at most.
+Requests for unlisted fonts or inaccessible files
+are ignored.
+All requests are ignored if the map table can not be read.
+.SH OPTIONS
+.TP 15
+.B \-f
+Force a complete scan of each input
+.I file.
+In the absence of an explicit comment pointing
+.I download
+to the end of the file, the default scan stops
+immediately after the PostScript header comments.
+.TP
+.BI \-p " printer"
+Check the list of printer-resident fonts
+in \f4/etc/lp/printers/\f2printer\f4/residentfonts\f1
+before downloading.
+.TP 15
+.BI \-m " name"
+Use
+.I name
+as the font map table.
+A
+.I name
+that begins with \f4/\fP is the full pathname of the
+map table and is used as is.
+Otherwise 
+.I name
+is appended to the pathname of the host font directory.
+.TP 15
+.BI \-H " directory"
+Use
+.I dir
+as the host font directory.
+The default is \f4/usr/lib/lp/postscript\fP.
+.SH EXAMPLES
+The following 
+map table could be used to control the downloading
+of the Bookman font family:
+.ft 3
+.ps -1
+.nf
+
+  %
+  % The first string is the full PostScript font name. The second string
+  % is the file name - relative to the host font directory unless it begins
+  % with a /.
+  %
+
+    Bookman-Light               bookman/light
+    Bookman-LightItalic      bookman/lightitalic
+    Bookman-Demi               bookman/demi
+    Bookman-DemiItalic      bookman/demiitalic
+
+.fi
+.ps
+.ft
+.PP
+Using the file \f4myprinter/map\fP
+(in the default host font directory) 
+as the map table,
+you could download fonts 
+by issuing the following command:
+.PP
+.RS
+\f4example% download \-m\fP \f2myprinter/map file\fP
+.RE
+.SH SEE ALSO
+.BR dpost (1),
+.BR postdaisy (1),
+.BR postdmd (1),
+.BR postio (1),
+.BR postmd (1),
+.BR postprint (1),
+.BR posttek (1)
+.SH DIAGNOSTICS
+An exit status of \f40\fP is returned if
+.I filenames
+were successfully processed.
+.SH NOTES
+The \f4download\fP program
+should be part of a more general program.
+.PP
+\f4download\fP
+does not look for \&\f4%%PageFonts:\fP comments
+and there is no way to force multiple downloads of
+a particular font.
+.PP
+We do not recommend the use of full pathnames
+in either map tables or the names of map tables.

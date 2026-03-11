@@ -1,0 +1,175 @@
+.\" @(#)curs_pad.3x 1.19 92/05/21 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.\" ident	"@(#)svid_ti:ti_lib/curs_pad	1.4"
+.nr X
+.TH curs_pad 3X "3 Jul 1990"
+.SH NAME
+curs_pad, newpad, subpad, prefresh, pnoutrefresh, pechochar \- create and display curses pads
+.SH SYNOPSIS
+.LP
+.B
+#include <curses.h>
+.LP
+.BI "\s-1WINDOW\s+1 *newpad(int " "nlines" ,
+.BI "int " "ncols" );
+.LP
+.BI "\s-1WINDOW\s+1 *subpad(\s-1WINDOW\s+1 *" "orig" ,
+.BI "int " "nlines" ,
+.BI "int " "ncols" ,
+.if n .ti +5n
+.BI "int " "begin_y" ,
+.BI "int " "begin_x" );
+.LP
+.BI "int prefresh(\s-1WINDOW\s+1 *" "pad" ,
+.BI "int " "pminrow" ,
+.BI "int " "pmincol" ,
+.if n .ti +5n
+.BI "int " "sminrow" ,
+.BI "int " "smincol" ,
+.if t .ti +5n
+.BI "int " "smaxrow" ,
+.BI "int " "smaxcol" );
+.LP
+.BI "int pnoutrefresh(\s-1WINDOW\s+1 *" "pad" ,
+.BI "int " "pminrow" ,
+.BI "int " "pmincol" ,
+.if n .ti +5n
+.BI "int " "sminrow" ,
+.BI "int " "smincol" ,
+.if t .ti +5n
+.BI "int " "smaxrow" ,
+.BI "int " "smaxcol" );
+.LP
+.BI "int pechochar(\s-1WINDOW\s+1 *" "pad" ,
+.BI "chtype " "ch" );
+.SH DESCRIPTION
+.IX "curses pads, create and display" "curs_pad" "" "\(em \fLcurs_pad\fP"
+.IX "curses pads, create and display" "newpad" "" "\(em \fLnewpad\fP"
+.IX "curses pads, create and display" "subpad" "" "\(em \fLsubpad\fP"
+.IX "curses pads, create and display" "prefresh" "" "\(em \fLprefresh\fP"
+.IX "curses pads, create and display" "pnoutrefresh" "" "\(em \fLpnoutrefresh\fP"
+.IX "curses pads, create and display" "pechochar" "" "\(em \fLpechochar\fP"
+The
+.B newpad(\|)
+routine creates and returns a pointer to a new
+pad data structure with the given number of lines,
+\f2nlines\f1,
+and columns,
+\f2ncols\f1.
+A pad is like a window,
+except that it is not restricted by the screen size,
+and is not necessarily associated with a particular part of the screen.
+Pads can be used when a large window is needed, and only a part of the window
+will be on the screen at one time.
+Automatic refreshes of pads (for example,
+from scrolling or echoing of input) do not occur.
+It is not legal to call
+.B wrefresh(\|)
+with a \f2pad\f1 as an argument; the routines
+.B prefresh(\|)
+or
+.B pnoutrefresh(\|)
+should be called instead.
+Note that these routines require additional parameters to specify the part of
+the pad to be displayed and the location on the screen to
+be used for the display.
+.PP
+The
+.B subpad(\|)
+routine creates and returns a pointer to a subwindow 
+within a pad with the given number of lines,
+\f2nlines\f1, and columns, \f2ncols\f1.
+Unlike
+.BR subwin(\|) ,
+which uses screen coordinates,
+the window is at position (\f2begin_x\f4, \f2begin_y\f1) on the pad.
+The window is made in the middle of the window
+\f2orig\f1,
+so that changes made to one window affect both windows.
+During the use of this routine, it will often be necessary to call
+.B touchwin(\|)
+or
+.B touchline(\|)
+on \f2orig\f1 before calling
+.BR prefresh(\|) .
+.PP
+The
+.B prefresh(\|)
+and
+.B pnoutrefresh(\|)
+routines are analogous to
+.B wrefresh(\|)
+and
+.B wnoutrefresh(\|)
+except that they relate to pads instead of windows.
+The additional parameters are needed to indicate what part of the pad and
+screen are involved.
+.I pminrow
+and
+.I pmincol
+specify the upper left-hand corner of the rectangle to be displayed in the pad.
+\f2sminrow\f1,
+\f2smincol\f1,
+\f2smaxrow\f1,
+and
+\f2smaxcol\f1
+specify the edges of the rectangle to be displayed on the screen.
+The lower right-hand corner of the rectangle to be
+displayed in the pad is calculated from the screen coordinates, since the
+rectangles must be the same size.
+Both rectangles must be entirely contained
+within their respective structures.
+Negative values of \f2pminrow\f1,
+\f2pmincol\f1, \f2sminrow\f1, or \f2smincol\f1
+are treated as if they were zero.
+.PP
+The
+.B pechochar(\|)
+routine is functionally equivalent to a call to
+.B addch(\|)
+followed by a call to
+.BR refresh(\|) ,
+a call to
+.B waddch(\|)
+followed by a call to
+.BR wrefresh(\|) ,
+or a call to
+.B waddch(\|)
+followed by a call to
+.BR prefresh(\|) .
+The knowledge that only a single character is
+being
+.br
+.ne 5
+output is taken into consideration and,
+for non-control characters, a considerable performance
+gain might be seen by using these routines instead of their equivalents.
+In the case of
+.BR pechochar(\|) ,
+the last location of the pad on the screen is reused for the
+arguments to
+.BR prefresh(\|) .
+.SH "RETURN VALUES"
+Routines that return an integer return
+.SB ERR
+upon failure and an integer value other than
+.SB ERR
+upon successful completion.
+.PP
+Routines that return pointers return
+.SB NULL
+on error.
+.SH SEE ALSO
+.BR curs_addch (3X),
+.BR curs_refresh (3X),
+.BR curs_touch (3X),
+.BR curses (3X)
+.SH NOTES
+.PP
+The header \f4<curses.h>\f1 automatically includes the headers 
+\f4<stdio.h>\f1 and \f4<unctrl.h>\f1.
+.PP
+Note that
+.B pechochar(\|)
+may be a macro.

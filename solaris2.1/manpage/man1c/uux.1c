@@ -1,0 +1,307 @@
+.\" @(#)uux.1c 1.21 92/09/18 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.nr X
+.TH uux 1C "14 Sep 1992"
+.SH NAME
+uux \- UNIX-to-UNIX system command execution
+.SH SYNOPSIS
+.B uux
+[
+.B \-
+]
+[
+.BI \-a name
+]
+[
+.B \-b
+]
+[
+.B \-c
+]
+[
+.B \-C
+]
+[
+.BI \-g grade
+]
+[
+.B \-j
+]
+[
+.B \-n
+]
+[
+.B \-p
+]
+[
+.B \-r
+]
+[
+.BI \-s filename
+]
+.if t .ti 2i
+[
+.BI \-x debug_level
+]
+[
+.B \-z
+]
+.I command-string
+.SH AVAILABILITY
+.LP
+SUNWbnuu
+.SH DESCRIPTION
+.IX  "uux command"  ""  "\fLuux\fP \(em system to system command execution"
+.IX  "system to system command execution"  ""  "system to system command execution \(em \fLuux\fP"
+.IX  "communications"  "system to system command execution" "" "system to system command execution \(em \fLuux\fP"
+.IX  "remote system"  "system to system command execution" "" "system to system command execution \(em \fLuux\fP"
+.B uux
+will gather zero or more files from various systems,
+execute a command on a specified system
+and then send standard output to a file on a specified
+system.
+.LP
+Note:  For security reasons, most installations
+limit the list of
+commands executable on behalf of an incoming request from
+\f4uux\fP,
+permitting only
+the receipt of mail (see
+.BR mail (1)).
+(Remote execution permissions are defined
+in
+\f4/etc/uucp/Permissions\f1.)
+.LP
+The \f2command-string\fP is made up of one or more arguments that look
+like a shell command line,
+except that the command and file names
+may be prefixed by
+\f2system-name\f4!\f1.\fP\f1
+A null \f2system-name\fP is interpreted as the local system.
+.LP
+File names may be one of:
+.RS
+.TP 5
+\(bu
+a full pathname;
+.TP 5
+\(bu
+a pathname preceded by
+\f3~\f2xxx\f1,
+where
+.I xxx\^
+is a login name on the specified system
+and is replaced by that user's login directory;
+.br
+.TP 5
+\(bu
+anything else is prefixed by the current directory.
+.RE
+.LP
+As an example, the command:
+.LP
+.RS
+\f3example% uux "\^!diff sys1!/home/dan/filename1 sys2!/a4/dan/filename2 > !~/dan/filename.diff\^"\f1
+.RE
+.LP
+will get the
+.I filename1
+and
+.I filename2
+files
+from the ``sys1'' and ``sys2'' machines,
+execute a
+.BR diff (1)
+command
+and put the results in
+.I filename.diff
+in the local
+\f2PUBDIR\f1/dan/ directory.  \f2PUBDIR\f1 is a public directory defined in
+the \f4uucp\fP source.  By default, this directory is
+\f4/var/spool/uucppublic\f1.
+.LP
+Any special shell characters such as \f3<, >, ;, |\f1 should be quoted either
+by quoting the entire \f2command-string\fP, or quoting the special
+characters as individual arguments.
+.LP
+\f4uux\fP
+will attempt to get all appropriate files to the specified system where
+they will be processed.
+For files that are output files, the file name must be escaped using
+parentheses.
+For example, the command:
+.LP
+.RS
+\f3example% uux "a!cut -f1 b!/usr/filename > c!/usr/filename"\f1
+.RE
+.LP
+gets
+\f4"/usr/filename"\f1
+from system
+\f4"b"\f1
+and sends it to system
+\f4"a"\f1,
+performs a \f4cut\fP command on that file
+and sends the result of the 
+\f4cut\fP
+command to system
+\f4"c"\f1.
+.LP
+\f4uux\fP
+will notify you if the requested command on the remote
+system was disallowed.
+This notification can be turned off by the \f4\-n\fP option.
+The response comes by remote mail from the remote machine.
+.br
+.ne 10
+.LP
+.SH OPTIONS
+.TP 15
+.B \-
+The standard input to
+.B uux
+is made the standard input to the
+.IR command-string .
+.TP
+.BI \-a name
+Use
+.I name
+as the user job identification replacing the initiator user-id.
+(Notification will be returned to user-id
+.I name.)
+.TP
+.B \-b
+Return whatever standard input was provided to the
+.B uux
+command if the exit status is non-zero.
+.TP
+.B \-c
+Do not copy local file to the spool directory for transfer to the remote
+machine (default).
+.TP
+.B \-C
+Force the copy of local files to the spool directory for transfer.
+.TP
+.BI \-g grade
+.I grade
+can be either a single letter, number, or a string of alphanumeric
+characters defining a service grade.
+The
+.BR uuglist (1C)
+command determines whether it is appropriate to
+use the single letter, number, or a string of alphanumeric characters
+as a service grade.
+The output from the
+.I uuglist
+command will be a list of service grades that
+are available or a message that says to use a single letter or number as a 
+grade of service.
+.TP
+.B \-j
+Output the jobid string on the standard output which is
+the job identification.  This job identification can be used by
+.BR uustat (1C)
+to obtain the status 
+or terminate a job.
+.TP
+.B \-n
+Do not notify the user if the command fails.
+.TP
+.B \-p
+Same as \-:
+The standard input to
+.B uux
+is made the standard input to the
+.IR command-string .
+.TP
+.B \-r
+Do not start the file transfer, just queue the job.
+.TP
+.BI \-s " filename"
+Report status of the transfer in
+.IR filename .
+This option is accepted for compatibility, but it is ignored because it is insecure.
+.TP
+.BI \-x debug_level
+Produce debugging output on the standard output.
+.I debug_level
+is a number between 0 and 9; as it increases to 9, more
+detailed debugging information is given.
+.TP
+.B \-z
+Send success notification to the user.
+.SH FILES
+.PD 0
+.TP 25
+.B /etc/uucp/\(**
+other data and programs
+.TP
+.B /etc/uucp/Permissions
+remote execution permissions
+.TP
+.B /usr/lib/uucp/\(**
+other programs
+.TP
+.B /var/spool/uucp
+spool directories
+.PD
+.SH SEE ALSO
+.BR cut (1),
+.BR mail (1),
+.BR uucp (1C),
+.BR uuglist (1C),
+.BR uustat (1C)
+.SH NOTES
+Only the first command of a shell pipeline may
+have a
+\f2system-name\f4!\f1.\f1
+All other commands are executed on the system of the first
+command.
+.br
+The use of the shell metacharacter
+\f4\(**\f1
+will probably not do what you want it to do.
+The shell tokens
+\f4<<\f1
+and
+\f4>>\f1
+are not implemented.
+.LP
+The execution of commands on remote systems takes place in an
+execution directory known to the
+\f4uucp\fP
+system.
+All files required for the execution will be put into this
+directory unless they already reside on that machine.
+Therefore, the
+simple file name (without path or machine
+reference) must be unique within the
+\f4uux\fP
+request.
+The following command will NOT work:
+.LP
+.RS
+\f4example% uux "a!diff b!/home/dan/xyz c!/home/dan/xyz > !xyz.diff"\f1
+.RE
+.br
+.ne 6
+.LP
+but the command:
+.LP
+.RS
+\f4example% uux "a!diff a!/home/dan/xyz c!/home/dan/xyz > !xyz.diff"\f1
+.RE
+.LP
+will work.
+(If
+\f4diff\fP
+is a permitted command.)
+.LP
+Protected files and files that are in protected directories that are owned
+by the requester can be sent in commands using
+\f4uux\fP.
+However, if the requester is root, and the directory is not searchable
+by "other", the request will fail.
+.\"	.Ee
+.\"	@(#)

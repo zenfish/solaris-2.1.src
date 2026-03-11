@@ -1,0 +1,184 @@
+.\" @(#)acctcon.1m 1.21 92/09/19 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.nr X
+.TH acctcon 1M "5 Jul 1990"
+.SH NAME
+acctcon, acctcon1, acctcon2 \- connect-time accounting
+.SH SYNOPSIS
+.B /usr/lib/acct/acctcon
+[\^
+.BI -l file
+\^]
+[\^
+.BI -o file 
+\^]
+.PP
+.B /usr/lib/acct/acctcon1
+[\^
+.BI -l file
+\^]
+[\^
+.BI -o file 
+\^]
+[\^
+.B -p 
+\^]
+[\^
+.B -t 
+\^]
+.PP
+.B /usr/lib/acct/acctcon2
+.SH DESCRIPTION
+.IX "acctcon" "" "\fLacctcon\fP \(em create summary of connect records"
+.IX "acctcon1" "" "\fLacctcon1\fP \(em create summary of connect records"
+.IX "acctcon2" "" "\fLacctcon2\fP \(em create summary of connect records"
+.IX "accounting commands" "acctcon" "" "\(em \fLacctcon\fP"
+.IX "connect accounting" "acctcon" "" "\(em \fLacctcon\fP"
+.B acctcon
+converts a sequence of login/logoff records to total
+accounting records (see the
+.B tacct
+format in
+.BR acct (4)).
+The login/logoff records are read from standard input.  The file
+.B /var/adm/wtmp
+is usually the source of the login/logoff
+records, however, because it may contain corrupted
+records or system date changes, it should first be fixed using
+.BR wtmpfix .
+The fixed version of file
+.B /var/adm/wtmp
+can then
+be redirected to
+.BR acctcon .
+The
+.B tacct
+records are written to
+standard output.
+.PP
+.PD 0
+.TP "\w'\-t\ file\ \ \ 'u"
+.BI \-l file \^
+.I file\^
+is created to contain a summary of line usage showing
+line name, number of minutes used, percentage of total elapsed time used,
+number of sessions charged, number of logins,
+and number of logoffs.  This file helps track line usage,
+identify bad lines, and find software and hardware oddities.
+Hangup, termination of
+.BR login (1)
+and termination of the login shell each
+generate logoff records, so that
+the number of logoffs is often three to four
+times the number of sessions.
+See
+.BR init (1M)
+and
+.BR utmp (4) .
+.TP
+.BI \-o file\^
+.I file\^
+is filled with an overall record for the accounting period,
+giving starting time,
+ending time,
+number of reboots,
+and number of date changes.
+.PD
+.PP
+.B acctcon
+is a combination of the programs
+.B acctcon1
+and
+.BR acctcon2 .
+.B  acctcon1
+converts login/logoff records, taken from
+the fixed
+.B /var/adm/wtmp
+file, to ASCII output.
+.B acctcon2
+reads the ASCII records produced by
+.B acctcon1
+and converts them to
+.B tacct
+records.
+.B acctcon1
+can be
+used with the 
+.B l 
+and 
+.B o 
+options, described above, as well as
+with the following options:
+.TP
+.B \-p
+Print input only,
+showing line name,
+login name,
+and time (in both numeric and date/time formats).
+.TP
+.B \-t
+.B acctcon1
+maintains a list of lines on which users are logged in.
+When it reaches the end of its input,
+it emits a session record for each line that
+still appears to be active.
+It normally assumes that its input is a current file,
+so that it uses the current time as the ending time for
+each session still in progress.
+The
+.B \-t
+flag causes it to use, instead, the last
+time found in its input,
+thus assuring reasonable and repeatable
+numbers for non-current files.
+.PP
+.SH EXAMPLES
+The
+.B acctcon
+command is typically used as follows:
+.sp .5
+.in +2
+.B "example% acctcon \-l lineuse \-o reboots < tmpwtmp > ctacct"
+.in -2
+.PP
+The
+.B acctcon1
+and
+.B acctcon2
+commands are typically
+used as follows:
+.sp .5
+.in +2
+.B "example% acctcon1 \-l lineuse \-o reboots < tmpwtmp | sort +1n +2 > ctmp"
+.br
+.B "example% acctcon2 < ctmp > ctacct"
+.in -2
+.SH FILES
+.B /var/adm/wtmp
+.SH SEE ALSO
+.BR acctcom (1),
+.BR login (1),
+.BR acct (1M),
+.BR acctcms (1M),
+.BR acctmerg (1M),
+.BR acctprc (1M),
+.BR acctsh (1M),
+.BR fwtmp (1M),
+.BR init (1M),
+.BR runacct (1M),
+.BR acct (2),
+.BR acct (4),
+.BR utmp (4)
+.LP
+.TZ ASPA
+.SH NOTES
+The line usage report is confused by date changes.
+Use
+.B wtmpfix
+(see
+.BR fwtmp (1M)),
+with the
+.B /var/adm/wtmp
+file as an argument, to correct this situation.
+.\"	@(#)acctcon.1m	6.2 of 9/2/83

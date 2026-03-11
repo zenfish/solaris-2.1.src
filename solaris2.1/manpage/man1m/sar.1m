@@ -1,0 +1,178 @@
+.\" @(#)sar.1m 1.24 92/09/14 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.if t .ds ' \h@.05m@\s+4\v@.333m@\'\v@-.333m@\s-4\h@.05m@
+.if n .ds ' '
+.if t .ds ` \h@.05m@\s+4\v@.333m@\`\v@-.333m@\s-4\h@.05m@
+.if n .ds ` `
+.nr X
+.TH sar 1M "14 Sep 1992"
+.nh
+.SH NAME
+sar, sa1, sa2, sadc \- system activity report package
+.SH SYNOPSIS
+.B  /usr/lib/sa/sadc
+[
+.I t n
+] [
+.I ofile
+]
+.PP
+.B /usr/lib/sa/sa1
+[
+.I t n
+]
+.PP
+.B /usr/lib/sa/sa2
+[
+.B \-ubdycwaqvmpgrkxDSAC
+] [
+.B \-s
+.I time
+]
+.if n .ti +5n
+[
+.B \-e
+.I time
+] [
+.B \-i
+.I sec
+]
+.SH AVAILABILITY
+.LP
+SUNWaccu
+.SH DESCRIPTION
+.IX "System Performance Analysis Utilities Tools" "system activity report package" "" "system activity report package \(em \fLsar\fP"
+.IX "system activity reports" "" "system activity reports \(em \fLsar\fP"
+System activity data can be accessed at the special request
+of a user
+(see
+.BR sar (1))
+and automatically, on a routine basis, as described here.
+The operating system contains several
+counters that are incremented as various system actions occur.
+These include counters for
+.SM CPU
+utilization,
+buffer usage,
+disk and tape
+.SM I/O
+activity,
+.SM TTY
+device
+activity, switching
+and system-call activity, file-access,
+queue activity, inter-process communications, paging, and Remote
+File Sharing.
+.PP
+\f3sadc\fP
+and two
+shell procedures,
+\f3sa1\fP
+and
+\f3sa2\fP,
+are used to sample,
+save, and process this data.
+.PP
+\f3sadc\fP,
+the data collector,
+samples system data
+.I n
+times, with an interval of
+.I t
+seconds
+between samples, and writes in binary format to
+.I ofile
+or to standard output.
+The sampling interval \f2t\f1 should be greater than 5 seconds;
+otherwise, the activity of
+\f3sadc\fP
+itself may affect the sample.
+If
+.I t
+and
+.I n
+are omitted,
+a special record is written.
+This facility is used at system boot time, when booting to a 
+multi-user state,
+to mark the time at which the counters restart from zero.
+For example, the \f3/etc/init.d/perf\f1 file writes the 
+restart mark to the daily data by the command entry:
+.LP
+.RS
+\f3su sys \|\-c "/usr/lib/sa/sadc /var/adm/sa/sa\(ga date +%d\(ga"\f1
+.RE
+.PP
+The shell script
+\f3sa1\fP,
+a variant of
+\f3sadc\fP,
+is used to collect and store data in the binary file
+\f3/var/adm/sa/sa\fP\f2dd\fP,
+where
+\f2dd\fP
+is the current day.
+The arguments
+.I t
+and
+.I n
+cause records to be written
+.I n
+times at an interval of
+.I t
+seconds, or once if omitted.
+The following entries in
+\f3/var/spool/cron/crontabs/sys\f1
+will produce records every 20 minutes during working hours and hourly
+otherwise:
+.LP
+.RS
+.ft 3
+0 \(** \(** \(** 0-6 /usr/lib/sa/sa1
+.br
+20,40 8\-17 \(** \(** 1\-5 /usr/lib/sa/sa1
+.ft 1
+.RE
+.LP
+See
+.BR crontab (1)
+for details.
+.PP
+The shell script
+\f3sa2\fP,
+a variant of \f3sar\fP,
+writes a daily report in the file
+\f3/var/adm/sa/sar\f2dd\f1.
+The options are explained in
+.BR sar (1).
+The following entry in
+\f3/var/spool/cron/crontabs/sys\f1
+will report important activities hourly during the working day:
+.PP
+.RS
+\f35 18 \(** \(** 1\-5 /usr/lib/sa/sa2 \-s 8:00 \-e 18:01 \-i 1200 \-A\f1
+.RE
+.br
+.ne 20
+.SH FILES
+.PD 0
+.TP 25
+.B /var/adm/sa/sa\f2dd\f1
+daily data file
+.TP
+.B /var/adm/sa/sar\f2dd\f1
+daily report file
+.TP
+.B /tmp/sa.adrfl
+address file
+.PD
+.SH SEE ALSO
+.BR crontab (1),
+.BR sag (1),
+.BR sar (1),
+.BR timex (1)
+.LP
+.TZ ASPA
+.\"	.Ee
+.\"	@(#)sar.1m	6.2 of 9/2/83

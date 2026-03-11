@@ -1,0 +1,178 @@
+.\" @(#)XtManageChild.3 1.3 91/07/18
+.\" NOTE: the '.so man3/macros.x' line cannot be the first line of the file
+.so man3/macros.x
+.ds tk X Toolkit
+.ds xT X Toolkit Intrinsics \- C Language Interface
+.ds xI Intrinsics
+.ds xW X Toolkit Athena Widgets \- C Language Interface
+.ds xL Xlib \- C Language X Interface
+.ds xC Inter-Client Communication Conventions Manual
+.ds Rn 3
+.ds Vn 2.2
+.hw XtMake-Geometry-Request XtQuery-Geometry wid-get
+.		\" Note End -- doug kraft 3/85
+.TH XtManageChildren 3Xt "1 September 1988" "X Version 11"  "Xt Intrinsics"
+.SH NAME
+XtManageChildren, XtManageChild, XtUnmanageChildren, XtUnmanageChild \
+\- manage and unmanage children
+.IX "XtManageChild" "" "\fLXtManageChild\fP" "" PAGE MAJOR
+.IX "managing child"
+.IX "XtUnmanageChild \" "" "\fLXtUnmanageChild \\fP" "" PAGE MAJOR
+.IX "unmanaging child \"
+.IX "XtUnmanageChildren" "" "\fLXtUnmanageChildren\fP" "" PAGE MAJOR
+.IX "unmanaging children"
+.IX "XtManageChildren" "" "\fLXtManageChildren\fP" "" PAGE MAJOR
+.IX "managing children"
+.SH SYNTAX
+.JL
+typedef Widget *WidgetList;
+.sp
+void XtManageChildren(\fIchildren\fP, \fInum_children\fP)
+.br
+      WidgetList \fIchildren\fP;
+.br
+      Cardinal \fInum_children\fP;
+.sp
+void XtManageChild(\fIchild\fP)
+.br
+      Widget \fIchild\fP;
+.sp
+void XtUnmanageChildren(\fIchildren\fP, \fInum_children\fP)
+.br
+      WidgetList \fIchildren\fP;
+.br
+      Cardinal \fInum_children\fP;
+.sp
+void XtUnmanageChild(\fIchild\fP)
+.br
+      Widget \fIchild\fP;
+.JR
+.SH ARGUMENTS
+.TP 1i
+.I "child"
+specifies the child.
+.TP 1i
+.I "children"
+specifies a list of child widgets.
+.TP 1i
+.I "num_children"
+specifies the number of children.
+.ft R
+.SH DESCRIPTION
+The
+.JN XtManageChildren
+function performs the following:
+.TP 5
+ \(bu 
+Issues an error if the children do not all have the same parent or
+if the parent is not a subclass of 
+.JN compositeWidgetClass .
+.IX "compositeWidgetClass" "" "\fLcompositeWidgetClass\fP"
+.TP 5
+ \(bu 
+returns immediately if the common parent is being destroyed;
+otherwise, for each unique child on the list,
+.JN XtManageChildren
+ignores the child if it already is managed or is being destroyed
+and marks it if not.
+.TP 5
+ \(bu 
+If the parent is realized and after all children have been marked,
+it makes some of the newly managed children viewable:
+.RS
+.TP 5
+ \- 
+Calls the change_managed routine of the widgets' parent.
+.TP 5
+ \- 
+Calls
+.JN XtRealizeWidget
+.IX "XtRealizeWidget" "" "\fLXtRealizeWidget\fP"
+on each previously unmanaged child that is unrealized.
+.TP 5
+ \- 
+Maps each previously unmanaged child that has map_when_managed 
+.JN True .
+.RE
+.LP
+Managing children is independent of the ordering of children and
+independent of creating and deleting children.
+The layout routine of the parent
+should consider children whose managed field is
+.JN True
+and should ignore all other children.
+Note that some composite widgets, especially fixed boxes, call
+.JN XtManageChild
+from their insert_child procedure.
+.LP
+If the parent widget is realized,
+its change_managed procedure is called to notify it
+that its set of managed children has changed.
+The parent can reposition and resize any of its children.
+It moves each child as needed by calling 
+.JN XtMoveWidget ,
+.IX "XtMoveWidget" "" "\fLXtMoveWidget\fP"
+which first updates the x and y fields and then calls
+.JN XMoveWindow
+.IX "XMoveWindow" "" "\fLXMoveWindow\fP"
+if the widget is realized.
+.LP
+The
+.JN XtManageChild
+function constructs a
+.JN WidgetList
+.IX "WidgetList" "" "\fLWidgetList\fP"
+of length one and calls
+.JN XtManageChildren .
+.LP
+The
+.JN XtUnmanageChildren
+function performs the following:
+.TP 5
+ \(bu 
+Issues an error if the children do not all have the same parent
+or if the parent is not a subclass of 
+.JN compositeWidgetClass .
+.IX "compositeWidgetClass" "" "\fLcompositeWidgetClass\fP"
+.TP 5
+ \(bu 
+returns immediately if the common parent is being destroyed;
+otherwise, for each unique child on the list, 
+.JN XtUnmanageChildren
+performs the following:
+.RS
+.TP 5
+ \- 
+Ignores the child if it already is unmanaged or is being destroyed
+and marks it if not.
+.TP 5
+ \- 
+If the child is realized,
+it makes it nonvisible by unmapping it.
+.RE
+.TP 5
+ \(bu 
+Calls the change_managed routine of the widgets' parent
+after all children have been marked
+if the parent is realized.
+.LP
+.JN XtUnmanageChildren
+does not destroy the children widgets.
+Removing widgets from a parent's managed set is often a temporary banishment,
+and, some time later, you may manage the children again.
+.LP
+The
+.JN XtUnmanageChild
+.IX "XtUnmanageChild" "" "\fLXtUnmanageChild\fP"
+function constructs a widget list
+of length one and calls
+.JN XtUnmanageChildren .
+.SH "SEE ALSO"
+XtMapWidget(3Xt),
+.IX "XtMapWidget" "crossreferenced" "\fLXtMapWidget\fP"
+XtRealizeWidget(3Xt)
+.IX "XtRealizeWidget" "crossreferenced" "\fLXtRealizeWidget\fP"
+.br
+\fI\*(xT\fP
+.br
+\fI\*(xL\fP

@@ -1,0 +1,194 @@
+.\" @(#)mctl.3b 1.26 92/05/21 SMI; from SVr4
+'\"!  tbl | mmdoc
+'\"macro stdmacro
+.nr X
+.TH mctl 3B "5 Jul 1990"
+.SH NAME
+mctl \- memory management control
+.SH SYNOPSIS
+.LP
+.B /usr/ucb/cc
+.RI "[ " "flag" " \|.\|.\|. ] " "file" " \|.\|.\|."
+.LP
+.nf 
+.ft 3
+#include <sys/types.h>
+#include <sys/mman.h>
+.ft
+.fi
+.LP
+.BI "int mctl(caddr_t " "addr" ,
+.BI "size_t " "len" ,
+.BI "int " "function" ,
+.BI "void *" "arg" );
+.SH DESCRIPTION
+.IX "mctl" "" "\fLmctl\fP \(em memory management control"
+.IX "memory management" "" "" "\(em \fLmctl\fP"
+.B mctl(\|)
+applies a variety of control functions over pages identified by the mappings
+established for the address range
+[\f2addr, addr + len\f1\^).
+The function to be performed is identified by the argument
+.IR function .
+Valid functions are defined in 
+\f4mman.h\f1
+as follows:
+.TP
+.SB MC_LOCK
+Lock the pages in the range in memory. 
+This function is used to support
+.BR mlock(\|) .
+See
+.BR mlock (3C)
+for semantics and usage.
+.I arg
+is ignored.
+.TP 
+.SB MC_LOCKAS
+Lock the pages in the address space in memory. 
+This function is used to support
+.BR mlockall(\|) .
+See
+.BR mlockall (3C)
+for semantics and usage.
+.I addr
+and
+.I len
+are ignored.
+.I arg
+is an integer built from the flags:
+.IP
+.RS 1i
+.nf
+.ta 18n
+\f3\s-1MCL_CURRENT\s+1\f1	Lock current mappings
+\f3\s-1MCL_FUTURE\s+1\f1	Lock future mappings
+.DT
+.fi
+.RE
+.TP
+.SB MC_SYNC
+Synchronize the pages in the range with their backing storage.
+Optionally invalidate cache copies.
+This function is used to support
+.BR msync(\|) .
+See
+.BR msync (3C)
+for semantics and usage.
+.I arg
+is used to represent the
+.I flags
+argument to 
+.BR msync(\|) .
+It is constructed from an OR of the following values:
+.IP
+.RS 1i
+.nf
+.ta 20n
+\f3\s-1MS_SYNC\s+1\f1	Synchronized write
+\f3\s-1MS_ASYNC\s+1\f1	Return immediately
+\f3\s-1MS_INVALIDATE\s+1\f1	Invalidate mappings
+.DT
+.fi
+.RE
+.IP
+.SB MS_ASYNC
+returns after all
+.SM I/O
+operations are scheduled.
+.SB MS_SYNC
+does not return until all
+.SM I/O
+operations are complete.
+Specify exactly one of
+.SB MS_ASYNC
+or
+.BR \s-1MS_SYNC\s+1 .
+.SB MS_INVALIDATE
+invalidates all cached copies of data
+from memory,
+requiring them to be re-obtained from the object's permanent
+storage location upon the next reference.
+.TP
+.SB MC_UNLOCK
+Unlock the pages in the range.
+This function is used to support
+.BR munlock(\|) .
+.\"See
+.\".BR munlock (3)
+.\"for semantics and usage.
+.I arg
+is ignored.
+.br
+.ne 5
+.TP
+.SB MC_UNLOCKAS
+Remove address space memory lock, and locks on all current mappings.
+This function is used to support 
+.BR munlockall(\|) .
+.I addr
+and
+.I len
+must have the value 0.
+.I arg
+is ignored.
+.SH "RETURN VALUES"
+.B mctl(\|)
+returns 0 on success, \-1 on failure.
+.SH ERRORS
+.B mctl(\|)
+fails if:
+.TP 15
+.SB EAGAIN
+Some or all of the memory identified by the operation
+could not be locked due to insufficient system resources.
+.TP
+.SB EBUSY
+.SB MS_INVALIDATE
+was specified and one or more of the pages is locked in memory.
+.TP
+.SB EINVAL
+.I addr\f1
+is not a multiple of the page size as returned by
+.BR getpagesize(\|) .
+.TP
+.SB EINVAL
+.I addr\f1
+and/or
+.I len\f1
+do not have the value 0 when
+.SB MC_LOCKAS
+or
+.SB MC_UNLOCKAS
+are specified.
+.TP
+.SB EINVAL
+.I arg\f1
+is not valid for the function specified.
+.TP
+.SB EIO
+An I/O error occurred while reading from or writing to the file system.
+.TP
+.SB ENOMEM
+Addresses in the range [\f2addr, addr + len\f1\^) are invalid for the address
+space of a process, or specify one or more pages which are not mapped.
+.TP
+.SB EPERM
+The process's effective user
+.SM ID
+is not super-user and one of
+.B \s-1MC_LOCK\s+1
+.BR \s-1MC_LOCKAS\s+1 ,
+.BR \s-1MC_UNLOCK\s+1 ,
+or
+.SB MC_UNLOCKAS
+was specified.
+.SH SEE ALSO
+.BR mmap (2),
+.BR memcntl (3),
+.BR getpagesize (3B),
+.BR mlock (3C),
+.BR mlockall (3C),
+.BR msync (3C)
+.\".BR munlock (3)
+.\".BR munlockall (3)

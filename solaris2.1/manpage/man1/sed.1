@@ -1,0 +1,585 @@
+.\" @(#)sed.1 1.29 92/09/14 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.nr X
+.TH sed 1 "14 Sep 1992"
+.SH NAME
+sed \- stream editor
+.SH SYNOPSIS
+\f3sed\f1
+[\f3\-n\f1]
+[\f3\-e\f1
+\f2script\fP]
+[\f3\-f\f1
+.IR sfilename ]
+.RI [ "filename .\|.\|." ]
+.SH AVAILABILITY
+.LP
+SUNWcsu
+.SH DESCRIPTION
+.IX "sed command" "" "\fLsed\fP \(em stream editor"
+.IX "stream editor"  ""  "stream editor \(em \fLsed\fP"
+.IX "text editing" "stream editor" "" "stream editor \(em \fLsed\fP" 
+\f3sed\fP
+copies the named
+.I filename
+(standard input default) to the standard output,
+edited according to a script of commands.
+.SH OPTIONS
+.TP 12
+.B \-n
+Suppress the default output.
+.TP
+.BI \-e " script"
+.I script
+is an edit command for
+.BR sed .
+See 
+.SM USAGE
+below for more information on the format of
+.IR script .
+If there is just one
+\f3\-e\f1
+option and no
+\f3\-f\f1
+options,
+the flag
+\f3\-e\f1
+may be omitted.
+.TP
+.BI \-f " sfilename"
+Take the script from
+.IR sfilename .
+.SH USAGE
+.LP
+A script consists of editing commands, one per line,
+of the following form:
+.LP
+.RS
+\f3[ \|\f2address\fP \|[ \|, \|\f2address\fP \|] \|] \|\f2function\fP \|[ \|\f2arguments\fP \|]\f1
+.RE
+.LP
+In normal operation,
+\f3sed\fP
+cyclically copies a line of input into a
+.I pattern space\^
+(unless there is something left after
+a
+\f3D\f1
+command),
+applies in sequence
+all commands whose
+.I addresses\^
+select that pattern space,
+and copies the resulting pattern space
+to the standard output (except under
+\f3\-n\f1).
+.LP
+Some of the commands use a
+.I hold space\^
+to save all or part of the
+.I pattern space\^
+for subsequent retrieval.
+.LP
+An
+.I address\^
+is either a decimal number that counts
+input lines cumulatively across files, a
+\f3$\f1
+that
+addresses the last line of input, or a context address,
+that is,
+a
+\f3/\f2regular expression\f3/\f1
+in the style of
+.BR ed (1)
+modified thus:
+.LP
+.PD 0
+.RS
+.TP 3
+\(bu
+In a context address, the construction
+\f3\e\fP\f2?regular expression?\^\fP,
+where
+.IR ?
+is any character,
+is identical to
+\f3/\f2regular expression\f3/\f1.\fP\f1
+Note:  In the context address
+\f3\exabc\exdefx\f1,
+the second
+\f3x\f1
+stands for itself, so that the
+regular expression is
+\f3abcxdef\f1.
+.TP
+\(bu
+The escape sequence
+\f3\en\f1
+matches a
+new-line
+.I embedded\^
+in the pattern space.
+.TP
+\(bu
+A period \f3(\|.\|)\f1
+matches any character except the
+.I terminal\^
+new-line of the pattern space.
+.TP
+\(bu
+A command line with no addresses selects every line.
+.TP
+\(bu
+A command line with
+one address selects each line that matches the address.
+.TP
+\(bu
+A command line with
+two addresses selects the inclusive range from the first
+pattern space that matches the first address through
+the next pattern space that matches
+the second address.
+Thereafter the process is repeated, looking again for the
+first address.
+(If the second address is a number less than or equal
+to the line number selected by the first address,
+only the line corresponding to the
+first address is selected.)
+.RE
+.PD
+.LP
+Editing commands can be applied only to non-selected pattern
+spaces by use of the negation function
+\f3!\f1
+(described below).
+.LP
+In the following list of functions the
+maximum number of permissible addresses
+for each function is indicated.
+.LP
+The
+.I text\^
+argument
+consists of one or more lines,
+all but the last of which end with
+\f3\e\f1
+to hide the
+new-line.
+Backslashes in text are treated like backslashes
+in the replacement string of an
+\f3s\f1
+command,
+and may be used to protect initial blanks and tabs
+against the stripping that is done on
+every script line.
+The
+.I rfile\^
+or
+.I wfile\^
+argument
+must terminate the command
+line and must be preceded by exactly one blank.
+Each
+.I wfile\^
+is created before processing begins.
+There can be at most 10 distinct
+.I wfile\^
+arguments.
+.LP
+The following table lists the functions.
+.sp
+.\" === troff version of table ============
+.if n .ig IG
+.ps -1
+.vs -1
+.TS
+box;
+f4c | f4c | f4c
+f4c | f4c | f4c
+f4c | f4c | f4c
+c | l | l.
+Maximum	Com-	\f4Description\f1
+Number of	mand	
+Addresses		
+_
+1	\f3a\e\fP	
+	\f2text\f1	Append.  Place \f2text\f1 on the output before reading the next input line.
+_
+2	\f3b\fP \f2label\f1	Branch to the \f3:\f1 command bearing the \f2label\f1.  If \f2label\f1 is empty, branch
+		to the end of the script.
+_
+2	\f3c\e\fP		
+	\f2text\f1	Change.  Delete the pattern space.  Place \f2text\f1 on the output.  Start the
+		next cycle.
+_
+2	\f3d\fP	Delete the pattern space.  Start the next cycle.
+_
+2	\f3D\fP	Delete the initial segment of the pattern space through the first new-line.
+		Start the next cycle.  (See the \f4N\f1 command below.)
+_
+2	\f3g\fP	Replace the contents of the pattern space by the contents of the hold space.
+_
+2	\f3G\fP	Append the contents of the hold space to the pattern space.
+_
+2	\f3h\fP	Replace the contents of the hold space by the contents of the pattern space.
+_
+2	\f3H\fP	Append the contents of the pattern space to the hold space.
+_
+1	\f3i\e\fP		
+	\f2text\f1	Insert.  Place \f2text\f1 on the standard output.
+_
+2	\f3l\fP	List the pattern space on the standard output in an unambiguous form.
+		Non-printable characters are displayed in octal notation and long lines
+		are folded.
+_
+2	\f3n\fP	Copy the pattern space to the standard output.  Replace the pattern space
+		with the next line of input.
+_
+2	\f3N\fP	Append the next line of input to the pattern space with an embedded
+		new-line.  (The current line number changes.)
+_
+2	\f3p\fP	Print.  Copy the pattern space to the standard output.
+_
+2	\f3P\fP	Copy the initial segment of the pattern space through the first
+		new-line to the standard output.
+_
+1	\f3q\fP	Quit.  Branch to the end of the script.  Do not start a new cycle.
+_
+2	\f3r\fP \f2rfile\f1	Read the contents of \f2rfile\f1.  Place them on the output before reading the
+		next input line.
+.TE
+.br
+.ps +1
+.vs +1
+.DT
+.IG
+.\" === end troff version ======
+.\" ====nroff version ==========
+.if t .ig IG
+.cs R 20
+.nf
+.ta 11n +9n
+Maximum	Command	\f4Description\f1
+Number of		
+Addresses		
+
+1	\f3a\e\fP	
+	\f2text\f1	Append.  Place \f2text\f1 on the output before
+		reading the next input line.
+
+2	\f3b\fP \f2label\f1	Branch to the \f3:\f1 command bearing the \f2label\f1.
+		If \f2label\f1 is empty, branch to the end of
+		the script.
+
+2	\f3c\e\fP		
+	\f2text\f1	Change.  Delete the pattern space.  Place
+		\f2text\f1 on the output.  Start the next cycle.
+
+2	\f3d\fP	Delete the pattern space.  Start the next
+		cycle.
+
+2	\f3D\fP	Delete the initial segment of the pattern
+		space through the first new-line.  Start
+		the next cycle.  (See the \f4N\f1 command below.)
+
+2	\f3g\fP	Replace the contents of the pattern space
+		by the contents of the hold space.
+
+2	\f3G\fP	Append the contents of the hold space to
+		the pattern space.
+
+2	\f3h\fP	Replace the contents of the hold space by
+		the contents of the pattern space.
+_
+2	\f3H\fP	Append the contents of the pattern space
+		to the hold space.
+
+1	\f3i\e\fP		
+	\f2text\f1	Insert.  Place \f2text\f1 on the standard
+		output.
+
+2	\f3l\fP	List the pattern space on the standard
+		output in an unambiguous form.  Non-
+		printable characters are displayed in
+		octal notation and long lines are folded.
+_
+2	\f3n\fP	Copy the pattern space to the standard
+		output.  Replace the pattern space with
+		the next line of input.
+
+2	\f3N\fP	Append the next line of input to the
+		pattern space with an embedded new-line.
+		(The current line number changes.)
+
+2	\f3p\fP	Print.  Copy the pattern space to the
+		standard output.
+
+2	\f3P\fP	Copy the initial segment of the pattern
+		space through the first new-line to the
+		standard output.
+
+1	\f3q\fP	Quit.  Branch to the end of the script.
+		Do not start a new cycle.
+
+2	\f3r\fP \f2rfile\f1	Read the contents of \f2rfile\f1.  Place them
+		on the output before reading the next
+		input line.
+.cs R
+.fi
+.DT
+.IG
+.\" === end nroff version ======
+.br
+.ne10
+.\" === troff version of table ============
+.if n .ig IG
+.ps -1
+.vs -1
+.TS
+box;
+f4cw(.75i) | f4cw(.62i) | f4cw(4.06i)
+f4cw(.75i) | f4cw(.62i) | f4cw(4.06i)
+f4cw(.75i) | f4cw(.62i) | f4cw(4.06i)
+cw(.75i) | lw(.62i) | lw(4.06i).
+Maximum	Command	\f4Description\f1
+Number of		
+Addresses		
+_
+2	\f3t\fP \f2label\f1	Test.  Branch to the \f3:\f1 command bearing the \f2label\f1 if any substitutions have
+		been made since the most recent reading of an input line or execution of a
+		\f3t\f1.  If \f2label\f1 is empty, branch to the end of the script.
+_
+2	\f3w\fP \f2wfile\f1	Write.  Append the pattern space to \f2wfile\f1.  The first occurrence of \f3w\f1 will
+		cause \f2wfile\f1 to be cleared.  Subsequent invocations of \f3w\f1 will append.  Each
+		time the \f3sed\f1 command is used, \f2wfile\f1 is overwritten.
+_
+2	\f3x\fP	Exchange the contents of the pattern and hold spaces.
+_
+2	\f3!\fP \f2function\f1	Don't.  Apply the \f2function\f1 (or group, if \f2function\f1 is \f3{\|\f1) only to lines \f2not\f1
+		selected by the address(es).
+_
+0	\f3:\fP \f2label\\f1	This command does nothing; it bears a \f2label\f1 for \f3b\f1 and \f3t\f1 commands
+		to branch to.
+_
+1	\f3=\fP	Place the current line number on the standard output as a line.
+_
+2	\f3{\fP	Execute the following commands through a matching \f3}\f1 only when the
+		pattern space is selected.
+_
+0		An empty command is ignored.
+_
+0	\f3#\fP	If a \f3#\f1 appears as the first character on a line of a script file, then that entire
+		line is treated as a comment, with one exception: if a \f3#\f1 appears on the first
+		line and the character after the \f3#\f1 is an \f3n\fP, then the default output will be
+		suppressed.  The rest of the line after \f3#n\f1 is also ignored.  A script file must
+		contain at least one non-comment line.
+.TE
+.ps +1
+.vs +1
+.DT
+.IG
+.\" === end troff version ======$
+.\" ====nroff version ==========
+.sp 2
+.if t .ig IG
+.cs R 20
+.nf
+.ta 11n +13n
+Maximum	Command	\f4Description\f1
+Number of		
+Addresses		
+
+2	\f3t\fP \f2label\f1	Test.  Branch to the \f3:\f1 command bearing
+		the \f2label\f1 if any substitutions have
+		been made since the most recent reading
+		of an input line or execution of a \f3t\f1.
+		If \f2label\f1 is empty, branch to the end
+		of the script.
+
+2	\f3w\fP \f2wfile\f1	Write.  Append the pattern space to
+		\f2wfile\f1.  The first occurrence of \f3w\f1
+		will cause \f2wfile\f1 to be cleared.
+		Subsequent invocations of \f3w\f1 will
+		append.  Each time the \f3sed\f1 command is
+		used, \f2wfile\f1 is overwritten.
+
+2	\f3x\fP	Exchange the contents of the pattern
+		and hold spaces.
+
+2	\f3!\fP \f2function\f1	Don't.  Apply the \f2function\f1 (or group,
+		if \f2function\f1 is \f3{\|\f1) only to lines
+		\f2not\f1 selected by the address(es).
+
+0	\f3:\fP \f2label\f1	This command does nothing; it bears
+		a \f2label\f1 for \f3b\f1 and \f3t\f1 commands
+		to branch to.
+
+1	\f3=\fP	Place the current line number on the
+		standard output as a line.
+
+2	\f3{\fP	Execute the following commands through
+		a matching \f3}\f1 only when the pattern
+		space is selected.
+
+0		An empty command is ignored.
+
+0	\f3#\fP	If a \f3#\f1 appears as the first character
+		on a line of a script file, then that
+		entire line is treated as a comment,
+		with one exception: if a \f3#\f1 appears
+		on the first line and the character
+		after the \f3#\f1 is an \f3n\fP, then the
+		default output will be suppressed.
+		The rest of the line after \f3#n\f1 is
+		also ignored.  A script file must
+		contain at least one non-comment
+		line.
+.cs R
+.fi
+.DT
+.IG
+.\" === end nroff version ======$
+.\" === troff version of table ============
+.if n .ig IG
+.ps -1
+.vs -1
+.TS
+box;
+f4cw(.75i) | f4cw(4.87i)
+f4cw(.75i) | f4cw(4.87i)
+f4cw(.75i) | f4cw(4.87i)
+cw(.75i) | lw(4.87i).
+Maximum	\f4Command\f1 (Using \f2strings\f1) and \f4Description\f1
+Number of	
+Addresses	
+_
+2	\f3s\fP/\f2regular expression\f1/\f2replacement\f1/\f2flags\f1
+	Substitute the \f2replacement\f1 string for instances of the \f2regular expression\f1 in the pattern
+	space.  Any character may be used instead of \f3/\f1.  For a fuller description see \f4ed \f1(1).
+	\f2flags\f1 is zero or more of:
+		
+	\f2n\f1 \f2n\fP= 1 - 512.  Substitute for just the \f2n\f1 th occurrence of the \f2regular expression.\f1
+		
+	\f3g\f1 Global.  Substitute for all nonoverlapping instances of the \f2regular expression\f1 rather
+	than just the first one.
+		
+	\f3p\f1 Print the pattern space if a replacement was made.
+		
+	\f3w \f2wfile\f1 Write.  Append the pattern space to \f2wfile\f1 if a replacement was made.
+_
+2	\f3y\fP/ \f2string1\f1 / \f2string2\f1 /
+	Transform.  Replace all occurrences of characters in \f2string1\f1 with the corresponding
+	characters in \f2string2\f1.  \f2string1\f1 and \f2string2\f1 must have the same number of characters.
+	For example, \f4y\f1/abc/ABC/ replaces a with A, b with B, and c with C.
+.TE
+.ps +1
+.vs +1
+.DT
+.IG
+.\" === end troff version ======
+.\" ====nroff version ==========
+.sp
+.if t .ig IG
+.cs R 20
+.nf
+.ta 11n
+Maximum	\f4Command\f1 (Using \f2strings\f1) and \f4Description\f1
+Number of	
+Addresses	
+
+2	\f3s\fP/\f2regular expression\f1/\f2replacement\f1/\f2flags\f1
+	Substitute the \f2replacement\f1 string for instances
+	of the \f2regular expression\f1 in the pattern
+	space.  Any character may be used instead of \f3/\f1.
+	For a fuller description see ed(1).
+	\f2flags\f1 is zero or more of:
+		
+	\f2n\f1
+	\f2n\fP= 1 - 512.  Substitute for just the \f2n\f1th
+	occurrence of the \f2regular expression.\f1
+		
+	\f3g\f1
+	Global.  Substitute for all nonoverlapping
+	instances of the \f2regular expression\f1 rather
+	than just the first one.
+		
+	\f3p\f1
+	Print the pattern space if a replacement
+	was made.
+		
+	\f3w \f2wfile\f1
+	Write.  Append the pattern space to \f2wfile\f1
+		if a replacement was made.
+		
+2	\f3y\fP/\f2string1\f1/\f2string2\f1/
+	Transform.  Replace all occurrences of characters
+	in \f2string1\f1 with the corresponding characters in
+	\f2string2\f1.  \f2string1\f1 and \f2string2\f1 must have the same
+	number of characters.  For example, \f4y\f1/abc/ABC/
+	replaces a with A, b with B, and c with C.
+.cs R
+.fi
+.DT
+.IG
+.\" === end nroff version ======
+.SH ENVIRONMENT
+.LP
+If any of the 
+.SB LC_* 
+variables (
+.SB "LC_CTYPE, LC_MESSAGES, LC_TIME, LC_COLLATE, LC_NUMERIC," 
+and 
+.SB LC_MONETARY
+) (see 
+.BR environ (5))
+are not set in the environment, the operational behavior of
+.B sed
+for each corresponding locale category is determined by 
+the value of the 
+.SB LANG
+environment variable.  If
+.SB LC_ALL
+is set, its contents are used to override both the 
+.SB LANG
+and the other
+.SB LC_* 
+variables.  If none of the
+above variables is set in the environment, the "C"  (U.S. style)
+locale determines how
+.B sed
+behaves.
+.br
+.ne 9
+.TP
+.SB LC_CTYPE
+Determines how 
+.B sed
+handles characters. When 
+.SB LC_CTYPE
+is set to a valid value, 
+.B sed
+can display and handle text and
+filenames containing valid characters for that locale.  
+.B sed 
+can display and handle Extended Unix Code (EUC) characters where any individual 
+character can be 1, 2, or 3 bytes wide. 
+.B sed
+can also handle 
+EUC characters of 1, 2, or more column widths. In the 
+"C" locale, only characters from ISO 8859-1 are valid.
+.TP
+.SB LC_MESSAGES
+Determines how diagnostic and informative messages
+are presented. This includes the language and style of the messages,
+and the correct form of affirmative and negative responses.  In
+the "C" locale, the messages are presented in the default form
+found in the program itself (in most cases, U.S. English).
+.SH SEE ALSO
+.BR awk (1),
+.BR ed (1),
+.BR grep (1),
+.BR environ (5)
+.\"	@(#)sed.1	6.2 of 9/2/83
+.\".Ee

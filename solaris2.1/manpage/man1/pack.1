@@ -1,0 +1,271 @@
+.\" @(#)pack.1 1.22 92/09/30 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.nr X
+.TH pack 1 "14 Sep 1992"
+.SH NAME
+pack, pcat, unpack \- compress and expand files
+.SH SYNOPSIS
+\f3pack\f1
+[
+\f3\-\f1
+]
+[
+\f3\-f\f1
+]
+\f2name\f1 .\|.\|.
+.LP
+\f3pcat\f1
+\f2name\f1 .\|.\|.
+.LP
+\f3unpack\f1
+\f2name\f1 .\|.\|.
+.SH AVAILABILITY
+.LP
+SUNWesu
+.SH DESCRIPTION
+.IX "pack" "" "\fLpack\fP \(em compress files"
+.IX "pcat" "" "\fLpcat\fP \(em compress files"
+.IX "unpack" "" "\fLunpack\fP \(em expand compressed files"
+.IX "files" "compress files" "" "compress files \(em \fLpack\fP"
+.IX "files" "compress files" "" "compress files \(em \fLpcat\fP"
+.IX "files" "expand compressed files" "" "expand compressed files \(em \fLunpack\fP"
+\f3pack\fP
+attempts to store the specified files in a compressed form.
+Wherever possible (and useful), each input file
+.I name\^
+is replaced by a packed file
+\f2name\f3.z\f1
+with the same access modes, access and modified dates, and owner as those of
+.IR name .
+.LP
+The amount of compression obtained depends on the size of the
+input file and the character frequency distribution.
+Because a decoding
+tree forms the first part of each
+\f3\&.z\f1
+file, it is usually not worthwhile
+to pack files smaller than three blocks, unless the character frequency
+distribution is very skewed, which may occur with printer plots or pictures.
+.LP
+Typically, text files are reduced to 60-75% of their original size.
+Load modules, which use a larger character set and have a more
+uniform distribution of characters, show little compression, the
+packed versions being about 90% of the original size.
+.LP
+\f3pack\fP
+returns a value that is the number of files that it failed to
+compress.
+.LP
+No packing will occur if:
+.LP
+.RS
+the file appears to be already packed;
+.br
+the file name has more than 12 characters;
+.br
+the file has links;
+.br
+the file is a directory;
+.br
+the file cannot be opened;
+.br
+no disk storage blocks will be saved by packing;
+.br
+a file called
+\f2name\f3.z\f1
+already exists;
+.br
+the
+\f3\&.z\f1
+file cannot be created;
+.br
+an I/O error occurred during processing.
+.LP
+.RE
+The last segment of the file name must contain no more than 12
+characters to allow space for the appended
+\f3\&.z\f1
+extension.
+Directories cannot be compressed.
+.br
+.ne 10
+.LP
+\f3pcat\f1
+does for packed files what
+.BR cat (1)
+does for ordinary files,
+except that
+\f3pcat\fP
+cannot be used as a filter.
+The specified files are unpacked and written to the standard output.
+Thus to view a packed file named
+\f3name.z\f1
+use:
+.LP
+.RS
+\f3pcat name.z\f1
+.RE
+.LP
+or just:
+.LP
+.RS
+\f3pcat name\f1
+.RE
+.br
+.ne 5
+.LP
+To make an unpacked copy, say
+\f3nnn\f1,
+of a packed file named
+\f3name.z\f1
+(without destroying
+\f3name.z\f1)
+use the command:
+.LP
+.RS
+\f3pcat name >nnn\f1
+.LP
+.RE
+.br
+.ne 10
+\f3pcat\f1
+returns the number of files it was unable
+to unpack.
+Failure may occur if:
+.LP
+.RS
+the file name (exclusive of the
+\f3\&.z\f1)
+has more than 12 characters;
+.br
+the file cannot be opened;
+.br
+the file does not appear to be the output of
+\f3pack\fP.
+.RE
+.LP
+\f3unpack\f1
+expands files created by
+\f3pack\fP.
+For each file
+.I name\^
+specified in the command, a search is made for a file called
+\f2name\f3.z\f1
+(or just
+.IR name ,
+if
+.I name\^
+ends in
+\f3\&.z\f1).
+If this file appears to be a packed file, it is replaced by
+its expanded version.
+The new file has the
+\f3\&.z\f1
+suffix stripped from its name, and has the same access modes,
+access and modification dates, and owner as those of the packed file.
+.LP
+.I Unpack\^
+returns a value that is the number of files it was unable
+to unpack.
+Failure may occur for the same reasons that it may in
+\f3pcat\fP,
+as well as for the following:
+.LP
+.RS
+a file with the ``unpacked'' name already exists;
+.br
+if the unpacked file cannot be created.
+.LP
+.RE
+.SH OPTIONS
+.TP 10
+.B \-f
+Forces packing of
+.IR name\^ .
+This is useful for causing an entire directory to be packed
+even if some of the files will not benefit.
+If
+\f3pack\fP
+is successful,
+.I name\^
+will be removed.
+Packed files
+can be restored to their original form using
+\f3unpack\fP
+or
+\f3pcat\fP.
+.TP 10
+.B \-
+.B pack
+uses Huffman (minimum redundancy) codes on a byte-by-byte
+basis.
+If the
+.B \-
+argument is used,
+an internal flag is set that causes the number of times each
+byte is used, its relative frequency, and the code for the byte
+to be printed on the standard output.
+Additional occurrences of
+.B \-
+in place of
+.I name\^
+will cause the internal flag to be set and reset.
+.SH ENVIRONMENT
+.LP
+If any of the 
+.SB LC_* 
+variables (
+.SB "LC_CTYPE, LC_MESSAGES, LC_TIME, LC_COLLATE, LC_NUMERIC," 
+and 
+.SB LC_MONETARY
+) (see 
+.BR environ (5))
+are not set in the environment, the operational behavior of
+.B pack
+for each corresponding locale category is determined by 
+the value of the 
+.SB LANG
+environment variable.  If
+.SB LC_ALL
+is set, its contents are used to override both the 
+.SB LANG
+and the other
+.SB LC_* 
+variables.  If none of the
+above variables is set in the environment, the "C"  (U.S. style)
+locale determines how
+.B pack
+behaves.
+.TP
+.SB LC_CTYPE
+Determines how 
+.B pack
+handles characters. When 
+.SB LC_CTYPE
+is set to a valid value, 
+.B pack
+can display and handle text and
+filenames containing valid characters for that locale.  
+.B pack 
+can display and handle Extended Unix Code (EUC) characters where any individual 
+character can be 1, 2, or 3 bytes wide. 
+.B pack
+can also handle 
+EUC characters of 1, 2, or more column widths. In the 
+"C" locale, only characters from ISO 8859-1 are valid.
+.br
+.ne 7
+.TP
+.SB LC_MESSAGES
+Determines how diagnostic and informative messages
+are presented. This includes the language and style of the messages,
+and the correct form of affirmative and negative responses.  In
+the "C" locale, the messages are presented in the default form
+found in the program itself (in most cases, U.S. English).
+.SH "SEE ALSO"
+.BR cat (1),
+.BR compress (1),
+.BR environ (5)
+.\"	@(#)pack.1	6.2 of 9/2/83
+.\".Ee

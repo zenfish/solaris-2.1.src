@@ -1,0 +1,89 @@
+/*
+ * Copyright (c) 1990 by Sun Microsystems, Inc.
+ */
+
+#ident	"@(#)iommu.c	1.19	92/09/03 SMI"
+
+#include <sys/types.h>
+#include <sys/param.h>
+#include <sys/cmn_err.h>
+#include <sys/debug.h>
+
+#include <vm/hat.h>
+
+#include <sys/machparam.h>
+#include <sys/iommu.h>
+
+#ifdef FIXME_MULHAT
+struct hatops iommu_hatops;
+#endif FIXME_MULHAT
+
+/*
+ * we declare it here because dump use it, and it needs to be in
+ * the static part of kernel.
+ */
+struct sbus_private sbus_pri_data[MX_SBUS];
+
+void
+iommu_init(iommu_pte_t *va_xpt)
+{
+	int i;
+
+	/* clear all iommu ptes */
+	for (i = 0; i < IOMMU_DVMA_RANGE/IOMMU_PAGE_SIZE; va_xpt++, i++) {
+		va_xpt->iopte = 0;
+	}
+}
+
+int
+iommu_pteload(iommu_pte_t * piopte, u_int mempfn, u_int flag)
+{
+	iommu_pte_t tmp_pte;
+
+	if (piopte == NULL) {
+		printf("iommu_pteload: no iopte!\n");
+		return (-1);
+	}
+
+	tmp_pte.iopte = 0;
+
+	tmp_pte.iopte = (mempfn << IOPTE_PFN_SHIFT) | IOPTE_VALID | flag;
+	*piopte = tmp_pte;
+
+	return (0);
+}
+
+int
+iommu_unload(iommu_pte_t *va_xpt, caddr_t dvma_addr, int npf)
+{
+	iommu_pte_t *piopte;
+
+	if ((piopte = iommu_ptefind(va_xpt, dvma_addr)) == NULL) {
+		printf("iommu_unload: no iopte! dvma_addr = 0x%x\n", dvma_addr);
+		return (-1);
+	}
+	/* in-line pteunload. invalid iopte */
+	while (npf-- > 0)
+		piopte++->iopte &= (~IOPTE_VALID);
+
+	return (0);
+}
+
+int
+iommu_pteunload(iommu_pte_t *piopte)
+{
+	piopte->iopte &= (~IOPTE_VALID);
+
+	return (0);
+}
+
+iommu_pte_t *
+iommu_ptefind(iommu_pte_t *va_xpt, caddr_t dvma_addr)
+{
+	u_int dvma_pfn;
+
+	ASSERT(dvma_addr >= (caddr_t) IOMMU_DVMA_BASE);
+
+	dvma_pfn = iommu_btop(dvma_addr - (caddr_t) IOMMU_DVMA_BASE);
+	return (&va_xpt[dvma_pfn]);
+}

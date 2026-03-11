@@ -1,0 +1,182 @@
+.\" @(#)xgl_annotation_text.3 2.11 92/10/22 SMI;
+.so man3/xgl.macs
+.TH xgl_annotation_text 3 "7 December 1992" "XGL Release 3.0" "XGL Graphics Library"
+.SH NAME
+xgl_annotation_text \- renders \s-12D\s0 and \s-13D\s0 annotation text
+.SH SYNOPSIS
+.nr F1 \w'Xgl_pt_f{2,3}d     'u
+.nr F2 \w'ann_pos ); /* f2d for 2-D context, f3d for 3-D context */     'u
+.ta .25i +\n(F1u +\n(F2u
+.B "#include\ <xgl/xgl.h>"
+.LP
+.nf
+.IP \fBvoid\fP 5
+.B xgl_annotation_text (
+.B	Xgl_ctx	ctx,
+.B	void	*str,
+.B	Xgl_pt_f{2,3}d	*ref_pos,
+.B	Xgl_pt_f{2,3}d	*ann_pos );
+.sp .5
+	/* \fIf2d for 2D Context, f3d for 3D Context\fP */
+.fi
+.SH DESCRIPTION
+.\" indexing
+.IX xgl_annotation_text
+.IX Operator xgl_annotation_text
+.\" also index on other Primary index terms
+.IX Primitive xgl_annotation_text
+.IX "Stroke Text" xgl_annotation_text
+.IX Text xgl_annotation_text
+.IX "Annotation Primitive" xgl_annotation_text
+.LP
+This Context operator renders the text indexed by the characters
+in \fIstr\fP using the Context attributes within \fIctx\fP.
+.LP
+Annotation text primitives differ from text primitives in that
+the plane upon which characters are generated is always parallel
+to the display surface.
+Annotation text primitives are \fIplanar\fP primitives.
+The depth at which annotation text is located is dependent on the
+.br
+\fIz\fP coordinate of the \fIannotation point\fP, defined below.
+.LP
+Depending on the character-encoding scheme defined by the
+Context attribute
+.BR \s-2XGL_\%CTX_\%STEXT_\%CHAR_\%ENCODING (3)\s0 ,
+the \fIstr\fP parameter represents a \s-2\fINULL\s0-terminated\fP
+C-style string of characters,
+or a pointer on a structure of type \fIXgl_mono_text_list\fP
+defined in
+.BR xgl_\%struct (3) .
+\fIref_pos\fP is the reference point for the rendered string.
+This point is transformed through the \s-1XGL\s0 transformation pipeline.  
+An \fIannotation point\fP is derived from the reference point
+by adding the values stored in \fIann_pos\fP to the transformed
+reference point.
+\fIann_pos\fP values are specified in virtual device coordinates
+(\s-1VDC\s0).
+.LP
+If the string-encoding scheme used is of type
+\s-2XGL_SINGLE_STR\s0, at least one font can be
+selected to render the characters in \s-2ISO\s0 or \s-2MBY\s0
+character-encoding schemes:
+.in +.25i
+.nf
+.BR \s-2XGL_\%CTX_\%SFONT_\%0 (3)\s0
+.fi
+.in -.25i
+When the character-encoding scheme used is of type
+\s-2XGL_CHAR_MBY\s0, the fonts used to render the
+string are selected depending on the character code
+adding the following Context attributes:
+.in +.25i
+.nf
+.BR \s-2XGL_\%CTX_\%SFONT_\%1 (3)\s0
+.BR \s-2XGL_\%CTX_\%SFONT_\%2 (3)\s0
+.BR \s-2XGL_\%CTX_\%SFONT_\%3 (3)\s0
+.fi
+.in -.25i
+If the string-encoding scheme used is of type
+\s-2XGL_MULTI_STR\s0, the structure passed in
+parameter contains the \s-1XGL\s0 font Object
+used to render the characters.
+Both character-encodings
+\s-2ISO\s0 or \s-2MBY\s0 can be used.
+.LP
+The application can control the geometrical characteristics
+of the text using the following attributes:
+.RS
+.nf
+.BR \s-2XGL_\%CTX_\%ATEXT_\%CHAR_\%HEIGHT (3)\s0
+.BR \s-2XGL_\%CTX_\%STEXT_\%CHAR_\%SPACING (3)\s0
+.BR \s-2XGL_\%CTX_\%STEXT_\%CHAR_\%EXPANSION_\%FACTOR (3)\s0
+.fi
+.RE
+.LP
+The text orientation is controlled by changing the components
+of the
+.BR \s-2XGL_\%CTX_\%ATEXT_\%CHAR_\%UP_\%VECTOR (3)\s0
+attribute.
+An inclination can be added to the orientation by using the 
+.BR \s-2XGL_\%CTX_\%ATEXT_\%CHAR_\%SLANT_\%ANGLE (3)\s0
+attribute.
+.LP
+The text presentation, with respect to the position given by
+the parameter \fIref_pos\fP, is managed by the following 
+attributes:
+.RS
+.nf
+.BR \s-2XGL_\%CTX_\%ATEXT_\%ALIGN_\%HORIZ (3)\s0
+.BR \s-2XGL_\%CTX_\%ATEXT_\%ALIGN_\%VERT (3)\s0
+.BR \s-2XGL_\%CTX_\%ATEXT_\%PATH (3)\s0
+.fi
+.RE
+.LP
+The color of the text can be modified with the
+.BR \s-2XGL_\%CTX_\%STEXT_\%COLOR (3)\s0
+attribute.
+.LP
+Annotation text is clipped differently than normal
+stroke text is.
+It will be visible if the reference point is within the
+clipping region or volume in \s-13D\s0.
+Otherwise, the complete text is rejected.
+If the reference point implies a visible text,
+the text is further clipped to the limits of the
+clipping region or volume.
+.LP
+An additional attribute,
+.BR \s-2XGL_\%CTX_\%ATEXT_\%STYLE (3)\s0 ,
+controls whether the reference point is visually
+connected to the annotation point.
+A visible connection is represented by a single line,
+using the multipolyline current non-geometric attributes,
+between the reference point and the annotation point.
+For a list of non-geometric attributes, see
+.BR xgl_\%multipolyline (3) .
+.LP
+\s-1XGL\s0 annotation text is rendered as a set of polylines.
+The width is fixed and there cannot be any pattern applied
+to the rendering of the text. 
+The \s-1ROP\s0 and plane mask apply, as for any other
+rendering primitive, and can be modified with the
+.BR \s-2XGL_\%CTX_\%ROP (3)\s0
+and
+.BR \s-2XGL_\%CTX_\%PLANE_\%MASK (3)\s0
+attributes, respectively.
+.SH "RETURN VALUE"
+.LP 
+Nothing is returned.
+.SH "SEE ALSO"
+.BR xgl_\%multipolyline (3)
+.LP
+.nf
+.BR \s-2XGL_\%CTX_\%PLANE_\%MASK (3)\s0
+.BR \s-2XGL_\%CTX_\%ROP (3)\s0
+.BR \s-2XGL_\%CTX_\%STEXT_\%CHAR_\%ENCODING (3)\s0
+.BR \s-2XGL_\%CTX_\%STEXT_\%CHAR_\%EXPANSION_\%FACTOR (3)\s0
+.BR \s-2XGL_\%CTX_\%ATEXT_\%CHAR_\%HEIGHT (3)\s0
+.BR \s-2XGL_\%CTX_\%ATEXT_\%CHAR_\%SLANT_\%ANGLE (3)\s0
+.BR \s-2XGL_\%CTX_\%ATEXT_\%CHAR_\%UP_\%VECTOR (3)\s0
+.BR \s-2XGL_\%CTX_\%ATEXT_\%STYLE (3)\s0
+.BR \s-2XGL_\%CTX_\%ATEXT_\%ALIGN_\%HORIZ (3)\s0
+.BR \s-2XGL_\%CTX_\%ATEXT_\%ALIGN_\%VERT (3)\s0
+.BR \s-2XGL_\%CTX_\%ATEXT_\%PATH (3)\s0
+.BR \s-2XGL_\%CTX_\%SFONT_\%0 (3)\s0
+.BR \s-2XGL_\%CTX_\%SFONT_\%1 (3)\s0
+.BR \s-2XGL_\%CTX_\%SFONT_\%2 (3)\s0
+.BR \s-2XGL_\%CTX_\%SFONT_\%3 (3)\s0
+.BR \s-2XGL_\%CTX_\%STEXT_\%CHAR_\%SPACING (3)\s0
+.BR \s-2XGL_\%CTX_\%STEXT_\%COLOR (3)\s0
+.fi
+.SH "NOTES"
+.LP
+For \s-1XGL\s0 annotation text, the character up vector, defined by
+the
+.BR \s-2XGL_\%CTX_\%ATEXT_\%CHAR_\%UP_\%VECTOR (3)\s0
+attribute
+is independent of the \s-2VDC\s0 orientation (defined by
+.BR \s-2XGL_\%CTX_\%VDC_\%ORIENTATION (3)\s0
+)
+and should always
+be interpreted as if the \s-1Y\s0 axis was \s-1ALWAYS\s0 pointing up.

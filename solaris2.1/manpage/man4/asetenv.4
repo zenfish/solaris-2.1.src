@@ -1,0 +1,234 @@
+.\" @(#)asetenv.4 1.11 92/09/18 SMI;
+.TH asetenv 4 "13 Sep 1991"
+.SH NAME
+asetenv \- ASET environment file
+.SH SYNOPSIS
+.B /usr/aset/asetenv
+.SH DESCRIPTION
+.IX "asetenv" "" "\fLasetenv\fP \(em ASET environment file"
+.IX "ASET environment file" "" "ASET environment file \(em \fLasetenv\fP"
+.IX "Automated Security Enhancement Tool" "See ASET"
+.LP
+The asetenv file is located in 
+.BR /usr/aset ,
+the default operating directory of the
+Automated Security Enhancement Tool (ASET).
+An alternative working directory can be specified
+by the administrators through the
+.B aset \-d
+command or the 
+.SB ASETDIR
+environment variable. 
+See
+.BR aset (1M).
+.B asetenv
+contains definitions of
+environment variables for ASET.
+.LP
+There are 2 sections in this file.
+The first section is labeled
+.IR "User Configurable Parameters" .
+It contains, as the label
+indicates, environment variables that the administrators can
+modify to customize ASET behavior to suit their specific needs.
+The second section is labeled
+.I "ASET Internal Environment Variables"
+and should not be changed.
+The configurable parameters are explained as follows:
+.RS
+.TP
+.SB TASK
+This variable defines the list of tasks that 
+.B aset
+will execute the next time it runs.
+The available tasks are:
+.RS 12
+.TP 12
+.B tune
+Tighten system files.
+.TP
+.B usrgrp
+Check user/group.
+.TP
+.B sysconf
+Check system configuration file.
+.TP
+.B env
+Check environment.
+.TP
+.B cklist
+Compare system files checklist.
+.TP
+.B eeprom
+Check
+.BR eeprom (1M)
+parameters.
+.TP
+.B firewall
+Disable forwarding of IP packets.
+.RE
+.TP
+.SB CKLISTPATH_LOW
+.PD 0
+.TP
+.SB CKLISTPATH_MED
+.TP
+.SB CKLISTPATH_HIGH
+.PD
+These variables define the list of directories to be used by 
+.B aset
+to create a 
+.I checklist
+file at the 
+.IR low ,
+.IR medium ,
+and
+.I high
+security levels, respectively.
+Attributes of all the files in the directories defined by
+these variables will be checked periodically and any
+changes will be reported by 
+.BR aset .
+Checks performed on these directories are not recursive.
+.B aset
+only checks directories explicitly listed in
+these variables and does not check subdirectories of them.
+.TP
+.SB YPCHECK
+This variable is a boolean parameter.
+It specifies whether
+.B aset
+should extend checking (when applicable) on system tables
+to their NIS equivalents or not.
+The value 
+.B true
+enables it while the value 
+.B false
+disables it.
+.br
+.ne 8
+.TP
+.SB UID_ALIASES
+This variable specifies an alias file for user ID sharing.
+Normally,
+.B aset
+warns about multiple user accounts
+sharing the same user ID because it is not advisable for
+accountability reason.
+Exceptions can be created using an alias file.
+User ID sharing allowed by the alias file will not be reported by
+.BR aset .
+See
+.BR asetmasters (4)
+for the format of the alias file.
+.TP
+.SB PERIODIC_SCHEDULE
+This variable specifies the schedule for
+periodic execution of ASET.
+It uses the format of
+.BR crontab (1)
+entries.
+Briefly speaking, the variable is assigned a
+string of the following format:
+.RS 12
+.I
+minutes hours day-of-month month day-of-week
+.RE
+.IP
+Setting this variable does 
+.I not
+activate the periodic schedule of
+ASET.
+To execute ASET periodically,
+.BR aset (1M)
+must be run with the
+.B \-p
+option.
+See
+.BR aset (1M).
+For example, if
+.SB PERIODIC_SCHEDULE
+is set to the following, and 
+.BR aset (1M)
+was started with the
+.B \-p
+option, 
+.B aset
+will run at 12:00 midnight every day:
+.LP
+.RS 12
+.B "0 0 * * *"
+.RE
+.SH EXAMPLES
+.LP
+The following is a sample
+.B asetenv
+file, showing the settings of the ASET
+configurable parameters:
+.RS
+.ft 3
+.nf
+CKLISTPATH_LOW=/etc:/
+CKLISTPATH_MED=$CHECKLISTPATH_LOW:/usr/bin:/usr/ucb
+CKLISTPATH_HIGH=$CHECKLISTPATH_MED:/usr/lib:/usr/sbin
+YPCHECK=false
+UID_ALIASES=/usr/aset/masters/uid_aliases
+PERIODIC_SCHEDULE="0 0 * * *"
+TASKS="env sysconf usrgrp"
+.fi
+.ft 1
+.RE
+.LP
+When 
+.B "aset \-p"
+is run with this file,
+.B aset
+is executed at midnight of every day.
+The
+.B / 
+and 
+.B /etc
+directories are checked at the
+.I low
+security level;
+the
+.BR / ,
+.BR /etc ,
+.BR /usr/bin ,
+and
+.B /usr/ucb
+directories are checked at the 
+.I medium
+security level;
+and the
+.BR / , 
+.BR /etc , 
+.BR /usr/bin , 
+.BR /usr/lib ,
+and
+.B /usr/sbin
+directories are checked at the 
+.I high
+security level.
+Checking of NIS system files is disabled.
+The
+.B /usr/aset/masters/uid_aliases
+file specifies the used IDs available for sharing.
+The
+.BR env ,
+.BR sysconf ,
+and
+.B usrgrp
+tasks will be performed,
+checking the environment variables, various system tables,
+and the local 
+.B passwd
+and
+.B group
+files.
+.SH "SEE ALSO"
+.BR crontab (1),
+.BR aset (1M),
+.BR asetmasters (4)
+.LP
+.I ASET Administrator Manual

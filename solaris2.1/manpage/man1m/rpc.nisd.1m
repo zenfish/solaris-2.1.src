@@ -1,0 +1,255 @@
+.\" @(#)rpc.nisd.1m 1.23 92/09/26 SMI; new for SunOS 5.0
+.TH rpc.nisd 1M "26 Sep 1992"
+.SH NAME
+rpc.nisd \- NIS+ service daemon
+.SH SYNOPSIS
+.B /usr/sbin/rpc.nisd
+[
+.B \-flrvY
+]
+[
+.BI \-c " seconds"
+]
+[
+.BI \-d " dictionary"
+]
+.if n .ti +5n
+[
+.BI \-L " number"
+]
+[
+.BI \-S " level"
+]
+.SH AVAILABILITY
+.LP
+SUNWnisu
+.SH DESCRIPTION
+.IX "rpc.nisd" "" "\fLrpc.nisd\fP \(em NIS+ service daemon" ""
+.IX "NIS+" "service daemon" "" "service daemon \(em \fLrpc.nisd\fP"
+.IX "RPC" "NIS+ service daemon" "" "NIS+ service daemon \(em \fLrpc.nisd\fP"
+.IX "daemons" "NIS+ service" "" "NIS+ service \(em \fLrpc.nisd\fP"
+.LP
+The
+.B rpc.nisd
+daemon is an
+.SM ONC RPC
+service that implements the 
+.SM NIS+
+service.
+This daemon must be running on all machines which serve a 
+portion of the
+.SM NIS+
+namespace. 
+.LP
+.B rpc.nisd
+is usually started from a system startup script.
+.SH OPTIONS
+.TP 10
+.B \-f
+Force the server to do a checkpoint of the database when
+it starts up.
+Forced checkpoints may be required when the server is
+low on disk space.
+This option removes updates from the transaction
+log that have propogated to all of the replicas.
+.TP
+.B \-l
+Force the service to use only the loopback transports
+rather than the network wide transports.
+When setting the security
+level of the server to 0 (see below) this option prevents the service
+from receiving requests from the network that might compromise the
+system.
+This option should \f2never\f1 be specified during normal
+operation.
+.TP
+.B \-r
+Tell the daemon that it is running on a \f2root\f1 server. 
+The primary difference between the root server and a non-root server
+is that root servers are members of the same domain they serve, whereas
+non-root servers are always members of a domain above the domain they
+serve.
+Additionally, root servers have a file \f2root.object\f1 in
+their \f4/var/nis\f1 directory that describes the root namespace.
+.TP
+.B \-v
+Verbose.
+With this option, the daemon sends a running 
+narration of what it is doing to the syslog daemon 
+(see
+.BR syslogd (1M))
+at
+.SB LOG_INFO
+priority.
+This option is most useful for debugging problems with the service.
+.TP
+.B \-Y
+Put the server into
+.SM NIS (YP)
+compatibility mode.
+When operating in this mode, the
+.SM NIS+
+server will respond to
+.SM NIS
+Version 2 requests using the version 2 protocol.
+Because the
+.SM YP
+protocol is not authenticated, only those items that have
+read access to nobody (the unauthenticated request) will be visible through
+the V2 protocol. It supports only the standard Version 2 maps in this
+mode (see NOTES in
+.BR ypfiles (4)).
+.TP
+.BI \-c " seconds"
+Set the number of seconds between checks for updates to the
+namespace.
+Normally, changes in the namespace are proactive and the master
+server pings all of the replicas to inform them of changes.
+However when
+the ping is missed because the replica was either down or busy, and this
+timeout expires, the replica will note the new information.
+By default this is set to \f4120\f1 seconds (two minutes).
+.br
+.ne 6
+.TP
+.BI \-d " dictionary"
+Specify an alternate dictionary for
+the
+.SM NIS+
+database.
+The primary use of this option is for testing.
+Note that the string is not interpreted, rather it is simply
+passed to the
+\f4db_initialize\f1 function
+(See 
+.BR nis_db (3N)).
+.TP
+.BI \-L " load"
+Specify the amount of ``load'' the
+.SM NIS+
+service is allowed to place on the server.
+The load is specified in terms
+of child processes that the server may spawn.
+This level \f2must\f1 be at least 1 for the callback
+functions to work correctly.
+The default is 128.
+.TP
+.BI \-S " level"
+Set the authentication security level of the service.
+The argument is a number between 0 and 2.  By default, the
+daemon runs at security level 2.
+.RS
+.TP 5
+.B 0
+Security level 0 is designed to be used for testing and initial setup
+of the 
+.SM NIS+
+namespace.
+When running at level 0, the daemon does not enforce any
+access controls.  Any client is allowed to perform any operation.
+.RE
+.RS
+.TP 5
+.B 1
+At security level 1, the daemon accepts both  
+.SB AUTH_SYS
+and
+.SB AUTH_DES
+credentials for authenticating clients and authorizing them to
+perform
+.SM NIS+
+operations.  This is not a secure mode of operation since
+.SB AUTH_SYS
+credentials are easily forged.   It should not be used
+on networks in which any untrusted users may potentially have
+access.
+.RE
+.RS
+.TP 5
+.B 2
+At security level 2, the daemon accepts only
+.SB AUTH_DES
+credentials for authentication and authorization.  This is the greatest
+level of security currently provided by the NIS+ service.  This is the default
+security level if the
+.BI \-S
+option is not used.
+.RE
+.SH EXAMPLES
+.LP
+The following example sets up the 
+.SM NIS+
+service to emulate
+.SM YP\s0.
+.LP
+.RS
+.B example% rpc.nisd \-Y
+.RE
+.LP
+The following example sets up the 
+.SM NIS+
+service as a root server and emulating
+.SM YP\s0.
+.LP
+.RS
+.B example% rpc.nisd \-rY
+.RE
+.SH ENVIRONMENT
+.TP 15
+.SB NETPATH
+The transports that the
+.SM NIS+
+service will use can be limited by setting this environment variable
+(see 
+.BR netconfig (4)).
+.SH FILES
+.PD 0
+.TP 25
+.B /var/nis/parent.object
+This file contains an
+.SM XDR
+encoded
+.SM NIS+
+object that describes the namespace above a root server.
+This parent namespace may be another
+.SM NIS+
+namespace or a foreign namespace such as one served by the Domain Name
+Service.
+.TP
+.B /var/nis/root.object
+This file contains an
+.SM XDR
+encoded
+.SM NIS+
+object that describes the root of the namespace.
+It is only present
+on servers that are serving the root of the namespace.
+.TP
+.B /var/nis/NIS_COLD_START
+This file contains the necessary information for the
+.SM NIS+
+client libraries to locate a server for the default domain.
+.br
+.ne 5
+.TP
+.B /var/nis/NIS_SHARED_DIRCACHE
+This file contains a set of cached objects describing servers that serve
+other portions of the
+.SM NIS+
+namespace.
+It is created and maintained by the 
+.BR nis_cachemgr (1M).
+.TP
+.B /etc/init.d/rpc
+initialization script for 
+.SM NIS+
+.PD
+.SH "SEE ALSO"
+.BR nis_cachemgr (1M), 
+.BR nisinit (1M),
+.BR nissetup (1M),
+.BR syslogd (1M),
+.BR nis_db (3N),
+.BR netconfig (4),
+.BR nisfiles (4),
+.BR ypfiles (4)

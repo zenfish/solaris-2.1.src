@@ -1,0 +1,195 @@
+.\" @(#)floating_to_decimal.3b 1.22 92/05/21 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright (c) 1988 Sun Microsystems, Inc. - All Rights Reserved.
+.\"
+.nr X
+.TH floating_to_decimal 3B "5 Jul 1990"
+.SH NAME
+floating_to_decimal, single_to_decimal, double_to_decimal, extended_to_decimal \- convert floating-point value to decimal record
+.SH SYNOPSIS
+.LP
+.B /usr/ucb/cc
+.RI "[ " "flag" " \|.\|.\|. ] " "file" " \|.\|.\|."
+.LP
+.B
+#include <floatingpoint.h>
+.LP
+.BI "void single_to_decimal(single *" "px" ,
+.BI "decimal_mode *" "pm" ,
+.if n .ti +5n
+.BI "decimal_record *" "pd" ,
+.if t .ti +5n
+.BI "fp_exception_field_type *" "ps" );
+.LP
+.BI "void double_to_decimal(double *" "px" ,
+.BI "decimal_mode *" "pm" ,
+.if n .ti +5n
+.BI "decimal_record *" "pd" ,
+.if t .ti +5n
+.BI "fp_exception_field_type *" "ps" );
+.LP
+.BI "void extended_to_decimal(extended *" "px" ,
+.BI "decimal_mode *" "pm" ,
+.if n .ti +5n
+.BI "decimal_record *" "pd" ,
+.if t .ti +5n
+.BI "fp_exception_field_type *" "ps" );
+.SH DESCRIPTION
+.IX "floating_to_decimal" "" "\fLfloating_to_decimal\fP \(em convert floating point value to decimal record"
+.IX "single_to_decimal" "" "\fLsingle_to_decimal\fP \(em convert single precision floating point value to decimal record"
+.IX "double_to_decimal" "" "\fLdouble_to_decimal\fP \(em convert double precision floating point value to decimal record"
+.IX "extended_to_decimal" "" "\fLextended_to_decimal\fP \(em convert extended floating point value to decimal record"
+.IX "IEEE arithmetic" "convert floating point value to decimal record" "" "convert floating point value to decimal record \(em \fLfloating_to_decimal\fP"
+.LP
+The
+.B floating_to_decimal(\|)
+functions convert the floating-point value at
+.I *px
+into a decimal record at
+.IR *pd ,
+observing the modes specified in
+.I *pm
+and setting exceptions in
+.IR *ps .
+If there are no
+.SM IEEE
+exceptions,
+.I *ps
+will be zero.
+.LP
+If
+.I *px
+is zero, infinity, or NaN, then only
+.I pd->sign
+and
+.I pd->fpclass
+are set.
+Otherwise
+.I pd->exponent
+and
+.I pd->ds
+are also set so that
+.IP
+\f4(pd->sign)*(pd->ds)*10**(pd->exponent)\f1
+.LP
+is a correctly rounded approximation to
+.I *px.
+.I pd->ds
+has at least one and no more than
+.SB DECIMAL_STRING_LENGTH\-1
+significant digits
+because one character is used to terminate the string with a
+.BR \s-1NULL\s0 .
+.LP
+.I pd->ds
+is correctly rounded according to the
+.SM IEEE
+rounding modes in
+.IR pm->rd .
+.I *ps
+has
+.I fp_inexact
+set if the result was inexact, and has
+.I fp_overflow
+set if the string result does not fit in
+.I pd->ds
+because of the limitation
+.BR \s-1DECIMAL_STRING_LENGTH\s0 .
+.LP
+If
+.IR pm->df == floating_form ,
+then
+.I pd->ds
+always contains
+.I pm->ndigits
+significant digits.
+Thus if
+.I *px
+== 12.34 and
+.I pm->ndigits
+== 8, then
+.I pd->ds
+will contain 12340000 and
+.I pd->exponent
+will contain \-6.
+.LP
+If
+.IR pm->df == fixed_form
+and
+.I pm->ndigits
+>= 0, then
+.I pd->ds
+always contains
+.I pm->ndigits
+after the point and as many digits as necessary before the point.
+Since
+the latter is not known in advance, the total number of digits required
+is returned in
+.IR pd->ndigits ;
+if that number >=
+.BR \s-1DECIMAL_STRING_LENGTH\s0 ,
+then
+.I ds
+is undefined.
+.I pd->exponent
+always gets
+.IR \-pm->ndigits .
+Thus if
+.I *px
+== 12.34 and
+.I pm->ndigits
+== 1,
+then
+.I pd->ds
+gets 123,
+.I pd->exponent
+gets \-1, and
+.I pd->ndigits
+gets 3.
+.LP
+If
+.IR pm->df == fixed_form
+and
+.I pm->ndigits
+< 0, then
+.I pm->ds
+always contains
+.I \-pm->ndigits
+trailing zeros; in other words, rounding occurs
+.I \-pm->ndigits
+to
+the left of the decimal point, but the digits rounded away are retained
+as zeros.
+The total number of digits required is in
+.IR pd->ndigits .
+.I pd->exponent
+always gets 0.
+Thus if
+.I *px
+== 12.34 and
+.I pm->ndigits
+== \-1,
+then
+.I pd->ds
+gets 10,
+.I pd->exponent
+gets 0, and
+.I pd->ndigits
+gets 2.
+.br
+.ne 8
+.LP
+.I pd->more
+is not used.
+.LP
+.BR econvert (3B),
+.BR fconvert(\|) ,
+.BR gconvert(\|) ,
+.BR printf (3S),
+and
+.B sprintf(\|)
+all use
+.BR double_to_decimal(\|) .
+.SH SEE ALSO
+.BR econvert (3B),
+.BR printf (3S)

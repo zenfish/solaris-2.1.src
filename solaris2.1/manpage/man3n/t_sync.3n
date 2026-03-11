@@ -1,0 +1,119 @@
+.\" @(#)t_sync.3n 1.19 92/09/18 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.nr X
+.TH t_sync 3N "3 Jul 1990"
+.SH NAME
+t_sync \- synchronize transport library
+.SH SYNOPSIS
+.LP
+.B cc
+.RI "[ " "flag" " \|.\|.\|. ] " "file" " \|.\|.\|."
+.B \-lnsl
+.RI "[ " "library" " \|.\|.\|. ]"
+.LP
+.B
+#include <tiuser.h>
+.LP
+.BI "int t_sync(int " "fildes" );
+.SH DESCRIPTION
+.IX "t_sync" "" "\fLt_sync\fP \(em synchronize transport library"
+.IX "transport functions" "synchronize transport library" "" "synchronize transport library \(em \fLt_sync\fP"
+.IX "communications" "synchronize transport library" "" "synchronize transport library \(em \fLt_sync\fP"
+For the transport endpoint specified by \f2fildes\fP,
+.B t_sync(\|)
+synchronizes the data structures managed by the transport library
+with information from the underlying transport provider.
+In doing so, it can convert a raw file descriptor
+(obtained using
+.BR open (2),
+.BR dup (2),
+or as a result of a
+.BR fork (2)
+and
+.BR exec (2))
+to an initialized transport endpoint, assuming that file
+descriptor referenced a transport provider.
+This function also allows two cooperating processes to synchronize their
+interaction with a transport provider.
+.PP
+For example, if a process
+.BR fork(\|) s
+a new process and issues an
+.BR exec(\|) ,
+the new process must issue a
+.B t_sync(\|)
+to build the private library data structure associated with a
+transport endpoint and to synchronize the data structure
+with the relevant provider information.
+.PP
+It is important to remember that the transport provider treats
+all users of a transport endpoint as a single user.
+If multiple processes are using the same endpoint, they should
+coordinate their activities so as not to violate the state of the
+provider.
+.B t_sync(\|)
+returns the current state of the provider to the user, thereby
+enabling the user to verify the state before taking further action.
+This coordination is only valid among cooperating processes;
+it is possible that a process or an incoming event could change the
+provider's state \f2after\fP a
+.B t_sync(\|)
+is issued.
+.PP
+If the provider is undergoing a state transition when
+.B t_sync(\|)
+is called, the function will fail.
+.SH "RETURN VALUES"
+.B t_sync(\|)
+returns the state of the transport provider on successful
+completion.
+.B t_sync(\|)
+returns -1 on failure,
+\f4t_errno\f1 is set to indicate the error,
+and possibly \f4errno\f1 is set.
+The state returned may be one of the following:
+.TP 19
+.SB T_UNBND
+unbound
+.TP
+.SB T_IDLE
+idle
+.TP
+.SB T_OUTCON
+outgoing connection pending
+.TP
+.SB T_INCON
+incoming connection pending
+.TP
+.SB T_DATAXFER
+data transfer
+.TP
+.SB T_OUTREL
+outgoing orderly release (waiting for an orderly release indication)
+.TP
+.SB T_INREL
+incoming orderly release (waiting for an orderly release request)
+.br
+.ne 6
+.SH ERRORS
+.PP
+On failure, \f4t_errno\f1 will be set to one of the following:
+.TP 19
+.SB TBADF
+The specified file descriptor does not refer to a transport endpoint.
+.TP
+.SB TSTATECHNG
+The transport provider is undergoing a state change.
+.TP
+.SB TSYSERR
+A system error has occurred during execution of this function,
+\f4errno\fP will be set to the specific error.
+.SH SEE ALSO
+.BR dup (2),
+.BR exec (2),
+.BR fork (2),
+.BR open (2)
+.LP
+.TZ NETP
+.\".Ee

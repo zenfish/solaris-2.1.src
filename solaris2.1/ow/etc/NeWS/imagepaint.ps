@@ -1,0 +1,431 @@
+%
+%	@(#)imagepaint.ps 1.6 92/08/26
+%
+%
+% Establish a default framebuffer painting procedures.
+% InitPaintRoot is used during loading the rest of the initialization files.
+%
+
+    %
+    % Banner Visual Selection Criteria:
+    %
+    % We want to choose a visual capable of displaying 3 specific
+    % colors ("normal", "bright", and "dim") as closely as possible.
+    % We also want to choose the shallowest of these, in order to 
+    % increase banner drawing speed.
+    %
+    % REMINDDDJ: We must also account for the fact that 4-bit NeWS canvases
+    % are not yet supported.
+    %
+    % To make the selection, we use the following selection rules:
+    %
+    % 1) If only one visual is available, use it.
+    % 
+    % 2) Search for the shallowest PseudoColor visual supported by NeWS.
+    %    If found, use it.  (REMINDDDJ: 4-bit visuals not supported).
+    % 
+    % 3) Search for the deepest TrueColor visual.  If found, use it.
+    % 
+    % 4) Search for the shallowest GrayScale visual with cmap size >= 3.
+    %    If found, use it.
+    %
+    % 5) Search for largest StaticGray visual.  If found, use it.
+    % 
+    % 6) Use any visual in the list which is supported by NeWS.
+
+    /direct_cmap	{    % cmap => bool
+        /Visual get /Class get dup
+        /TrueColor eq exch
+        /Directcolor eq
+        or
+    } def
+    
+    /indexed_cmap	{    % cmap => bool
+        direct_cmap not
+    } def
+    
+    /dynamic_cmap	{    % cmap => bool
+        /Visual get /Class get dup dup	% class class class
+        /GrayScale eq 3 1 roll		% bool class class 
+        /PseudoColor eq exch		% bool bool class
+        /Directcolor eq
+        or or
+    } def
+    
+    
+    /visual_satisfactory { % visual => bool
+    1 dict begin
+        /visual exch def
+        visual /Class get /PseudoColor eq 
+        visual /Class get /TrueColor eq 
+        or
+        visual /MapEntries get banner_num_colors ge
+        visual /Depth get 4 eq not
+        and and    
+    end
+    } def
+    
+    /pseudo_search { % visuals => visual true | false
+    4 dict begin
+        /found false def
+        /mindepth 999 def
+        {
+    	    dup visual_satisfactory {
+    	    dup /Depth get mindepth lt {
+    		/visual exch def
+    		/mindepth visual /Depth get def
+    		/found true def
+    	    }{
+    		pop
+    	    } ifelse
+    	    }{
+    	        pop
+    	    } ifelse
+        } forall
+        found dup {
+            visual exch
+        } if
+    end
+    } def
+    
+    /true_search { % visuals => visual true | false
+    4 dict begin
+        /found false def
+        /maxdepth 0 def
+        {
+	    dup /Class get /TrueColor eq {
+	    dup /Depth get maxdepth gt {
+		/visual exch def
+		/maxdepth visual /Depth get def
+		/found true def
+	    }{
+		pop
+	    } ifelse
+	    }{
+	        pop
+	    } ifelse
+        } forall
+        found dup {
+            visual exch
+        } if
+    end
+    } def
+        
+    /grayscale_search { % visuals => visual true | false
+    4 dict begin
+        /found false def
+        /mindepth 999 def
+        {
+    	    dup dup /Class get /GrayScale eq exch
+    	    /MapEntries get banner_num_colors ge and {
+    	    dup /Depth get mindepth lt {
+    		/visual exch def
+    		/mindepth visual /Depth get def
+    		/found true def
+    	    }{
+    		pop
+    	    } ifelse
+	    }{
+	        pop
+	    } ifelse
+        } forall
+        found dup {
+            visual exch
+        } if
+    end
+    } def
+    
+    /staticgray_search { % visuals => visual true | false
+    4 dict begin
+        /found false def
+        /maxdepth 0 def
+        {
+    	    dup /Class get /StaticGray eq {
+    	    dup /Depth get maxdepth gt {
+    		/visual exch def
+    		/maxdepth visual /Depth get def
+    		/found true def
+    	    }{
+    		pop
+    	    } ifelse
+    	    }{
+	        pop
+	    } ifelse
+        } forall
+        found dup {
+            visual exch
+        } if
+    end
+    } def
+    
+    /any_search { % visuals => visual 
+    1 dict begin
+        {
+    	    % find first visual supported by NeWS
+    	    /Depth 4 eq not {
+    	        exit
+    	    }{ 
+    	    } ifelse
+        } forall
+    end
+    } def
+    
+    /select_banner_cmap { % - => cmap
+    1 dict begin
+    
+        % if only one visual is available, use it
+        /visuals currentroot /VisualList get def
+        visuals length 1 eq {
+            visuals 0 get 
+        }{
+            % search for appropriate PseudoColor visual
+    	    visuals pseudo_search not {
+                % search for appropriate TrueColor visual
+    	        visuals true_search not {
+                    % search for appropriate GrayScale visual
+    	            visuals grayscale_search not {
+                        % search for appropriate StaticGray visual
+        	        visuals staticgray_search not {
+                            % search for supported visual.
+    			    % this is guaranteed to succeed
+        	            visuals any_search 
+    		        } if
+        	    } if
+    	        } if
+            } if
+        } ifelse
+    
+        % create colormap from visual
+        /AllocNone createcolormap		
+
+    end
+    } def
+
+NoBanner? null eq {
+
+   /xrootweave {
+       /imagestr rootwidth 2 div cvi string def
+   
+       0 1 rootwidth 64 div 1 sub cvi {
+         /ind exch def
+         ind 8 mul imagestr exch
+         <1111111111111111> putinterval
+         ind 8 mul rootwidth 8 div add cvi imagestr exch
+         <4444444444444444> putinterval
+         ind 8 mul rootwidth 8 div 2 mul add cvi imagestr exch
+         <2222222222222222> putinterval
+         ind 8 mul rootwidth 8 div 3 mul add cvi imagestr exch
+         <8888888888888888> putinterval
+       } for
+   
+       rootwidth rootheight 1 add 1
+       [rootwidth 0 0 rootheight 1 add neg 0 rootheight 1 add]
+       {
+        imagestr
+       } buildimage
+       /rootimage exch def
+   
+       gsave
+       0 -1 translate
+       rootwidth rootheight 1 add scale
+       rootimage imagecanvas
+       grestore
+   } def
+
+} if
+
+/BannerCanvases rootcanvases length dict def
+
+/InitPaintRoot { % canvas => --
+gsave
+   
+   /currentroot exch def
+   currentroot setcanvas
+
+   clippath pathbbox
+   /rootheight exch def
+   /rootwidth exch def
+   pop pop
+
+   %
+   % The basic premis of this painting is explained here.  The idea is to have
+   % two dictionaries.  Each dictionary has information about the image that
+   % is being displayed.  The /MonoImage dictionary contains information about
+   % the image that is to be displayed on screens with < 8 bit planes.  The
+   % /ColorImage dictionary contains information about the image that is to be
+   % displayed on screens that have >= 8 bit planes.
+   %
+   % The following keys are in each dictionary:
+   %    /Name 		=>  The name of the rasterfile image.
+   %	/Flood		=>  A boolean that controls whether the background gets flooded
+   %			    with /Color color.
+   %    /Color		=>  The color to flood with if /Flood is true.
+   %    /TextColor      =>  The color that the Version String should be painted with.
+   %    /ValidColors 	=>  The number of valid colors in the image colormap.
+   %    /imoffsetx      =>  Image offset on the screen in the x direction.
+   %    /imoffsety      =>  Image offset on the screen in the y direction.
+   %    /versionoffsetx =>  Text offset from the left of the image.
+   %
+
+   NoBanner? null ne {
+
+      /MonoImage dictbegin
+         /Name ($OPENWINHOME/etc/NeWS/Solaris.im1) def
+         /Flood true def
+         /Color 0 def
+         /TextColor null def
+         /ValidColors 2 def
+         /imoffsetx 370 def
+         /imoffsety 210 def
+	 /versionoffsetx 380 def
+      dictend def
+     
+      /ColorImage dictbegin
+         /Name ($OPENWINHOME/etc/NeWS/Solaris.im8) def
+         /Flood true def
+         /Color 0 def
+         /TextColor 42 def
+         /ValidColors 255 def
+         /imoffsetx 367 def
+         /imoffsety 203 def
+	 /versionoffsetx 380 def
+      dictend def
+     
+      currentroot /Visual get /Depth get 8 ge {
+        ColorImage begin
+      } {
+        MonoImage begin
+      } ifelse
+        
+      /banner_num_colors ValidColors def
+
+    }{
+      /banner_num_colors 2 def
+    } ifelse
+
+   /bannercmap select_banner_cmap def
+
+   % allocate colors (if necessary)
+   bannercmap dup dynamic_cmap exch indexed_cmap or {
+
+      % allocate at top of map to avoid bumping out
+      % existing default map cells in hardware cmap
+      %
+      % we must also avoid allocating the 'normal' color
+      % at location 253, since it is the same as the default
+      % OpenWindows root color, and olwm move/resize feedback
+      % lines disappear (because of xor trickiness) if this happen
+
+      currentroot /Colormap get dynamic_cmap {
+         bannercmap /Visual get /MapEntries get banner_num_colors sub 1 sub
+         bannercmap exch 0 true alloccolorcells pop pop
+      } if
+
+   } if
+
+   NoBanner? null ne {
+
+      /imcan Name readcanvas def
+      /textfont /Helvetica-Bold findfont 14 scalefont def
+      textfont setfont
+
+      /imcancmap imcan /Colormap get def
+      imcan false getbbox
+      /imh exch def
+      /imw exch def
+      pop pop
+
+   } if
+ 
+   /bannercv currentroot bannercmap newcanvas
+   dup clippath reshapecanvas def
+
+   % remember canvas (currentroot canvas is the key)
+   BannerCanvases currentroot bannercv put
+
+   NoBanner? null ne {
+
+      bannercv /Colormap get /Visual get /MapEntries get 2 gt {
+         0 1 ValidColors 1 sub { 
+ 	     /localcol exch def 
+             [ localcol ] imcancmap exch querycolors
+             0 get bannercmap exch alloccolor 
+             localcol TextColor eq {
+                 dup /textpixel exch def
+             } if
+             Flood {
+	       localcol Color eq {
+	          /floodpixel exch def
+	       } {
+	          pop
+	       } ifelse
+	     } { 
+	       pop
+             } ifelse
+         } for
+      } if
+
+   }{
+     bannercmap 1 1 1 rgbcolor alloccolor pop
+     bannercmap 0 0 0 rgbcolor alloccolor pop
+   } ifelse
+
+   % Sunview bug workaround (1038783)
+   /saveforce bannercmap /ForceLoad get def
+   bannercmap /ForceLoad true put
+
+   bannercv /Mapped true put
+   bannercv setcanvas
+   bannercmap installcolormap
+
+   % cleanup from Sunview bug workaround 
+   bannercmap /ForceLoad saveforce put
+
+   NoBanner? null ne {
+
+      Flood {
+         currentpixel
+         bannercv /Colormap get /Visual get /MapEntries get 2 gt {
+            floodpixel setpixel
+         } {
+            1 1 1 setrgbcolor
+         } ifelse
+         newpath
+         0 -1 rootwidth rootheight 1 add rectpath
+         fill
+         setpixel
+      } if
+   
+      gsave
+        rootwidth 2 div imoffsetx sub
+        rootheight 2 div imoffsety sub
+        translate
+        imw imh scale
+        imcan imagecanvas
+      grestore
+   
+      newpath
+      TextColor null ne {
+         textpixel setpixel
+      } {
+         0 0 0 setrgbcolor
+      } ifelse
+   
+      rootwidth 2 div imoffsetx sub versionoffsetx add 
+                versionstring stringwidth pop 2 div sub 
+      rootheight 2 div imoffsety sub 2 div 
+                versionstring stringwidth exch pop sub 
+      dup 5 lt { pop 5 } if
+      moveto
+      versionstring show
+   
+      /imcan null def
+   
+      end
+
+   }{
+      xrootweave
+   } ifelse
+
+grestore
+} def   % /InitPaintRoot

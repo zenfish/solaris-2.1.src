@@ -1,0 +1,92 @@
+.\"
+.\" @(#)crefc	1.2 8/9/90
+.\"
+.\" 	chowto - when and how to refcount in C code
+.\"
+.bp
+.NH
+Reference Counting in Server C Code
+.\"
+.LP
+References are manipulated in the server C code by using the
+supplied macros: \fLincref\fR, \fLdecref\fR, \fLharden\fR,
+\fLsoften\fR.
+Operations that affect a datum's reference count must
+contain code that correctly processes affected references.
+Not all references to a counted datum are tallied in its
+reference count, so it is also important to understand
+what (and/or when) references are not counted.
+.\"
+.NH 2
+Counted References
+.LP
+In general, any reference in the form of a \fLref\fR to
+a datum whose type is a counted type is counted in that datum.
+Examples are: the reference to a canvas from a \*(Cs GC;
+the reference to a cursor from an xn_canvas; the reference to a
+tile from an \*(Xx GC.  
+.LP
+Where circular references are necessary, 
+only one is counted.  The best example of a circular reference is 
+the canvas hierarchy: a child's reference to its
+parent is counted in the parent, but the parent's reference
+to the child is \fInot\fR counted in the child.  The decision 
+about which part of a circular reference to count is made
+during code design.
+.LP
+In addition, parts of the system that contain references to counted
+datums also reference those datums.  Examples are the process stacks 
+used by the interpreters, dictionaries and arrays.  This category of
+counted reference is referred to as a "container" of references.
+Care must be exercised when manipulating the contents of a container.
+.LP
+Conceptually, a reference count is incremented when a datum is put
+in a container and decremented when it is removed from a container.
+But functionally, incrementing and decrementing a reference count
+depends on the source and destination of an assignment.  If a datum
+is removed from an operand stack and assigned to a local variable
+for processing, its reference count is decremented when it is removed
+from the stack.  However, if the same datum is removed from an operand 
+stack and put in a dictionary,
+its reference count is left alone.  The counted reference is merely
+transferred from one container to another.
+When a counted datum is first created, it has a reference count of one.
+If it is returned to a \*(Ps caller on the stack, its count is
+not incremented again when it is put on the stack - the counted reference 
+is transferred.  
+.LP
+The reference count of a counted datum is incremented when a new reference 
+is defined for the datum.  It is decremented when a reference to the 
+datum is removed.  It is the programmer's responsibility to understand
+the processing being performed by his/her code and to handle reference 
+counting correctly.
+.\"
+.NH 2
+Uncounted References
+.\"
+.LP
+Uncounted references tend to fall into two categories:
+one part of a circular reference and references to 
+counted datums represented by pointers to data
+structures (as opposed to \fLref\fRs).
+Circular references were discussed in the previous section.
+Pointers to data structures are not counted references,
+regardless of the type of datum accessed via the pointer.
+Pointers are used when information is
+necessary for processing.
+.LP
+Examples of pointer references
+are the GC saved list and interest back-pointers.
+A \*(Cs GC contains a linked list of other GCs that 
+have been saved via use of the \fLgsave\fR primitive. 
+The list is linked using a pointer field in the GC.
+These pointers do not constitute counted references
+to the GCs in the list.
+Interest back-pointers are found in arrays and
+dictionaries.  If the array or dictionary is a
+field in an interest, the back-pointer is to the
+list of all interests that contain the field.  This
+is used to update interest information when the
+array or dictionary changes.  It is not a counted
+reference to the list of interests.
+.\"

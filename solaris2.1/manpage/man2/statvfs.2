@@ -1,0 +1,202 @@
+.\" @(#)statvfs.2 1.17 92/05/21 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.nr X
+.TH statvfs 2 "5 Jul 1990"
+.SH NAME
+statvfs, fstatvfs \- get file system information
+.SH SYNOPSIS
+.LP
+.nf
+.ft 3
+#include <sys/types.h>
+#include <sys/statvfs.h>
+.ft
+.fi
+.LP
+.BI "int statvfs(const char *" "path" ,
+.BI "struct statvfs *" "buf" );
+.LP
+.BI "int fstatvfs(int " "fildes" ,
+.BI "struct statvfs *" "buf" );
+.SH DESCRIPTION
+.IX "statvfs" "" "\fLstatvfs\fP \(em get file system information"
+.IX "fstatvfs" "" "\fLfstatvfs\fP \(em get file system information"
+.IX " file system" "get information" "" "get information \(em \fLstatvfs, fstatvfs\fP"
+.B statvfs(\|)
+returns a \*(lqgeneric superblock\*(rq describing a file system;
+it can be used to acquire information about mounted 
+file systems.
+.I buf\^
+is a pointer to a structure (described below) that is filled by
+the function.
+.PP
+.I path\^
+should name a file that resides on that file system.
+The file system type is known to the operating system.
+Read, write, or execute permission for the named file
+is not required,
+but all directories
+listed in the
+path name
+leading to the file must be searchable.
+.PP
+The
+.B statvfs(\|)
+structure pointed to by
+.I buf\^
+includes the following members:
+.PP
+.RS
+.nf
+.ft 3
+.ta 8n +23n
+ulong	f_bsize;	/\(** preferred file system block size \(**/
+ulong	f_frsize;	/\(** fundamental filesystem block size
+		(if supported) \(**/
+ulong	f_blocks;	/\(** total # of blocks on file system
+		in units of f_frsize \(**/
+ulong	f_bfree;	/\(** total # of free blocks \(**/
+ulong	f_bavail;	/\(** # of free blocks avail to
+		non-super-user \(**/
+ulong	f_files;	/\(** total # of file nodes (inodes) \(**/
+ulong	f_ffree;	/\(** total # of free file nodes \(**/
+ulong	f_favail;	/\(** # of inodes avail to
+		non-super-user\(**/
+fsid_t	f_fsid;	/\(** file system id (dev for now) \(**/
+char	f_basetype[FSTYPSZ];	/\(**  target fs type name,
+		null-terminated \(**/
+ulong	f_flag;	/\(** bit mask of flags \(**/
+ulong	f_namemax;	/\(** maximum file name length \(**/
+char	f_fstr[32];	/\(** file system specific string \(**/
+ulong	f_filler[16];	/\(** reserved for future expansion \(**/
+.ft 1
+.fi
+.RE
+.PP
+\f4f_basetype\f1 contains a null-terminated FSType name of the
+mounted target (for example, \f4s5\f1 mounted over \f4rfs\f1 will contain
+\f4s5\f1).
+.PP
+The following flags can be returned in the \f4f_flag\f1 field:
+.PP
+.RS
+.ft 3
+.nf
+.ta 12n +21n
+ST_RDONLY	0x01	/\(** read-only file system \(**/
+ST_NOSUID	0x02	/\(** does not support setuid/setgid
+		semantics \(**/
+ST_NOTRUNC	0x04	/\(** does not truncate file names
+		longer than {NAME_MAX}\(**/
+.ft 1
+.fi
+.RE
+.PP
+.B fstatvfs(\|)
+is similar to
+.BR statvfs(\|) ,
+except that the file named by
+.I path\^
+in
+.B statvfs(\|)
+is instead identified by an open file descriptor
+.I fildes\^
+obtained from a successful
+\f4open\fP,
+\f4creat\fP,
+\f4dup\fP,
+\f4fcntl\fP,
+or
+\f4pipe\fP
+function.
+.SH "RETURN VALUES"
+Upon successful completion a value of 0 is returned.
+Otherwise, a value of \-1 is returned and
+\f4errno\fP
+is set to indicate the error.
+.SH ERRORS
+.PP
+.B statvfs(\|)
+fails if one or more of the following are true:
+.TP 20
+\f4EACCES\fP
+Search permission is denied on a component of the path prefix.
+.TP 20
+\f4EFAULT\fP
+.I path
+or
+.I buf
+points to an illegal address.
+.TP 20
+\f4EINTR\fP
+A signal was caught during
+.B statvfs(\|)
+execution.
+.TP 20
+\f4EIO\fP
+An I/O error occurred while reading the file system.
+.TP 20
+\f4ELOOP\fP
+Too many symbolic links were encountered in translating
+.IR path .
+.TP 20
+\f4EMULTIHOP\fP
+Components of
+.I path\^
+require hopping to multiple remote machines
+and file system type does not allow it.
+.TP 20
+\f4ENAMETOOLONG\fP
+The length of a \f2path\f1 component
+exceeds {\f4NAME_MAX\f1} characters,
+or the length of
+.I path\^
+exceeds {\f4PATH_MAX\f1} characters.
+.TP 20
+\f4ENOENT\fP
+Either a component of the path prefix or the file referred to by
+.I path\^
+does not exist.
+.TP 20
+\f4ENOLINK\fP
+.I path\^
+points to a remote machine and the link to that machine is no longer
+active.
+.TP 20
+\f4ENOTDIR\fP
+A component of the path prefix of
+.I path\^
+is not a directory.
+.PP
+.B fstatvfs(\|)
+fails if one or more of the following are true:
+.TP 20
+\f4EBADF\fP
+.I fildes\^
+is not an open file descriptor.
+.TP 20
+\f4EFAULT\fP
+.I buf\^
+points to an illegal address.
+.TP 20
+\f4EINTR\fP
+A signal was caught during
+.B fstatvfs(\|)
+execution.
+.TP 20
+\f4EIO\fP
+An I/O error occurred while reading the file system.
+.SH "SEE ALSO"
+.BR chmod (2),
+.BR chown (2),
+.BR creat (2),
+.BR link (2),
+.BR mknod (2),
+.BR pipe (2),
+.BR read (2),
+.BR time (2),
+.BR unlink (2),
+.BR utime (2),
+.BR write (2)
+.\"	.Ee

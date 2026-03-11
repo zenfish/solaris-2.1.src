@@ -1,0 +1,135 @@
+.\" @(#)getvfsent.3c 1.19 92/05/21 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.nr X
+.TH getvfsent 3C "13 Jul 1990"
+.SH NAME
+getvfsent, getvfsfile, getvfsspec, getvfsany \- get vfstab file entry
+.SH SYNOPSIS
+.LP
+.nf
+.ft 3
+#include <stdio.h>
+#include <sys/vfstab.h>
+.ft
+.fi
+.LP
+.BI "int getvfsent(FILE *" "fp" ,
+.BI "struct vfstab *" "vp" );
+.LP
+.BI "int getvfsfile(FILE *" "fp" ,
+.BI "struct vfstab *" "vp" ,
+.BI "char *" "file" );
+.LP
+.BI "int getvfsspec(FILE *,"
+.BI "struct vfstab *" "vp" ,
+.BI "char *" "spec" );
+.LP
+.BI "int getvfsany(FILE *,"
+.BI "struct vfstab *" "vp" ,
+.BI "vfstab *" "vref" );
+.SH DESCRIPTION
+.IX "getvfsent" "" "\fLgetvfsent\fP \(em get vfstab file entry"
+.IX "getvfsfile" "" "\fLgetvfsfile\fP \(em get vfstab file entry"
+.IX "getvfsspec" "" "\fLgetvfsspec\fP \(em get vfstab file entry"
+.IX "getvfsany" "" "\fLgetvfsany\fP \(em get vfstab file entry"
+.IX "vfstab file" "getvfsent" "" "\(em \fLgetvfsent\fP"
+.BR getvfsent(\|) ,
+.BR getvfsfile(\|) ,
+.BR getvfsspec(\|) ,
+and
+.B getvfsany(\|) 
+each fill in the structure pointed to by \f2vp\f1 with
+the broken-out fields of a line in the
+\f4/etc/vfstab\fP
+file.
+Each line in the file
+contains a \f4vfstab\fP structure, declared in the
+\f4<sys/vfstab.h>\fP
+header:
+.RS
+.PP
+.nf
+.ft 4
+	char	\(**vfs_special;
+	char	\(**vfs_fsckdev;
+	char	\(**vfs_mountp;
+	char	\(**vfs_fstype;
+	char	\(**vfs_fsckpass;
+	char	\(**vfs_automnt;
+	char	\(**vfs_mntopts;
+.ft 1
+.fi
+.RE
+.PP
+The fields have meanings described in
+.BR vfstab (4).
+.PP
+.B getvfsent(\|)
+returns a pointer to the next \f4vfstab\fP structure in the file;
+so successive calls can be used to search the entire file.
+.B getvfsfile(\|)
+searches the file referenced by
+\f2fp\fP
+until a mount point matching
+\f2file\fP
+is found and fills
+\f2vp\fP
+with the fields from the line in the file.
+.B getvfsspec(\|)
+searches the file referenced by
+\f2fp\fP
+until a special device matching
+\f2spec\fP
+is found and fills
+\f2vp\fP
+with the fields from the line in the file.
+\f2spec\fP
+will try to match on device type (block or character special)
+and major and minor device numbers.
+If it cannot match in this manner, then it compares the strings.
+.B getvfsany(\|)
+searches the file referenced by
+\f2fp\fP
+until a match is found between a line in the file and
+\f2vref\fP.
+\f2vref\fP
+matches the line if all
+non-null
+entries in
+\f2vref\fP
+match the corresponding fields in the file.
+.PP
+Note that these routines do not open, close, or rewind the file.
+.SH "RETURN VALUES"
+If the next entry is successfully read by
+.B getvfsent(\|) 
+or a match is found with
+.BR getvfsfile(\|) ,
+.BR getvfsspec(\|) ,
+or
+.BR getvfsany(\|) ,
+0 is returned.
+If an end-of-file
+is encountered on reading, these functions return \-1.
+If an error is encountered, a value greater than 0 is returned.
+The possible error values are:
+.TP 20
+.SB VFS_TOOLONG
+A line in the file exceeded the internal buffer size of
+.BR \s-1VFS_LINE_MAX\s+1 .
+.TP 20
+.SB VFS_TOOMANY
+A line in the file contains too many fields.
+.TP 20
+.SB VFS_TOOFEW
+A line in the file contains too few fields.
+.SH NOTES
+The members of the
+.B vfstab
+structure point to information contained in a static area,
+so it must be copied if it is to be saved.
+.SH FILES
+\f4/etc/vfstab\fP
+.SH SEE ALSO
+.BR vfstab (4)

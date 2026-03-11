@@ -1,0 +1,129 @@
+.\" @(#)sigaltstack.2 1.19 92/09/18 SMI; from SVr4
+.\" Copyright 1989 AT&T
+.nr X
+.TH sigaltstack 2 "5 Jul 1990"
+.SH NAME
+sigaltstack \- set or get signal alternate stack context
+.SH SYNOPSIS
+.LP
+.B
+#include <signal.h>
+.LP
+.BI "int sigaltstack(const stack_t *" "ss" ,
+.BI "stack_t *" "oss" );
+.SH DESCRIPTION
+.IX "sigaltstack" "" "\fLsigaltstack\fP \(em set or get signal alternate stack context"
+.IX "signal alternate stack" "set or get context" "" "set or get context \(em \fLsigaltstack\fP"
+.B sigaltstack(\|)
+allows users to define an 
+alternate stack area on which signals are to be
+processed.  If \f2ss\fP is non-zero, it specifies a pointer to,  
+and the size of a 
+stack area on which to deliver signals, and tells the system 
+if the process is currently executing on that stack. 
+When a signal's action indicates its handler should 
+execute on the alternate signal stack (specified with a
+.BR sigaction (2)
+call),
+the system checks to see if the process is currently executing on
+that stack.  If the process is not currently executing on the signal
+stack, the system arranges a switch to the alternate signal 
+stack for the duration of the signal handler's execution. 
+.PP
+The structure
+.B sigaltstack(\|)
+includes the following members:
+.PP
+.RS
+.nf
+.ta 8n
+.ft 3 
+int	*ss_sp
+long	ss_size	
+int	ss_flags
+.ft 1
+.fi
+.RE
+.PP
+If \f2ss\f1 is not \f4NULL\fP, it points to a structure specifying the
+alternate signal stack that will take effect upon successful return from
+.BR sigaltstack(\|) .
+The \f4ss_sp\f1 and \f4ss_size\f1 fields specify
+the new base and size of the stack, which is automatically
+adjusted for direction of growth and alignment.  The \f4ss_flags\f1
+field specifies the new stack state 
+and may be set to the following:
+.RS
+.TP 14
+\f4SS_DISABLE\fP
+The stack is to be disabled and \f4ss_sp\f1 and \f4ss_size\f1 are ignored.
+If \f4SS_DISABLE\fP is not set, the stack will be enabled.
+.RE
+.PP
+If \f2oss\f1 is not \f4NULL\fP, it points to a structure specifying the
+alternate signal stack that was in effect prior to the call to
+.BR sigaltstack(\|) .
+The \f4ss_sp\f1 and \f4ss_size\f1 fields specify
+the base and size of that stack.  The \f4ss_flags\f1 field specifies the
+stack's state, and may contain the following values:
+.RS
+.TP 14
+\f4SS_ONSTACK\fP
+The process is currently executing on the alternate signal stack.
+Attempts to modify the alternate signal stack while the process is
+executing on it will fail.
+.TP
+\f4SS_DISABLE\fP
+The alternate signal stack is currently disabled.
+.RE
+.SH "RETURN VALUES"
+On success,
+.B sigaltstack(\|)
+returns zero.
+On failure, it returns \-1 and sets \f4errno\f1 to indicate the error.
+.SH ERRORS
+.PP
+.B sigaltstack(\|)
+fails if any of the following is true:
+.TP 14
+\f4EFAULT\fP
+\f2ss\fP or \f2oss\fP
+points to an illegal address.
+.TP
+\f4EINVAL\fP
+An attempt was made to disable an active stack or the \f4ss_flags\fP 
+field specifies invalid flags.
+.TP
+\f4ENOMEM\fP
+The size of the alternate stack area is less than \f4MINSIGSTKSZ\fP.
+.SH "SEE ALSO"
+.BR getcontext (2),
+.BR sigaction (2),
+.BR ucontext (5)
+.SH NOTES
+The value \f4SIGSTKSZ\fP is defined to be the number of bytes that
+would be used to cover the usual case when allocating an alternate 
+stack area.  The value \%\f4MINSIGSTKSZ\fP is defined to be the minimum stack size
+for a signal handler.  In computing an alternate stack size, a program 
+should add that amount to its stack requirements to allow for the
+operating system overhead.
+.PP
+The following code fragment is typically used to allocate an
+alternate stack:
+.PP
+.RS
+.nf
+.ta 5n
+.ft 3
+if ((sigstk.ss_sp = (char *)malloc(SIGSTKSZ)) == NULL)
+	/* error return */;
+.sp
+sigstk.ss_size = SIGSTKSZ;
+sigstk.ss_flags = 0;
+if (sigaltstack(&sigstk, (stack_t *)0) < 0)
+	perror("sigaltstack");
+.ft 1
+.fi
+.RE
+.\"	@(#)sigaltstack.2	1 of 9/27/88
+.\"	.Ee

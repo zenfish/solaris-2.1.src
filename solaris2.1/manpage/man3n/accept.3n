@@ -1,0 +1,151 @@
+.\" @(#)accept.3n 1.18 92/05/21 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.nr X
+.TH accept 3N "3 Jul 1990"
+.SH NAME
+accept \- accept a connection on a socket
+.SH SYNOPSIS
+.LP
+.nf
+.ft 3
+#include <sys/types.h>
+#include <sys/socket.h>
+.ft
+.fi
+.LP
+.BI "int accept(int " "s" ,
+.BI "struct sockaddr *" "addr" ,
+.BI "int *" "addrlen" );
+.SH DESCRIPTION
+.IX "accept" "" "\fLaccept\fP \(em accept a connection on a socket"
+.IX "socket" "accept a connection" "" "accept a connection \(em \fLaccept\fP"
+.IX "STREAMS" "accept a connection on a socket" "" "accept a connection on a socket \(em \fLaccept\fP"
+.IX "communications" "accept a connection on a socket" "" "accept a connection on a socket \(em \fLaccept\fP"
+.LP
+The argument
+.I s
+is a socket that has been created with
+.BR socket (3N)
+and bound to an address with
+.BR bind (3N),
+and that is listening for connections after a call to
+.BR listen (3N).
+.B accept(\|)
+extracts the first connection
+on the queue of pending connections, creates
+a new socket with the properties of
+\f2s\f1,
+and allocates a new file descriptor,
+.IR ns ,
+for the socket.
+If no pending connections are
+present on the queue and the socket is not marked
+as non-blocking,
+.B accept(\|)
+blocks the caller until a connection is present.
+If the socket is marked as non-blocking and no pending
+connections are present on the queue,
+.B accept(\|)
+returns an error as described below.
+.B accept(\|)
+uses the
+.BR netconfig (4)
+file to determine the
+.SM STREAMS
+device file name associated with
+\f2s\f1. 
+This is the device on which the connect indication will be accepted.
+The accepted socket,
+.IR ns ,
+is used to read and write data to and from the socket that connected
+to \f2ns\f1; it is not used
+to accept more connections.
+The original socket
+(\f2s\f1)
+remains open for accepting further connections.
+.LP
+The argument
+.I addr
+is a result parameter that is filled in with
+the address of the connecting entity
+as it is known to the communications layer.
+The exact format of the
+.I addr
+parameter is determined by the domain in which the communication
+occurs.
+.P
+.I addrlen
+is a value-result parameter.
+Initially, it contains the
+amount of space pointed to by
+.IR addr ;
+on return it contains the length in bytes of the
+address returned.
+.P
+.B accept(\|)
+is used with connection-based socket types, currently with
+.BR \s-1SOCK_STREAM\s+1 .
+.LP
+It is possible to
+.BR select (3C)
+or
+.BR poll (2)
+a socket for the purpose of an
+.B accept(\|)
+by selecting or polling it for a read.
+However, this will only indicate when a
+connect indication is pending; it is still necessary to call
+.BR accept(\|) .
+.SH RETURN VALUES
+.B accept(\|)
+returns \-1 on error.
+If it succeeds, it returns a non-negative
+integer that is a descriptor for the accepted socket.
+.SH ERRORS
+.B accept(\|)
+will fail if:
+.TP 20
+.SB EBADF
+The descriptor is invalid.
+.TP
+.SB ENODEV
+The protocol family and type corresponding to 
+.I s
+could not be found in the
+\f4netconfig\f1 file.
+.TP
+.SB ENOMEM
+There was insufficient user memory available to complete the
+operation.
+.TP
+.SB ENOSR
+There were insufficient
+.SM STREAMS
+resources available to complete
+the operation.
+.TP
+.SB ENOTSOCK
+The descriptor does not reference a socket.
+.TP
+.SB EOPNOTSUPP
+The referenced socket is not of type
+.BR \s-1SOCK_STREAM\s+1 .
+.TP
+.SB EPROTO
+A protocol error has occurred;
+for example, the
+.SM STREAMS
+protocol stack has not been initialized.
+.TP
+.SB EWOULDBLOCK
+The socket is marked as non-blocking and no connections
+are present to be accepted.
+.SH SEE ALSO
+.BR poll (2),
+.BR bind (3N),
+.BR connect (3N),
+.BR listen (3N),
+.BR select (3C),
+.BR socket (3N),
+.BR netconfig (4)

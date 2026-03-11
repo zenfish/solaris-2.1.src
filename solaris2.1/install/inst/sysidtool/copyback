@@ -1,0 +1,109 @@
+#! /bin/sh
+#
+#ident	"@(#)copyback	1.10	92/02/26 SMI"
+#
+# Copyright (c) 1991 by Sun Microsystems, Inc.
+#
+# Intended for copying install/update-time configuration files onto the
+# system's new root file system.  For example intended to be called
+# at the end of 'suninstall' after doing a local or remote upgrade/install.
+
+# local utility routines
+fullpath () {
+	case $1 in
+		/*)	echo $1; return;;
+		*)	echo ${initial_directory}/$1; return;;
+	esac;
+}
+	
+# general setup
+# set -x #uncomment the beginning of this line to get debugging information
+
+initial_directory=`pwd`
+
+# must use a non-printing character as delimiter when manipulating
+#  passwords since encrypted passwords may contain any printable
+#  character, including '/'
+delim='	'
+# note previous line contains a TAB character, edit and copy carefully!
+
+sourcedir=`fullpath $1`
+destdir=`fullpath $2`
+
+if [ $# -ne 2 ]; then
+	echo "usage: $0 <source-directory> <destination-directory>"
+	echo " (expected usage: $0 /tmp/root /a)"
+	exit 1
+fi
+
+if [ ! -d ${sourcedir} -o ! -r ${sourcedir} ]; then
+	echo "source directory ${sourcedir} not found or not readable"
+	exit 1
+fi
+
+if [ ! -d ${destdir} -o ! -w ${destdir} ]; then
+	echo "destination directory ${destdir} not found or not writable"
+	exit 1
+fi
+
+# give special treatment to files containing root password
+cd ${sourcedir}
+shadowfile=`find . -xdev -type f -name shadow -print`
+sourceshadowfile=${sourcedir}/${shadowfile};
+destshadowfile=${destdir}/${shadowfile};
+passwdfile=`find . -xdev -type f -name passwd -print`
+sourcepasswdfile=${sourcedir}/${passwdfile};
+destpasswdfile=${destdir}/${passwdfile};
+cd ${initial_directory}	# probably not necessary
+
+if [ -f ${sourceshadowfile} -a -r ${sourceshadowfile} ]; then
+	sourcefile=${sourceshadowfile}
+elif [ -f ${sourcepasswdfile} -a -r ${sourcepasswdfile} ]; then
+	sourcefile=${sourcepasswdfile}
+else
+	echo "neither readable file shadow nor readable file passwd found in source directory ${sourcedir}"
+	exit 1
+fi
+
+if [ -f ${destshadowfile} -a -w ${destshadowfile} ]; then
+	destfile=${destshadowfile}
+elif [ -f ${destpasswdfile} -a -w ${destpasswdfile} ]; then
+	destfile=${destpasswdfile}
+else
+	echo "neither writable file ${shadowfile:-shadow} nor writable file ${passwdfile:-passwd} found in destination directory ${destdir}"
+	exit 1
+fi
+
+tempfile=${destfile}.$$
+
+	new_encrypted_root_password=`sed -n "/root/ {
+s${delim}^[^:]*:\([^:]*\):.*"\$"${delim}\1${delim}
+p
+q
+}" ${sourcefile}`
+
+sed "/root/ {
+s${delim}:[^:]*:${delim}:${new_encrypted_root_password}:${delim}
+:loop
+n
+b loop
+}" ${destfile} >${tempfile}
+
+cp ${tempfile} ${destfile}
+rm ${tempfile}
+
+# copy back all regular data files that need no special treatment
+cd ${sourcedir}
+
+find . -xdev -type f ! -name passwd ! -name shadow ! -name inittab ! -name '.xinit*' ! -name '.openwin*' -print | 
+while read targ
+do
+cp ${targ} ${destdir}/${targ}
+done
+
+cd ${initial_directory}	# probably not necessary
+
+# general cleanup
+sync
+
+exit 0

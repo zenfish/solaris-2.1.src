@@ -1,0 +1,108 @@
+.\" @(#)wscons.7 1.10 92/09/18 SMI; new for 5.0
+.TH wscons 7 "3 Oct 1991"
+.SH NAME
+wscons \- workstation console
+.SH SYNOPSIS
+.B #include <sys/strredir.h>
+.LP
+.nf
+.B "ioctl(\f2fd\fP, \s-1SRIOCSREDIR\s0, \f2target\fP);"
+.B "ioctl(\f2fd\fP, \s-1SRIOCISREDIR\s0, \f2target\fP);"
+.fi
+.SH DESCRIPTION
+.IX "workstation console" "" "workstation console \(em \fLwscons\fP"
+The \*(lqworkstation console\*(rq
+is a device consisting of the combination of the workstation keyboard
+and frame buffer,
+acting in concert to emulate an
+.SM ASCII
+terminal.
+It includes a redirection facility that allows I/O
+issued to the workstation console to be diverted to some other
+.SM STREAMS
+device, so that, for example,
+window systems can arrange to redirect output that would otherwise
+appear directly on the frame buffer,
+corrupting its appearance.
+.SS Redirection
+The redirection facility maintains a list of devices
+that have been named as redirection targets,
+through the
+.SB SRIOCSREDIR
+ioctl described below.
+All entries but the most recent are inactive;
+when the currently active entry is closed,
+the most recent remaining entry becomes active.
+The active entry acts as a proxy for the device being redirected;
+it handles all
+.BR read (2),
+.BR write (2),
+.BR ioctl (2),
+and
+.BR poll (2)
+calls issued against the redirectee.
+.PP
+The following two ioctls control the redirection facility.
+In both cases,
+.I fd
+is a descriptor for the device being redirected
+(that is, the workstation console) and
+.I target
+is a descriptor for a
+.SM STREAMS
+device.
+.TP 15
+.SB SRIOCSREDIR
+Make
+.I target
+be the source and destination of I/O
+ostensibly directed to the device denoted by
+.IR fd .
+.TP
+.SB SRIOCISREDIR
+Returns 1 if
+.I target
+names the device currently acting as proxy for the device denoted by
+.IR fd ,
+and 0
+if it is not.
+.SH "RETURN VALUES"
+.LP
+When there are no errors,
+the redirection ioctls have return values as described above.
+Otherwise, they return \-1 and set
+.B errno
+to indicate the error.
+.PP
+If the
+.I target
+stream is in an error state,
+.B errno
+is set accordingly.
+.SH ERRORS
+.TP 15
+.SM EBADF
+.I target
+does not denote an open file.
+.TP
+.SM ENOSTR
+.I target
+does not denote a
+.SM STREAMS
+device.
+.SH FILES
+.PD 0
+.TP 15
+.B /dev/wscons
+the workstation console,
+accessed by way of the redirection facility
+.PD
+.SH "SEE ALSO"
+.BR console (7)
+.SH WARNINGS
+.LP
+The redirection ioctls block while there is I/O outstanding on the
+device instance being redirected.
+Thus,
+attempting to redirect the workstation console while there is a
+read outstanding on it will hang until the read completes.

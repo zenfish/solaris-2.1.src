@@ -1,0 +1,948 @@
+%	kruft.ps 1.5 92/05/06
+
+%------------------------------------------
+% From basics.ps
+%------------------------------------------
+
+/XNeWS? systemdict /soften known def    % a post-1.1 version NeWS server
+
+%
+% A "cond" (condition) statement: Consists of predicate-proc pairs.
+% The first predicate that evaluates to true executes its correnponding
+% procedure.  Thus:
+%
+%    2 {
+%        {dup 1 eq}	{(one)}
+%        {dup 2 eq}	{(two)}
+%        true		{(other)}
+%    } cond
+%
+% results in "2 (two)" being left on the stack.  Note "true" effects
+% a default branch.
+%
+% The implementation is very wierd.  Here are the author's notes:
+% Here's another entry in the cond-test.  It's like Owen & Jerry's last
+% ones in that it uses forall to step through all the elements, except
+% instead of leaving a boolean or integer on the top of the stack to tell
+% it what to do on the next iteration, it puts the code to be executed
+% itself.  Notice the mind-bending self referentiality:
+% 
+% NextProc contains the code to be executed the next time a test is to be
+% made, "exec null exit" gets executed in the clause after a true result,
+% "pop /NextProc" gets executed in the clause after a false result -
+% which is setting up for the next test.
+%
+% The "/NextProc" in the definition of /NextProc should really be
+% //NextProc except that NextProc isn't defined yet...
+% I then reach into the array and install it after /NextProc
+% is defined.
+% 
+currentpacking	    	% bool left on stack for later setpacking call
+false setpacking
+/NextProc { exec { { exec null exit } } { { pop /NextProc } } ifelse } def
+//NextProc 2 get 0 get 1 //NextProc put % replace placeholder by a recursion
+setpacking
+
+/cond { % args array => args
+    //NextProc			% args a nextproc
+    exch {			% args nextproc ai
+	exch exec		% args newnextproc
+    } forall
+    pop
+} ?def
+currentdict /NextProc undef
+
+/currentshared { % - => bool
+    currentvm sharedvm eq
+} def
+/setshared { % bool => -
+    {
+	sharedvm
+    } {
+	currentprocess /PrivateVM get
+    } ifelse
+    setvm
+} def
+
+%------------------------------------------
+% From autoload.ps
+%------------------------------------------
+
+%
+% To CheckLoad an object means to make sure that the given file has been
+% loaded by testing the existence of a given named object.  This is used
+% by clients which can't define AutoLoad's but wish to have a library of
+% code loaded upon their first invokation.
+%
+% We wrap a monitor around the loader to ensure that two clients don't
+% try to load the same file (resolve objects in the same file) at the same
+% time.	 Also, once we are in the monitor, we need to make sure that somebody
+% didn't already do the load while we were waiting.
+%
+% Note that, since /CheckLoad is called explicitly by the client, it's up
+% to the client to call setpacking if he wants to affect the packing-ness
+% of the loaded code.
+%
+/CheckLoad { % name filename dict => bool
+    AutoLoadMonitor {
+	begin					% name filename
+	    exch where {			% filename dict
+		pop pop true			% bool
+	    } {					% filename
+		LoadFile			% bool
+	    } ifelse
+	end
+    } monitor
+} def
+
+%------------------------------------------
+% From focus.ps
+%------------------------------------------
+
+systemdict begin
+
+    /addprechildfocusclient {
+	/addprechildclient /sendtocurrentmode ClassFocus send
+    } def
+    /addfocusclient { % cv [time] => --
+	/addclient ClassFocus send
+    } def
+    /currentfocusmode {
+	/currentmode ClassFocus send
+    } def
+    /hasfocus {
+	/hasfocus ClassFocus send
+    } def
+    /inhibitfocus? {
+	/inhibitfocus? ClassFocus send
+    } def
+    /isfocusclient? {
+	/isfocusclient? ClassFocus send
+    } def
+    /removefocusclient {
+	/removeclient ClassFocus send
+    } def
+    /currentfocusrevertmode {
+	/currentrevertmode ClassFocus send
+    } def
+    /currentfocustimestamp {
+	/currenttimestamp ClassFocus send
+    } def
+    /focus_private { %  -- =>  dict
+	console (accessing focus_private:\n) [] fprintf
+	pstack
+	100 array execstack ==
+	ClassFocus
+    } def
+    
+    /pendingfocus {
+	/setpendingfocus ClassFocus send
+    } def
+    /restartfocushandler nullproc def
+    /setfocusmode {
+	/setmode ClassFocus send
+    } def
+    /setfocustimestamp {
+	/settimestamp ClassFocus send
+    } def
+
+end	%  systemdict
+
+% NOTE: also removed use of systemdict; these utils get defined in the
+% package dict they live in.
+
+%------------------------------------------
+% From init.ps
+%------------------------------------------
+
+/RootMenuInterests [
+    /DownTransition 1 dict dup begin
+	MenuButton {
+	    0.02 blockinputqueue
+	    { 
+		unblockinputqueue 
+		newprocessgroup /showat
+		RootMenuDict framebuffer get send
+	    } fork pop pop
+	} def
+    end						% action name
+    rootcanvases {
+	2 index 2 index
+	/new ClassInterest send
+	3 1 roll
+    } forall
+    pop pop
+] def
+
+/createdevicecanvas { % devicename => device
+    devicedict begin
+	dup createdevice		% name device
+	dup 3 1 roll		% device name device
+	def				% device
+    end
+    /rootcanvases rootcanvases [ 3 index ] append def
+} def
+
+/localhostname localhostnamearray 0 get def
+
+%------------------------------------------
+% From util.ps
+%------------------------------------------
+%
+% setshade is the polymorphic combo of setcolor and setgray.  
+%
+/setshade { 		% grey or color  =>  -   /   sets current color or grey
+    dup type /colortype eq {
+        setcolor
+    } {
+        setgray
+    } ifelse
+} def
+
+
+%%%%%%%%%%%%%%%%
+% forkeventmgr %
+%%%%%%%%%%%%%%%%
+% forkeventmgr and eventmgrinterest (and the other interest-procs)
+% form a pair: the latter creates interests with callback procedures
+% while the former loops over calling these callbacks when the assocaited
+% event occurs.  The callback is invoked with the event on the operand stack.
+% The callback MUST consume the event.
+%
+
+% These are provided for compatability with earlier EMgrs.
+% REMIND: move to compat.ps
+/CurrentEvent { % - => event|null
+    null 1 1 count 3 sub {		% .. result i; i = 1 1 stacksize
+	index dup type /eventtype eq 	%
+	    {exch pop exit} {pop} ifelse
+    } for
+} def
+/LiteEMgrCallback { % event => -; cleaning up if client doesn't consume event
+    count count 1 roll			% remember current stack depth
+    /EventMgrFore where {pop EventMgrFore} if
+    dup /Interest get /ClientData get /CallBack get exec
+    /EventMgrAft where {pop EventMgrAft} if
+    count -1 roll count exch sub {pop} repeat
+} def
+
+% ExpressEMgrInterests takes an array or dict of interests and expresses
+% interest in them.  These can nest: if the array or dict contains a value
+% that is an array or dict, it recurses.  It also can take a single event
+% as a degenerate case.
+%
+% There is also a special case: if the argument is a procedure, it is
+% executed.  This allows the interest creation to be deferred to after
+% the process is forked, thus will occur within the context of the
+% process itself.  This can also be used for initialization of the
+% forked process.  For example, the dict stack can be stripped back to
+% userdict, the operand stack can be cleared, and context can be set up
+% for the callbacks.
+%
+/ExpressEMgrInterest { %  event => -
+    dup isobject? {
+	nullevent /activate 3 -1 roll send
+    } {
+	expressinterest
+    } ifelse
+} def
+/ExpressEMgrInterests { %  array|dict|event|executable => -
+    dup type {
+	/eventtype { ExpressEMgrInterest }
+	/packedarraytype
+	/arraytype {
+	    dup xcheck {exec} {{ExpressEMgrInterests} forall} ifelse
+	}
+	/dicttype { {exch pop ExpressEMgrInterests} forall }
+    } case
+} def
+/EMgrEventLoop { /awaitevent load loop } def
+
+/forkeventmgr { % interests [see ExpressEMgrInterests] => process 
+		% (fork a process with these interests)
+    % We block input so that a process looking for a down event can fork a
+    % second tracking process that terminates on the corresponding up event.
+    % The block insures we don't "miss" the up.
+    null blockinputqueue	% Block input until my interests are expressed.
+    {	ExpressEMgrInterests
+    	% Lite compat: patch up oldstyle callbacks to use executable matches
+    	currentprocess /Interests get {			% int
+	    dup /ClientData get type /dicttype eq {	% int
+	    	% for speed, don't open dict until pretty sure it's oldstyle
+		begin
+	    	    ClientData /CallBack known {
+	    	    	{LiteEMgrCallback} EMgrStashProc
+	    	    } if
+	    	end
+	    } {
+	    	pop
+	    } ifelse
+	} forall
+	unblockinputqueue	% Unblock input: now my interests are expressed.
+	EMgrEventLoop		% loop on events
+    } fork
+    pause	% Pause to let forked process run & unblockinputqueue
+    exch pop	% pop the interests & return the process.
+    % REMIND: does this extend the process dict?
+    dup cvx /ProcessName (event manager) put
+} def
+/eventmgrinterest { % eventname eventproc action canvas => interest
+    createevent begin
+	/Canvas exch def			% name proc action
+	/Action exch def			% name proc
+	/Name 3 -1 roll def			% proc
+	EMgrStashProc
+	currentdict
+    end
+} def
+/syncheventmgrinterest { 
+    eventmgrinterest
+    dup /Exclusivity true put
+    dup /Synchronous true put
+} def
+/excleventmgrinterest { 
+    eventmgrinterest
+    dup /Exclusivity true put
+} def
+/eatupevent { % ev => -
+    [
+	exch /Name get {pop exit} null null excleventmgrinterest
+	/MouseDragged {pop} null null excleventmgrinterest
+    ] forkeventmgr pause pop
+    unblockinputqueue
+} def
+
+/EMgrStashProc { % proc => -
+    % Stash the proc as an executable match.  First try is to make Action an
+    % executable match dict; if Action is array, make each action call proc.
+    % If Action is already a dict, try Name.  If both are dicts, try the
+    % Canvas.  (This may require changing a null Canvas into a prechild match
+    % on the root, since null is not a legal dict key.)  The event is
+    % presumed to be on the dict stack.
+    cvx [/Action /Name /Canvas] {		% proc key
+    	dup load type {
+            /arraytype /packedarraytype {
+	    	dup load dup length dict begin	% proc key array
+	    	    {2 index cvx def} forall	% proc key
+	    	currentdict end			% proc key dict
+	    	store				% proc
+	    	exit
+	    }
+	    /dicttype {
+	    	pop				% proc
+	    }
+	    /nulltype {
+	    	1 dict begin			% proc key
+	    	    dup /Canvas eq {
+	    	    	/IsPreChild true store
+	    	    	globalroot
+	    	    } {
+	    	    	/AnyValue
+	    	    } ifelse			% proc key dictkey
+	    	    2 index def
+	    	currentdict end			% proc key dict
+	    	store
+	    	exit
+	    }
+	    /Default {
+	    	1 dict dup 2 index load 	% proc key dict dict dictkey
+	    	4 index put			% proc key dict
+	    	store
+	    	exit
+	    }
+        } case					% proc
+    } forall pop
+} def
+
+% These are procedures for managing "DoItEvents".  These
+% are events that deliver a piece of code to be executed within
+% the context of the process. The doitproc is called after popping
+% the event. This means the event is no longer available.
+%
+/doitinterest { % action canvas ins|execproc|null => interest
+    /DoItEvent 1 index null eq {
+        {/ClientData get exec unblockinputqueue}
+    } {
+        {
+	    dup /ClientData get				% event doit
+	    exch /Interest get /ClientData get		% doit ins|proc
+	    dup isobject? {send} {exec} ifelse
+	    unblockinputqueue
+        }
+    } ifelse		% action canvas ins|execproc|null /DoItEvent proc
+    5 -2 roll eventmgrinterest	% ins|execproc|null interest
+    dup /ClientData 4 -1 roll put
+} def
+
+/calldoit { % action canvas process doitproc => -
+    createevent begin
+        /ClientData exch cvx def
+        /Process exch def
+        /Canvas exch def
+        /Action exch def
+        /Name /DoItEvent def
+	/TimeStamp lasteventtime def
+        currentdict
+    end sendevent
+} def
+%/callargdoit { % action canvas process argarray doitproc => -
+%    append cvx calldoit
+%} def
+
+%
+% Timer event management.
+% These are procedures similar to the doitinterest-calldoit pair,
+% but for timers.
+%
+% /timeoutinterest	callback canvas => interest
+%	Make an eventmgrinterest with name of TimeOutEvent
+%	and action of null.
+%
+% /sendtimeoutevent	event deltatime canvas process => -
+%	Modify the event to have name of TimeOutEvent and
+%	the canvas and process as given.  The TimeStamp
+%	is currenttime + deltatime.  Note: the event is
+%	part of the arg list because this is generally
+%	called within a callback, therefor has an event
+%	for use.  Use createevent initially.
+%
+% /timerinterest	callback canvas starttime => proc
+% 	Create an executable interest that both creates the
+% 	timeout interest and sends the first timeout event
+% 	to currentprocess using starttime as the deltatime.
+/timeoutinterest { % callback canvas => interest
+    null exch /TimeOutEvent 4 1 roll eventmgrinterest
+} def
+/timerinterest { % callback canvas starttime => proc
+    [4 1 roll] {				% proc can time
+	createevent exch 2 index 5 3 roll	% event time can proc can
+	timeoutinterest expressinterest		% event time can
+	currentprocess sendtimeoutevent
+    } append cvx
+} def
+/sendtimeoutevent { % event deltatime canvas process => -
+    3 index begin
+	/Process	exch def
+	/Canvas		exch def
+	% Note: The pause for delivering an event immediately is to
+	% avoid clogging the input queue, causing other event processing
+	% to fail.  This is because "sendevent" will not queue an event
+	% that is timestamped "now".
+	/TimeStamp      exch
+			TimeStamp dup timeval cmptimeval 0 eq
+			{pop currenttime} if timeval addtimeval
+			dup currenttime timeval 1 ne {
+			    pop currenttime pause
+			} if def
+	/Name		/TimeOutEvent def
+    end sendevent
+} def
+
+% getfromuser is a simple animator for interacting with the user.
+% It uses forkeventmgr to fork a process interested in two events:
+% MouseDragged, and a terminating action supplied by the caller;
+% generally DownTransition or UpTransition.
+%
+% getfromuser takes three procedures, one to initialize the event
+% management, one to handle drag events, and one to finish up,
+% passing arguments back to the caller.  It also takes the terminating
+% action.
+%
+% Internally, getfromuser "begins" a local dict and stores its parameters.
+% It then defines several local procedures:
+%    /X0Y0Proc  - => x0 y0	get initial x,y; default to curcursorloc
+%    /SetX0Y0   x0 y0 => -	store these in /x0 & /y0
+%    /InitXY    - => -		set initial /x & /y; default to curcursorloc
+%    /SetXY     x y => -	store /x & /y
+%    /XYProc    event => x y	
+% and the parameter 
+%    /Button   [/RightMouseButton /MiddleMouseButton /LeftMouseButton] def
+% defining the event name that terminates the event manager.
+% Clients may override any of these in their initialization procedure.
+%
+% NDE replacement for getanimated.
+%
+/getfromuser { % initproc eventproc exitproc transition => result
+gsave
+40 dict begin 
+    /Action	exch def
+    /ExitProc	exch cvx def
+    /EventProc	exch cvx def
+    /InitProc	exch cvx def
+
+    /Button   [/RightMouseButton /MiddleMouseButton /LeftMouseButton] def
+    /X0Y0Proc {currentcursorlocation} def		% - => x0 y0
+    /SetX0Y0  {/y0 exch def /x0 exch def} def		% x0 y0 => -
+    /InitXY   {currentcursorlocation SetXY} def		% - => -
+    /SetXY    {/y exch def /x exch def} def		% x y => -
+    /XYProc   {begin XLocation YLocation end} def	% event => x y
+    /CallEventProc { % event => -
+	XYProc SetXY
+	EventProc pause
+    } def
+
+    InitProc
+    X0Y0Proc SetX0Y0 InitXY
+    [   Button {pop exit} Action null eventmgrinterest
+	dup /Synchronous true put
+	dup /Exclusivity true put
+	/MouseDragged /CallEventProc null null eventmgrinterest
+	dup /Exclusivity true put
+    ] forkeventmgr pause unblockinputqueue waitprocess pop
+    ExitProc
+    unblockinputqueue
+end
+grestore
+} def
+
+%
+% Interaciton lock for monitoring full screen activity.
+%
+/InteractionLock createmonitor def
+
+
+/Sunlogo { % x y s => -
+    3 1 roll		% s x y
+    gsave translate	% s
+    dup scale		% -
+    45 rotate
+    4 { 2Uchar 6 0 translate 90 rotate } repeat
+    grestore
+} def
+
+%
+% SunLogo
+% Fills the Sun logo at the given location and scale, with the current color.
+%
+/Uchar {
+    newpath
+    -.1 0 moveto
+    0 0 .1 180 360 arc
+    0 2.9 rlineto
+    .8 0 rlineto
+    0 -2.9 rlineto
+    0 0 .9 0 180 arcn
+    0 2.9 rlineto
+    .8 0 rlineto
+    closepath fill
+} def
+
+/2Uchar {
+    Uchar gsave 4 4 translate Uchar grestore
+} def
+
+/arrayreverseFast { 	% array => rarray
+    mark exch aload length			% mark a0 ... an n 
+    [ 2 2 3 index dup add /index load for ]	% mark a0 ... an n rarray
+    exch 2 add 1 roll cleartomark		% cleanup the stack
+} def
+
+% turn pointer motion compression on and off
+/compresspointermotion {        %  boolean => --
+    devicedict (/dev/mouse) get
+    /MotionCompression 2 index put
+    pop
+} def
+
+%
+%   This routine will modify the current graphics transformation
+%   context to match that of another canvas.  This is useful for creating
+%   overlays of rotated or scaled canvases that are clipped to a
+%   different shape.  Typical usage is
+%
+%           CanvasA createoverlay setcanvas
+%           CanvasB copytransform
+%
+
+/copytransform { % canvas => -; applies transformation matrix of canvas
+                 %            ; to currentcanvas.
+    dup
+    gsave
+        setcanvas
+        matrix currentmatrix
+    grestore
+    dup
+    matrix currentmatrix 4 2 getinterval
+    4 exch putinterval setmatrix
+    getcanvaslocation translate
+} def
+
+%%%%%%%%%%%%%%%%%%
+% Graphics State %
+%%%%%%%%%%%%%%%%%%
+
+%
+%   These procedures return the numbers used to build the current CTM
+%   as if it was built in the following order:
+%
+%   Tx Ty translate Sx Sy scale Angle rotate
+%
+%   If you use these procedures to decompose the CTM then you must 
+%   recreate it in the above order
+%
+/currenttranslation { % - => Tx Ty
+    matrix currentmatrix 4 2 getinterval aload pop
+} def
+
+/currentscale { % - => Sx Sy
+    matrix currentmatrix 0 4 getinterval aload pop
+    exch 4 -1 roll dup mul exch dup mul add sqrt 
+    3 1 roll dup mul exch dup mul add sqrt 
+} def
+
+/currentangle { % - => Angle
+    matrix currentmatrix dup 1 get exch 3 get atan
+} def
+
+%
+% cvad converts an array to a dict.  The array can be {} style but it must 
+% consist of key value pairs
+%
+/cvad {			% array => dict 
+    dictbegin		% create the dict
+        aload length 2 idiv  
+        { def } repeat	% for each k-v pair do: key value def
+    dictend		% put dict on operand stack
+} def
+
+% keyindict searches a dict for a given value.  If not found,
+% it returns false.  If found, it returns the key under which
+% that value is defined and true.  If multiple keys are defined
+% to the given value, one is returned; the choice of which is
+% indeterminate.
+/dictkey { % dict value  =>  key true
+%			 =>  false
+    exch false exch {			%  val false key val'
+	3 index eq {			%  val false key
+	    3 1 roll			%  key val false
+	    pop pop true exit		%  key true
+	} {				%  val false key
+	    pop				%  val false
+	} ifelse
+    } forall dup not {			%  val false | key true
+	exch pop
+    } if
+} def
+
+/fboverlay { framebuffer createoverlay } def
+/interactivemove {	% (currentcanvas) => -
+    dragframe? dragcanvas
+} def 
+
+/dragcanvas { 		% dragframe? (currentcanvas) => - 
+    20 dict begin
+        gsave
+            initmatrix % [1 0 0 1 0 0] setmatrix 
+            /Canvas currentcanvas def
+            /dragframe? exch def
+            /absmovecanvas {
+                gsave
+                    Canvas setcanvas % [1 0 0 1 0 0] setmatrix
+                    yo add exch xo add exch movecanvas
+	        grestore
+            } def
+
+            currentcursorlocation /yo exch neg def /xo exch neg def
+            clippath pathbbox /height exch def /width exch def pop pop
+
+            currentcanvas parentcanvas createoverlay setcanvas
+            0 0 dragframe? {{
+                moveto xo yo rmoveto
+                0 height rlineto width 0 rlineto 0 height neg rlineto
+		width neg 0 rlineto
+%		closepath
+            }} {{
+                absmovecanvas
+                newpath
+            }} ifelse 	% leave a proc on stack for getanimated
+            getanimated 
+            waitprocess 
+            aload pop
+            dragframe? {
+                absmovecanvas
+            } {
+                pop pop
+            } ifelse
+        grestore
+    end
+} def
+
+/getwholerect { 
+    { getclick 
+      2 copy
+      getrect waitprocess aload pop 4 array astore
+    } fork
+} def
+
+/GA_constraint null def	% null=none, 0=x, 1=y
+/GA_value null def	% null=>use mouse, otherwise use value
+
+%  Why doesn't this use forkeventmgr?
+
+/getanimated {		%  proc  =>  [ x y ]
+    10 dict begin
+    /proc exch  def /y0 exch def /x0 exch def
+    currentcursorlocation /y exch def /x exch def
+    GA_constraint null ne GA_value null eq and {
+	/GA_value currentcursorlocation GA_constraint 1 eq {exch} if pop store
+    } if
+    {	createevent begin
+	  /Action [/UpTransition /DownTransition] def
+          /Exclusivity true def
+	currentdict end expressinterest
+	createevent begin
+	  /Name /MouseDragged def
+	  /Exclusivity true def
+	currentdict end expressinterest
+	createevent begin
+	  /Name /EnterEvent def
+	  /Exclusivity true def
+	currentdict end expressinterest
+	unblockinputqueue
+	{
+	    GA_constraint 0 eq {/x GA_value def} if
+	    GA_constraint 1 eq {/y GA_value def} if
+	    erasepage x0 y0 moveto x y /proc load exec stroke
+	    awaitevent begin
+	      Name /EnterEvent eq { framebuffer createoverlay setcanvas } if
+	      Action /UpTransition eq { end exit } if
+	      /x XLocation store /y YLocation store
+	    end
+	} loop
+	erasepage
+	/GA_constraint null store
+	/GA_value null store
+	[x y] 
+    } fork
+    end
+} def
+
+/getrect { 
+	{x0 y lineto lineto x y0 lineto closepath} getanimated 
+} def
+
+/getclick {		% -  =>  x y  (Pauses for a mouse click)
+    0 0 {moveto 40 -40 rect} getanimated
+    waitprocess 
+    aload pop
+} def
+
+% Dicts used as lists.  A list is a dict in which each element points
+% to the next element.  It is null terminated and has a special entry,
+% "/First", for the head of the list.  To check if an object is in
+% the list, the known operator is used: "list obj known".
+% These are so simple that they are not included
+%    /listcontains? { % list obj => bool
+%	known
+%    } def
+%    /listhead { % list => obj'|null
+%	/First get
+%    } def
+%    /listnext { % list obj => obj'|null
+%	get
+%    } def
+
+% An empty list. Its length is 1, containing a marker for the
+% head of the list.
+/nulllist 2 dict dup begin
+    /First null def
+end def
+
+% Return a new empty list.
+/newlist { % - => list; create empty list
+    nulllist growabledict copy
+} def
+
+% Insert object at the beginning of list.
+/listinsert { % list obj => -; insert obj at list head
+    exch begin
+	dup First def
+	/First exch def
+    end
+} def
+
+% Return the object pointing to this object in the list.
+% This is slow because it must search the list for the object.
+/listprev { % list obj => obj'
+    exch begin
+        &ListPrev        % obj prev; prev preceeds obj in list
+        exch pop
+    end
+} def
+/&ListPrev { % list obj => obj prev; util used by list procs.
+    % Note: we do not use dictkey above; this is significantly faster.
+    % It also is predictable: faster for items nearer head of list.
+    /First {            % obj obj'
+        dup load        % obj obj' obj''
+        2 index eq {    % obj obj'
+            exit
+        } if
+        load            % obj obj''
+    } loop              % obj prev; prev preceeds obj in list
+} def
+
+% Insert an object just after the given object in the list.
+/listsplice { % list obj newobj => -; add new obj to list
+    3 -1 roll begin		% obj newobj
+	dup 2 index load	% obj newobj newobj next
+	def def
+    end
+} def
+
+% Delete object from list.  This is slow because it must search
+% the list for the object.
+/listdelete { % list obj => -
+    exch begin
+        &ListPrev        % obj prev; prev preceeds obj in list
+        1 index load    % obj prev next; prev will pt to next
+        dup null eq {   % if next is null, point Last to parent
+            /Last 2 index def
+        } if
+        def                     % obj
+        currentdict exch undef
+    end
+} def
+
+% Convert the list into an array and return the array.
+/list2array { % list => array; convert list to array
+    begin			% -
+    [   First		% [obj1
+	{	dup null eq {	% [obj1..objN|null
+		pop exit
+	    } if		% [obj1..objN
+	    dup load	% [obj1..objN objN+1|null
+	} loop
+    ]			% [obj1..objN]
+    end
+} def
+
+% return the number of elements in the list.
+/listsize { % list => int; return list size
+    length 1 sub
+} def
+% nulloutdict defines every key in the dict to null
+/nulloutdict {	%  dict  =>  -- ; with every key in dict def'd to null
+     dup dup { pop null put dup } forall pop pop
+} def
+
+%
+% refork forks a process to do something, checking first
+% to see if a prior process is running.  If so, it kills
+% it first.  The second form takes an additional procedure
+% that is executed after the original process is killed to
+% reset required state.  refork is most often used in user interaction
+% so that potentially long actions do not "freeze" the system.
+% The window manager uses it to fork painting, for example.
+% The window manager might use the second form to reset the
+% clippath for the earlier painting procedure.
+%
+/refork { % processname proc => -
+          % processname proc killproc => -
+    1 index type dup				% name proc type type
+    /nametype eq exch /stringtype eq or		% name proc bool
+    {nullproc} if				% name proc killproc
+    2 index where {				% name proc killproc dict
+	3 index get				% name proc killproc obj
+	dup type /processtype ne {pop pop} {	% name proc killproc process
+	    dup /State get /zombie eq {pop pop} {
+		killprocess			% name proc killproc
+		cvx exec			% name proc
+	    } ifelse
+	} ifelse
+    } {						% name proc killproc
+	pop					% name proc
+    } ifelse
+    fork store					% -
+} def
+
+%
+% A procedure to allow programmer to know if there is a "stopped"
+% pending somewhere within the scope of the call.  This is used
+% to check if it's safe to rely on stopped to handle an error,
+% rather than the errordict.  The debugger can use this to
+% catch errors that have no stopped call pending.
+%
+/stoppedpending? {
+    false currentprocess /ExecutionStack get {
+	debugdict /.stopped_cont get eq {pop true exit } if
+    } forall
+} def
+
+%%%%%%%%%%%%%%%%%%%
+% Synchronisation %
+%%%%%%%%%%%%%%%%%%%
+
+% synchid & synchdone: Allows a PS process to wait for a C client.
+%
+% Call synchid to register the current process in a special dict and to
+% obtain a unique id that is the key used in that dict.  Send the key to the
+% client (e.g., via typedprint).  Then execute a breakpoint (NeWS primitive).
+% When the C client wants the PS process to proceed, it sends a request (e.g.,
+% using CPS) to call synchdone with the previously supplied id.
+%
+% The id is NOT reusable.  This protects against errors such as having the
+% C client do a second synchdone before the PS process is ready for it.
+%
+% Once the id is sent over the wire, the PS process must not relinquish
+% the processor (e.g., via pause or awaitevent) before doing the breakpoint.
+% Otherwise it's possible that a particularly quick client could send the
+% synchdone before the breakpoint.  This can't happen as long as the process
+% in which the synchdone is performed never gets a chance to run.
+
+/Temp growabledict dup /id 0 put def
+
+/synchid {	% -- => id	registers process in Temp
+    //Temp begin
+	id 1 add dup 32767 eq {neg} if
+	/id 1 index def
+	dup currentprocess def
+    end
+} def
+
+/synchdone {	% id => --	wakes up suspended process
+    //Temp exch 2 copy get		% dict id process
+    continueprocess
+    undef
+} def
+
+currentdict /Temp undef
+%
+%@ => class canvas:
+%
+/fillcanvas { %  grey  =>  -  (Fills current canvas w/ gray)
+    setshade clippath fill
+} def
+
+% Note: there is a fundamental conflict between clippingpath and the
+% path to stroke--when stroking the clippingpath half of the width of the line
+% will be clipped and this introduces a rounding problem.  
+% Solutions:
+% 1. stroke the inside of the path
+% 2. stroke a double width line
+% Problem:         (1)            (2)
+%                             ----------
+% ----------
+% ==========   ==clippath==   ==========
+% ----------
+%              ------------   ----------
+/strokecanvas { %  grey => -
+    clippath setshade strokebbox
+} def
+
+
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%@    routines that belong elsewhere      %
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% ============================= Utilities ==================================
+
+/RefreshAll { 
+    % De-install, then re-install the default colormap.
+    % This ensures that colormaps left over by errant X programs
+    % (or by screenload) get uninstalled.
+    framebuffer dup cvuninstallcmap cvinstallcmap
+
+    % Damage the whole screen.
+    framebuffer setcanvas clippath extenddamageall
+} def
+

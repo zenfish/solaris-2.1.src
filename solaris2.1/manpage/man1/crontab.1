@@ -1,0 +1,216 @@
+.\" @(#)crontab.1 1.20 92/09/14 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.nr X
+.TH crontab 1 "14 Sep 1992"
+'\" t
+.SH NAME
+crontab \- user crontab file
+.SH SYNOPSIS
+.B crontab
+[
+.I filename
+] 
+.br
+.B crontab
+.B \-e
+.RI [ username ]
+.br
+.B crontab
+.B \-r
+.RI [ username ]
+.br
+.B crontab
+.B \-l
+.RI [ username ]
+.SH AVAILABILITY
+.LP
+SUNWcsu
+.SH DESCRIPTION
+.IX "crontab" "" "\fLcrontab\fP \(em user crontab file"
+.IX "timed event services" "user crontab file" "" "user crontab file \(em \fLcrontab\fP"
+\f4crontab\fP
+copies the specified file,
+or the standard input if no file is specified,
+into a directory that holds all users' crontabs.
+.LP
+Users are permitted to use
+\f4crontab\fP
+if their names appear in the file
+\f4/etc/cron.d/cron.allow.\f1
+If that file does not exist,
+the file
+\f4/etc/cron.d/cron.deny\f1
+is checked to determine if the user
+should be denied access to
+\f4crontab\f1.
+If neither file exists, only root is allowed to
+submit a job.
+If \f4cron.allow\f1 does not exist and \f4cron.deny\f1 exists but is
+empty, global usage is permitted.
+The allow/deny files consist of one user name
+per line.
+.LP
+A crontab file
+consists of lines of six fields each.
+The fields are separated by spaces or tabs.
+The first five are integer patterns that
+specify the following:
+.sp
+.br
+	minute (0\-59),
+.br
+	hour (0\-23),
+.br
+	day of the month (1\-31),
+.br
+	month of the year (1\-12),
+.br
+	day of the week (0\-6 with 0=Sunday).
+.sp
+Each of these patterns may
+be either an asterisk  (meaning all legal values)
+or a list of elements separated by commas.
+An element is either a number or
+two numbers separated by a minus sign
+(meaning an inclusive range).
+Note that the specification of days
+may be made by two fields
+(day of the month and day of the week).
+If both are specified as a list of elements, 
+both are adhered to.
+For example, \f40 0 1,15 \(** 1\f1 would run a command on the
+first and fifteenth of each month, as well as on every Monday.
+To specify days by only one field,
+the other field should be set to \f4\(**\f1
+(for example, \f40 0 \(** \(** 1\f1 would run a command only on Mondays).
+.br
+.ne 6
+.LP
+The sixth field of a line in a crontab
+file is a string that is executed by the shell 
+at the specified times.
+A percent character
+in this field (unless escaped by 
+\f4\e\fP)
+is translated to a new-line
+character.
+Only the first line (up to a \f4%\f1 or end of line) of
+the command field is executed by the shell.
+The other lines are made available to the
+command as standard input.
+.br
+.ne 7
+.LP
+Any line beginning with a \f4#\f1 is a comment and will be ignored.
+.LP
+The shell is invoked from your 
+\f4\s-1$HOME\s+1 \f1
+directory with an 
+\f4arg0\f1 of \f4sh.\f1
+Users who desire to have their \f4.profile\fP executed must
+explicitly do so in the crontab file.
+\f4cron\f1
+supplies a default environment for every shell, defining
+\f4\s-1HOME\s+1\f1, \f4\s-1LOGNAME\s+1\f1, \f4\s-1SHELL\s+1(=/bin/sh)\f1,
+and 
+\f4PATH(=:/bin:/usr/bin:/usr/lbin)\f1.
+.LP
+If you do not redirect the standard output 
+and standard error of your commands,
+any generated output or errors
+will be mailed to you.
+.SH OPTIONS
+.TP 10
+.B \-e
+The
+.B \-e
+option edits a copy of the current user's
+.B crontab
+file, or creates an empty file to edit if
+.B crontab
+does not exist.
+When editing is complete, the file is installed as the user's
+.B crontab
+file.
+If a
+.I username
+is given, the specified user's
+.B crontab
+file is edited, rather than the current user's
+.B crontab
+file;
+this may only be done by a privileged user.
+The environment variable
+.B EDITOR
+determines which editor
+is invoked with the
+.B \-e
+option.
+The default editor is 
+.BR ed (1).
+.TP
+.B \-l
+.B "crontab \-l"
+lists the crontab file for the invoking user.
+Only a privileged user can specify a
+.I username
+following the
+.B \-r
+or
+.B \-l
+options to remove or list the
+.B crontab
+file
+of the specified user.
+.TP
+.B \-r
+The
+.B \-r
+option removes a user's crontab from the crontab directory.
+.SH FILES
+.PD 0
+.TP 25
+.B /etc/cron.d
+main cron directory
+.TP
+.B /etc/cron.d/log
+accounting information
+.TP
+.B /etc/cron.d/cron.allow
+list of allowed users
+.TP
+.B /etc/cron.d/cron.deny
+list of denied users
+.TP
+.B /var/spool/cron/crontabs
+spool area
+.PD
+.SH "SEE ALSO"
+.BR atq (1),
+.BR atrm (1),
+.BR ed (1),
+.BR sh (1),
+.BR cron (1M),
+.BR su (1M)
+.\"	@(#)crontab.1	6.3 of 10/31/83
+.SH "NOTES"
+If you inadvertently enter the 
+\f4crontab\f1
+command with no argument(s), do not attempt to get out with a
+.SM CTRL-D\s0.
+This removes all entries in your
+\f4crontab\f1
+file.
+Instead, exit with a 
+.SM CTRL-C\s0.
+.LP
+If a privileged user modifies another user's \f4crontab\f1 file, resulting
+behavior may be unpredictable.
+Instead, the privileged user
+should first 
+.BR su (1M)
+to the other user's login before making
+any changes to the
+.B crontab
+file.

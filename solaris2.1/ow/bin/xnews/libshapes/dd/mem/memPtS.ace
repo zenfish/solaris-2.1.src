@@ -1,0 +1,111 @@
+#ident "@(#)memPtS.ace	23.7 91/07/07 LIBSHAPES_DD_MEM SMI"
+
+/*
+ *   ----------------------------------------------------------------- 
+ *          Copyright (C) 1986,1991  Sun Microsystems, Inc
+ *                      All rights reserved. 
+ *            Notice of copyright on this source code 
+ *            product does not indicate publication. 
+ *   
+ *                    RESTRICTED RIGHTS LEGEND: 
+ *   Use, duplication, or disclosure by the Government is subject 
+ *   to restrictions as set forth in subparagraph (c)(1)(ii) of 
+ *   the Rights in Technical Data and Computer Software clause at 
+ *   DFARS 52.227-7013 and in similar clauses in the FAR and NASA 
+ *   FAR Supplement. 
+ *   ----------------------------------------------------------------- 
+ */
+
+
+/*
+ * Point display routines
+ *
+ */
+
+#include <sys/types.h>
+#include "shapes.h"
+#include "sh_CURSOR.h"
+#include "sh_SHAPE.h"
+#include "ace_rules.h"
+#include "sh_access.h"
+#include "di/shapes.h"
+#include "di/fb_ctx.h"
+#include "di/fb_render.h"
+#include "di/sh_SCR.h"
+
+/*-                      0  1  2  3  4  5  6  7  8  9 10 11 12 13 14 15 */
+char mono_remap0[16] = { 2, 6,10,14, 2, 6,10,14, 2, 6,10,14, 2, 6,10,14};
+char mono_remap1[16] = { 2, 2, 2, 2, 6, 6, 6, 6,10,10,10,10,14,14,14,14};
+
+/*
+ * "points" points to an array of shorts, that are alternatly x and y device
+ * coordinates
+ */
+sh_fb_DC_Plot_Points(ctx, points, npoints, xoffset, yoffset)
+    FAST CONTEXT ctx;
+    Sgn16      *points;
+    Sgn32      npoints;
+    Sgn32      xoffset, yoffset;	/* border width */
+{
+    FAST RASTER ras = Get_Context(ctx, CTX_RASTER);
+    Sgn32	plane_enable = ctx->CTX_PLANE_ENABLE &
+			       ras->ras_screen->SCR_MAX_PLANE_MASK;
+    Sgn32 saveorgx, saveorgy;
+    
+    Lock_Cursor;
+    if (!Clip_Raster(ras, ctx)) {
+	Unlock_Cursor;
+	return;
+    }
+    if (Get_Shape(&(ras->ras_clip_shape), SHAPE_EMPTY)) {
+	Unlock_Cursor;
+	return;
+    }
+    CHK_CURSOR_DEV(ras, ras->ras_clip_shape.SHAPE_YMIN,
+			ras->ras_clip_shape.SHAPE_YMAX,
+			ras->ras_clip_shape.SHAPE_XMIN,
+			ras->ras_clip_shape.SHAPE_XMAX);
+    $switchout(DEPTH, ras->RAS_DEPTH, SH_SUPPORTED_DEPTHS) {
+	PIXCOLOR(color, Apply_Cmap(ras->RAS_CMAP, &ctx->CTX_COLOR), DEPTH);
+	PIXROP(ropcode, (int) ctx->CTX_ROP, color, DEPTH);
+	$scanshape(&(ras->ras_clip_shape))
+	    $fastrops(ropcode, DEPTH)
+	    $alwayspullout(plane_enable == ~0) {
+	    FAST short *p = points;
+	    FAST int    n = npoints;
+	    saveorgx = ras->RAS_ORG.x;
+	    saveorgy = ras->RAS_ORG.y;
+	    ras->RAS_ORG.x += xoffset;
+	    ras->RAS_ORG.y += yoffset;
+	    while (--n >= 0) {
+		FAST int    x,
+		            y;
+		if ((y = ras_yoffset(ras, p[1])) >= y0 && y < y1
+			&& (x = ras_xoffset(ras, p[0])) >= x0 && x < x1) {
+		    PIXPTR(pix, DEPTH);
+		    PIXMASK(mask, DEPTH);
+		    initpixelpointer_no(ras, pix, mask, x, y, DEPTH);
+		    writepixel(pix, mask, DEPTH, ropcode,
+			       color,
+			       plane_enable);
+		}
+		p += 2;
+	    }
+	    ras->RAS_ORG.x = saveorgx;
+	    ras->RAS_ORG.y = saveorgy;
+	}
+    }
+    Unlock_Cursor;
+}
+
+bool(a, b, op)
+{
+    $ropswitch(op)
+	return bool(a, b, op);
+}
+
+boolm(a, b, op, mask)
+{
+    $ropswitch(op)
+	return boolm(a, b, op, mask);
+}

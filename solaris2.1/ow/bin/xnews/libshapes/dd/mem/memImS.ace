@@ -1,0 +1,1058 @@
+#ident "@(#)memImS.ace	23.31 92/03/25 LIBSHAPES_DD_MEM SMI"
+
+/*
+ *   ----------------------------------------------------------------- 
+ *          Copyright (C) 1986,1991  Sun Microsystems, Inc
+ *                      All rights reserved. 
+ *            Notice of copyright on this source code 
+ *            product does not indicate publication. 
+ *   
+ *                    RESTRICTED RIGHTS LEGEND: 
+ *   Use, duplication, or disclosure by the Government is subject 
+ *   to restrictions as set forth in subparagraph (c)(1)(ii) of 
+ *   the Rights in Technical Data and Computer Software clause at 
+ *   DFARS 52.227-7013 and in similar clauses in the FAR and NASA 
+ *   FAR Supplement. 
+ *   ----------------------------------------------------------------- 
+ */
+
+
+/*
+ * Shapes routines for scaling an image
+ *
+ */
+
+#include <sys/types.h>
+#include "shapes.h"
+#include "sh_class.h"
+#include "sh_fract.h"
+#ifdef	SH_USER
+#include "sh_palloc.h"
+#include "sh_memaccount.h"
+#else	/* SH_USER */
+#include <palloc/palloc.h>
+#include <palloc/memaccount.h>
+#endif	/* SH_USER */
+#include "sh_CURSOR.h"
+#include "sh_SHAPE.h"
+#include "sh_HALFTN.h"
+#include "ace_rules.h"
+#include "sh_access.h"
+#include "sh_clrlst.h"
+#include "di/fb_ctx.h"
+#include "di/trans.h"
+#include "cscript/cs_context.h"
+
+#ifdef NEWSHAPE
+#include <math.h>
+#undef Draw_B2D
+#define Draw_B2D Draw_F2D
+#undef frround
+#define frround(x)  rint(x)
+#endif
+
+#define EPS 0.01
+typedef PATH_POINT *(*PATH_FUNC)();
+typedef void    (*RND_FUNC)();
+#include <di/sh_SCR.h>
+
+#ifdef	DEBUG
+#include <stdio.h>
+extern	Unsgn8	sh_dbg;
+#define	FAST	
+#ifdef SH_USER
+#ifdef assert
+#undef assert
+#endif
+#define assert(x)
+#else  /* SH_USER */
+#ifndef assert
+#define assert(x) (!(x) ? fprintf(stderr, \
+	"Assertion failed \"x\" [file %s, line %d]\n", __FILE__, __LINE__), \
+	fflush(stderr) : 0)
+#endif 
+#endif /* SH_USER */
+#else	/* DEBUG */
+#define	FAST	register
+#ifdef assert
+#undef assert
+#endif
+#define	assert(x)
+#endif	/* DEBUG */
+
+
+#define RED 3
+#define GREEN 2
+#define BLUE 1
+
+/* copynzpixel(sptr, smask, dptr, dmask, sdepth, ddepth, remapping, xcnt, ycnt, fillraster) */
+
+$replace    copynzpixel($0, $1, $2, $3, 8, 8, $6, $7, $8, $9);
+$with      *$2 = $6 != 0 ? remap[*$0] : *$0;
+
+$replace    copynzpixel($0, $1, $2, $3, 32, 32, 0, $7, $8, $9);
+$with      *(long *)$2 = *(long *)$0;
+
+$replace    copynzpixel($0, $1, $2, $3, 32, 32, 1, $7, $8, $9);
+$with {
+    $2[RED] = transfers->red[$0[RED]];
+    $2[GREEN] = transfers->green[$0[GREEN]];
+    $2[BLUE] = transfers->blue[$0[BLUE]];
+}
+
+$replace    copynzpixel($0, $1, $2, $3, 8, 32, $6, $7, $8, $9);
+$with      *(long *)$2 = remap[*$0];
+
+$replace    copynzpixel($0, $1, $2, $3, 1, 1, $6, $7, $8, $9);
+$with if    (*$0 & $1) {
+    if (imagekind == 0)
+	if ($6)
+	    *$2 &= ~$3;
+	else
+	    *$2 |= $3;
+    if (imagekind == 1)
+	if (fgpixel) {
+	    if ($9 == 0)
+	        *$2 |= $3;
+	    else {
+	        unsigned short x, y;
+	        PIXPTR(ptr, 1);
+	        PIXMASK(mask, 1);
+	        x = $7;
+	        y = $8;
+	        x = x % fillRasX;
+	        y = y % fillRasY;
+	        initpixelpointer($9, ptr, mask, x, y, 1);
+	        if (*ptr & mask)
+	            *$2 |= $3;
+	        else
+	            *$2 &= ~$3;
+	    }
+	} else
+	    *$2 &= ~$3;
+}
+
+else {
+    if (imagekind == 0)
+	if ($6)
+	    *$2 |= $3;
+	else
+	    *$2 &= ~$3;
+    if (imagekind == -1)
+	if (fgpixel) {
+	    if ($9 == 0)
+	        *$2 |= $3;
+	    else {
+	        unsigned short x, y;
+	        PIXPTR(ptr, 1);
+	        PIXMASK(mask, 1);
+	        x = $7;
+	        y = $8;
+	        x = x % fillRasX;
+	        y = y % fillRasY;
+	        initpixelpointer($9, ptr, mask, x, y, 1);
+	        if (*ptr & mask)
+	            *$2 |= $3;
+	        else
+	            *$2 &= ~$3;
+	    }
+	} else
+	    *$2 &= ~$3;
+}
+
+$replace    copynzpixel($0, $1, $2, $3, 8, 1, $6, $7, $8, $9);
+$with {
+    if (ht != 0) {
+	if (remap[*$0] < threshold[htx])
+	    *$2 |= $3;		/* blacken the pixel */
+	else
+	    *$2 &= ~$3;		/* whiten the pixel */
+	if (++htx >= htw)
+	    htx = 0;
+    } else {
+	register    Tn;
+	register    T;
+	T = remap[*$0] + *error;
+	if (T > 0x80) {
+	    T -= 0xFF;
+	    *$2 &= ~$3;
+	} else
+	    *$2 |= $3;
+	Tn = (T * 3 + 4) >> 3;
+	error[1] += Tn;
+	error[-1] += Tn;
+	*error++ = T - 2 * Tn;
+    }
+}
+
+
+$replace    copynzpixel($0, $1, $2, $3, 32, 32, 0, $7, $8, $9);
+$with      *(long *)$2 = *(long *)$0;
+
+$replace    copynzpixel($0, $1, $2, $3, 32, 32, 1, $7, $8, $9);
+$with      {
+	$2[RED] = transfers->red[$0[RED]];
+	$2[GREEN] = transfers->green[$0[GREEN]];
+	$2[BLUE] = transfers->blue[$0[BLUE]];
+}
+
+$replace    copynzpixel($0, $1, $2, $3, 32, 1, $6, $7, $8, $9);
+$with {
+    register    Tn;
+    register    T = NTSCgray($0[RED], $0[GREEN], $0[BLUE]);
+    if ($6)
+	T = transfers->gray[T];
+    if (ht != 0) {
+	if (T < threshold[htx])
+	    *$2 |= $3;	/* blacken the pixel */
+	else
+	    *$2 &= ~$3; /* whiten the pixel */
+	if (++htx >= htw)
+	    htx = 0;
+    } else {
+	T += *error;
+	if (T > 0x80) {
+	    T -= 0xFF;
+	    *$2 &= ~$3;
+	} else
+	    *$2 |= $3;
+	Tn = (T * 3 + 4) >> 3;
+	error[1] += Tn;
+	error[-1] += Tn;
+	*error++ = T - 2 * Tn;
+    }
+}
+
+$replace    copynzpixel($0, $1, $2, $3, 32, 8, $6, $7, $8, $9);
+$with {
+    register    T;
+    register    red,
+                green,
+                blue;
+    register    index;
+
+    if (red_inverse == 0 && gray_inverse != 0) {
+	red = NTSCgray($0[RED], $0[GREEN], $0[BLUE]);
+	if ($6)
+	    red = transfers->gray[red];
+	red += error[RED];
+	if (red > 255)
+	    error[RED] = red - 255, red = 255;
+	else if (red < 0)
+	    error[RED] = red, red = 0;
+	else
+	    error[RED] = 0;
+	index = gray_inverse[red];
+	error[RED] -= mapo->color[index].red - red;
+	*$2 = index;
+	T = (error[RED] * 3 + 4) >> 3;
+	error[RED + 3] += T;
+	error[RED] -= T + T;
+	error[RED - 3] += T;
+	error += 3;
+    } else {
+
+	if ($6) {
+	    red = transfers->red[$0[RED]] + error[RED];
+	    green = transfers->green[$0[GREEN]] + error[GREEN];
+	    blue = transfers->blue[$0[BLUE]] + error[BLUE];
+	} else {
+	    red = $0[RED] + error[RED];
+	    green = $0[GREEN] + error[GREEN];
+	    blue = $0[BLUE] + error[BLUE];
+	}
+	if (red > 255)
+	    error[RED] = red - 255, red = 255;
+	else if (red < 0)
+	    error[RED] = red, red = 0;
+	else
+	    error[RED] = 0;
+
+	if (green > 255)
+	    error[GREEN] = green - 255, green = 255;
+	else if (green < 0)
+	    error[GREEN] = green, green = 0;
+	else
+	    error[GREEN] = 0;
+
+	if (blue > 255)
+	    error[BLUE] = blue - 255, blue = 255;
+	else if (blue < 0)
+	    error[BLUE] = blue, blue = 0;
+	else
+	    error[BLUE] = 0;
+	if (red_inverse != 0)
+	    /* dst has color cube */
+	    index = red_inverse[red] + green_inverse[green] +
+		blue_inverse[blue];
+	else
+	    /* dst has no cube */
+	    index = find_nearest_cl_pixel(mapo, red, green, blue);
+	error[RED] -= mapo->color[index].red - red;
+	error[GREEN] -= mapo->color[index].green - green;
+	error[BLUE] -= mapo->color[index].blue - blue;
+	*$2 = index;
+	T = (error[RED] * 3 + 4) >> 3;
+	error[RED + 3] += T;
+	error[RED] -= T + T;
+	error[RED - 3] += T;
+	T = (error[GREEN] * 3 + 4) >> 3;
+	error[GREEN + 3] += T;
+	error[GREEN] -= T + T;
+	error[GREEN - 3] += T;
+	T = (error[BLUE] * 3 + 4) >> 3;
+	error[BLUE + 3] += T;
+	error[BLUE] -= T + T;
+	error[BLUE - 3] += T;
+	error += 3;
+    }
+}
+
+$replace    background($0, $1);
+$with(($0 == 0) ? bgpixel : (($0 == 1) ? *$1 : fgpixel));
+
+$replace    foreground($0, $1);
+$with(($0 == -1) ? *$1 : fgpixel);
+
+$replace    copynzpixel($0, $1, $2, $3, 1, 8, $6, $7, $8, $9);
+$with {
+    if ((*$0 & $1) == 0)
+	*$2 = background(imagekind, $2);
+    else
+	*$2 = foreground(imagekind, $2);
+}
+
+$replace    copynzpixel($0, $1, $2, $3, 1, 32, $6, $7, $8, $9);
+$with {
+    if ((*$0 & $1) == 0)
+	*(long *)$2 = background(imagekind, (long *)$2);
+    else
+	*(long *)$2 = foreground(imagekind, (long *)$2);
+}
+
+$replace    eachimage_init(1, 1, $1);
+$with {
+    fgpixel = mapi->color[0].red ? 0 : 1;
+}
+
+$replace    eachimage_init($0, $0, $1);
+$with 0;
+
+$replace    eachimage_init(1, $0, $1);
+$with {
+    fgpixel = remap[1];
+    bgpixel = remap[0];
+}
+
+$replace    eachimage_init($0, 1, $1);
+$with {
+    ht = 0;
+    if (haltn =Get_Context(ctx, CTX_HALFTONE)) {
+	ht = (unsigned char*) Get_Halftone(haltn, HT_THRESHOLD);
+	htw= Get_Halftone(haltn, HT_WIDTH);
+	hth = Get_Halftone(haltn, HT_HEIGHT);
+	htoffset = Get_Halftone(haltn, HT_OFFSET);
+    } 
+}
+
+$replace    eachrow_init($c0, 1, $1, 1);
+$with
+    if (ht != 0)
+	threshold = ht + ((ycur + ystart) % hth) * htw,
+	xcnt = ((ycur + ystart) / hth) * htoffset,
+	htx = (x0 + xstart + xcnt) % htw;
+    else error = mono_error + x0 + 1;
+
+$replace    eachimage_init($c0, $c1, $2);
+$with 0;
+
+$replace    eachrow_init($0, $0, $2, $3);	/* (IDEPTH, ODEPTH, remapping,
+						 * IDEPTH>ODEPTH) */
+$with 0;
+
+$replace    eachrow_init($c0, $c1, $2, 1);
+$with {
+    error = mono_error + (x0 + 1) * 3;
+}
+
+$replace    eachrow_init($c0, $c1, $2, 0);
+$with 0;
+
+static rgb8tofrhsb(red, green, blue, huep, saturationp, brightnessp)
+    register unsigned char red, green, blue;
+    fract      *huep,
+               *saturationp,
+               *brightnessp;
+{
+    register unsigned char cmax, cmin;
+    fract       redc,
+                greenc,
+                bluec;
+
+    cmax = red > green ? red : green;
+    if (blue > cmax)
+	cmax = blue;
+    cmin = red < green ? red : green;
+    if (blue < cmin)
+	cmin = blue;
+    *brightnessp = fraction(cmax,0xFF);
+    if (cmax != 0)
+	*saturationp = fraction(cmax - cmin, cmax);
+    else
+	*saturationp = 0;
+    if (*saturationp == 0)
+	*huep = 0;
+    else {
+	redc = frdiv(fracti(cmax - red), fracti(cmax - cmin));
+	greenc = frdiv(fracti(cmax - green), fracti(cmax - cmin));
+	bluec = frdiv(fracti(cmax - blue), fracti(cmax - cmin));
+	if (red == cmax)
+	    *huep = bluec - greenc;
+	else if (green == cmax)
+	    *huep = fracti(2) + redc - bluec;
+	else
+	    *huep = fracti(4) + greenc - redc;
+	*huep = *huep / 6;
+	if (*huep < 0)
+	    *huep += fracti(1);
+    }
+}
+
+/*
+ * frhsbtorgb8 -
+ * Convert hue/saturation/brightness to red/green/blue.
+ */
+static frhsbtorgb8(hue, saturation, brightness, pred, pgreen, pblue)
+    fract       hue,
+                saturation,
+                brightness;
+    unsigned char *pred, *pgreen, *pblue;
+{
+    int         i, f;
+    fract       p, q, t;
+    fract       red, green, blue;
+    if (saturation == 0)
+	red = green = blue = brightness;
+    else {
+	hue = (hue & (fracti(1) - 1)) * 6;
+	i = lfloorfr(hue);
+	f = hue & (fracti(1) - 1);
+	p = frmul(brightness, fracti(1) - saturation);
+	q = frmul(brightness, fracti(1) - frmul(saturation, f));
+	t = frmul(brightness, (fracti(1) - frmul(saturation, fracti(1) - f)));
+	switch (i) {
+	case 0:
+	    red = brightness;
+	    green = t;
+	    blue = p;
+	    break;
+	case 1:
+	    red = q;
+	    green = brightness;
+	    blue = p;
+	    break;
+	case 2:
+	    red = p;
+	    green = brightness;
+	    blue = t;
+	    break;
+	case 3:
+	    red = p;
+	    green = q;
+	    blue = brightness;
+	    break;
+	case 4:
+	    red = t;
+	    green = p;
+	    blue = brightness;
+	    break;
+	case 5:
+	    red = brightness;
+	    green = p;
+	    blue = q;
+	    break;
+	}
+    }
+    red *= 0xFF;
+    *pred = lfloorfr(red) < 0xFF ? lfloorfr(red) : 0xFF;
+    green *= 0xFF;
+    *pgreen = lfloorfr(green) < 0xFF ? lfloorfr(green) : 0xFF;
+    blue *= 0xFF;
+    *pblue = lfloorfr(blue) < 0xFF ? lfloorfr(blue) : 0xFF;
+}
+
+
+/*
+ * Finds the pixel in the given COLORLIST that is closest to the input color.
+ */
+static Unsgn32
+find_nearest_cl_pixel(cl, red, green, blue)
+COLORLIST	*cl;
+int		red, green, blue;
+
+{
+    FAST COLORLIST_ENT *pent;
+    FAST int    i;
+    FAST Unsgn8 final;
+    FAST Unsgn32 sum,
+                minval;
+    FAST int	diff,
+		delta;
+    int         length = cl->length;
+
+    final = 0;
+    minval = ~0;
+
+    /* look for minimal linear difference */
+    for (i = 0, pent = &cl->color[0]; i < length; i++, pent++) {
+	diff = pent->red - red;
+	if (diff < 0)
+	    diff = -diff;
+	if (diff > minval)	/* want to skip last match */
+	    continue;
+	if ((delta = pent->green - green) < 0)
+	    delta = -delta;
+	diff += delta;
+	if (diff > minval)
+	    continue;
+	if ((delta = pent->blue - blue) < 0)
+	    delta = -delta;
+	diff += delta;
+	if (diff < minval) {
+	    final = i;
+	    if ((minval = diff) == 0)
+		break;
+	}
+    }
+
+    return (final);
+}
+
+/* transform maps from raso to rasi (backwards from what you might expect!) */
+
+static
+imagescale(rasi, raso, ctx, transform, shape, mapi, mapo, imagekind, 
+	   transfers, setfillRaster, offset, 
+	   red_inverse, green_inverse, blue_inverse, gray_inverse)
+    register RASTER rasi,
+                raso;
+    CONTEXT 	ctx;
+    TRANSFORM   transform;
+    SHAPE       shape;
+    COLORLIST  *mapi,
+               *mapo;
+    int         imagekind;
+    TRANSFERS	transfers;
+    int		setfillRaster;
+    POINT_F2D   *offset;
+    Unsgn32     *red_inverse,
+                *green_inverse,
+                *blue_inverse,
+                *gray_inverse;
+{
+    extern Sgn32 sh_shapes_family;
+    int         cnt;
+    fract       dxrow,
+                dyrow,
+                dxcol,
+                dycol;
+    POINT_2D    delta;
+    static Unsgn32 *remap;
+    static      remap_remaps;
+    static short *mono_error;
+    static short mono_error_length;
+    static Unsgn16 remapsize;
+    Unsgn32     temp;
+    int         invr,
+                invg,
+                invb;
+    int         remapping = 0;
+    int         fgpixel,
+                bgpixel;
+    RASTER      fillRaster;
+    Unsgn32     fillRasX,
+                fillRasY;
+    short       ystart,
+                xstart;
+    short      *error;
+    HALFTN      haltn;
+    int         htw,
+                hth,
+                htx,
+                htoffset;
+    unsigned char *ht,
+               *threshold;
+    if (Get_Shape(shape, SHAPE_EMPTY))
+	return;
+    if (rasi->RAS_DEPTH == 1 && raso->RAS_DEPTH == 1) {
+
+	/* only halftoning code depends on non-NULL ctx. */
+	if (ctx && 
+	    (fillRaster = (RASTER) Get_Context(ctx, CTX_HALFTONE_PATTERN))) {
+	    fillRasX = (Unsgn32) Get_Raster(fillRaster, RAS_WIDTH);
+	    fillRasY = (Unsgn32) Get_Raster(fillRaster, RAS_HEIGHT);
+	} else
+	    fillRaster = (RASTER) NULL;
+
+	remapping = (mapi->length <= 0 ||
+		     mapi->color[0].red <= mapi->color[mapi->length - 1].red)
+	    != (mapo->length <= 0 ||
+		mapo->color[0].red <= mapo->color[mapo->length - 1].red);
+	if (transfers)
+	    if (transfers->gray[0] > transfers->gray[255])
+		remapping = (remapping ? 0 : 1);
+    } else if (mapi != mapo || transfers) {	/* Dont remap if maps are the
+						 * same */
+	if (remapsize < mapi->length) {	/* make remap table long enough */
+	    if (remap) {
+		MA_destroy(sh_shapes_family, 1,
+			   mapi->length * sizeof(Unsgn32));
+		pfree(remap);
+	    }
+	    remapsize = mapi->length;
+	    remap = (Unsgn32 *)
+		palloc(NULL, remapsize * sizeof(Unsgn32));
+	    MA_create(sh_shapes_family, 1, remapsize * sizeof(Unsgn32));
+	}
+	if (rasi->RAS_DEPTH == 8 && raso->RAS_DEPTH == 1) {
+	    for (cnt = mapi->length; --cnt >= 0;) {
+		temp = NTSCgray(mapi->color[cnt].red,
+				mapi->color[cnt].green,
+				mapi->color[cnt].blue);
+		if (transfers)
+		    temp = transfers->gray[temp];
+		remap[cnt] = temp;
+	    }
+	    remapping = 1;
+	} else if (rasi->RAS_DEPTH == 32) {
+	    /*
+	     * full color: remapping only gets used if theres a transfer
+	     * function
+	     */
+	    remapping = transfers != 0;
+	} else {
+	    int grey_output_device = raso->RAS_DEPTH != 32 && mapo !=0;
+	    if (grey_output_device)
+		for (cnt = mapo->length; --cnt >= 0;)
+		    if (mapo->color[cnt].red != mapo->color[cnt].green ||
+			    mapo->color[cnt].red != mapo->color[cnt].blue) {
+			grey_output_device = 0;
+			break;
+		    }
+	    remap_remaps = 0;
+	    if (grey_output_device)
+		for (cnt = mapi->length; --cnt >= 0;) {
+		    invr = NTSCgray(mapi->color[cnt].red,
+				mapi->color[cnt].green,
+				mapi->color[cnt].blue);
+		    if (transfers)
+			invr = transfers->gray[invr];
+		    if (gray_inverse != 0)
+			temp = gray_inverse[invr];
+		    else
+			temp = find_nearest_cl_pixel(mapo, invr, invr, invr);
+		    remap[cnt] = temp;
+		    if (remap[cnt] != cnt)	/* detect non-identity maps */
+			remap_remaps = 1;
+		}
+	    else
+		for (cnt = mapi->length; --cnt >= 0;) {
+		    invr = mapi->color[cnt].red;
+		    invg = mapi->color[cnt].green;
+		    invb = mapi->color[cnt].blue;
+		    if (transfers) {
+			invr = transfers->red[invr];
+			invg = transfers->green[invg];
+			invb = transfers->blue[invb];
+		    }
+		    if (raso->RAS_DEPTH == 32)
+			temp = invr + (invg << 8) + (invb << 16);
+		    else
+			/* input is gray color, and gray_inverse exists */
+			if (invr == invg && invr == invb && gray_inverse != 0)
+			    temp = gray_inverse[invr];
+			else
+			    if (red_inverse != 0)
+				temp = red_inverse[invr] + green_inverse[invg]
+				    + blue_inverse[invb];
+			    else /* no color cube in output color map */
+				temp = find_nearest_cl_pixel(mapo, 
+							     invr, invg, invb);
+		    remap[cnt] = temp;
+		    if (remap[cnt] != cnt)	/* detect non-identity maps */
+			remap_remaps = 1;
+		}
+	    remapping = remap_remaps;
+	}
+    }
+    if (remap == 0) {
+	remapsize = mapi->length;
+	remap = (Unsgn32 *) palloc(NULL,
+				   remapsize * sizeof(Unsgn32));
+	MA_create(sh_shapes_family, 1, remapsize * sizeof(Unsgn32));
+    }
+    if (rasi->RAS_DEPTH > raso->RAS_DEPTH) {
+	int         width = (Get_Raster(raso, RAS_WIDTH)
+			     * rasi->RAS_DEPTH / 8) + 2;
+	if (mono_error_length < width) {
+	    if (mono_error) {
+		MA_destroy(sh_shapes_family, 1,
+			   mono_error_length * sizeof(unsigned short));
+		pfree(mono_error);
+	    }
+	    mono_error = (short *) palloc(NULL,
+					  width * sizeof(short));
+	    MA_create(sh_shapes_family, 1, width * sizeof(short));
+	    mono_error_length = width;
+	}
+	memset(mono_error, 0, width * sizeof(short));
+    }
+    $switchout(IDEPTH, rasi->RAS_DEPTH, (1, 8, 32))
+	$switchout(ODEPTH, raso->RAS_DEPTH, (1, 8, 32))
+	$pullout(remapping)
+	eachimage_init(IDEPTH, ODEPTH, remapping);
+#ifndef NEWSHAPE
+    delta.t = PT_MOVEREL_B2D; /* unit across vector */
+    delta.x = ((POINT_B2D *) offset)->x + FRHALF;  /* PT_B2D-> PT_F2D */
+    delta.y = ((POINT_B2D *) offset)->y + FRHALF;
+    offset->x = floatfr(delta.x);
+    offset->y = floatfr(delta.y);
+    delta.x = fracti(1);
+    delta.y = fracti(0);
+    Point_Transform(transform, &delta);
+    dxrow = delta.x;
+    dyrow = delta.y;
+    delta.t = PT_MOVEREL_B2D; /* unit across vector */
+    delta.x = fracti(0);
+    delta.y = fracti(1);
+    Point_Transform(transform, &delta);
+    dxcol = delta.x;
+    dycol = delta.y;
+#else /* NEWSHAPE */
+    delta.t = PT_MOVEREL_F2D;	/* unit across vector */
+    delta.x = 1.0; delta.y = 0.0;
+    offset->x += 0.5,    offset->y += 0.5; 
+    Point_Transform(transform, &delta);
+    dxrow = fractf(delta.x);
+    dyrow = fractf(delta.y);
+    delta.t = PT_MOVEREL_F2D;	/* unit across vector */
+    delta.x = 0.0, delta.y = 1.0;  	/* unit down vector */
+    Point_Transform(transform, &delta);
+    dxcol = fractf(delta.x);
+    dycol = fractf(delta.y);
+#endif /* NEWSHAPE */
+    /*
+     * if ((rasi->RAS_DEPTH == 8 && raso->RAS_DEPTH == 1) || (raso->RAS_DEPTH
+     * == 1 && imagekind == 0)) ; /* Zero out shape
+     */
+
+    ystart = Get_Raster(raso, RAS_XORG);
+    xstart = Get_Raster(raso, RAS_YORG);
+
+    $scanshape(shape, raso)
+	$switchout(IDEPTH, rasi->RAS_DEPTH, (1, 8, 32))
+	$switchout(ODEPTH, raso->RAS_DEPTH, (1, 8,32))
+	$alwayspullout(remapping)
+	$alwayspullout(transfers != 0)
+	$alwayspullout(red_inverse != 0)
+	$alwayspullout(gray_inverse != 0)
+	$alwayspullout(ht != 0) {
+	POINT       here;
+	POINT_F2D   fhere;
+	unsigned short ycur;
+	fract	    current_x, current_y,
+	            bound_x, bound_y;
+
+	bound_x = fracti(rasi->RAS_DIM.x);
+	bound_y = fracti(rasi->RAS_DIM.y);
+
+	ycur = y0;
+	Point_F2D(&fhere, (x0 +  offset->x), (ycur + offset->y));
+	
+	Point_Transform(transform, &fhere);
+
+	/* find position of here in input raster coordinates */
+
+	here.b.t = PT_MOVE_B2D;
+	here.b.x = fractf(fhere.x);
+	here.b.y = fractf(fhere.y);
+	
+	/* current point is used to check if here is inside rasi */
+
+	current_x = here.b.x;
+	current_y = here.b.y;
+
+	$trips(100)
+	    for (cnt = y1 - ycur; --cnt >= 0;) {
+	    register fract x, y;
+	    register    xcnt;
+	    PIXPTR(sp, IDEPTH);
+	    PIXPTR(dp, ODEPTH);
+	    PIXMASK(smask, IDEPTH);
+	    PIXMASK(dmask, ODEPTH);
+	    eachrow_init(IDEPTH, ODEPTH, remapping, IDEPTH > ODEPTH);
+	    x = fractionalbits(here.b.x);
+	    y = fractionalbits(here.b.y);
+	    initpixelpointer(rasi, sp, smask,
+			     lfloorfr(here.b.x), lfloorfr(here.b.y), IDEPTH);
+	    initpixelpointer(raso, dp, dmask, x0, ycur, ODEPTH);
+	    $alwayspullout(dyrow == 0 && dxrow > 0)
+		$alwayspullout(imagekind == 0)
+		$trips(100)
+		for (xcnt = x1 - x0; --xcnt >= 0;) {
+		   if (current_x >= 0 && current_x < bound_x &&
+		       current_y >= 0 && current_y < bound_y)
+		   copynzpixel(sp, smask, dp, dmask, IDEPTH, ODEPTH, remapping,
+		      (x1 - xcnt + xstart - 1), (ycur + ystart), fillRaster);
+		RIGHTSTEP(dp, dmask, ODEPTH);
+		if (dxrow != 0) {
+		    x += dxrow;
+		    current_x += dxrow;
+		    if (dxrow > 0)
+			$trips(1)
+			    while (x >= fracti(1)) {
+			    RIGHTSTEP(sp, smask, IDEPTH);
+			    x -= fracti(1);
+			}
+		    else
+			$trips(1)
+			    while (x < 0) {
+			    LEFTSTEP(sp, smask, IDEPTH);
+			    x += fracti(1);
+			}
+		}
+		if (dyrow != 0) {
+		    y += dyrow;
+		    current_y += dyrow;
+		    if (dyrow > 0)
+			$trips(1)
+			    while (y >= fracti(1)) {
+			    DOWNSTEP(rasi, sp, IDEPTH);
+			    y -= fracti(1);
+			}
+		    else
+			$trips(1)
+			    while (y < 0) {
+			    UPSTEP(rasi, sp, IDEPTH);
+			    y += fracti(1);
+			}
+		}
+	    }
+	    here.b.x += dxcol;
+	    here.b.y += dycol;
+	    current_x = here.b.x;
+	    current_y = here.b.y;
+	    ycur++;
+	}
+    }
+}
+
+static void
+sh_copyfracttranstofloattrans(trans2, trans1)
+    TRANSFORM   trans1,
+                trans2;
+{
+    static float datafl[4][4];
+
+    Read_Transform(trans1, datafl, TRANS_FLT);
+    Write_Transform(trans2, datafl,
+		Get_Transform(trans1, TRANS_TYPE) | TRANS_FLT | TRANS_2D);
+}
+
+TRANSFORM transcvi, transboth, transtemp;
+static CONTEXT temp_ctx;
+static RASTER temp_raster;
+static SHAPE temp_shape;
+
+/* 
+ * sh_fb_Image_Raster - 
+ * Image_Raster() macro called by 'imagecanvas' and bitmap font scaler.
+ */
+
+RASTER
+sh_fb_Image_Raster(raso, rasi, ctx, odepth, gctransform, cvtransform,
+		   mapi, mapo, imagekind, transfers, fillRaster,
+		   red_inverse, green_inverse, blue_inverse, gray_inverse)
+    RASTER      rasi;
+    RASTER      raso;
+    register CONTEXT ctx;
+    TRANSFORM   gctransform,
+                cvtransform;
+    COLORLIST  *mapi,
+               *mapo;
+    int         imagekind;
+    fract	transfers[];
+    int		fillRaster;
+    Unsgn32    *red_inverse,
+               *green_inverse,
+               *blue_inverse,
+               *gray_inverse;
+{
+    PATH        path;
+    POINT_2D    p,
+                p1,
+                p2,
+                p3,
+	        p4,
+                offset;
+    COORD_2D	cp;
+
+    Lock_Cursor;
+    if (transcvi == 0) {
+	transcvi = Create_Transform(TRANS_FLT | TRANS_2D, 0);
+	transboth = Create_Transform(TRANS_FLT | TRANS_2D, 0);
+	transtemp = Create_Transform(TRANS_FLT | TRANS_2D, 0);
+	temp_raster = Create_Raster(RAS_TYPE_MEMORY, 0);
+	/* The raster must have some dimensions and depth */
+	Set_Raster(temp_raster, RAS_DIM, Coord_2D(&cp, 1, 1));
+	Set_Raster(temp_raster, RAS_DEPTH, 1);
+	temp_ctx = Create_Context(CTX_GENERIC, temp_raster);
+	temp_shape = Create_Shape(SHAPE_GENERIC, 0);
+	assert(transcvi && transboth && transtemp
+		&& temp_raster && temp_ctx && temp_shape);
+    }
+    if (gctransform == 0) {
+	Unlock_Cursor;
+        return 0;
+    }
+
+
+    Invert_Transform(transtemp, gctransform);
+    Mul_Transform(transboth, transtemp, cvtransform);	/* output->input */
+
+    /* Shift by a small amount the rasi coordinate system in order to
+       avoid roundoff errors for scaling factors close to 1, and 
+       translations 0.5 and 0. It is only performance tunning. */
+       
+    Point_B2D(&p, -fractf(.25), -fractf(.25));
+    Translate_Transform(transboth, &p);	               /* input->output */
+
+    Invert_Transform(transcvi, transboth);
+
+    if ((raso->RAS_ANTI_ALIAS == RAS_ANTI_ALIAS_ON) &&
+	(raso->RAS_DEPTH == 8) && (rasi->RAS_DEPTH == 1))
+      {
+	    FAST MTX_FLT *m = (MTX_FLT *)transcvi->trans_data;
+	    if ( (fabs((*m)[0][0] - 0.25) <= EPS) &&
+			(fabs((*m)[1][1] - 0.25) <= EPS))
+	       {
+		RASTER savr, memr;
+
+		savr = ctx->CTX_RASTER;
+		ctx->CTX_RASTER = raso;
+#ifndef NEWSHAPE
+                ctx->CTX_RASTER_PEN.x = fractf((*m)[3][0]);
+                ctx->CTX_RASTER_PEN.y = fractf((*m)[3][1]);
+#else
+		ctx->CTX_RASTER_PEN.x = (*m)[3][0] ;
+		ctx->CTX_RASTER_PEN.y = (*m)[3][1] ;
+#endif /* NEWSHAPE */
+		sh_compress_raster(rasi, ctx, 3);
+
+		ctx->CTX_RASTER= savr;
+		Unlock_Cursor;
+		return;
+	       }
+     }
+
+    /*
+     * Take the points that are the corners of rasi, and transform them into
+     * raso coordinates.  Get the path and translate it by raso's origin, and
+     * intersect that with raso's clip path. The resulting shape comprises the
+     * bits that will be hit.
+     */
+
+    /* Set up a temporary context and path. */
+
+    Set_Context(temp_ctx, CTX_VIEW_TRANSFORM, transcvi);
+
+    Clear_Path(Get_Context(temp_ctx, CTX_PATH), PATH_RESET);
+    path = Get_Context(temp_ctx, CTX_PATH);
+
+    /* Transform the points and get the path */
+
+    Point_B2D(&p1, fracti(0), fracti(0));
+    Point_B2D(&p2, fracti(rasi->RAS_DIM.x), fracti(0));
+    Point_B2D(&p3, fracti(rasi->RAS_DIM.x), fracti(rasi->RAS_DIM.y));
+    Point_B2D(&p4, fracti(0), fracti(rasi->RAS_DIM.y));
+
+#ifndef NEWSHAPE
+    p1.t = PT_BIN2D;
+    p2.t = PT_BIN2D;
+    p3.t = PT_BIN2D;
+    p4.t = PT_BIN2D;
+#else
+    p1.t = PT_FLT2D;
+    p2.t = PT_FLT2D;
+    p3.t = PT_FLT2D;
+    p4.t = PT_FLT2D;
+#endif /* NEWSHAPE */
+
+    Point_Transform(transcvi, &p1);
+    Point_Transform(transcvi, &p2);
+    Point_Transform(transcvi, &p3);
+    Point_Transform(transcvi, &p4);
+    
+   /* p1,p2,p3,p4 fracts, representing rasi corners in device coordinates */
+
+    Identity_Transform(transtemp);
+
+    /* offset is the correction to the rasi position in device coordinates.
+      Error in position caused by the rounding in device coordinates */
+
+    p.x = frround(p1.x), p.y = frround(p1.y);
+    Point_2D(&offset, p1.x - p.x, p1.y - p.y);
+    Draw_B2D(temp_ctx, PT_MOVE, frround(p1.x), frround(p1.y));
+    Draw_B2D(temp_ctx, PT_LINE, frround(p2.x), frround(p2.y));
+    Draw_B2D(temp_ctx, PT_LINE, frround(p3.x), frround(p3.y));
+    Draw_B2D(temp_ctx, PT_LINE, frround(p4.x), frround(p4.y));
+
+
+
+
+    Close(temp_ctx);
+    Path_Shape(temp_shape, path, temp_ctx->CTX_AREA_STYLE);
+    Clear_Path(path, PATH_RESET);
+    if (Get_Shape(temp_shape, SHAPE_EMPTY)) {
+	    Unlock_Cursor;
+	    return 0;
+    }
+ if ( (raso->RAS_TYPE == RAS_MEMORY) && (raso->RAS_DEPTH == 1) &&
+         (raso->RAS_DIM.x == 0) && (raso->RAS_DIM.y == 0))
+     {
+	Set_Raster(raso, RAS_DIM, Coord_2D(&cp,
+		temp_shape->SHAPE_XMAX - temp_shape->SHAPE_XMIN,
+		temp_shape->SHAPE_YMAX - temp_shape->SHAPE_YMIN));
+	if (!Clip_Raster(raso, temp_ctx)) {
+	    Unlock_Cursor;
+	    return 0;
+	}
+	memset(raso->RAS_DATA, 0, raso->RAS_LINEBYTES
+	      * Get_Raster(raso, RAS_HEIGHT));
+	Point_I2D(&p, temp_shape->SHAPE_XMIN, temp_shape->SHAPE_YMIN);
+	Translate_Transform(transboth, &p);
+	Point_I2D(&p, -temp_shape->SHAPE_XMIN, -temp_shape->SHAPE_YMIN);
+	Translate_Transform(transtemp, &p);
+	Mul_Transform(transcvi, transcvi, transtemp);
+	Transform_Path(path, transtemp);
+	CHK_CURSOR_FLAG(rasi);
+	imagescale(rasi, raso, ctx, transboth, temp_shape, mapi, mapo, 
+		   imagekind, transfers, fillRaster, &offset, 
+		   red_inverse, green_inverse, blue_inverse, gray_inverse);
+    } else {
+	if (!Clip_Raster(raso, ctx ? ctx : temp_ctx)) {
+	    Unlock_Cursor;
+	    return 0;
+	}
+	Translate_Shape(temp_shape,
+		Get_Raster(raso, RAS_XORG), Get_Raster(raso, RAS_YORG));
+	Intersect_Shape(temp_shape, &(raso->ras_clip_shape), temp_shape);
+	CHK_CURSOR_FLAGS(raso, rasi);
+	imagescale(rasi, raso, ctx, transboth, temp_shape, mapi, mapo, 
+		   imagekind, transfers, fillRaster, &offset, 
+		   red_inverse, green_inverse, blue_inverse, gray_inverse);
+    }
+    Unlock_Cursor;
+    return raso;
+}
+

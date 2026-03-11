@@ -1,0 +1,89 @@
+.\" @(#)mmap.9e 1.34 92/05/29 SMI; from AT&T SVR4
+.\" Copyright 1989 AT&T
+.nr X
+.TH mmap 9E "11 Apr 1991"
+.SH NAME
+mmap \- check virtual mapping for memory mapped device
+.SH "SYNOPSIS"
+.nf
+.na
+.ft 3
+#include <sys/types.h>
+#include <sys/cred.h>
+#include <sys/mman.h>
+#include <sys/vm.h>
+#include <sys/ddi.h>
+#include <sys/sunddi.h>
+.ft 1
+.sp 0.5
+.BI "int " prefix "mmap(dev_t " dev ", off_t " off\c
+.BI  ", int " prot ");"
+.ad
+.fi
+.SH ARGUMENTS
+.TP
+.I "dev"
+Device whose memory is to be mapped.
+.TP
+.I "off"
+Offset within device memory at which mapping begins.
+.TP
+.I "prot"
+Protection flag from 
+.B "mman.h"
+(for example, 
+.BR "PROT_WRITE, PROT_READ" ).
+.SH "INTERFACE LEVEL"
+.LP
+Architecture independent level 2 (DKI only).
+.SH DESCRIPTION
+.IX "Driver entry point routines" "mmap" "" "\(em \fLmmap\fP"
+.IX "memory mapping for devices" "check virtual mapping" "" "check virtual mapping \(em \fLmmap\fP"
+.IX "devices, memory mapped" "check virtual mapping" "" "check virtual mapping \(em \fLmmap\fP"
+The 
+.BR "mmap" (\|)
+entry point is a required entry point for character
+drivers supporting memory-mapped devices.  A memory mapped
+device has memory that can be mapped into a process's address space.  The
+.BR mmap (2)
+system call, when applied to 
+a character special file, allows this device memory to be mapped
+into user space for direct access by the user application.
+.LP
+An 
+.BR mmap (\|)
+routine checks if the offset is within the range
+of pages supported by the device. For example, a device
+that has 512 bytes of memory that can be mapped into user space
+should not support offsets greater than 512.  If the offset does not
+exist, then 
+.B "-1"
+is returned.  If the offset does exist,
+.B "mmap(\|)"
+returns the value returned by
+.BR hat_getkpfnum (9F)
+for the page
+at offset 
+.I "off"
+in the device's memory.
+.LP
+.B "mmap"
+should only be supported for memory-mapped devices or
+pseudo-devices.  See the 
+.BR segmap (9E)
+reference page for
+further information on memory-mapped device drivers.
+.SH "RETURN VALUES"
+If the protection and offset are valid for the device, the
+driver should return the value returned by
+.BR hat_getkpfnum (9F),
+for the page at offset
+.I "off"
+in the device's
+memory.  If not, 
+.B "-1"
+should be returned.
+.SH "SEE ALSO"
+.BR mmap (2),
+.BR hat_getkpfnum (9F),
+.BR segmap (9E)

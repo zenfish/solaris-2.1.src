@@ -1,0 +1,166 @@
+.\" @(#)XGL_SYS_ST_ERROR_DETECTION.3 2.13 92/10/22 SMI;
+.so man3/xgl.macs
+.TH XGL_SYS_ST_ERROR_DETECTION 3 "7 December 1992" "XGL Release 3.0" "XGL Graphics Library"
+.SH NAME
+XGL_SYS_ST_ERROR_DETECTION \- controls optional error detection
+.SH SYNOPSIS
+.nf
+.B "#include\ <xgl/xgl.h>"
+.LP
+.B "Xgl_sys_state		sys_st;"
+.LP
+.Bs "xgl_object_set(sys_st, " "XGL_SYS_ST_ERROR_DETECTION\s+1,\s0" " Xgl_boolean, 0);"
+.Bs "xgl_object_get(sys_st, " "XGL_SYS_ST_ERROR_DETECTION\s+1,\s0" " Xgl_boolean *);"
+.fi
+.SH DESCRIPTION
+.\" indexing
+.IX XGL_SYS_ST_ERROR_DETECTION
+.IX Attribute XGL_SYS_ST_ERROR_DETECTION
+.\" also index on other Primary index terms
+.IX Errors XGL_SYS_ST_ERROR_DETECTION
+.IX "System State" XGL_SYS_ST_ERROR_DETECTION
+.LP
+This attribute controls whether optional error checking
+is executed as part of an \s-1XGL\s0 application.
+.LP
+The error-detection feature can be either \s-2TRUE\s0 or
+\s-2FALSE\s0.
+When the flag is \s-2TRUE\s0, additional error-checking
+tests are executed as part of any \s-1XGL\s0 call. 
+For the most part, these additional tests check for
+\s-2USER, ARITHMETIC\s0, and \s-2CONFIGURATION\s0
+errors.
+When the flag is \s-2FALSE\s0, \s-1XGL\s0 does not
+do these optional checks, but still checks for \s-2RESOURCE\s0
+or \s-2SYSTEM\s0 errors and reports them.
+.LP
+The application can filter \s-1XGL\s0 errors by specifying
+its own error-reporting function with the
+.BR \s-2XGL_\%SYS_\%ST_\%ERROR_\%NOTIFICATION_\%FUNCTION (3)\s0
+attribute of the System State.
+.LP
+In \s-1XGL\s0, errors are classified by the following five error categories:
+.IP \s-2SYSTEM\s0:
+Internal errors, unsupported features, and errors that, generally, cannot be
+fixed by changing the application.
+.IP \s-2CONFIGURATION\s0:
+Errors caused by improper installation or configuration of \s-1XGL\s0
+(such as a .so not found).
+.IP \s-2RESOURCE\s0:
+Unavailable resource errors including both hardware and software resources
+(such as memory, shared memory, window ID, frame buffer, etc.)
+.IP \s-2ARITHMETIC\s0:
+Arithmetic exceptions (divide by 0, square root of -1, etc.)
+.IP \s-2USER\s0:
+Errors caused by invalid function parameters, non-existent user files,
+or situations that are probably caused by application program logic errors.
+.LP
+\s-1XGL\s0 also includes the notion of
+\s-2RECOVERABLE\s0 vs. \s-2NONRECOVERABLE\s0 errors.
+These are known as error \fItypes\fP.
+.LP
+A \s-2RECOVERABLE\s0 error is one where \s-1XGL\s0 can make reasonable
+assumptions about what the application intended to do and then continues
+processing.  In most cases, the library uses the default value for an
+incorrect parameter and then continues the application.
+.LP
+A \s-2NONRECOVERABLE\s0 error is one where \s-1XGL\s0, upon detection,
+immediately aborts further processing and returns control back to the caller.
+Errors of this type may cause a core dump if the application is allowed
+to continue execution because they leave \s-1XGL\s0 in an inconsistent state.
+.LP
+Error categories and types are related as follows:
+.LP
+.nf
+.nr F1 \w'NONRECOVERABLE     'u
+.nr F2 \w'membership);     'u
+.ta .3i +\n(F1u +\n(F2u
+      	         Type	           Category
+.LP
+	\s-2NONRECOVERABLE\s0	All \s-2SYSTEM\s0 and \s-2CONFIGURATION\s0 errors, most
+		\s-2RESOURCE\s0 errors, some \s-2ARITHMETIC\s0 errors.
+	\s-2RECOVERABLE\s0	Some \s-2RESOURCE\s0 errors, most \s-2ARITHMETIC\s0 errors,
+		all \s-2USER\s0 errors.
+.LP
+.fi
+Errors are identified by a code xx-##, where xx specifies an error
+file where the localized error message is stored (\fIdi\fP is the
+device-independent error file, \fIxgl.mo\fP.  Other values specify
+device-dependent files) and ##  is an error number.
+\s-2NONRECOVERABLE\s0 errors are reported with error numbers between 0
+and 99.  \s-2RECOVERABLE\s0 errors have error numbers greater than 99.
+.LP
+.\" Errors can be \fIsystem errors\fP or \fI\s-1XGL\s0 errors\fP.
+.\" System errors generally cannot be fixed by changing
+.\" the application.
+.\" These errors are reported with \fInegative\fP error codes. 
+.\" \s-1XGL\s0 errors are caused by improper use of the library
+.\" and can be fixed by modifying the application.
+.\" These errors are reported with \fIpositive\fP error codes.
+.\" .LP
+.\" An error is \s-2\fINON_RECOVERABLE\fP\s0 if \s-1XGL\s0
+.\" discontinues further processing and returns control
+.\" back to the caller.
+.\" Errors of this type cause a core dump if the
+.\" application is allowed to continue execution,
+.\" because they leave \s-1XGL\s0 in an inconsistent state.
+.\" .LP
+.\" An error is \s-2\fIRECOVERABLE\fP\s0 if \s-1XGL\s0 can make
+.\" reasonable assumptions about what the application
+.\" intended to do and continue processing.
+.\" In most cases, the library uses the default value for
+.\" an incorrect parameter and then continues the application.
+.\" .LP
+For a list of \s-1XGL\s0 error messages, see
+the \fISolaris \s-1XGL\s0 3.0 Programmer's Guide\fP.
+.\" The following is a table of \s-2\fINON_RECOVERABLE\fP\s0
+.\" and \s-2\fIRECOVERABLE\fP\s0 errors reported by \s-1XGL\s0
+.\" in the current implementation.
+.\" The \s-2\fIRECOVERABLE\fP\s0 errors are marked with (\s-1R\s0).
+.\" .LP
+.\" .LS
+.\"       Number    Reported message
+.\"         -1      malloc failed: out of memory
+.\"         -2      Internal error
+.\"         -3      Primitive or attribute not (yet) implemented
+.\"         -4      Primitive cannot be called at this time
+.\"         -5      Cannot load font
+.\"         -6      Invalid point type or dimension in this context
+.\"         -7      Raster depth/data type not yet supported
+.\"         -8      Raster not created
+.\" .LE
+.\" .LP
+.\" .LS
+.\"       Number    Reported message
+.\"          1      Attribute not defined for object
+.\"          2      Attribute is read-only
+.\"          3 (R)  Invalid or unsupported value for attribute
+.\"          4      Invalid parameter for operator
+.\"          5      Singular transform
+.\"          6      No mapping function from \s-1RGB\s0 to Index
+.\"          7 (R)  Value out of range for attribute
+.\"          8      Cannot change pick style when picking enabled
+.\"          9      Cannot change pick buffer size when picking enabled
+.\"         10      Object is read-only
+.\"         11      Invalid or inconsistent data for primitive
+.\"         12      No device attached to context
+.\"         13      Cannot pop context; stack is empty
+.\"         14      Invalid function for this class
+.\"         15      Cannot execute operator; no System state
+.\"         16 (R)  Out of range or invalid floating point data loaded into \s-1TEC\s0
+.\"         17 (R)  System State already exists; xgl_open can be called once
+.\"         18 (R)  Context not supported by this Gcache operation
+.\"         19 (R)  Cannot use a Gcache with an annotation ellipse
+.\" .LE
+.\" .LP
+The default value is \s-2FALSE\s0.
+.SH "SEE ALSO"
+.nf
+.BR xgl_\%object_\%set (3)
+.BR xgl_\%object_\%get (3)
+.fi
+.LP
+.nf
+.BR \s-2XGL_\%SYS_\%ST_\%ERROR_\%INFO (3)\s0
+.BR \s-2XGL_\%SYS_\%ST_\%ERROR_\%NOTIFICATION_\%FUNCTION (3)\s0
+.fi

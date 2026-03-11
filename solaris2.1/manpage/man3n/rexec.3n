@@ -1,0 +1,99 @@
+.\" @(#)rexec.3n 1.20 92/05/21 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.nr X
+.TH rexec 3N "3 Jul 1990"
+.SH NAME
+rexec \- return stream to a remote command
+.SH SYNOPSIS
+.LP
+.B cc
+.RI "[ " "flag" " \|.\|.\|. ] " "file" " \|.\|.\|."
+.B "\-lsocket \-lnsl"
+.RI "[ " "library" " \|.\|.\|. ]"
+.LP
+.BI "int rexec(char **" "ahost" ,
+.BI "u_short " "inport" ,
+.BI "char *" "user" ,
+.if n .ti +5n
+.BI "char *" "passwd" ,
+.BI "char *" "cmd" ,
+.BI "int *" "fd2p" );
+.SH DESCRIPTION
+.LP
+.B rexec(\|)
+looks up the host
+.I *ahost
+using
+.BR gethostbyname (3N),
+returning \-1 if the host does not exist.
+Otherwise
+.I *ahost
+is set to the standard name of the host.
+If a username and password are both specified, then these
+are used to authenticate to the foreign host; otherwise
+the environment and then the user's \f4\.netrc\f1
+file in his home directory are searched
+for appropriate information.  If all this fails,
+the user is prompted for the information.
+.LP
+The port
+\f2inport\f1
+specifies which well-known
+.SM DARPA
+Internet port to use for the connection.
+The protocol for connection is described in detail in
+.BR rexecd (1M).
+.LP
+If the call succeeds, a socket of type
+.SB SOCK_STREAM
+is returned to the caller, and given to
+the remote command as its standard input and standard output.
+If
+.I fd2p
+is non-zero, then an auxiliary channel to a control
+process will be setup, and a file descriptor for it will be placed in
+.IR *fd2p .
+The control process will return diagnostic
+output (file descriptor 2, the standard error) from the command on this channel,
+and will also accept bytes on this channel as
+signal numbers, to be forwarded to the process
+group of the command.  If
+.I fd2p
+is 0, then the standard error
+(file descriptor 2 of the remote
+command) will be made the same as its standard output
+and no provision is made for sending arbitrary
+signals to the remote process, although you may be
+able to get its attention by using out-of-band data.
+.SH "RETURN VALUES"
+If
+.B rexec(\|)
+succeeds, a file descriptor number,  
+which is a socket of type
+.BR \s-1SOCK_STREAM\s+1 ,
+is returned by the routine.
+.I *ahost
+is set to the standard name of the host, and if
+.IR fd2p
+is not \s-1NULL\s+1, a file descriptor number is placed in
+.I *fd2p
+which represents the command's standard error stream.
+.LP
+If
+.B rexec(\|)
+fails,
+.B \-1
+is returned.
+.SH SEE ALSO
+.BR rexecd (1M),
+.BR gethostbyname (3N),
+.BR getservbyname (3N)
+.\".BR rcmd (3N),
+.SH NOTES
+.LP
+There is no way to specify options to the
+.B socket(\|)
+call that
+.B rexec(\|)
+makes.

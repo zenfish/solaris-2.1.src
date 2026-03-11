@@ -1,0 +1,163 @@
+.\" @(#)vme.4 1.3 92/09/28 SMI; 
+.TH vme 4 "28 Sep 1992"
+.SH NAME
+vme \- configuration files for VMEbus device drivers
+.SH DESCRIPTION
+.IX "vme driver" "" "\fLvme\fP \(em drivers for VME devices" ""
+.IX "drivers" "driver for VME devices" "" "driver for VME devices \(em \fLvme\fP"
+.IX "VME devices" "driver class" "" "class \(em \fLvme\fP"
+.LP
+Some Solaris platforms support the
+.SM VMEbus
+as a peripheral expansion bus to allow
+.SM VME
+devices to be connected to the system.
+Drivers for these devices need to use driver configuration
+files to inform the system that the device hardware may be present.
+The configuration file also must specify the device addresses on the
+.SM VMEbus
+and any interrupt capabilities that the device may have.
+.LP
+Configuration files for
+.SM VMEbus
+device drivers should identify the parent bus driver implicitly
+using the \f2class\fP keyword.  This removes the dependency on the
+name of the particular bus driver involved since this may be named differently
+on different platforms.  See
+.BR driver.conf (4)
+for further details of configuration file syntax.
+.LP
+All bus drivers of class \f4vme\f1 recognise the following properties:
+.TP 15
+.B reg
+An arbitrary length array where each element of the array consists of a 3-tuple
+of integers.  Each array element describes a logically contiguous mappable
+resource on the
+.SM VMEbus.
+.IP
+The first integer of the tuple specifies the type of access.
+The value is derived from the size of transfer and the address modifier
+bits used to access the locations.
+.\" See \fB<sys/bustypes.h> for the complete set.
+The table below shows the values used for common
+.SM VME
+devices accessed in supervisor mode:
+.\" === troff version of table ============
+.if n .ig IG
+.TS
+center;
+| c | c |
+| c | c |.
+_
+Address space	Value
+.sp .3v
+_
+\s-1\f4A16D16\f1\s+1	\f40x2d\f1
+\s-1\f4A24D16\f1\s+1	\f40x3d\f1
+\s-1\f4A16D32\f1\s+1	\f40x6d\f1
+\s-1\f4A24D32\f1\s+1	\f40x7d\f1
+\s-1\f4A32D32\f1\s+1	\f40x4d\f1
+_
+.TE
+.IG
+.\" === end troff version ======
+.\" ====nroff version ==========
+.if t .ig IG
+.cs R 20
+.nf
+.ta 25 +15
+Address Space	Value
+
+A16D16	0x2d
+A24D15	0x3d
+A16D32	0x6d
+A24D32	0x7d
+A32D32	0x4d
+.cs R
+.fi
+.IG
+.\" === end nroff version ======
+.IP
+The second integer of each 3-tuple specifies
+the offset in the address space identified by the first element. The
+third integer of each 3-tuple specifies the size, in bytes, of the
+mappable region.
+.IP
+The driver can refer to the elements of this array by index, and construct
+kernel mappings to these addresses using
+.BR ddi_map_regs (9F).
+The index into the array is passed as the \f2rnumber\fP argument of
+.BR ddi_map_regs(\|) .
+.TP 15
+.B interrupts
+An arbitrary length array where each element of the array consists of a pair
+of integers.
+Each array element describes a possible interrupt that the device might
+generate.
+.IP
+The first integer of each pair specifies the
+.SM VMEbus
+interrupt level.  The second integer of each pair specifies the
+.SM VMEbus
+vector number.
+The driver can refer to the elements of this array by index, and register
+interrupt handlers with the system using
+.BR ddi_add_intr (9F).
+The index into the array is passed as the \f2inumber\fP argument of
+.BR ddi_add_intr(\|) .
+.LP
+All
+.SM VMEbus
+device drivers must provide
+.B reg
+properties.
+The first two integer elements of this property are used to construct
+the address part of the device name under \f4/devices\f1.
+.LP
+Only devices that generate interrupts need to provide
+.B interrupts
+properties.
+.SH EXAMPLES
+.LP
+Here is a configuration file called
+.B SUNW,diskctrl.conf
+for a
+.SM VMEbus
+disk controller card called
+.BR SUNW,diskctrl .
+.LP
+The device provides two sets of registers, both should be accessed
+with supervisor accesses and the
+.SM A16D32
+address modifier bits (16 bits of address, 32 bit data transfers).
+Both registers occupy 32 bytes; one
+register set starts at address 0xee80, the other is at 0xef00.
+The device can generate interrupts at
+.SM VME
+level 2 with a
+.SM VME
+vector number of 0x92.
+.LP
+.RS
+.ft 4
+.nf
+#
+# Copyright (c) 1992, by Sun Microsystems, Inc.
+#
+#ident  "@(#)SUNW,diskctrl.conf 	1.4     92/05/11 SMI"
+
+name="SUNW,diskctrl" class="vme"
+	reg=0x6d,0xee80,32,0x6d,0xef00,32
+	interrupts=2,0x92;
+.ft 1
+.fi
+.RE
+.SH SEE ALSO
+.BR driver.conf (4),
+.BR ddi_add_intr (9F),
+.BR ddi_map_regs (9F),
+.BR ddi_prop_op (9F)
+.LP
+.TZ DRIVER
+.LP
+.I "ANSI/IEEE Std 1014-1987: IEEE Standard for a Versatile Backplane Bus: VMEbus"

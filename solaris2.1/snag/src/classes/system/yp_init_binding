@@ -1,0 +1,115 @@
+#!/sbin/sh
+#	Copyright (c) 1984, 1986, 1987, 1988, 1989 AT&T
+#	  All Rights Reserved
+
+#	THIS IS UNPUBLISHED PROPRIETARY SOURCE CODE OF AT&T
+#	The copyright notice above does not evidence any
+#	actual or intended publication of such source code.
+
+#+++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+#	PROPRIETARY NOTICE (Combined)
+#
+# This source code is unpublished proprietary information
+# constituting, or derived under license from AT&T's UNIX(r) System V.
+# In addition, portions of such source code were derived from Berkeley
+# 4.3 BSD under license from the Regents of the University of
+# California.
+#
+#
+#
+#	Copyright Notice 
+#
+# Notice of copyright on this source code product does not indicate 
+#  publication.
+#
+#	(c) 1986,1987,1988,1989,1990,1991  Sun Microsystems, Inc
+#	(c) 1983,1984,1985,1986,1987,1988,1989  AT&T.
+#          All rights reserved.
+#
+
+#
+# yp_init_binding
+#
+# Initialize the list of servers for a YP domain.  This method takes
+# one argument: the name of the YP domain.  The method also expects
+# the list of servers for the YP domain as unformatted input.  The
+# list of servers should be separated by newlines.
+#
+
+#ident	"@(#)yp_init_binding	1.4	92/03/13 SMI"
+
+yproot_dir=/var/yp
+yproot_exe=/usr/sbin/yp
+hf=/tmp/ypservers.$$
+
+def_dom=""
+
+PATH=/bin:/usr/bin:/usr/etc:/usr/sbin:$yproot_exe:$PATH
+export PATH 
+
+def_dom=$1
+bcast=$2
+real_def_dom=$def_dom
+domain_dir="$yproot_dir""/""$def_dom" 
+binding_dir="$yproot_dir""/binding/""$def_dom"
+binding_file="$yproot_dir""/binding/""$def_dom""/ypservers"
+
+if [ ! -d $yproot_dir -o -f $yproot_dir ]
+then
+    echo "The directory $yproot_dir doesn't exist.  Restore it from the distribution." >&2
+	exit 1
+fi
+
+if [ ! -d "$yproot_dir"/binding ]
+then
+	err=`mkdir "$yproot_dir"/binding 2>&1`
+	if [ $? != 0 ]
+	then
+		echo "Unable to create binding directory "$yproot_dir"/binding: "$err >&2
+		exit 1
+	fi
+	chmod 755 $yproot_dir"/binding"
+fi
+
+if [ ! -d  $binding_dir ]
+then
+	err=`mkdir  "$binding_dir" 2>&1`
+	if [ $? != 0 ]
+	then
+		echo "Unable to create binding directory "$binding_dir": "$err >&2
+		exit 1
+	fi
+	chmod 755 $binding_dir
+fi
+
+#
+# If no servers specified, then don't set up ypservers file
+# (i.e. enable broadcast).
+#
+
+if [ X$bcast != X ]
+then
+	exit 0
+fi
+
+#
+# Create the binding file.
+#
+
+cat > $hf
+if [ $? != 0 ]
+then
+	echo "Unable to create temporary binding file "$hf"." >&2
+	exit 1
+fi
+err=`mv $hf $binding_file 2>&1`
+if [ $? != 0 ]
+then
+	echo "Unable to install new binding file "$binding_file": "$err >&2
+	rm $hf
+	exit 1
+fi
+chmod 644 $binding_file
+
+exit 0
+

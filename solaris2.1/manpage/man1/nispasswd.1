@@ -1,0 +1,320 @@
+.\" @(#)nispasswd.1 1.12 92/09/25 SMI; from SVr4 
+.\" Copyright 1989 AT&T
+.TH nispasswd 1 "25 Sep 1992"
+.SH NAME
+nispasswd \- change NIS+ password information
+.SH SYNOPSIS
+.B nispasswd
+[
+.BI \-ghs
+] [
+.BI \-D " domainname"
+] [
+.I username
+]
+.LP
+.B nispasswd
+[
+.BI \-a
+] [
+.BI \-D " domainname"
+] [
+.B \-d
+[
+.I username
+] ]
+.LP
+.B nispasswd
+[
+.BI \-l
+] [
+.BI \-f
+] [
+.BI \-n " min"
+] [
+.BI \-x " max"
+] [
+.BI \-w " warn"
+]
+.if n .ti +5n
+[
+.BI \-D " domainname"
+] [
+.I username
+]
+.SH AVAILABILITY
+.LP
+SUNWnisu
+.SH DESCRIPTION 
+.IX "NIS+" "change password information" "" "change password information \(em \fLnispasswd\fP"
+.LP
+.B nispasswd
+changes a password, 
+gecos (finger) field (\f3\-g\f1 option), 
+home directory (\f3\-h\f1 option), 
+or login shell (\f3\-f\f1 option) associated with the
+.I username
+(invoker by default) in the NIS+ passwd table.  
+.LP
+Additionally, the command can be used to view or modify aging information 
+associated with the user specified 
+if the invoker has the right NIS+ privileges. 
+.LP
+.B nispasswd
+uses secure RPC to communicate with the NIS+ server, 
+and therefore, never sends unencrypted passwords over 
+the communication medium. 
+.LP
+.B nispasswd
+does not read or modify the local password information stored in the
+.B /etc/passwd
+and 
+.B /etc/shadow
+files.
+.LP
+When used to change a password, 
+.B nispasswd
+prompts non-privileged users for their old password. 
+It then prompts for the new password twice to forestall typing mistakes. 
+When the old password is entered, 
+.B nispasswd
+checks to see if it has \*(lqaged\*(rq sufficiently.
+If \*(lqaging\*(rq is insufficient, 
+.B nispasswd
+terminates; see 
+.BR getspnam (3C).
+.LP
+The old password is used to verify the invoker's credentials 
+and also to ensure that the new password differs from 
+the old by at least three characters.
+Assuming aging is sufficient, a check is made to ensure that 
+the new password meets construction requirements described below. 
+When the new password is entered a second time, 
+the two copies of the new password are compared. 
+If the two copies are not identical the cycle of prompting for 
+the new password is repeated twice.
+.LP 
+Passwords must be constructed to meet the following requirements:
+.RS
+.LP
+Each password must have at least six characters. 
+Only the first eight characters are significant.  
+.LP 
+Each password must  contain  at  least  two  alphabetic 
+characters  and at least one numeric or special character.
+In this case, "alphabetic" refers to all upper or lower case letters.
+.LP 
+Each password must differ from the  user's  login  
+.I username
+and  any  reverse or circular shift of that login 
+.IR username .
+For comparison purposes, an upper case letter  and  its 
+corresponding lower case letter are equivalent.
+.LP 
+New passwords must differ from  the  old  by  at  least 
+three  characters.
+For  comparison purposes, an upper 
+case letter and its corresponding lower case letter are equivalent. 
+.RE
+.br
+.ne 6
+.LP 
+Network administrators, who own the NIS+ password table, 
+may change any password attributes 
+if they establish the necessary network-wide credentials 
+before invoking 
+.BR nispasswd ;
+see 
+.BR keylogin (1). 
+Hence, 
+.B nispasswd
+does not prompt these privileged-users 
+for the old password and they are not forced to comply with 
+password aging and password construction requirements.
+.LP 
+Any user may also use the 
+.BR \-n , 
+.BR \-x ,
+and 
+.B \-w
+options to set or modify the min, max and warn attributes 
+in her or his password information.
+.LP 
+Any user may use the 
+.B \-d
+option to display password attributes 
+for his or her own login name.
+The format of the display will be:
+.LP
+.RS
+\f2username\f1 \f2status\f1 \f2mm/dd/yy\f1 \f2min\f1 \f2max\f1 \f2warn\f1
+.RE
+.LP
+or, if password aging information is not present,
+.LP
+.RS
+\f2username\f1 \f2status\f1
+.RE
+.LP
+where
+.LP
+.TP 12
+\f2username\f1
+The login ID of the user.
+.TP
+\f2status\f1
+The password status
+of \f2username\f1: "PS" stands for passworded or locked, "LK" stands for
+locked,
+and "NP" stands for no password.
+.TP
+\f2mm/dd/yy\f1
+The date password
+was last changed for \f2username\f1.
+(Note that all password aging dates are determined using Greenwich Mean Time
+and, therefore, may differ by as much as a day in other time zones.)
+.TP
+\f2min\f1
+The minimum number
+of days required between password changes for \f2username\f1.
+.TP
+\f2max\f1
+The maximum number of days the password is valid for \f2username\f1.
+.TP
+\f2warn\f1
+The number of days relative to \f2max\f1 before the password expires
+that
+the \f2username\f1 will be warned.
+.SH OPTIONS
+.TP
+.B \-g
+Change the gecos (finger) information.
+.TP
+.B \-h
+Change the home directory.
+.TP
+.B \-s
+Change the login shell.
+.TP
+.B \-a
+Show the password attributes for all entries.
+This will show only the entries in the NIS+ passwd table that the invoker is
+authorized to "read".
+.TP
+.BI \-d " \f1[\f2username\f1]
+Display password attributes for the caller or the user
+specified if the invoker has the right privileges.
+.TP
+.B \-l
+Locks the password entry for \f2username\f1.
+Subsequently, 
+.BR login (1)
+would disallow logins with this NIS+ password entry.
+.TP
+.B \-f
+Force the user to change password at the next login 
+by expiring the password for \f2username\f1.
+.br
+.ne 5
+.TP
+.BI \-n " min"
+Set minimum field for \f2username\f1. 
+The \f2min\f1 field contains the minimum number of days 
+between password changes for \f2username\f1. 
+If \f2min\f1 is greater than \f2max\f1, the user may not change the password. 
+Always use this option with the \f3\-x\f1 option, unless \f2max\f1 is set 
+to -1 (aging turned off). 
+In that case, \f2min\f1 need not be set.
+.TP
+.BI \-x " max" 
+Set maximum field for \f2username\f1. 
+The \f2max\f1 field contains the number of days that 
+the password is valid for \f2username\f1. 
+The aging for \f2username\f1 will be turned off immediately 
+if \f2max\f1 is set to -1. 
+If it is set to 0, then the user is forced to change the password 
+at the next login session and aging is turned off.
+.TP
+.BI \-w " warn"
+Set \f2warn\f1 field for \f2username\f1. 
+The \f2warn\f1 field contains the number of days before 
+the password expires that the user will be warned 
+whenever he or she attempts to login.
+.TP
+.BI \-D " domainname"
+Consult the passwd.org_dir table in \f2domainname\f1. 
+If this option is not specified, the default domainname returned by 
+.B nis_local_directory(\|)
+will be used. 
+This domainname is the same as that returned by 
+.BR domainname (1M).
+.SH "SEE ALSO"
+.BR ftp (1),
+.BR keylogin (1), 
+.BR login (1), 
+.BR nis (1),
+.BR nistbladm (1),
+.BR passwd (1), 
+.BR rlogin (1),
+.BR domainname (1M),
+.BR getspnam (3C), 
+.BR getpwnam (3C), 
+.BR nsswitch.conf (4),
+.BR passwd (4), 
+.BR shadow (4) 
+.SH DIAGNOSTICS
+.LP
+The
+.B nispasswd
+command exits with one of the following values:
+.TP
+0
+SUCCESS.
+.TP
+1
+Permission denied.
+.TP
+2
+Invalid combination of options.
+.TP
+3
+Unexpected failure.  NIS+ passwd table unchanged.
+.TP
+4
+NIS+ passwd table missing.
+.TP
+5
+NIS+ is busy.  Try again later.
+.TP
+6
+Invalid argument to option.
+.TP
+7
+Aging is disabled.
+.SH NOTES
+.LP
+The login program, file access display programs 
+(for example,
+.RB ' "ls \-l" ') 
+and network programs that require user passwords 
+(for example,
+.BR rlogin (1),
+.BR ftp (1),
+etc.) 
+use the standard 
+.BR getpwnam (3C)
+and 
+.BR getspnam (3C) 
+interfaces to get password information. 
+These programs will get the NIS+ password information, 
+that is modified by 
+.BR nispasswd ,
+only if the 
+.B passwd:
+entry in the 
+.B /etc/nsswitch.conf
+file refers to 
+.BR nisplus . 
+See 
+.BR nsswitch.conf (4) 
+for more details.

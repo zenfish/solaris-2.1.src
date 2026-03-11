@@ -1,0 +1,626 @@
+.\" @(#)xgl_transform_write_specific.3 1.9 92/10/22 SMI;
+.so man3/xgl.macs
+.TH xgl_transform_write_specific 3 "7 December 1992" "XGL Release 3.0" "XGL Graphics Library"
+.SH NAME
+xgl_transform_write_specific \-
+writes an array into a Transform's matrix along with a description of its
+membership to matrix groups
+.SH SYNOPSIS
+.nr F1 \w'Xgl_trans_member     'u
+.nr F2 \w'membership );     'u
+.nr F3 \w'typedef     'u
+.nr F4 \w'Xgl_sgn32     'u
+.nr F5 \w'Xgl_matrix_d2d [3][2];     'u
+.nr F6 \w'/* 3D 64-bit floating-point matrix */     'u
+.ta .25i +\n(F1u +\n(F2u
+.B "#include\ <xgl/xgl.h>"
+.LP
+.nf
+.IP \fBvoid\fP 5
+.B xgl_transform_write_specific (
+.B	Xgl_trans	dest_trans,
+.B	void*	matrix,
+.B	Xgl_trans_member	membership );
+.fi
+.SH DESCRIPTION
+.\" indexing
+.IX xgl_transform_write_specific
+.IX Operator xgl_transform_write_specific
+.\" also index on other Primary index terms
+.IX Transform xgl_transform_write_specific
+.LP
+.SS Purpose
+This operator writes an array supplied by the application into a Transform's
+matrix.  An application can specify the matrix groups to which the
+matrix is a member.  This membership information can significantly improve
+the performance of most operations involving Transforms.
+.SS Parameters
+.IP \fIdest_trans\fP
+The Transform whose matrix is written.  It must have been created previously
+with
+.BR xgl_\%object_\%create (3) .
+.IP \fImatrix\fP
+One of the following types of array:
+.LP
+.ta .5i +\n(F3u +\n(F4u +\n(F5u +\n(F6u
+.nf
+	typedef	Xgl_sgn32	Xgl_matrix_i2d [3][2];	/* \s-12D\s0 integer matrix */
+	typedef	float	Xgl_matrix_f2d [3][2];	/* \s-12D\s0 32-bit floating-point matrix */
+	typedef	double	Xgl_matrix_d2d [3][2];	/* \s-12D\s0 64-bit floating-point matrix */
+	typedef	float	Xgl_matrix_f3d [4][4];	/* \s-13D\s0 32-bit floating-point matrix */
+	typedef	double	Xgl_matrix_d3d [4][4];	/* \s-13D\s0 64-bit floating-point matrix */
+.fi
+.sp .4
+.IP
+The Transform's data type, as given by
+.BR \s-2XGL_\%TRANS_\%DATA_\%TYPE (3)\s0 ,
+and its dimension, as given by
+.BR \s-2XGL_\%TRANS_\%DIMENSION (3)\s0 ,
+determine which array must be passed by the application.
+Only one type of array is valid at any given time.
+No data conversion takes place, so the Transform's data type and dimension
+must match those of the array.
+.IP \fImembership\fP
+The membership of \fImatrix\fP to matrix groups.
+If \fImatrix\fP has the form described with one of the values
+below, then an application can specify that value for the
+membership parameter for increased performance in most
+operations involving Transforms.  This parameter can
+be \s-2NULL\s0, effectively the same as
+.BR xgl_\%transform_\%write (3) ,
+but performance in most cases will be lower than specifying
+the applicable value.  However, if an application specifies
+a value that does not apply to the matrix written into the
+Transform, then unexpected results can occur such as
+geometry in the wrong location or incorrect lighting.
+.IP
+Let \fBM\fP be a 4\(mu4 matrix for \s-13D\s0 transformations.
+\fBM\fP has the following form:
+.\"@
+.\" start equation_nroff_version
+.if t .ig xx
+.sp
+                     [ * * * * ]
+                M =  [ * * * * ]
+                     [ * * * * ]
+                     [ * * * * ]
+.sp
+.xx
+.\"@
+.\" start equation_troff_version
+.if n .ig yy
+.IP
+.RS 15
+.EQ
+bold M ~=~ left [
+  pile { * above * above * above * }
+  ~~ pile { * above * above * above * }
+     ~~ pile { * above * above * above * }
+        ~~ pile { * above * above * above * }
+right ]
+.EN
+.RE
+.sp .5
+.yy
+.IP
+The analogous \s-12D\s0 matrix can be obtained by striking out the
+third row and third column (corresponding to z).  The array
+written into a \s-12D\s0 Transform is 3\(mu2 because the last
+column is always [ 0 0 1 ]\u\s-4T\s0\d so it is implicit.
+.IP
+\s-1XGL\s0 treats points as row vectors and normal vectors as column vectors.
+.\"@
+.\" start equation_nroff_version
+.if t .ig xx
+.sp
+p = [ x y z w ]
+.br
+n = [ n_x n_y n_z ]^T
+.sp
+where ^ means superscript and _ means subscript
+.br
+so ^T means transpose and ^-1 means inverse.
+.sp
+.xx
+.\"@
+.\" start equation_troff_version
+.if n .ig yy
+.IP
+.RS 15
+.EQ
+bold p ~=~ left [ x~y~z~w
+right ]
+.EN
+.sp
+.EQ
+bold n ~=~ left [ n sub x~n sub y~n sub z
+right ] sup T
+.EN
+.RE
+.sp .5
+.yy
+.IP
+An affine transformation is a geometric mapping that preserves the
+straightness of lines and the parallelism of parallel lines but
+possibly alters the distance between points and/or the angle between
+lines.  Perspective transformations are not affine.
+.IP
+Since affine transformations frequently occur in graphics, we can
+benefit from identifying specific categories.  In modern algebra,
+these are called groups.
+.IP
+If \fBM\fP is affine, it has the following form:
+.\"@
+.\" start equation_nroff_version
+.if t .ig xx
+.sp
+      M = [ A 0 ]
+          [ C 1 ]
+.sp
+      where   A is the upper-left 3x3 submatrix of M,
+              C is the lower-left 1x3 submatrix of M,
+              0 is a 3x1 column vectors of zeros,
+              1 is the lower-right 1x1 submatrix of M.
+.sp
+.xx
+.\"@
+.\" start equation_troff_version
+.if n .ig yy
+.IP
+.RS 15
+.EQ
+bold M ~=~ left [
+  pile { bold A above bold C }
+  ~~ pile { bold 0 above 1 }
+right ]
+.EN
+.sp
+.nf
+where	\fBA\fP is the upper-left 3\(mu3 submatrix of \fBM\fP,
+	\fBC\fP is the lower-left 1\(mu3 submatrix of \fBM\fP,
+	\fB0\fP is a 3\(mu1 column vectors of zeros,
+	1 is the lower-right 1\(mu1 submatrix of \fBM\fP.
+.RE
+.fi
+.yy
+.IP
+This notation is called block matrix because the \fIelements\fP are matrices.
+.IP
+The values for membership are as follows:
+.RS 7.35
+.TP
+\s-2XGL_TRANS_MEMBER_IDENTITY\s-0
+Matrices of this type have the following form:
+.\"@
+.\" start equation_nroff_version
+.if t .ig xx
+.sp
+                     [ 1 0 0 ]
+                M =  [ 0 1 0 ]          for 2D
+                     [ 0 0 1 ]
+ 
+                     [ 1 0 0 0 ]
+                M =  [ 0 1 0 0 ]        for 3D
+                     [ 0 0 1 0 ]
+                     [ 0 0 0 1 ]
+.sp
+.xx
+.\"@
+.\" start equation_troff_version
+.if n .ig yy
+.IP
+For \s-12D\s0			For \s-13D\s0
+.RS 10
+.EQ
+bold M ~=~ left [
+  lpile { 1 above 0 above 0 }
+  ~~ lpile { 0 above 1 above 0 }
+     ~~ lpile { 0 above 0 above 1 }
+right ]~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+.EN
+.EQ
+bold M ~=~ left [
+  lpile { 1 above 0 above 0 above 0 }
+  ~~ lpile { 0 above 1 above 0 above 0 }
+     ~~ lpile { 0 above 0 above 1 above 0 }
+        ~~ lpile { 0 above 0 above 0 above 1 }
+right ]
+.EN
+.RE
+.bp
+.yy
+.TP
+\s-2XGL_TRANS_MEMBER_TRANSLATION\s0
+Matrices of this type have the following form:
+.\"@
+.\" start equation_nroff_version
+.if t .ig xx
+.sp
+
+                     [ 1   0   0 ]
+                M =  [ 0   1   0 ]      for 2D
+                     [ t_x t_y 1 ]
+ 
+                     [ 1   0   0   0 ]
+                M =  [ 0   1   0   0 ]  for 3D
+                     [ 0   0   1   0 ]
+                     [ t_x t_y t_z 1 ]
+.sp
+.xx
+.\"@
+.\" start equation_troff_version
+.if n .ig yy
+.IP
+For \s-12D\s0			For \s-13D\s0
+.RS 10
+.EQ
+bold M ~=~ left [
+  lpile { 1 above 0 above t sub x }
+  ~~ lpile { 0 above 1 above t sub y }
+     ~~ lpile { 0 above 0 above 1 }
+right ]~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+.EN
+.EQ
+bold M ~=~ left [
+  lpile { 1 above 0 above 0 above t sub x }
+  ~~ lpile { 0 above 1 above 0 above t sub y }
+     ~~ lpile { 0 above 0 above 1 above t sub z }
+        ~~ lpile { 0 above 0 above 0 above 1 }
+right ]
+.EN
+.RE
+.yy
+.TP
+\s-2XGL_TRANS_MEMBER_SCALE\s0
+Matrices of this type have the following form:
+.\"@
+.\" start equation_nroff_version
+.if t .ig xx
+.sp
+                     [ s_x 0   0 ]
+                M =  [ 0   s_y 0 ]      for 2D
+                     [ 0   0   1 ]
+ 
+                     [ s_x 0   0   0 ]
+                M =  [ 0   s_y 0   0 ]  for 3D
+                     [ 0   0   s_z 0 ]
+                     [ 0   0   0   1 ]
+.sp
+.xx
+.\"@
+.\" start equation_troff_version
+.if n .ig yy
+.IP
+For \s-12D\s0			For \s-13D\s0
+.RS 10
+.EQ
+bold M ~=~ left [
+  lpile { s sub x above 0 above 0 }
+  ~~ lpile { 0 above s sub y above 0 }
+     ~~ lpile { 0 above 0 above 1 }
+right ]~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+.EN
+.EQ
+bold M ~=~ left [
+  lpile { s sub x above 0 above 0 above 0 }
+  ~~ lpile { 0 above s sub y above 0 above 0 }
+     ~~ lpile { 0 above 0 above s sub z above 0 }
+        ~~ lpile { 0 above 0 above 0 above 1 }
+right ]
+.EN
+.RE
+.sp .4
+.yy
+.IP
+If any scale factor is zero, the matrix is singular.
+.TP
+\s-2XGL_TRANS_MEMBER_ROTATION\s0
+Matrices of this type have the following form:
+.\"@
+.\" start equation_nroff_version
+.if t .ig xx
+.sp
+                M = [ A 0 ]
+                    [ 0 1 ]
+.sp
+                where A is orthogonal meaning
+                that  A^-1 = A^T.
+                For 2D, A is 2x2; for 3D, A is
+                3x3.
+.sp
+.xx
+.\"@
+.\" start equation_troff_version
+.if n .ig yy
+.IP
+.RS 10
+.EQ
+bold M ~=~ left [
+  pile { bold A above bold 0 }
+  ~~ pile { bold 0 above 1 }
+right ]
+.EN
+.sp
+where \fBA\fP is orthogonal meaning that  \fBA\fP\u\s-4-1\s0\d =
+\fBA\fP\u\s-4T\s0\d.
+For \s-12D\s0, \fBA\fP is 2\(mu2; for \s-13D\s0, \fBA\fP is 3\(mu3.
+.RE
+.yy
+.TP
+\s-2XGL_TRANS_MEMBER_WINDOW\s0
+Matrices of this type have the following form:
+.\"@
+.\" start equation_nroff_version
+.if t .ig xx
+.sp
+                     [ s_x 0   0 ]
+                M =  [ 0   s_y 0 ]      for 2D
+                     [ t_x t_y 1 ]
+ 
+                     [ s_x 0   0   0 ]
+                M =  [ 0   s_y 0   0 ]  for 3D
+                     [ 0   0   s_z 0 ]
+                     [ t_x t_y t_z 1 ]
+.sp
+		A window matrix can scale and
+                translate.
+.sp
+.xx
+.\"@
+.\" start equation_troff_version
+.if n .ig yy
+.IP
+For \s-12D\s0			For \s-13D\s0
+.RS 10
+.EQ
+bold M ~=~ left [
+  lpile { s sub x above 0 above t sub x }
+  ~~ lpile { 0 above s sub y above t sub y }
+     ~~ lpile { 0 above 0 above 1 }
+right ]~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+.EN
+.EQ
+bold M ~=~ left [
+  lpile { s sub x above 0 above 0 above t sub x }
+  ~~ lpile { 0 above s sub y above 0 above t sub y }
+     ~~ lpile { 0 above 0 above s sub z above t sub z }
+        ~~ lpile { 0 above 0 above 0 above 1 }
+right ]
+.EN
+.RE
+.sp .4
+.IP
+A window matrix can scale and translate.
+.bp
+.yy
+.TP
+\s-2XGL_TRANS_MEMBER_SHEAR_SCALE\s0
+Matrices of this type have the following form:
+.\"@
+.\" start equation_nroff_version
+.if t .ig xx
+.sp
+                     [ s_x 0   0   0 ]
+                M =  [ 0   s_y 0   0 ]  for 3D
+                     [ h_x h_y s_z 0 ]
+                     [ 0   0   0   1 ]
+.sp
+		This shear/scale matrix type
+                does not apply to 2D.
+.sp
+.xx
+.\"@
+.\" start equation_troff_version
+.if n .ig yy
+.IP
+For \s-13D\s0
+.RS 10
+.EQ
+bold M ~=~ left [
+  lpile { s sub x above 0 above h sub x above 0 }
+  ~~ lpile { 0 above s sub y above h sub y above 0 }
+     ~~ lpile { 0 above 0 above s sub z above 0 }
+        ~~ lpile { 0 above 0 above 0 above 1 }
+right ]
+.EN
+.RE
+.sp .4
+.IP
+This shear/scale matrix type does not apply to \s-12D\s0.
+.yy
+.TP
+\s-2XGL_TRANS_MEMBER_LENGTH_PRESERV\s0
+Matrices of this type have the following form:
+.\"@
+.\" start equation_nroff_version
+.if t .ig xx
+.sp
+                M = [ A 0 ]
+                    [ C 1 ]
+ 
+                where A is orthogonal meaning
+                that  A^-1 = A^T.
+                For 2D, A is 2x2; for 3D, A is
+                3x3.
+                C is any 1x2 submatrix for 2D
+                or 1x3 submatrix for 3D.
+.sp
+                A length-preserving matrix can
+                translate, rotate, and reflect
+                about an axis; these operations
+                preserve the distance between
+                any two points and the angle
+                between any two intersecting
+                lines.
+.sp
+.xx
+.\"@
+.\" start equation_troff_version
+.if n .ig yy
+.IP
+.RS 10
+.EQ
+bold M ~=~ left [
+  pile { bold A above bold C }
+  ~~ pile { bold 0 above 1 }
+right ]
+.EN
+.sp
+where \fBA\fP is orthogonal meaning that \fBA\fP\u\s-4-1\s0\d =
+\fBA\fP\u\s-4T\s0\d.
+For \s-12D\s0, \fBA\fP is 2\(mu2; for \s-13D\s0, \fBA\fP is 3\(mu3.
+\fBC\fP is any 1\(mu2 submatrix for \s-12D\s0 or 1\(mu3 submatrix for \s-13D\s0.
+.sp .5
+A length-preserving matrix can translate, rotate,
+and reflect about an axis; these operations preserve
+the distance between any two points and the angle
+between any two intersecting lines.
+.RE
+.yy
+.TP
+\s-2XGL_TRANS_MEMBER_ANGLE_PRESERV\s0
+Matrices of this type have the following form:
+.\"@
+.\" start equation_nroff_version
+.if t .ig xx
+.sp
+                M = [ A 0 ]
+                    [ C 1 ]
+ 
+                where A has the form A = sQ and
+                s is a positive scalar and Q is
+                orthogonal or  Q^-1 = Q^T.
+                For 2D, A and Q are 2x2; for
+                3D, A and Q are 3x3.
+                C is any 1x2 submatrix for 2D
+                or 1x3 submatrix for 3D.
+.sp
+                An angle-preserving matrix can
+                translate, rotate, reflect
+                about an axis, and scale by
+                an amount which is uniform in
+                all directions; these
+                operations preserve the angle
+                between any two intersecting
+                lines.
+.sp
+.xx
+.\"@
+.\" start equation_troff_version
+.if n .ig yy
+.IP
+.RS 10
+.EQ
+bold M ~=~ left [
+  pile { bold A above bold C }
+  ~~ pile { bold 0 above 1 }
+right ]
+.EN
+.sp
+where \fBA\fP has the form \fBA\fP = \fIs\fP\fBQ\fP and \fIs\fP is a positive
+scalar and \fBQ\fP is orthogonal or  \fBQ\fP\u\s-4-1\s0\d =
+\fBQ\fP\u\s-4T\s0\d.
+For \s-12D\s0, \fBA\fP and \fBQ\fP are 2\(mu2; for \s-13D\s0,
+\fBA\fP and \fBQ\fP are 3\(mu3.
+\fBC\fP is any 1\(mu2 submatrix for \s-12D\s0 or 1\(mu3 submatrix for \s-13D\s0.
+.sp .5
+An angle-preserving matrix can translate, rotate,
+reflect about an axis, and scale by an amount which
+is uniform in all directions; these operations
+preserve the angle between any two intersecting lines.
+.RE
+.yy
+.TP
+\s-2XGL_TRANS_MEMBER_AFFINE\s0
+Matrices of this type have the following form:
+.\"@
+.\" start equation_nroff_version
+.if t .ig xx
+.sp
+                M = [ A 0 ]
+                    [ C 1 ]
+ 
+                where A is any nonsingular 2x2
+                matrix for 2D or 3x3 matrix
+                for 3D.
+                C is any 1x2 submatrix for
+                2D or 1x3 submatrix for 3D.
+.sp
+                An affine matrix can translate,
+                rotate, reflect, scale
+                anisotropically, and shear;
+                lines remain straight and
+                parallel lines remain parallel
+                but the angle between
+                intersecting lines can change.
+.sp
+.xx
+.\"@
+.\" start equation_troff_version
+.if n .ig yy
+.IP
+.RS 10
+.EQ
+bold M ~=~ left [
+  pile { bold A above bold C }
+  ~~ pile { bold 0 above 1 }
+right ]
+.EN
+.sp
+where \fBA\fP is any nonsingular 2\(mu2 matrix for \s-12D\s0 or
+3\(mu3 matrix for \s-13D\s0.  \fBC\fP is any 1\(mu2 submatrix for
+\s-12D\s0 or 1\(mu3 submatrix for \s-13D\s0.
+.sp .5
+An affine matrix can translate, rotate, reflect, scale
+anisotropically, and shear; lines remain straight and
+parallel lines remain parallel but the angle between
+intersecting lines can change.
+.RE
+.yy
+.TP
+\s-2XGL_TRANS_MEMBER_LIM_PERSPECTIVE\s0
+Matrices of this type have the following form:
+.\"@
+.\" start equation_nroff_version
+.if t .ig xx
+.sp
+                     [ * 0 0 0 ]
+                M =  [ 0 * 0 0 ]        for 3D
+                     [ * * * * ]
+                     [ * * * * ]
+.sp
+                This limited perspective matrix
+                type does not apply to 2D.
+.sp
+.xx
+.\"@
+.\" start equation_troff_version
+.if n .ig yy
+.IP
+For \s-13D\s0
+.RS 10
+.EQ
+bold M ~=~ left [
+  lpile { * above 0 above * above * }
+  ~~ lpile { 0 above * above * above * }
+     ~~ lpile { 0 above 0 above * above * }
+        ~~ lpile { 0 above 0 above * above * }
+right ]
+.EN
+.RE
+.sp .4
+.IP
+This limited perspective matrix type does not apply to \s-12D\s0.
+.yy
+.SH "RETURN VALUE"
+Nothing is returned.
+.SH "SEE ALSO"
+.nf
+.BR xgl_\%object_\%create (3)
+.BR xgl_\%transform_\%write (3)
+.fi
+.LP
+.nf
+.BR \s-2XGL_\%TRANS_\%DATA_\%TYPE (3)\s0
+.BR \s-2XGL_\%TRANS_\%DIMENSION (3)\s0
+.fi

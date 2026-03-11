@@ -1,0 +1,122 @@
+.\" @(#)installboot.1m 1.2 92/10/20 SMI;
+.TH installboot 1M "20 Oct 1992"
+.SH NAME
+installboot \- install bootblocks in a disk partition
+.SH SYNOPSIS
+.B /usr/sbin/installboot
+[
+.I bootblk
+]
+[
+.I raw-disk-device
+]
+.SH DESCRIPTION
+.IX  "boot command"  ""  "\fLboot\fP \(em system startup procedures"
+.IX  "bootstrap procedures"  ""  "bootstrap procedures \(em \fLboot\fP"
+.IX  "autoboot procedures"  ""  "autoboot procedures \(em \fLboot\fP"
+.IX  "startup procedures"  ""  "startup procedures \(em \fLboot\fP"
+.IX  "installboot procedures" "" "installboot procedures \(em \fLboot\fP"
+.LP
+The
+.BR boot (1M)
+program is loaded
+from disk by bootblock code which resides in the
+bootblock area of a disk partition.
+In order for the bootblock code to read the
+boot program,
+.\"(usually
+.\".BR /boot )
+it is necessary for it to
+know the block numbers occupied by the boot program.
+.LP
+.B installboot
+plugs the block numbers of the
+boot program into a table in the bootblock code,
+and writes the modified bootblock code
+onto the disk.
+Note:
+.B installboot
+must be run every time the boot program is reinstalled, since in
+general, the block list of the boot program will change each time it
+is written.
+.LP
+.I bootblk
+is the name of the bootblock code into which the block numbers
+of the boot program are to be inserted.
+.I raw-disk-device
+is the name of the disk device onto which the
+bootblock code is to be installed.
+.\"Sun distributes a number of prototype boot blocks for different
+.\"Sun-supported devices in
+.\".BR /usr/kvm/mdec .
+.\"The prototype bootblock file must have an
+.\".BR a.out (5)
+.\"header, but it will be written out to the
+.\"device with the header removed.
+.\"See 
+.\".RB ` "\s-1SPARC\s0station 1 Systems Only" '
+.\"below for exceptions.
+.LP
+You can see how
+.B installboot
+works by making the destination
+a regular file instead of a device, and examining the result with
+.BR od (1).
+.\".SS SPARCstation 1 Systems Only
+.\".LP
+.\"The \s-1SPARC\s0station 1 system (or any machine of 
+.\"kernel architecture
+.\".BR sun4c )
+.\"uses bootblocks which are regular
+.\".BR a.out (5)
+.\"executables.
+.\"This means the header is left intact when the
+.\"bootblock is transferred to the disk.
+.\"This is primarily used to
+.\"distinguish bootable floppy disks: since the header contains
+.\"a machine type code,
+.\"a machine of one architecture can avoid attempting
+.\"to boot a floppy which contains bootblocks for a different
+.\"architecture.
+.\".LP
+.\".B installboot
+.\"distributed with the
+.\".B sun4c 
+.\"executables leaves the header on the bootblock automatically;
+.\"this behavior may be duplicated by other versions of 
+.\".B installboot
+.\"by using the 
+.\".B \-h
+.\"flag described below.
+.SH EXAMPLES
+.LP
+The ufs bootblock is in
+.BR /usr/lib/fs/ufs/bootblk ,
+to install the bootblock on slice
+.B 0
+of target
+.B 0
+on controller
+.BR 1 ,
+use:
+.RS
+.ft 3
+.nf
+example# /usr/sbin/installboot /usr/lib/fs/ufs/bootblk /dev/rdsk/c1t0d0s0
+.ft 1
+.fi
+.RE
+.SH SEE ALSO
+.BR od (1),
+.BR boot (1M),
+.BR bootparamd (1M),
+.BR init (1M),
+.BR kadb (1M),
+.BR kernel (1M),
+.BR monitor (1M),
+.BR rc0 (1M),
+.BR reboot (1M)
+.LP
+.TX ADMIN
+.br
+.TX INSTALL

@@ -1,0 +1,1122 @@
+debugger.txt 91/03/19
+
+The NeWS Simple Debugger
+========================
+
+
+1.0 Introduction
+
+    The NeWS Simple Debugger provides a debugging facility that allows
+    you to set breakpoints, single step through code, examine processes,
+    edit processes, and print messages to special output windows.  The
+    facility is written for the most part in PostScript and as such can
+    be expanded and changed by the programmer.  This is a simple
+    interface that may be run over a serial line or network connection.
+    It does not use events or the toolkit, and thus may be used to debug
+    low-level applications and toolkit code.
+
+
+2.0 Concepts and Terms
+
+    A procedure is an executable array or executable packedarray.  A
+    method is a procedure stored in a class or instance with a name-valued
+    key that implements a message.  We will treat all these the same, and
+    call them procedures or methods as it fits the context.
+
+    A program is a collection of procedures and other data in the server
+    executed by one or more processes.
+
+    The term debugger is used to refer to a collection of programs which
+    constitute the debugging facility, the actually running programs and
+    their state, an instance of the debugger running on a connection, or
+    a person using those programs and connections.  No particular
+    distinction is made and, unless noted, all uses are considered
+    identical.
+
+    A proc is a process specifier, and may be one of process, number,
+    name, or null.  process is a process object, such as that returned
+    by fork or currentprocess.  number is an integer assigned to a
+    process by the debugger and normally displayed whenever process
+    information is displayed.  name is a name given to a process by
+    dbgregister, and refers to the last such process to execute
+    dbgregister with the given name.  A name can also refer to a
+    snapshot taken of a process. null refers to the last process to
+    send a message to the debuggers using dbgprintf, dbgregister, or
+    dbgbreakpoint.
+
+    The term dictionary is used to refer to any object that behaves
+    like a dictionary, i.e., that you may define keys into it. A class
+    is a dictionary that is also a class, rigorously defined as a 
+    dictionary that has a key /ParentDictArray which has a value that
+    is an array (possibly empty) of classes and a key /ClassName that
+    has a value that is the name of the class. An instance is a
+    dictionary that is also an instance of a class, rigorously defined
+    as a dictionary having a key /ParentDictArray which has a value
+    that is a class. We mostly treat these as identical, except sometimes
+    when we say dictionary we mean anything that isn't a class or instance.
+    This use will be apparent from context.
+
+    A breakpoint is a place where the programmer asked a program to
+    stop.  You may do this two ways:  compile-in a breakpoint by
+    textually inserting dbgbreakpoint into code in the server, or by
+    asking the debugger to place a breakpoint at a certain place in a
+    procedure, either explicitly (with dbgbreak) or implicitly (with
+    dbgnext or dbgstep).  In either case, dbgbreakpoint is executed at
+    the breakpoint location, which causes a message to be printed and
+    the process to be suspended.
+
+    A connection is a bidirectional stream of characters which
+    constitutes a link between server based programs and the outside
+    world.  There might be a person on the other end (e.g., psh) or a
+    client program (e.g., framemaker).
+
+    The term client is sometimes used to talk about processes which
+    aren't the debugger, that is, processes in the server which are
+    there to do some useful work.  Other times, client refers to
+    non-server processes, such as those on the other end of connections.
+
+    The term command is used below to represent procedures defined to be
+    the user interface for the simple debugger.
+
+
+3.0 Controlling Debuggers
+
+    Most debugger commands require that the debugger state be initialized,
+    and so will not operate without the debugger having been started. The
+    debugger may be started on each of several connections, giving one a
+    choice of debugging "consoles". Except for commands which request a
+    specific display of information, all debuggers are considered equal,
+    and all messages and notifications go to all debuggers.
+
+dbgstart                - => -
+
+    Establishes the connection as a debugger.
+
+    Registers the current connection to get debugger notifications, and
+    enables special debugging commands and capabilities. If this is the
+    first debugger, initializes the debugging error handlers.
+
+    Has no effect if this connection is already a debugger.
+
+    ========== example ==========
+    % psh
+    executive
+    Welcome to X11/NeWS Version3 (Development)
+    /debug 1 0 findpackage beginpackage
+    dbgstart
+    debugger installed
+    =============================
+
+    See also: dbgstop, dbgreset
+
+dbgstop                 - => -
+
+    Terminates the connection as a debugger.
+
+    Removes this connection from the list of connections which will
+    receive debugger notifications, and disables the special debugging
+    commands and capabilities.  If this was the last debugger, dbgreset
+    is also called.
+
+    Termination of this process is effectively a dbgstop.
+
+    ========== example ==========
+    dbgstop
+    debugger removed
+    =============================
+
+    See also: dbgstart, dbgreset
+
+dbgreset                - => -
+
+    Resets the debugger state system wide.
+
+    This removes all references to processes, breakpoints, and traces,
+    and resets the error handlers to their default state.  Any process
+    currently suspended by a debugger will be allowed to continue on its
+    way.
+
+    Process numbering is not forgotten and registered processes keep their
+    registration.
+
+    This may be called at any time if the debugger gets into a strange
+    state.  dbgreset may be called from any connection, not just a
+    debugger.
+
+    See also: dbgstop
+
+dbgopenlog	string => -
+
+    Send a copy of all debugging messages and notifications to the named file.
+    Only one log file may be active at a time.
+
+    ========== example ==========
+    (/tmp/o) dbgopenlog
+    =============================
+
+dbgcloselog    - => -
+
+    Close the current log file.
+
+dbglogfile	- => file
+
+    Return the current log file (as a file object, not a name).
+
+    ========== example ==========
+    dbglogfile
+    file('/tmp/o',W)
+    =============================
+
+dbgversion     - => -
+
+    Prints the debugger version number.
+
+dbghelp     - => -
+
+    Prints a vague help message, tells you how to use dbgtopic, and gives
+    you a list of topics.
+
+dbgtopic     /topic => -
+
+    Prints help information about a specific topic.
+
+
+4.0 Client Utilities
+
+    There are several procedures that any process may call to control
+    its relationship with the debugger.  These commands are normally
+    only called from a client.
+
+dbgregister          name => -
+
+    Register the current process with the debugger, using the specified
+    name as a handle for the process.  Registering the same process
+    twice will override the earlier registration.  If a second process
+    registers using a existing name, the earlier process will lose its
+    registration.  In either case, a warning will be printed to all
+    debuggers (except if re-registering a process with the same name).
+
+    The name is used to distinguish this process from other processes
+    and it may be used as a handle to access the process later.
+    Registration is not required.  Processes that aren't registered may
+    be accessed via a process object or a number assigned by the
+    debugger.
+
+    dbgregister also numbers the process if it isn't already numbered.
+
+    If the debugger is running, dbgregister prints a message to all
+    debuggers notifying them of the registration.  The process continues
+    to execute.
+
+    ========== example ==========
+    With the debugger installed, typing:
+
+    % psh
+    /foo dbgregister
+
+    will result in something like
+
+    Process registered:
+    1    /foo      process(0x450088, 'booga NeWS client', runnable)
+
+    showing up on all debuggers.
+    =============================
+
+    See also: dbgps, dbgbreakpoint
+
+dbgbreakpoint        name => -
+
+    Numbers the current process if it isn't already, prints a message to
+    all debuggers about the breakpoint, and suspend the process.  The
+    name is used to identify the breakpoint in messages; it has no other
+    function.
+
+    NOTE:  dbgbreakpoint may be used to "compile-in" a breakpoint into a
+    procedure.  Normally this is a utility routine used by the debugger.
+
+    This has no effect if there are no debuggers installed.
+
+    ========== example ==========
+    Typing:
+
+    /bar dbgbreakpoint
+
+    will result in something like
+
+    New breakpoint:
+      1 runnable     0 booga NeWS client          bar 
+
+    showing up on all debuggers.
+    =============================
+
+dbgprintf    string [array] => -
+
+    Numbers the current process if it isn't already, prints the message to
+    all debuggers.
+
+    If there are no debuggers installed, this prints the message on the
+    console instead.
+
+    ========== example ==========
+    Typing:
+
+    (hi there!\n) dbgprintf
+
+    will result in something like
+
+    Message from:
+      9 runnable     0 booga NeWS client           
+    hi there!
+
+    showing up on all debuggers.
+    =============================
+
+dbgsnap            - => -
+
+    Takes a snapshot of the current process.
+
+    To access the resulting snapshot, add a "/" to number of the snapshot.
+
+    Note that dbgsnap in the context of an entered process takes
+    a snapshot of a temporary process, not the target process. Also, dbgsnap
+    just makes a one level copy of the process object (I assume using something
+    akin to this: "currentprocess dup length dict copy"). Any shared objects
+    may and probably will change.
+
+    The easiest way to get a snapshot of a process is to use dbgexec or
+    dbgexecproc to execute dbgsnap in the other process:
+
+        {dbgsnap true} dbgexec
+
+    See also: dbglistsnaps, dbgdeletesnap, dbgexec
+
+    ========== example ==========
+          dbgsnap
+          Snapshot 3 saved
+          /3 dbgwhereproc
+          at: ['.parse_token' file(?,W,R)]
+          at: {execfile 'cvx' *'exec' }
+          at: '.stopped_cont'
+          at: {packedarray{3} *'stopped' 'pop' execfile 'status' 'not' packedarray{1} 'if' ...}
+          at: ['.loop_cont' packedarray{9}]
+          at: {... (Welcome to X11/NeWS Version %\n) '[' openwinversion ']' printf packedarray{9} *'loop' }
+          at: ['.parse_token' file(?,W,R)]
+          at: {'cvx' *'exec' }
+          at: {... array{2} 'ifelse' /clientauthorized? ClassAuthorization 'send' array{2} *'if' }
+          at: {... 'setcanvas' 'dup' array{1} 'stopped' array{3} array{21} *'ifelse' 'currentprocess' ... }
+          at: ... (omitted)
+    =============================
+
+
+5.0 Debugger Status
+
+    These are commands that the programmer can use to determine the
+    state of the breakpoints and traces in the debugger.  Output is
+    sent to the connection making the request.
+
+dbgstatus                       - => -
+
+    Print a list of all active breakpoints and traces.
+
+    Breakpoints and traces are assigned a number when they are created.
+    This number appears in the first column of the output of
+    the dbgstatus command. The rest of each line is a synopsis of
+    the command used to create the breakpoint or trace.
+
+    ========== example ==========
+    dbgstatus
+    1       /new class(ClassCanvas) 0 dbgbreak
+    /paint ClassCanvas dbgbreak
+    breakpoint 2 set
+    dbgstatus
+    1       /new class(ClassCanvas) 0 dbgbreak
+    2       /paint class(ClassCanvas) 0 dbgbreak 
+    =============================
+
+    See also: dbgdelete, dbgreset
+
+dbgdelete                 number => -
+
+    Delete a specific breakpoint or trace by number.
+
+    ========== example ==========
+    dbgstatus
+    1       /new class(ClassCanvas) 0 dbgbreak
+    2       /paint class(ClassCanvas) 0 dbgbreak 
+    1 dbgdelete
+    dbgstatus
+    2       /paint class(ClassCanvas) 0 dbgbreak 
+    =============================
+
+    See also: dbgstatus, dbgreset
+
+dbgps                           - => -
+
+    Prints a list of all NeWS processes in the server, one per line.
+    Each process is assigned a number if it doesn't already have one.
+    Uses the psformat string to format the process list.
+
+    ========== example ==========
+    dbgps
+      1 io_wait    100 NeWS Listener %socketl200   
+      2 io_wait    100 NeWS Listener %socketl/tm   
+      3 event_wait   0 GlobalEventMgr              instance(class(ClassEventMgr))
+      4 event_wait 100 GlobalSystemEventMgr        instance(class(ClassEventMgr))
+      5 io_wait    100 X Listener %socketl6000     
+      6 io_wait    100 X Listener %socketl/tmp/.   
+      7 event_wait   0 Xcanvas(600029) NeWS even   instance(class(ClassEventMgr))
+      8 event_wait   0 Xcanvas(600052) NeWS even   instance(class(ClassEventMgr))
+      9 io_wait      0 NeWSClock                   
+     10 event_wait   0 NeWSClock LEM               instance(class(ClassEventMgr))
+     11 runnable     0 terminal io process         
+     12 io_wait      0 debugger 6                  
+     13 zombie       0 Unnamed process             
+     14 zombie       0 nullprocess                 
+    =============================
+
+    See also: dbglistbreaks, dbgsetpsformat
+
+dbglistbreaks                   - => -
+
+    Lists processes stopped at breakpoints in a manner identical to dbgps.
+
+    ========== example ==========
+    dbglistbreaks
+     10 suspended    0 NeWSClock LEM              class(ClassWindow).open instance(class(ClassEventMgr))
+    =============================
+
+    See also: dbgps, dbgsetpsformat
+
+dbgsetpsformat             string => -
+
+    Sets the psformat string to the supplied value.  Special characters
+    in the string expand to process number, registered name, process
+    name, address, state, stack depth, priority, etc.
+
+    This string is used to format a process description for dbgps,
+    dbglistbreaks, dbgbreakpoint, dbgregister, dbgprintf, etc.
+
+    The psformat string is composed of arbitrary characters, with a
+    percent sign (%) marking a data specifier.  The syntax for this is:
+
+        %[[-][!][?]n]f
+
+    where n is a decimal number field width and f is a single character
+    data selector.  The `-' indicates that the data should be right
+    justified in the field, `!' indicates that the data should be
+    truncated if it doesn't fit in the field width, and `?' indicates
+    that if the data representation is a zero length string then the
+    item should be supressed.
+
+    Data that is narrower than the specified field width will be padded
+    on the left or right as appropriate.  Data that is truncated will be
+    truncated on the right.
+
+    Data selectors:
+
+       B - breakpoint label (if process is stopped at a breakpoint)
+       C - class name if process is an instance of a class.
+       D - depth of dstack
+       E - depth of estack
+       N - process number
+       O - depth of ostack
+       P - full process object (decoded with cvs)
+       R - registered name
+       S - process state
+       V - length of event queue
+       c - current canvas (decoded with cvs)
+       d - top object on dstack
+       e - top object on estack
+       i - sys id of process
+       o - top object on ostack
+       p - process name
+       s - current send target (decoded with cvs)
+       v - first event on event queue (decoded with cvs)
+       z - priority of process
+
+    The default value for psformat is (%3N %!-10S %3z %-!25p %R %B %C\n).
+
+    Note: parentheses are currently not legal characters in a format string.
+
+dbgpsformat                     - => string
+
+    Returns the current value of the psformat string.
+
+dbglistsnaps       - => -
+
+    List all currently saved snapshots.
+
+    See also: dbgsnap, dbgdeletesnap
+
+dbgdeletesnap          num => -
+
+    Delete a saved snapshot.
+
+dbgsetkeepzombies         boolean => -
+
+    Sets the keepzombies flag to the supplied value.  If true, the
+    debugger will hold on to all numbered and registered processes, even
+    though they have become zombies.  If false, the debugger will not
+    keep references to zombie processes.  Default value is false.
+
+    Note that holding onto zombie processes only serves as a placeholder
+    for the process number and name, and process specific breakpoints
+    and traces, to provide some continuity for the debugger.
+
+dbgkeepzombies                  - => boolean
+
+    Returns the current value of the keepzombies flag.
+
+dbgcleanzombies                 - => -
+
+    Removes zombie processes from debugger databases.
+
+dbgsetbreakstyle              int => -
+
+    Sets the breakstyle to the supplied value.  The breakstyle is used
+    to determine how interests are handled for breakpoints set by the
+    debugger using dbgbreak, etc. Changing this value only affects
+    breakpoints set by the debugger after the change. Existing breakpoints
+    are unchanged. The default value is 2.  
+
+    Currently defined breakstyles are:
+
+    1 - interests are not touched.
+    2 - synchronous interests are converted to non-synchronous.
+
+    Note that indefinitly suspending a process with synchronous
+    interests may cause the server to appear to hang because of
+    synchronous events blocking the global input queue. See the
+    section "Debugging Event Handlers" for a discussion on this
+    topic.
+
+    See also: dbgbreak, dbgbreakpoint
+
+dbgbreakstyle                   - => int
+
+    Returns the current value of the breakstyle.
+
+
+6.0 Controlling Processes
+
+    NeWS provides a multiprocess world in which each process has its
+    own operand stack, dictionary stack, execution stack, graphics
+    state, etc. Cooperating processes are grouped together and share
+    some data: a wire listener which listens to a client c program and
+    the local event manager that is managing the windows.
+
+    Here are some commands which help you manage these processes.
+    Each comes in two forms, one which takes a process specifier
+    and one which doesn't. The form that doesn't assumes that the
+    last process to send a message to a debugger window is the target.
+
+    A process specifier is either a process object (as returned by
+    currentprocess), an integer assigned by the debugger (see dbgps),
+    a registered name (see dbgregister),  or a snapshot name (see
+    dbgsnap).
+
+    Note that indefinitly suspending a process with synchronous
+    interests may cause the server to appear to hang because of
+    synchronous events blocking the global input queue. See the
+    section "Debugging Event Handlers" for a discussion on this
+    topic.
+
+dbgcontproc                      proc => -
+dbgcont                             - => -
+
+    Continue execution of a process that has been stopped at a breakpoint
+    or suspended with dbgsuspend.
+
+    See also: dbgbreakpoint, dbgbreak, dbgsuspend.
+
+dbgenterproc                     proc => -
+dbgenter                            - => -
+
+    Make the current process look like the target process.
+
+    As much as possible, every aspect of the target process is
+    duplicated in the local process.  This includes the operand stack,
+    the dictionary stack, and the graphics context.
+
+    The target process is not affected in any way.
+
+    While in the context of an entered process, all the commands from
+    this section will default to the entered process, no matter what
+    other process activity occurs.
+
+    See also: dbgexit, dbgexec, dbgstack
+
+dbgexit                    - => -
+ 
+    Exit the currently entered process.
+
+    See also: dbgenter
+
+dbgkillproc                      proc => -
+dbgkill                             - => -
+
+    Kill the process.
+
+    Kill the process by jamming a quit onto its execution stack.  Executing
+    the quit will cause the process to immediately exit.
+
+dbgnextproc                      proc => -
+dbgnext                             - => -
+
+    Single step the process in the current procedure.
+
+    Continues process execution, with a temporary breakpoint installed
+    at the next location in the current procedure.
+
+    When used from an entered process, first executes a dbgexit.
+
+dbgstepproc                      proc => -
+dbgstep                             - => -
+
+    Single step the process in any procedure.
+
+    Continues process execution, with a temporary breakpoint installed
+    for any procedure this process executes.
+
+    When used from an entered process, first executes a dbgexit.
+
+dbgstepupproc                  level proc => -
+dbgstepup                           level => -
+
+    Step up to a level in the execution stack.
+
+    The level is an integer specifying the depth of a procedure execution
+    as reported by dbgwhere. You cannot step up to a level that is not a
+    procedure execution.
+
+    This lets you continue execution for a process until the execution gets to
+    particular level in the execution stack.
+
+    When used from an entered process, first executes a dbgexit.
+               
+dbgsuspendproc                   proc => -
+dbgsuspend                          - => -
+
+    Suspend a process.
+
+    This has the same effect as if the process executed dbgbreakpoint,
+    except that no message is sent to debuggers.
+
+    This causes execution of the current suspend/resume proc as defined
+    by dbgbreakstyle.
+
+    See also: dbgcont
+
+dbgwhereproc                     proc => -
+dbgwhere                            - => -
+
+    Print the execution stack of a process.
+
+    Prints the estack newest to oldest.  Format is the same as for error
+    messages produced by defaulterroraction or the $error dict key
+    /message with the addition of a indicator of the execution stack level
+    for use with dbgstepup.
+
+    See also: dbgstepup
+
+dbgstackproc                      proc => -
+dbgstack                             - => -
+
+    Show the stack of the process.
+
+    The operand stack of the target process is grabbed and displayed.
+
+dbgexecproc              obj proc => obj
+dbgexec                       obj => obj
+
+    Causes the object to be executed in the process leaving the top object
+    on the local stack.
+
+    ========== example ==========
+    {} dbgexec		% pops and returns top item from target process
+    {dup} dbgexec	% returns top item from target process
+    {obj} dbgexec	% executes obj and returns top item
+    {obj null} dbgexec	% executes obj and returns null
+    =============================
+
+dbgproc                      proc => process
+
+    Returns the actual process indicated by proc.
+
+    If a snapshot name is given as proc, returns the dictionary
+    object which represents the snapshot.
+
+
+7.0 Breakpoints
+
+    NeWS lets you set breakpoints on procedures without having to modify
+    the code.  The following commands give you access to this facility.
+
+    It should be noted that having a breakpoint installed in the
+    system has a significant impact on the speed of the server (on the
+    whole approximately 20%).
+
+    Note that indefinitly suspending a process with synchronous
+    interests may cause the server to appear to hang because of
+    synchronous events blocking the global input queue. See the
+    section "Debugging Event Handlers" for a discussion on this
+    topic.
+
+dbgbreak     /name [class|inst|dict|procedure] [offset] => -
+dbgbreakproc /name [class|inst|dict|procedure] [offset] proc => -
+
+    Set a breakpoint on a procedure. The supplied name is used as the
+    name of the breakpoint. The procedure may be found by searching the
+    supplied class, instance, or dictionary (using /name as the key), 
+    supplied directly, or, if the second argument is omitted entirely,
+    the current dictionary stack will be searched (using /name as the key).
+    The resulting value must be a procedure. The third argument, if supplied,
+    specifies the breakpoint offset into the procedure. The default offset
+    is 0. The value null may be specified to denote the end of the procedure.
+
+    When searching for a named procedure, the following rules are used:
+
+    * If searching a class or instance, dbgbreak uses the same rules for
+      locating a method that send uses, searching up the inheritance chain
+      as defined by the ParentDictArray of the class or instance.
+
+    * If searching the current dictionary stack, all objects on the
+      dictionary stack are searched, each as if it were only a dictionary,
+      including the elements of the current send context. 
+
+    * If searching a dictionary, only that object is searched. No other
+      links are followed.
+
+    The name of a breakpoint is used to label processes stopped at
+    that breakpoint, and to label the breakpoint itself, but the name
+    does not have to be unique and cannot be used to specify a breakpoint.
+    If the procedure was found in a class or instance of a class, the
+    name is modified as follows:
+
+        class(classname).name	% if class
+        inst(classname).name	% if instance is a dict
+        type(id,classname).name	% if instance is another dict-like type
+
+    The breakpoint is assigned a number, which may be used later to clear
+    it.
+
+    Breakpoints defined with this command are taken by any process which
+    executes the specified procedure at the specified location.
+
+    ========== example ==========
+    /foo {1 2 mul 3 add ==} def
+
+    /foo dbgbreak			% break at start of foo
+    /foo 3 dbgbreak			% break after mul in foo
+    /foo null dbgbreak			% break at end of foo
+    /paint ClassCanvas dbgbreak		% break on ClassCanvas's paint method
+    /paint currentcanvas dbgbreak	% break on the current canvas's paint method
+    =============================
+
+    See also: dbgstatus, dbgdelete, dbglistbreaks
+
+    Implementation detail:
+
+    The breakpoint is actually implemented by executing the following
+    procedure at the breakpoint offset in the specified procedure:
+
+        {DbgSuspendX /name dbgbreakpoint DbgResumeX}
+
+    Where X represents the current breakstyle. See dbgsetbreakstyle for
+    more information.
+
+    Bugs:
+
+    The "supplied procedure" form doesn't work, neither does the "search the
+    dictionary stack" form.
+
+    Supplying null as the third argument doesn't work.
+
+    When a process stops at a breakpoint on a method, the name of the class
+    that owns the method is printed, but in the breakpoint table the class
+    specified when I set the breakpoint is printed.
+
+    Bogus arguments to dbgbreak should be detected and a nicer message
+    given (minimally acceptable: "invalid arguments"). It would be nice if,
+    in the case of errors, the stack was left like it was when dbgbreak
+    started. This is a comment directed at all the debugger commands.
+
+
+8.0 Tracing
+
+    NeWS lets you trace an invocation of a procedure, which gives you
+    a log of procedure calls and returns. You may set a trace on a single
+    procedure, or an entire class or class hierarchy.  The following
+    commands give you access to this capability.
+
+dbgtrace     /name [class|inst|dict|procedure] [offset] => -
+
+    Set a trace on a procedure. The supplied name is used as the
+    name of the trace. The procedure may be found by searching the
+    supplied class, instance, or dictionary (using /name as the key), 
+    supplied directly, or, if the second argument is omitted entirely,
+    the current dictionary stack will be searched (using /name as the key).
+    The resulting value must be a procedure. The third argument, if supplied,
+    specifies the trace offset into the procedure. The default is to
+    trace procedure enter and exit. The value 0 may be specified to trace
+    enter, null may be specified to trace exit.
+
+    When searching for a named procedure, the following rules are used:
+
+    * If searching a class or instance, dbgtrace uses the same rules for
+      locating a method that send uses, searching up the inheritance chain
+      as defined by the ParentDictArray of the class or instance.
+
+    * If searching the current dictionary stack, all objects on the
+      dictionary stack are searched, each as if it were only a dictionary,
+      including the elements of the current send context. 
+
+    * If searching a dictionary, only that object is searched. No other
+      links are followed.
+
+    The name of a trace is used to label trace output, and to label the
+    trace itself, but the name does not have to be unique and cannot be
+    used to specify a trace. If the procedure was found in a class or
+    instance of a class, the name is modified as follows:
+
+        class(classname).name	% if class
+        inst(classname).name	% if instance is a dict
+        type(id,classname).name	% if instance is another dict-like type
+
+    The trace is assigned a number, which may be used later to clear
+    it.
+
+    Traces defined with this command are taken by any process which
+    executes the specified procedure at the specified location. Procedure
+    end traces may not occur if the procedure or another procedure invoked
+    from this one uses exit or stop, etc., to prematurely terminate
+    execution.
+
+    ========== example ==========
+    /open ClassBaseWindow dbgtrace
+
+    % produces something like the following output (when an application is opened):
+
+    ----+----\In  class(ClassWindow).open: event(0x429c84)
+    ----+----/Out class(ClassWindow).open: event(0x429c84)
+    =============================
+
+    Bugs:
+
+    Supplying the third argument doesn't work.
+
+    See also: dbgbreak, dbgstatus, dbgdelete
+
+dbgtracesupers     /name class|inst [offset] => -
+
+    Set a trace on the named method in a class or instance and each method
+    with the same name in each class up the superclass chain. The third
+    argument, if supplied, specifies the trace offset into the method. The
+    default is to trace method enter and exit. The value 0 may be specified
+    to trace enter, null may be specified to trace exit.
+
+    Each trace gets a name that is the key associated with the
+    method. See dbgtrace for info on how these names are generated
+    or derived.
+
+    The only really meaningful values for offset are 0 and null.
+
+    Notes:
+
+    This is useful for figuring out how something is working for a particular
+    class or instance, such as the /paint method. It isn't as helpful as it
+    might be, because it works on the classing hierarchy and not the container
+    hierarchy. Also, things can get confused when multiple instances are
+    causing traces to happen, since it isn't easy to filter out those
+    caused by a particular instance.
+
+    Bugs:
+
+    Gets an error on non-procedure valued keys.
+
+    Supplying the third argument doesn't work.
+
+    Might it make sense to provide dbgtracesubs as well?
+
+    ========== example ==========
+    /paint ClassBaseWindow dbgtracesupers
+    =============================
+
+dbgtraceclass     class|inst [offset] => -
+
+    Set a trace on each method defined in the class or instance.
+    The second argument, if supplied, specifies the trace offset into the
+    method. The default is to trace method enter and exit. The value 0 may
+    be specified to trace enter, null may be specified to trace exit.
+
+    Each trace gets a name that is the key associated with the
+    method. See dbgtrace for info on how these names are generated
+    or derived.
+
+    The only really meaningful values for offset are 0 and null.
+
+    Bugs:
+
+    Gets an error on non-procedure valued keys.
+
+    Supplying the second argument doesn't work.
+
+    ========== example ==========
+    ClassBaseWindow dbgtraceclass
+    =============================
+
+dbgtracesubclasses     class [offset] => -
+
+    Set trace on all methods in a class and recursively on each
+    method in each class down the subclass chain. The second argument, if
+    supplied, specifies the trace offset into the method. The default is
+    to trace method enter and exit. The value 0 may be specified to trace
+    enter, null may be specified to trace exit.
+
+    Each trace gets a name that is the key associated with the
+    method. See dbgtrace for info on how these names are generated
+    or derived.
+
+    The only really meaningful values for offset are 0 and null.
+
+    Bugs:
+
+    Gets an error on non-procedure valued keys.
+
+    Supplying the second argument doesn't work.
+
+    ========== example ==========
+    ClassBaseWindow dbgtracesubclasses
+    =============================
+
+dbgtracesuperclasses     class|inst [offset] => -
+
+    Set traces on all methods in a class or instance and recursively
+    on each method in each class up the superclass chain. The second
+    argument, if supplied, specifies the trace offset into the method.
+    The default is to trace method enter and exit. The value 0 may be
+    specified to trace enter, null may be specified to trace exit.
+
+    Each trace gets a name that is the key associated with the
+    method. See dbgtrace for info on how these names are generated
+    or derived.
+
+    The only really meaningful values for offset are 0 and null.
+
+    Bugs:
+
+    Gets an error on non-procedure valued keys.
+
+    Supplying the second argument doesn't work.
+
+    ========== example ==========
+    ClassBaseWindow dbgtracesuperclasses
+    =============================
+
+
+9.0 Error Handlers
+
+    NeWS has a model of errors and error handlers. Error handlers are called
+    when error conditions are detected, leaving the execution and operand
+    stacks intact. The error handler may modify the process state and let
+    the process continue, or it might execute a stop to kill the process or
+    pass control to a stopped.
+
+    Here are some commands that can be used to control how these errors are
+    handled. By default, all errors except /killprocess are caught by the
+    debugger. Caught errors are implemented as breakpoints.
+
+    Note that indefinitly suspending a process with synchronous
+    interests may cause the server to appear to hang because of
+    synchronous events blocking the global input queue. See the
+    section "Debugging Event Handlers" for a discussion on this
+    topic.
+
+dbgerrors               - => -
+
+    List what errors are currently caught.
+
+    ========== example ==========
+    dbgerrors
+    handler        errors
+    =======        ======
+    unstopped      [/no /accept /dictfull
+         /dictstackoverflow /dictstackunderflow
+         /execstackoverflow /interrupt /invalidaccess
+         /invalidexit /invalidfileaccess /invalidfont
+         /invalidpackage /invalidrestore /ioerror /limitcheck
+         /nocurrentpoint /rangecheck /stackoverflow
+         /stackunderflow /syntaxerror /timeout /typecheck
+         /undefinedfilename /undefinedresult /unimplemented
+         /unmatchedmark /unregistered /VMerror]
+    catch          [/undefined /killprocess]
+    =============================
+
+dbgcatch             name => -
+
+    Catch the error specified by name.
+
+    When the specified error occurs, for any process, stop the process and
+    notify the debugger using dbgbreakpoint. The error is caught even if
+    the error would normally have been caught by a stopped. The normal error
+    handler will not be executed if the process is continued.
+
+    ========== example ==========
+    /rangecheck dbgcatch
+    =============================
+
+dbgpass             name => -
+
+    Don't catch the error specified by name.
+
+    If a program has its own error handler for a specific error, it is
+    useful to let that error handler handle the error itself.
+
+    /killprocess is the only error that is passed by default.
+
+    ========== example ==========
+    /rangecheck dbgpass
+    =============================
+
+dbgunstopped      name => -
+
+    Catch the error specified by name if no stopped would have caught it.
+
+    This will cause the debugger to catch an error only when it won't be
+    caught by a stopped.
+
+    ========== example ==========
+    /rangecheck dbgunstopped
+
+	{-1 sqrt} fork
+    will get cought while
+        { { -1 sqrt } stopped } fork
+    will not.
+    =============================
+
+
+10.0 Debugging Event Handlers
+
+DbgSuspend1              - => -
+
+    Prep the process for suspension but don't touch the interests.
+
+DbgResume1              - => -
+
+    Prep the process to be resumed.
+
+DbgSuspend2              - => -
+
+    This subroutine is normally called by dbgbreakpoint to help suspend
+    a process.  DbgSuspend2 handles the problems of incoming events
+    which match synchronous interests owned by a stopped process.  When
+    an event is matched to a synchronous interest and delivered to a
+    process, the global input queue is blocked once for each such
+    interest matched, and no more input events are destributed until the
+    global input queue is unblocked the same number of times.
+
+    An event matched to a synchronous interest and delivered to a
+    process is called a synchronous event.  If a synchronous event is
+    delivered to a stopped process, or to a running process that stops
+    before unblocking the global input queue (literally, a process that
+    cannot handle the event and unblock the global input queue fast
+    enough), the system will no longer accept keyboard or mouse input
+    and will appear to hang.
+
+    To avoid this problem, DbgSuspend2 converts all synchronous
+    interests to non-synchronous, and converts all synchronous events in
+    the local event queue to non-synchronous (by calling
+    unblockinputqueue for each one).
+
+    See also:  DbgResume2
+
+DbgResume2              - => -
+
+    This makes all formerly synchronous interests synchronous again and
+    calls blockinputqueue for each synchronous event in the local input
+    queue.  The protection afforded by DbgSuspend2 and DbgResume2 will
+    be for nothing if a third party expresses a synchronous interest for
+    the suspended process.  The likelyhood of this happening is fairly
+    high.  Note also that there are dangers associated with an
+    unsynchronized event queue.  That is why the interests were
+    synchronous in the first place.
+
+    See also:  DbgSuspend2
+
+
+11.0 Command Summary
+
+dbgbreak                 /name [class|inst|dict|procedure] [offset] => -
+dbgbreakpoint            name => -
+dbgbreakproc             /name [class|inst|dict|procedure] [offset] proc => -
+dbgbreakstyle            - => int
+
+dbgcatch                 name => -
+dbgcleanzombies          - => -
+dbgcloselog             - => -
+dbgcont                  - => -
+dbgcontproc              proc => -
+
+dbgdelete                number => -
+dbgdeletesnap            num => -
+
+dbgenter                 - => -
+dbgenterproc             proc => -
+dbgerrors                - => -
+dbgexec                  obj => obj
+dbgexecproc              obj proc => obj
+dbgexit                  - => -
+
+dbghelp                 - => -
+
+dbgkeepzombies           - => boolean
+dbgkill                  - => -
+dbgkillproc              proc => -
+
+dbglistbreaks            - => -
+dbglistsnaps             - => -
+dbglogfile	        - => file
+
+dbgnext                  - => -
+dbgnextproc              proc => -
+
+dbgopenlog	        string => -
+
+dbgpass                  name => -
+dbgprintf                string [array] => -
+dbgproc                  proc => process
+dbgps                    - => -
+dbgpsformat              - => string
+
+dbgregister              name => -
+dbgreset                - => -
+
+dbgsetbreakstyle         int => -
+dbgsetkeepzombies        boolean => -
+dbgsetpsformat           string => -
+dbgsnap                  - => -
+dbgstack                 - => -
+dbgstackproc             proc => -
+dbgstart                - => -
+dbgstatus                - => -
+dbgstep                  - => -
+dbgstepproc              proc => -
+dbgstepup                int => -
+dbgstepupproc            int proc => -
+dbgstop                 - => -
+dbgsuspend               - => -
+dbgsuspendproc           proc => -
+
+dbgtopic                /topic => -
+dbgtrace                /name [class|inst|dict|procedure] [int] => -
+dbgtraceclass           class|inst [offset] => -
+dbgtracesubclasses      class [offset] => -
+dbgtracesuperclasses    class|inst [offset] => -
+dbgtracesupers          /name class|inst [offset] => -
+
+dbgunstopped             name => -
+
+dbgversion              - => -
+
+dbgwhere                 - => -
+dbgwhereproc             proc => -

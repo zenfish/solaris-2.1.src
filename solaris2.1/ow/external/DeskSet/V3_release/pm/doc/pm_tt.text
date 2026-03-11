@@ -1,0 +1,123 @@
+	|
+	| Title:	Notes on Process Manager Protocol
+	|
+	| File:		pm_tt.text
+	| Date:		Tue Dec 18 18:14:36 1990
+	| Author:	Tom Wood
+	| SCCS:		@(#)pm_tt.text	1.1 12/18/90 18:14:56
+	| State:	Under development--your mileage may vary
+	|
+	| Distribution:	Sun Confidential
+      --+-----------------------------------------------------------
+        |
+		  Notes on Process Manager Protocol
+		  =================================
+
+The Process Manager protocol is built upon ToolTalk.  The "procedural"
+message model is used--broadcast messages are sent to clients
+registering known static patterns (known in ToolTalk as "ptypes.")
+Other messages are sent directly to clients (named in ToolTalk by a
+"proc id".)
+
+The Process Manager uses a well known ptype, "Sun_Process_Manager".
+Clients of the PM "subclass" the ptype "Sun_Task_Manager".  There are
+two defined subclasses (although others can be added):
+
+	o  "Sun_Background_Task_Manager":
+
+		Used by clients managing background tasks, such as
+		print jobs or database queries.
+
+	o  "Sun_Unix_Task_Manager":
+
+		Used by clients managing Unix processes.
+
+Clients of the PM send the following requests (to the PM):
+
+	Sun_PM_Register(in string_list attrs)
+
+		Informs the Process Manager that the client will be
+		using the Process Manager.  This is a request message.
+		
+		'attrs' describe the attributes of the client.  These
+		attributes are extensible.  The following are the minimal
+		set:
+
+			NAME		"Print name" of the client
+			WINDOW_XID	The id of a window created by the
+					client.  This attribute will go
+					away--it is used to workaround
+					a ToolTalk limitation.
+
+		Other possible attributes: LOCALE, etc.
+
+	Sun_PM_Unregister()
+		Note: this message may go away.
+
+	Sun_PM_Register_Task(in int task_id, in string_list attrs)
+		
+		Registers a task id with the Process Manager.  'attrs'
+		describe the attributes of the task.  These attributes
+		are extensible. The following make up the minimal
+		(required) set:
+
+			NAME		"Print name" of the task
+			STATE		Running, Stopped, etc.
+			OPERATIONS	Legal operations on the task.
+						
+		Other possible attributes: SIZE, PRIORITY, etc.
+
+	Sun_PM_Unregister_Task(in int task_id)
+	Sun_PM_Unregister_All_Tasks(void)
+
+		Unregisters a task id, or all task ids.
+
+Clients of the PM send the following notifications (to the PM):
+
+	Sun_PM_Set_Task_Attrs(in int task_id, in string_list attrs)
+
+		Changes the attributes of a task.  
+
+	Sun_PM_Log_Message(in int task_id, in int time_seconds, 
+			   in string priority, in string message)
+
+		Generates a log message for the task.  Priority is
+		defined as in the syslog() interface.
+
+The PM sends the following broadcast messages (these are all
+notifications):
+
+	Sun_TM_Please_Register()
+
+		Clients receiving this message should register with
+		the Process Manager, if they have not already.
+		
+	Sun_TM_Please_Update()
+
+		Clients receiving this message should update task
+		attributes.
+
+	Sun_TM_Good_Bye()
+	
+		Sent by the Process Manager before it exits.  
+
+		(Note: this message may be removed when the ToolTalk
+		deficiency mentioned above is corrected.)
+
+The PM sends the following point-to-point messages, requesting a
+client to perform an operation on a task:
+
+	Sun_TM_Cancel_Task(in int task_id)
+	Sun_TM_Restart_Task(in int task_id)
+	Sun_TM_Continue_Task(in int task_id)
+	Sun_TM_Finish_Task(in int task_id)
+	Sun_TM_Suspend_Task(in int task_id)
+
+These are the minimal set of operations--other messages may be
+supported by specialized ptypes.
+
+A Unix task manager supports the following additional message:
+
+	Sun_Unix_TM_Manage_Unix_Processes(in string user)
+
+

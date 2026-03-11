@@ -1,0 +1,111 @@
+#!/bin/sh
+#
+#
+# @(#)intl_msgfile	1.8	91/06/28 SMI
+#
+# This script takes C files that use (d)gettext calls and comments;
+# extracts the the strings into a <domain>.po file.
+#
+# the domain is specified in the dgettext call.
+#
+
+#XGETTEXT=/home/pop/english/bin/sun4/xgettext  # Latest version 9/28/91
+XGETTEXT=$OPENWINHOME/bin/xgettext
+GUIDEHOME=/net/jans/export/guide/sun4
+GXV=$GUIDEHOME/bin/gxv
+
+#V3_RELEASE_DIR=/import/nmw/src/audio/tools/audiotool.v3-release
+V3_RELEASE_DIR=/import/nmw/src/audio/tools/audiotool
+SUBDIRS="reclevel playctl segment loadsave config"
+
+CMD=`basename $0`
+
+#
+# run files through the C preprocessor to resolve i18n macros, but don't
+# remove comments.  Then run output through xgettext program from 
+# i18N environment
+#
+# find reclevel playctl segment loadsave config atool* -name \*.\[ch\] -exec grep -si dget {} \; -print
+# 
+#
+
+CURDIR=`pwd`
+STRINGFILE=atool_strings.po
+DOMAINNAME=atool_labels
+
+cd $V3_RELEASE_DIR
+
+# remove any existing .po file
+rm -f $CURDIR/$STRINGFILE ${DOMAINNAME}.po
+
+if [ ! -s include/multimedia ] ; then
+	ln -s ../libaudio include/multimedia
+fi
+
+#
+# Check out all the include files not under the main or subdirectories
+#
+for INCLUDE_DIR in include include/multimedia ; do
+	cd $INCLUDE_DIR
+
+	# get all the file names check into SCCS
+	FILES=`ls SCCS/s.*.h | sed -e 's/SCCS\/..//'`
+
+	echo -n "Checking out include files:..."
+	sccs get $FILES 1> /dev/null
+	echo "done."
+
+	cd $V3_RELEASE_DIR
+done
+
+#
+# Check out all the icons too!
+#
+cd icon
+
+# get all the file names check into SCCS
+FILES=`ls SCCS/s.*.icon | sed -e 's/SCCS\/..//'`
+
+echo -n "Checking out icons:..."
+sccs get $FILES 1> /dev/null
+echo "done."
+
+cd $V3_RELEASE_DIR
+
+
+# add domain specification
+echo "domain \"atool_labels\"" >> $CURDIR/${STRINGFILE}
+
+for dir in . $SUBDIRS ; do # for every subdirectory and the current directory
+	cd $dir
+
+	# get all the file names check into SCCS
+	SRCFILES=`ls SCCS/s.*.[ch] | sed -e 's/SCCS\/..//'`
+
+	echo -n "Checking out $dir files..."
+	sccs get $SRCFILES 1> /dev/null
+	echo "done."
+
+	echo -n "Extracting strings from: "
+	for file in $SRCFILES ; do
+		echo -n "$file "
+		# run file through C preprocessor to resolve I18N macros
+		cpp -C -DATOOL_INTL -I. -I${V3_RELEASE_DIR}/include \
+			-I${OPENWINHOME}/include -I${V3_RELEASE_DIR}/libaudio \
+			-I${GUIDEHOME}/include \
+			$file  | $XGETTEXT  -o ${DOMAINNAME} -
+			cat ${DOMAINNAME}.po >> $CURDIR/$STRINGFILE
+			rm -f ${DOMAINNAME}.po
+	done
+
+	echo "done
+	"
+
+	rm -f ${DOMAINNAME}.po ${dir}_ui.h *stubs.BAK *stubs.delta
+	if [ "$dir" != "." ] ; then 
+		rm -f atool.G
+	fi
+
+
+	cd $V3_RELEASE_DIR
+done

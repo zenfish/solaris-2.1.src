@@ -1,0 +1,576 @@
+This file lives in
+	crossbar:/windows/xnews/SCCS_DIRECTORIES_V3/doc/buildnotes
+
+It is a living document; I update it whenever there are changes to the
+build process.  Because it is in the SCCS tree under SCCS control, it
+becomes part of your source tree when you do a makehier so you have
+quick and up to date access to it whenever you need it.
+
+
+
+    Important:  Consider this REQUIRED READING.  Please take time to go
+    through this (long) document in depth - it will hopefully save much
+    time and grief later.
+
+|    Changes from the last version will be marked with a changebar
+|    to allow quick scanning for new items.
+
+
+
+  Introduction to the new Source Hierarchy and Configuration/Build methods
+  ------------------------------------------------------------------------
+
+
+			      by
+			  John Plocher
+			  plocher@sally.Eng
+			  MTV14-173
+			  6-5291
+		 (Get the hint? If you need help, ask me)
+
+			Version: @(#)buildnotes	1.6 90/11/14
+
+
+
+    The build process in the new hierarchy has changed considerably
+    since OWV2 FCS.  This document attempts to describe these changes
+    in terms that will be applicable to you, a "Server Engineer".
+
+    The first sections will concern themselves with getting you up and
+    running with the least amount of fuss & bother.  They will present
+    "recipes" for common problems with little in depth explanation.
+    They will help you start producing results right away.  Later
+    paragraphs will go into more detail about the hows and whys.
+
+    Important things to note:
+    -------------------------
+
+    There are several assumptions that were made during the Makefile
+    rewrite that may affect you.  The more visible ones are:
+
+	o OWV3 will only support SunOS4.1 and later OS's (PIE+ & SysVr4)
+	  This means that SunOS 4.0.x (and the BUILDENV cruft that it
+	  required) is no longer supported.  It will build under 4.0.x,
+	  modulus iropt compiler bugs and buggy NFS, so if you haven't
+	  upgraded to SunOS 4.1 yet, you can still do builds.
+
+	o The layout of the hierarchy has changed to better reflect the
+	  build process.  Instead of {usr.lib, usr.bin}, we now
+	  have {include, bin, lib, tools, fonts, etc, images, man, config}
+	  at the top level.
+				|- config
+				|
+				|- tools
+				|
+				|- include
+				|
+				|- bin
+		- src-sparc-v3 -|
+				|- lib
+				|
+				|- man
+				|
+				|- etc
+				|
+				|- images
+				|
+				|- fonts
+				|
+				|- packaging
+
+
+	o Make now places object files in subdirectories of the directory
+	  holding the source files:
+					...	     |- foo.o
+				     |- shared ------|- bar.o
+				     |
+				     |		     |- foo.o
+		     |- foo.c        |- optimized ---|- bar.o
+	  |- libfoo -|- bar.c        |
+		     |- Obj-sun4 ----|		     |- foo.o
+		     |- Obj-sun3 ... |- debug -------|- bar.o
+			...	     |
+				     |		     |- foo.o
+				     |- gprof -------|- bar.o
+				     |
+				     |- libfoo.a
+				     |- libfoo_d.a
+				     |- libfoo_g.a
+				     |- libfoo.so.1.2
+
+	o Builds are done by typing "make" (or "make deliverable") in the
+	  directory you wish to build.  To build the whole world, type "make"
+	  in the top level directory.  There are some configuration options
+	  that are explored later (see OWCONFIG), but the default is to build
+	  a Sun4 debug server & related libraries.
+
+	o The server can no longer be built without Folio.  None of the
+	  #ifdef's in the source have been touched, but the Makefile
+	  support for building without -DFOLIO has been removed.
+
+	o Making a NeWS only server or making an EVQ based server is done
+	  differently.  Instead of keying off of the server name (and having
+	  really gruesome Makefiles), the evq/NeWS only stuff depends on
+	  #defines in <server/server.h>.  None of it has been tested yet :-)
+
+	o Instead of having lots of different -D command line definitions
+	  to specify how to build the system, all these defines have been
+	  consolidated into one file (include/server/server.h).  This keeps
+	  the Makefiles simple and makes it easy to find the definitive place
+	  where an option is "turned on".  A single -D define (specified in
+	  the file config/Templates/${OWCONFIG}.cfg as ${CONFIG.XNeWS}) is
+	  used in conjunction with the <server/server.h> file to enable
+	  different configurations.
+
+	o Nothing depends on (or uses) anything in CONFIG.Destdir.
+	  The build process MUST be doable with this set to (say) /dev/null.
+
+	o Include files are used from where they live.  No longer do we
+	  have xnews/palloc installing .h files into xnews/graphics/include.
+	  They all live in subdirs off a common include directory.
+	  This means that all #includes in our source MUST be of the
+	  form  #include <module/mumble.h>
+
+	o The biggest change in procedure is in how you build different
+	  types of servers.  In the old world you would "prune" stuff
+	  out of your makehier tree; in the new system, you simply edit
+	  a configuration database file.  (Harumph.  Simple, he says. :-)
+
+    Enough of this, how do I get things setup?
+    ------------------------------------------
+
+|   Assumption:   crossbar:/windows/xnews is mounted on /usr/xnews
+
+|   I.      To make your own build tree (and allow a simple "disconnect")
+
+	% mkdir <root-of-your-tree>
+	% cd <root-of-your-tree>
+|	% ln -s  /usr/xnews/SCCS_DIRECTORIES_V3 SCCS_LINK
+	% makehier SCCS_LINK
+
+    II.a	Building a full ("nightly" build) hierarchy
+
+	What it does:       This will build everything that can be built.  
+	Who should use it:  Darin McGrew, John Plocher
+	Comments:	    This populates and builds a complete source tree.
+
+	% setenv OWCONFIG SunOS41
+	% make setup
+	% make
+	
+    II.b	Building a partial hierarchy (debug, don't build Shapes ...)
+
+	What it does:       This will build a debug server without
+			    building Shapes, XLib, etc
+	Who should use it:  People who only need to produce the "xnews"
+			    executable.
+	Comments:	    Even though this does not populate the complete
+			    source tree, don't try and "prune" things off
+			    of the tree - It will probably break something.
+
+|	% setenv OWCONFIG sun4-server
+|	% setenv FULL_OW_SUN4_BUILD  /net/twobits/usr/export/OW/src-v3
+|	% make sync
+|	% cd bin/xnews
+	% make
+
+|   II.c	Building a partial hierarchy (debug, with a Shapes build ...)
+|
+|	What it does:       This will build a debug server with
+|			    Shapes, without building XLib, etc
+|	Who should use it:  People who are working with Shapes
+|	Comments:	    Even though this does not populate the complete
+|			    source tree, don't try and "prune" things off
+|			    of the tree - It will probably break something.
+|
+|	% setenv OWCONFIG sun4-shapes
+|	% setenv FULL_OW_SUN4_BUILD  /net/twobits/usr/export/OW/src-v3
+|	% make sync
+|	% cd bin/xnews
+|	% make
+
+
+    Rough edges
+    -----------
+
+	o The server itself builds and runs, but many other things don't.
+	  Yet.
+
+|	o Many of the programs in bin (like ico, xmaze...) don't
+	  have a a new-style Makefile yet.  Don't worry, they will,
+	  later.
+
+	o The NeWS clients are still in bin/NeWS - they will slowly
+	  migrate into bin as they are "reMakefiled".
+
+|   Smooth Edges (used to be rough :-)
+|   ----------------------------------
+|	o The "server-only" libraries (Core, cscript...) are still
+|	  under the "lib" directory.  They will be moved under bin/xnews
+|	  real soon now - as soon as the time crunch slacks off.
+|
+|	o Server dependencies on libraries are not yet working.  To
+|	  force a server relink, one can type the following:
+|		 "cd bin/xnews;rm Obj-sun4/xnews; make"
+|
+|	o Fonts & font utilities are not done yet - the Makefiles
+|	  that we have been using are full of intertwined build order
+|	  loops (To build this, you need that.  To build that, you
+|	  need somethingelse.  To build the somethingelse, you need
+|	  this.  &c &c &c...)  I'll redo them in a bit.
+
+
+    How's it all go together?
+    -------------------------
+
+	Things are in a different place than you expect them, hopefully
+	more logical than the old layout.  Libraries are built in the lib
+	directory.  Tools needed to build the system are made using the
+	installtool target.  The whole tree is traversed twice during a
+|	make all (in make terms, the target all: depends on both
+	installtool & deliverable).  First the tools used during the build
+	process itself (cps, ace...) are built and installed, then the
+	rest of the system is compiled.  finally, a make install populates
+	the proto directory structure.
+
+	What used to be called DESTDIR (Now defined as CONFIG.Destdir in
+	the config/Templates/${OWCONFIG}.cfg file) is not consulted until
+	the install step,
+
+    In depth:  What is OWCONFIG  -or- Kick the tires & what's under the hood?
+    -------------------------------------------------------------------------
+
+	What are the differences between the full build steps above and
+	the "debug server only" steps?
+
+	Notice the   setenv OWCONFIG   lines.  This environment
+	variable is used in the Makefiles to include the configuration
+	file "config/Templates/${OWCONFIG}.cfg"
+
+	This configuration file defines a database file (${CONFIG.DB})
+	and several Make Macros which are used to include yet more make
+	configuration files.  Here's a picture of the config subdir tree:
+
+				    |- .cfg
+				    |- SUN4.cfg
+                    |- Templates ---|- SUN3.cfg
+                    |		    |- Zeus-IDR2.cfg
+                    |		    |- SUN4.db
+                    |		    |- SUN4-dev.db
+                    |		    |- SUN3.db
+                    |		    |- SUN3-dev.db
+                    |		    |- Zeus-IDR2.db
+                    |
+                    |		    |- SunOS41
+                    |- Compilers ---|- Simple
+                    |		    |- Zeus-IDR2
+                    |
+        - config ---|		    |- SunOS41
+                    |- OS ----------|- Simple
+                    |		    |- Zeus-IDR2
+                    |
+                    |				 |- common
+                    |				 |- command
+                    |		    |- SunPro ---|- library
+                    |		    |		 |- include
+                    |		    |		 |- step
+                    |- Rulesets ----|
+		    |		    |		 |- common
+		    |		    |		 |- command
+		    |		    |- Simple ---|- library
+		    |				 |- include
+		    |				 |- step
+		    |- Master.cfg
+
+
+
+	The config/Templates/*.cfg files all describe different
+	environments in which OpenWindows can be built.  These
+	configuration templates also specify a database (really
+	a simple ASCII text file) which is used during the Make
+	process to determine how a library should be built.
+
+	To understand the build process, we must first look at how
+	a module is built.  I'll try to go over this quickly; try
+	to keep the "big picture" in mind - but go back a second time
+	so you don't miss the details.
+
+	1) All Makefiles start by including Master.cfg:
+		SOURCEDIR=../..
+		include ${SOURCEDIR}/config/Master.cfg
+
+	2) Master.cfg does the following:
+		CONFIGDIR=${SOURCEDIR}/config
+		include ${CONFIGDIR}/Templates/${OWCONFIG}.cfg
+
+	   (Note that if you don't define OWCONFIG in your environment,
+	    the file ${SOURCEDIR}/config/Templates/.cfg will be included.
+	    It simply defines OWCONFIG for you:
+		OWCONFIG=SUN4
+		include ${CONFIGDIR}/Templates/${OWCONFIG}.cfg
+	   This usually "does the right thing" if you forget to set OWCONFIG)
+
+	3) ${OWCONFIG}.cfg defines the following Macros:
+	   (Using SUN4.cfg as an example)
+
+		CONFIG.XNeWS            = -DSUN4
+		CONFIG.OS               = SunOS41
+		CONFIG.Compiler         = SunOS41
+		CONFIG.MakeVersion      = SunPro
+		CONFIG.Destdir          = ${SOURCEDIR}/proto${TARGET_ARCH}-4.1
+		CONFIG.DB               = ${CONFIGDIR}/Templates/${OWCONFIG}.db
+
+	4) Master.cfg goes on to define symbolic names for the chosen
+	   Make rulesets:
+
+	RULESET.library = ${CONFIGDIR}/Rulesets/${CONFIG.MakeVersion}/library
+	RULESET.command = ${CONFIGDIR}/Rulesets/${CONFIG.MakeVersion}/command
+	RULESET.include = ${CONFIGDIR}/Rulesets/${CONFIG.MakeVersion}/include
+	RULESET.font    = ${CONFIGDIR}/Rulesets/${CONFIG.MakeVersion}/font
+	RULESET.step    = ${CONFIGDIR}/Rulesets/${CONFIG.MakeVersion}/step
+
+	5) It then defines a bunch of DEST.blah macros which describe
+	   the layout of the prototype Destdir.  Finally, it includes
+	   "definition files" for the OS and Compiler:
+
+		include ${CONFIGDIR}/OS/${CONFIG.OS}
+		include ${CONFIGDIR}/Compilers/${CONFIG.Compiler}
+
+	   Note how the definitions of CONFIG.MakeVersion, CONFIG.OS and
+	   CONFIG.Compiler in the ${OWCONFIG}.cfg file meshes with Master.cfg
+	   to identify particular files in the config tree.
+
+	6) Master.cfg concludes by including the common Make rules
+	   from the chosen ruleset:
+
+		include ${CONFIGDIR}/Rulesets/${CONFIG.MakeVersion}/common
+
+	7) Finally, we are back in the module's Makefile after doing
+	   several nested includes of make macro and ruleset definitions.
+
+	   The Makefile then defines several more Macros (described later)
+	   and concludes by (what else :-) including a particular ruleset:
+
+		include ${RULESET.step}
+
+	By now you should be getting an idea about how the OWCONFIG
+	environment variable fits into the scheme of things:
+
+		It identifies a file which describes one of the
+		many different environments under which the window
+		system can be built.
+
+	Several pre-defined environments have been provided; feel free
+	to define your own and add it to the config/Templates directory.
+	Things like defining a new compiler (in the config/Compilers
+	directory) should be a simple matter of copying an existing
+	description and modifying it slightly.
+
+	The next sections go into detail about the two things defined in 
+	${OWCONFIG}.cfg that haven't been explained yet:
+		CONFIG.XNeWS   -and-
+		CONFIG.DB
+
+
+    OK, What's this database you've been mentioning (CONFIG.DB)
+    -----------------------------------------------------------
+
+	SunPro Make has a feature much like backquotes in Unix shell
+	programming - the ability to evaluate a make macro as an
+	executed Unix command.  Example time:
+
+		FOO=echo baz
+		BAR=${FOO:sh}
+
+	would tell Make to treat the value of ${FOO} as a Unix command,
+	execute it, and assign the output of the command to BAR.  In
+	this case, BAR would have the value "baz".
+
+	This feature is used in the SunPro rulesets (found in
+	config/Rulesets/SunPro/*) as follows:
+
+		MAKE.METHOD=${GETBUILDTYPE} -f ${CONFIG.DB} -n ${COMMAND}
+		deliverable: ${MAKE.METHOD:sh}
+
+	The getbuildtype program looks in the Configuration Database
+	refered to by ${CONFIG.DB} (Remember ${OWCONFIG}.cfg?) for
+	the module named ${COMMAND} (or ${LIBRARY} if you are building
+	a library) and returns a string which specifies how you desire
+	this module built.  If your database had an entry of  debug  for
+	this particular module, the end result would be the same as if
+	the Makefile had contained
+
+		deliverable: debug
+
+	If the database entry had been the word   nobuild   then the
+	getbuildtype program wouldn't have printed out a string, and
+	the result would have been the same as
+
+		deliverable:
+
+	This essentially makes a make for that module do nothing.
+
+
+	This is only half the picture.  Now we are able to produce
+	libraries of any shape and color we want - but how can we
+	keep all this straight when it comes time to link with them?
+
+	Using the same ideas as above, lets define a new macro...
+
+		LIBRARIES.proc=${PROCESSLIBS} -f ${CONFIG.DB} -n ${COMMAND} \ 
+		       -O ${DIR.targetarch} -S ${SOURCEDIR} -- ${LIBRARIES}
+
+	And a new Link rule...
+
+		${COMMAND.optimized}: ${DIR.opt} $${OBJECTS.opt}
+			${LINK.c} -o $@  ${OBJECTS.opt} ${LIBRARIES.proc:sh} \ 
+			${SYSLIBS}
+
+	processlibs takes a list of libraries to link with (${LIBRARIES})
+	and by looking at the info in the database, converts them to the form
+
+			../../lib/libfoo/Obj-sun4/libfoo_d.a \ 
+			../../lib/libbar/Obj-sun4/libbar.a
+
+	This means that the Makefiles don't have to change every time you
+	want to build a different combination of debug/gprof/optimized
+	libraries.  Just use a different database file.
+
+	The files config/Templates/*.db contain several different 
+	combinations of build and link methods:
+
+		SUN?.db		-> Build everything & link with it
+		SUN?-dev.db	-> Build a debug server; link with a
+				   different build tree (specified
+				   by the environment variables
+					FULL_OW_SUN4_BUILD
+					     -or-
+					FULL_OW_SUN3_BUILD
+
+	Just as with the *.cfg files, feel free make a new, customized
+	configuration database file in this directory.
+
+|	If you place your personal *.db files under SCCS control in the
+|	./config/Templates directory, I will make sure that they are
+|	kept up to date with any hierarchy or database modifications.
+
+
+    CONFIG.XNeWS
+    ------------
+
+	The define contained in this macro is the only one that is passed
+	on the ${CC} command line when a file is compiled.  Every file in
+	the server needs to include the file <server/server.h>, which
+	has sections #ifdef'd by these values.  Common ones are
+		-DSUN4  -DSUN3  -DZEUS
+	Look at <server/server.h> for more info.
+
+
+	This next section contains two example configuration database files:
+
+    SUN4.db
+    -------
+    #       @(#)SUN4.db     1.1 90/07/24
+    #       Full - build everything database
+    #       This file acts as a database that is used to specify how things
+    #       should be built.
+    #
+    #       Lines are of the form
+    #               Name    Buildtype       Linktype
+    #
+    #       Name = name of the library or command being built
+    #       Buildtype = one of "opt", "debug", "gprof", "variants", or "nobuild"
+    #       Linktype  = one of "opt", "debug", "gprof", or
+    #                   "-" (use the libname as given, don't modify it), or
+    #                   "${SOURCEDIR}/path/libfoo.a", or
+    #                   "/abs/path/to/other/libfoo.a", or
+    #                   "-llibname", or
+    #                   blank (means to use the library built by buildtype)
+    #
+    #       Lines beginning with a "#" are comments,
+    #       Blank lines are ignored,
+    #       Whitespace separates entries on a line,
+    #
+    #       If a library is not mentioned in this file, it is assumed to have
+    #       a Buildtype of "opt" unless the -d option to getbuildtype is used
+    #       to override it. (i.e., if you type  make debug  this file will be
+    #       queried with a -d debug default)
+    #
+    # name          Buildtype       Linktype
+    # ----          ---------       --------
+    Core            opt
+    cps             opt
+    cscript         opt
+    folio           opt ${SOURCEDIR}/lib/libfolio/libfolio.a
+    nucleus         opt
+    olgx            nobuild ${OPENWINHOME}/lib/libolgx.a
+    npsiSun         opt
+    palloc          opt
+    parsemap        opt
+    Shapes          opt ${SOURCEDIR}/lib/libshapes/di/libShapes.a
+    ShCG2           opt ${SOURCEDIR}/lib/libshapes/dd/cg2/libShCG2.a
+    ShCG6           opt ${SOURCEDIR}/lib/libshapes/dd/cg6/libShCG6.a
+    ShFB            opt ${SOURCEDIR}/lib/libshapes/dd/libShFB.a
+    ShMem           opt ${SOURCEDIR}/lib/libshapes/dd/mem/libShMem.a
+    ShMem1          opt ${SOURCEDIR}/lib/libshapes/dd/mem1/libShMem1.a
+    ShMem8          opt ${SOURCEDIR}/lib/libshapes/dd/mem8/libShMem8.a
+    ShMem32         opt ${SOURCEDIR}/lib/libshapes/dd/mem32/libShMem32.a
+    wire            opt
+    X11             opt
+    X11server       opt
+    X11dix          opt
+    Xau             opt
+    Xextent         opt
+    
+    SUN4-dev.db
+    -----------
+
+    #       Developers generic version
+    # ...
+    #
+    # name         Buildtype       Linktype
+    # ----         ---------       --------
+    Core           debug
+    cps            opt
+    cscript        debug
+    folio          nobuild ${SOURCEDIR}/lib/libfolio/libfolio.a
+    nucleus        debug
+    olgx           nobuild ${OPENWINHOME}/lib/libolgx.a
+    npsiSun        debug
+    palloc         nobuild ${FULL_OW_SUN4_BUILD}/lib/libpalloc/Obj-sun4/libpalloc.a
+    parsemap       opt
+    Shapes         nobuild ${FULL_OW_SUN4_BUILD}/lib/libshapes/di/libShapes.a
+    ShCG2          nobuild ${FULL_OW_SUN4_BUILD}/lib/libshapes/dd/cg2/libShCG2.a
+    ShCG6          nobuild ${FULL_OW_SUN4_BUILD}/lib/libshapes/dd/cg6/libShCG6.a
+    ShFB           nobuild ${FULL_OW_SUN4_BUILD}/lib/libshapes/dd/libShFB.a
+    ShMem          nobuild ${FULL_OW_SUN4_BUILD}/lib/libshapes/dd/mem/libShMem.a
+    ShMem1         nobuild ${FULL_OW_SUN4_BUILD}/lib/libshapes/dd/mem1/libShMem1.a
+    ShMem8         nobuild ${FULL_OW_SUN4_BUILD}/lib/libshapes/dd/mem8/libShMem8.a
+    ShMem32        nobuild ${FULL_OW_SUN4_BUILD}/lib/libshapes/dd/mem32/libShMem32.a
+    wire           nobuild
+    X11            nobuild
+    X11server      debug
+    X11dix         debug
+    Xau            nobuild ${FULL_OW_SUN4_BUILD}/lib/libXau/Obj-sun4/libXau.a
+    Xextent        nobuild ${FULL_OW_SUN4_BUILD}/lib/libXextent/Obj-sun4/libXextent.a
+
+
+    Why did we do this, anyway?
+    ---------------------------
+	a) Because we were bored.
+	b) Because you all were getting too complacent, typing things
+	   like usr.bin/xnews/xnews/client/NeWS/Makefile without even
+	   looking at the keyboard.
+	c) Because we like to make you change and take the heat for lost
+	   productivity.
+	d) Because we were ahead of schedule.
+	e) Because the old hierarchy was based on a false assumption, was
+	   outdated, a maintenance nightmare and worked best if you left
+	   it exactly like upright's hierarchy, not changing one iota of
+	   the layout.
+	f) none of the above
+	g) 42
+
+	Right. a-h are the correct answers.
+
+

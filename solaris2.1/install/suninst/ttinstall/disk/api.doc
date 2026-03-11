@@ -1,0 +1,180 @@
+To use the disk library, include the disk header file
+
+  #include "../disk/disk.h"
+
+and link in the library disk.a and the standard system libraries,
+-ladm -lintl -lkvm -lelf.
+
+
+
+struct disk *find_disks()
+    The disk library maintains a linked list of disks to represent the disks
+    that are on the system.  The list of disks is initialized by calling
+    find_disks, which returns a pointer to the head of the list.
+
+
+Several macros are provided to access elements of the disk structure.
+The program should never set any of these values, but instead, call the
+functions provided to set values in the disk structure.
+
+    struct disk *next_disk(struct disk *)
+        The next disk in the list.  next_disk will be 'NULL' if there are
+        no more disks in the list..
+
+    char *disk_name(struct disk *)
+        This is the logical name of the disk.
+
+    Dstate_t disk_state(struct disk *)
+        This is the state of the disk.
+        Values are:
+        D_OK       the disk is useable
+        D_BADCTRL  bad controller
+        D_UNKNOWN  unknown controller
+        D_GEOM     unable to read geometry
+        D_VTOC     unable to read vtoc
+
+    int free_hog(struct disk *)
+        The free hog slice for the disk
+
+    int start(struct disk *, int slice)
+        The starting cylinder of the slice.
+
+    daddr_t size(struct disk *, int slice)
+        The size of the slice in blocks
+
+    char *mount(struct disk *, int slice)
+        The mount point name string for the slice.
+
+    Pres_t preserve(struct disk *, int slice)
+        The slice preserve state
+
+
+
+The following functions are provided to set values in the disk.
+
+int set_free_hog(struct disk *, int slice)
+    Set free hog for disk to slice.
+    Setting slice to -1 implies no free hog.
+
+int set_start(struct disk *, int slice, int cyl)
+    Set the starting cylinder of slice on disk to cyl.
+
+int set_size(struct disk *, int slice, daddr_t size)
+    Set size of slice on disk to size.
+    The size parameter is expressed in the units set by the set_units
+    function (see below).
+
+int set_mnt_pnt(struct disk *, int slice, char *mnt)
+    Set mount point for slice on disk to mnt.
+
+int set_preserve(struct disk *, int slice, Pres_t val)
+    Set preserve status for slice on disk to val.
+    Pres_t may be: YES, NO.
+
+    These functions return an integer status.  If the operation was completed
+    ok, D_OK is returned.  If it fails one of the following errors is returned.
+        D_NODISK     the disk pointer is null
+        D_BADARG     incorrect argument to func
+        D_FREEHOG    can't set free hog to a preserved slice
+        D_NOSPACE    not enough space on disk
+        D_DUPMNT     duplicate mount point
+        D_UPDATE     can't update free hog due to a preserved slice
+        D_NOMNT      can't preserve a slice with no mount point
+        D_CHANGED    can't preserve a slice that has been changed
+        D_CANTPRES   this mount point can't be preserved
+        D_PRESERVED  can't update a preserved slice
+        D_BADDISK    can't update this disk
+    All errors are defined to be < 0.
+
+
+
+Additional Disk Functions
+
+void init_disk(struct disk *, Label_t)
+    Set up an initial disk partitioning and mount points.
+    Label_t may be: D_NONE, D_DEFAULT, D_EXISTING, D_SAVED
+    Currently only D_NONE, D_DEFAULT and D_EXISTING are implemented.
+    D_DEFAULT will initialize the disk with a default partitioning and
+    filesystem allocation.  D_EXISTING will initialize the disk with the
+    partitioning and filesystem allocation currently on the disk.  If this
+    function is not explicitly called, the disk is initialized with D_NONE.
+
+int commit_disk(struct disk *)
+    Checkpoint the disk state.
+
+void undo_disk(struct disk *)
+    Restore the disk structure to its last checkpointed state.
+
+int chk_disks()
+    Check the consistency of the disk layout.  chk_disks returns these errors:
+        D_ZERO     slices with size < cylinder
+        D_DUPMNT   duplicate mount points
+        D_OVER     overlapping slices
+    All errors are defined to be < 0.
+    chk_disks also returns a warning status, > 0, for the following
+    problems:
+        D_BEGIN    a slice doesn't start at beginning of disk
+        D_END      a slice doesn't go to end of disk
+        D_GAP      gaps between slices
+    If the disks are ok, D_OK is returned. chk_disks only looks at
+    slices that actually have mount points on them.  Thus, for example,
+    overlapping slices are ok, as long as they don't both have mounts.
+    When an error or warning is found, the character string err_text will
+    contain a descriptive message of the exact problem found.
+
+int label_disks()
+    Label all of the disks that have mount points on them.  Returns
+    1 if all disks were labeled ok and 0 if a disk failed.  If a disk
+    fails, no further disks are labeled.
+
+void newfs_disks()
+    newfs all of the slices of the disks that have mount points on them
+    that are not preserved.  fsck the slices with mount points that are
+    preserved.
+
+
+
+There are a number of state variables used by the disk code.  Functions
+to read and write these variables are:
+
+Units_t get_units()
+void set_units(Units_t u)
+    Get & set the units which are being used to represent slice sizes.
+    Units_t may be:  D_MBYTE, D_KBYTE, D_BLOCK, D_CYLS, D_BYTE
+    The default is D_MBYTE.
+
+Install_t get_type()
+void set_type(Install_t type)
+    Get & set the type of installation being done.
+    Install_t may be: D_STANDALONE, D_SERVER, D_DATALESS
+    The default is D_STANDALONE.
+
+void set_clients(int num)
+    Set the number of clients for default disk sizing for servers.
+
+
+
+Utility functions
+
+daddr_t blocks2size(struct disk *, daddr_t size)
+    Convert size (in blocks) to the a size in units set by set_size.
+    disk is needed to calculate size when units is set to D_CYLS.
+
+daddr_t disk_size(struct disk *)
+    Returns the size in the units set by set_size of the disk.
+
+int find_mnt_pnt(char *fs, struct mnt_pnt *info)
+    Find the fs mount point somewhere in the disk list.
+    Returns 1 if the mount point is found, else 0.
+    If the mount point is found, the info structure will be filled in.
+    info is a pointer to a struct
+        struct mnt_pnt {
+          struct disk *dp;
+          int         slice;
+        };
+    dp and slice are set to point to the disk and slice on which the mount
+    point resides.
+
+daddr_t mnt_pnt_size(char *fs)
+    Returns the the size, in the set units, of the specified mount point.
+    Returns 0 if the mount point is not found.

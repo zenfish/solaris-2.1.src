@@ -1,0 +1,325 @@
+.\" @(#)acctcom.1 1.22 92/09/14 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.nr X
+.TH acctcom 1 "14 Sep 1992"
+.SH NAME
+acctcom \- search and print process accounting files
+.SH SYNOPSIS
+.LP
+.B acctcom
+[
+.B \-abfhikmqrtv
+]
+[
+.BI \-C " sec"
+]
+[
+.BI \-e " time"
+]
+[
+.BI \-E " time"
+]
+.if n .ti +5n
+[
+.BI \-g " group"
+]
+[
+.BI \-H " factor"
+]
+.if t .ti +.5i
+[
+.BI \-I " chars"
+]
+[
+.BI \-l " line"
+]
+.if n .ti +5n
+[
+.BI \-n " pattern"
+]
+[
+.BI \-o " output-file"
+]
+[
+.BI \-O " sec"
+]
+.if n .ti +5n
+[
+.BI \-s " time"
+]
+.if t .ti +.5i
+[
+.BI \-S " time"
+]
+[
+.BI \-u " user"
+]
+[
+.IR filename  \|.\|.\|.\|]
+.SH AVAILABILITY
+.LP
+SUNWaccu
+.SH DESCRIPTION
+.IX "acctcom" "" "\fLacctcom\fP \(em search and print process accounting files"
+.IX "process accounting" "search and print files" "" "search and print files \(em \fLacctcom\fP"
+.IX "accounting" "search and print files" "" "search and print files \(em \fLacctcom\fP"
+.LP
+.B acctcom
+reads
+.IR filename s,
+the standard input, or
+.BR /var/adm/pacct ,
+in the form described by
+.BR acct (4)
+and writes selected records to standard output.
+Each record represents the execution of one process.
+The output shows the
+.BR "\s-1COMMAND NAME\s0" ,
+.BR "\s-1USER\s0" ,
+.BR "\s-1TTYNAME\s0" ,
+.BR "\s-1START TIME\s0" ,
+.BR "\s-1END TIME\s0" ,
+.BR "\s-1REAL (SEC)\s0" ,
+.BR "\s-1CPU (SEC)\s0" ,
+.BR "\s-1MEAN SIZE (K)\s0" ,
+and optionally,
+.SB F
+(the
+.BR fork(\|) / exec(\|)
+flag:
+.B 1
+for
+.B fork(\|)
+without
+.BR exec(\|) ),
+.SB STAT
+(the system exit status),
+.BR "\s-1HOG FACTOR\s0" ,
+.BR "\s-1KCORE MIN\s0" ,
+.BR "\s-1CPU FACTOR\s0" ,
+.BR "\s-1CHARS TRNSFD\s0" ,
+and 
+.SB BLOCKS READ
+(total blocks read and written).
+.LP
+A 
+.BR ` # '
+is prepended to the command name
+if the command was executed
+with super-user privileges.
+If a process is not associated with a known terminal,
+a 
+.BR ` ? '
+is printed in the
+.SB TTYNAME
+field.
+.LP
+If no 
+.IR filename
+is specified, and
+if the standard input is associated with a terminal
+or
+.B /dev/null
+(as is the case when using
+.BR ` & '
+in the shell),
+.B /var/adm/pacct
+is read; otherwise, the standard input is read.
+.PP
+If any
+.IR filename
+arguments are given,
+they are read in their respective order.
+Each file is normally read forward, that is, in chronological
+order by process completion time.
+The file
+.B /var/adm/pacct
+is usually the current file to be examined;
+a busy system may need several such files
+of which all but the current file are found in
+.B /var/adm/pacct\f2incr\f1.
+.SH OPTIONS
+.LP
+.PD
+.TP 15
+.B \-a
+Show some average statistics about the processes selected.
+The statistics will be printed after the output records.
+.TP
+.B \-b
+Read backwards, showing latest commands first.
+This option has no effect when standard input is read.
+.TP
+.B \-f
+Print the
+.B fork()\fP/\f4exec()\fP
+flag and system exit status columns in the output.
+The numeric output for this option will be in octal.
+.TP
+.B \-h
+Instead of mean memory size,
+show the fraction of total available
+.SM CPU
+time consumed by the process
+during its execution.
+This ``hog factor'' is computed as (total \s-1CPU\s+1\ time)/(elapsed\ time).
+.TP
+.B \-i
+Print columns containing the \s-1I/O\s0 counts in the output.
+.TP
+.B \-k
+Instead of memory size, show total kcore-minutes.
+.TP
+.B \-m
+Show mean core size (the default).
+.TP
+.B \-q
+Do not print any output records, just print the average statistics as with
+the
+.B \-a
+option.
+.TP
+.B \-r
+Show
+.SM CPU
+factor (user-time/(system-time + user-time)).
+.TP
+.B \-t
+Show separate system and user
+.SM CPU
+times.
+.TP
+.B \-v
+Exclude column headings from the output.
+.TP
+.BI \-C " sec"
+Show only processes with total
+.SM CPU
+time (system-time + user-time) exceeding
+.I sec
+seconds.
+.TP
+.BI \-e " time
+Select processes existing at or before
+.IR time\^.
+.TP
+.BI \-E " time
+Select processes ending at or before
+.IR time\^.
+Using the same
+.I time
+for both
+.B \-S
+and
+.B \-E
+shows the processes that existed at
+.IR time\^.
+.TP
+.BI \-g " group
+Show only processes belonging to
+\f2group\fP.
+The \f2group\fP may be designated by either the
+group \s-1ID\s+1 or group name.
+.TP
+.BI \-H " factor"
+Show only processes that exceed
+.IR factor ,
+where factor is the ``hog factor'' as explained in option
+.B \-h
+above.
+.TP
+.BI \-I " chars"
+Show only processes transferring more characters than
+the cutoff number given by
+.IR chars .
+.TP
+.BI \-l " line"
+Show only processes belonging to terminal
+.B /dev/term/\fP\f2line\fP.
+.TP
+.BI \-n " pattern"
+Show only commands matching
+.I pattern
+that may be a regular expression as in
+.BR regcmp (3G),
+except + means one or more occurrences.
+.TP
+.BI \-o " output-file"
+Copy selected process records in the input data format to
+.IR output-file ;
+suppress printing to standard output.
+.TP
+.BI \-O " sec"
+Show only processes with
+.SM CPU
+system time exceeding
+.I sec
+seconds.
+.TP
+.BI \-s " time
+Select processes existing at or after
+.IR time\^,
+given in the format
+.IR hr \|[\|:\^ min \|[\|:\^ sec \|]\|]\^.
+.TP
+.BI \-S " time
+Select processes starting at or after
+.IR time\^.
+.br
+.ne 5
+.TP
+.BI \-u " user"
+Show only processes belonging to
+.IR user\^ .
+The user may be specified by a user \s-1ID\s0,
+a login name
+that is then converted to a user \s-1ID\s0,
+a
+.B #\fP
+(which designates only those processes executed
+with superuser privileges),
+or
+.B ?\fP
+(which designates only those processes associated with unknown
+user \s-1ID\s0s).
+.PD
+.SH FILES
+.PD 0
+.TP 25
+.B /etc/group
+.TP
+.B /etc/passwd
+.TP
+.B /var/adm/pacct\fP\f2incr\fP
+.PD
+.SH SEE ALSO
+.BR ps (1),
+.BR acct (1M),
+.BR acctcms (1M),
+.BR acctcon (1M),
+.BR acctmerg (1M),
+.BR acctprc (1M),
+.BR acctsh (1M),
+.BR fwtmp (1M),
+.BR runacct (1M),
+.BR su (1M),
+.BR acct (2),
+.BR regcmp (3G),
+.BR acct (4),
+.BR utmp (4)
+.LP
+.TZ ASPA
+.SH NOTES
+.LP
+.B acctcom
+reports only on processes that have terminated; use
+.BR ps (1)
+for active processes.
+.PP
+If
+.I time
+exceeds the present time,
+then
+.I time
+is interpreted as occurring on the previous day.

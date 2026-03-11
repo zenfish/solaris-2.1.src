@@ -1,0 +1,126 @@
+.TH ttsession 1 "21 May 1991"
+.SH NAME
+ttsession \- the ToolTalk message server
+.SH SYNOPSIS
+.B ttsession
+[
+.BI -A \ max_active_msgs
+]
+[
+.BI -a \ level
+]
+[
+.BI -d \ display
+]
+.RB [ -s ]
+.RB [ -t ]
+.RB [ -v ]
+[
+.B -
+{
+.BR E | X
+}
+]
+.RB [ -h ]
+.br
+	[
+.B -c
+.RI [ command ]
+]
+.SH DESCRIPTION
+.LP
+.B ttsession
+is the ToolTalk message server.  This background process must be running
+before any messages can be sent or received.  Each message server defines
+a "session".
+.LP
+The message server has no user interface and typically runs in the
+background, started either by the user's .xinitrc file or automatically
+by any program which needs to send a message.  The message server
+reacts to two signals.  If it receives the
+.I USR1
+signal, it toggles trace mode on or off (see the
+.I -t
+option below).  If it receives the 
+.I USR2
+signal, it rereads the types file.
+.SH "OPTIONS"
+.TP
+.BI \-A \ max_active_msgs
+Specify the maximum number of messages in-progress before a
+TT_ERR_OVERFLOW condition is returned. Default is 2000.
+.TP
+.BI \-a\  level
+Set the server authentication level.  The level must be 
+.IR unix , xauth ,
+or
+.IR des .
+.TP
+.B -c
+.RI [ command ]
+Starts a process tree session and runs the given command.  The special
+environment variable _SUN_TT_SESSION will be set to the name of this
+session.  Any process started with this variable in the environment
+will default to being in this session. If command is omitted the value
+of $SHELL is used instead.
+Everything after \-c on the command line is taken as the command to
+be executed, so \-c should be the last option.
+.TP
+.BI \-d\  display
+Directs
+.B ttsession
+to start an X session for the given display.  Normally,
+.B ttsession
+uses the DISPLAY environment variable.
+.TP
+.B \-s
+Silent - don't print any warning messages.
+.TP
+.B \-t
+Turn on trace mode.  Tracing is very helpful for seeing how messages are
+dispatched and delivered.  The output is very voluminous.  See the signals
+above for how to turn tracing on and off during execution. Tracing
+displays the state of a message when it is first seen by
+.BR ttsession .
+The lifetime of the message is then shown by showing the result of
+matching the message against type signatures (dispatch stage) and then
+showing the result of matching the message against any registered
+message patterns (delivery stage). Any attempt to send the message to
+a given process is also shown together with the success of that
+attempt. 
+.TP
+.B \-v
+Print out the version number and exit.
+.TP
+.B \-E
+Read in the types from the Classing Engine database.  This option is
+the default.
+.TP
+.B \-X
+Read in the types from the alternate XDR format databases in
+$HOME/.tt/types.xdr and /etc/tt/types.xdr.
+.TP
+.B \-h
+Print help on invoking
+.B ttsession
+and exit.
+.SH ENVIRONMENT
+
+SUN_TTSESSION_CMD if set will be used by all ToolTalk clients as the
+command to use for auto-starting
+.BR ttsession .
+
+.SH FILES
+.PD 0
+.TP 20
+.B $OPENWINHOME/lib/cetables/cetables
+Classing Engine database containing the ToolTalk type definitions
+.TP 20
+.B ~/.tt/types.xdr
+User's ToolTalk XDR format types file
+.TP 20
+.B /etc/tt/types.xdr
+System ToolTalk XDR format types file
+.PD
+.SH "SEE ALSO"
+.BR tt_type_comp (1)

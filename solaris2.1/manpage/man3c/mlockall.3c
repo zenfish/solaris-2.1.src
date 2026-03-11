@@ -1,0 +1,107 @@
+.\" @(#)mlockall.3c 1.21 92/05/21 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+'\" ident	"@(#)svid_rt:rt_os/mlockall	1.2"
+.\" @(#)mlockall 1.4 88/09/26 SMI;
+'\" macro stdmacro
+.\" Sun's mlockall.3
+.nr X
+.TH mlockall 3C "12 Aug 1990"
+.SH NAME
+mlockall, munlockall \- lock or unlock address space
+.SH SYNOPSIS
+.LP
+.B
+#include <sys/mman.h>
+.LP
+.BI "int mlockall(int " "flags" );
+.LP
+.B
+int munlockall(void);
+.SH DESCRIPTION
+.IX "memory management" "lock address space" "" "lock address space \(em \fLmlockall\fP"
+.IX "memory management" "unlock address space" "" "unlock address space \(em \fLmunlockall\fP"
+.IX "lock address space" "mlockall" "" "\(em \fLmlockall\fP"
+.IX "unlock address space" "munlockall" "" "\(em \fLmunlockall\fP"
+The function
+.B mlockall(\|)
+causes all pages mapped by an address space to be locked in memory.
+.PP
+The value of
+.I flags
+determines whether the pages to be locked are
+those currently mapped by the address space, those that will be mapped in the
+future, or both:
+.sp .5
+.ta 5n +20n
+.nf
+	\f3\s-1MCL_CURRENT\s+1\f1	Lock current mappings
+	\f3\s-1MCL_FUTURE\s+1\f1	Lock future mappings
+.fi
+.LP
+If
+.SB MCL_FUTURE
+is specified to
+.BR mlockall(\|) ,
+then as mappings are added to the address space (or existing
+mappings are
+replaced) they will also be locked, provided sufficient memory is
+available.
+.LP
+Mappings locked via
+.B mlockall(\|)
+with any option may be explicitly unlocked with a
+.B munlock(\|)
+call.
+.PP
+The function
+.B munlockall(\|)
+removes address space locks and locks on mappings in the address space.
+.LP
+All conditions and constraints on the use of locked memory as exist for
+.B mlock(\|)
+apply to
+.BR mlockall(\|) .
+.PP
+Locks established with
+.B mlockall(\|)
+are not inherited by a child process after a 
+.B fork(\|)
+and are not nested.
+.SH "RETURN VALUES"
+Upon successful completion, the functions
+.B mlockall(\|)
+and 
+.B munlockall(\|)
+return 0; otherwise, they return 
+\-1 and set \f4errno\f1 to indicate the error.
+.SH ERRORS
+.TP 15
+.SB EAGAIN
+\f3mlockall(\|)\fP only.  Some or all of the memory in the
+address space could
+not be locked due to sufficient resources.
+.TP
+.SB EINVAL
+.I flags
+contains values other than
+.SB MCL_CURRENT
+and
+.BR \s-1MCL_FUTURE\s0 .
+.TP
+.SB EPERM
+The process's effective user
+.SM ID
+is not super-user.
+.SH SEE ALSO
+.BR fork (2),
+.BR memcntl (3),
+.BR mmap (2),
+.BR plock (2),
+.BR mlock (3C),
+.BR sysconf (3C)
+.SH NOTES
+.B mlockall(\|)
+and
+.B munlockall(\|)
+require super-user privileges.

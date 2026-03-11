@@ -1,0 +1,209 @@
+.\" @(#)dlopen.3x 1.25 92/05/21 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.nr X
+.TH dlopen 3X "3 Jul 1990"
+.SH NAME
+dlopen \- open a shared object
+.SH SYNOPSIS
+.LP
+.B cc
+.RI "[ " "flag" " \|.\|.\|. ] " "file" " \|.\|.\|."
+.B \-ldl
+.RI "[ " "library" " \|.\|.\|. ]"
+.LP
+.B
+#include <dlfcn.h>
+.LP
+.BI "void *dlopen(const char *" "pathname" ,
+.BI "int " "mode" );
+.SH DESCRIPTION
+.IX "dlopen" "" "\fLdlopen\fP \(em open a shared object"
+.IX "shared object" "open" "" "open \(em \fLdlopen\fP"
+.IX "dynamic linking" "open a shared object" "" "open a shared object \(em \fLdlopen\fP"
+.IX "C Compilation" "open a shared object" "" "open a shared object \(em \fLdlopen\fP"
+.B dlopen(\|)
+is one of a family of routines that give the user direct access
+to the dynamic linking facilities. (SEE
+.IR "Linker and Libraries Manual" ).
+These routines are available in a library 
+which is loaded if the option 
+\f4-ldl\^ \f1
+is used with 
+.B cc
+or
+.BR ld .
+.LP
+.B "These routines are available to dynamically linked executables"
+.SB ONLY.
+.PP
+.B dlopen(\|)
+makes a shared object available to a running process.
+.B dlopen(\|)
+returns to the process a 
+.I handle\^
+which the process may use on subsequent calls to
+.B dlsym(\|)
+and
+.BR dlclose(\|) .
+This value should not be interpreted in any way by the process.
+.I pathname\^
+is the path name of the object to
+be opened; it may be an absolute path or relative to the current 
+directory.  If the value of
+.I pathname\^
+is 0, 
+.B dlopen(\|)
+will make the symbols contained in the original
+\f4a.out\fP,
+and all of the objects that were loaded at program startup with the
+\f4a.out\fP,
+available through
+.BR dlsym(\|) .
+.PP
+When a shared object is brought into the address space of a process,
+it may contain references to symbols whose addresses are not known
+until the object is loaded.  These references must be relocated
+before the symbols can be accessed.  The 
+.I mode\^
+parameter governs when these relocations take place and may
+have the following values:
+.TP 12
+.SB RTLD_LAZY
+Under this 
+.IR mode ,
+only references to data symbols are relocated when the object is loaded.
+References to functions are not relocated until a given function
+is invoked for the first time.  This 
+.I mode\^
+should result in better performance, since a process
+may not reference all of the functions in any given shared object.
+.TP
+.SB RTLD_NOW
+Under this
+.IR mode ,
+all necessary relocations are performed when the object is first loaded.
+This may result in some wasted effort, if relocations are performed
+for functions that are never referenced, but is useful for
+applications that need to know as soon as an object is loaded
+that all symbols referenced during execution will be available.
+.SH "RETURN VALUES"
+If
+.I pathname\^
+cannot be found, cannot be opened for reading, is not a
+shared object, or if an error occurs during the process
+of loading
+.I pathname\^ 
+or relocating its symbolic references, 
+.B dlopen(\|)
+will return
+.BR \s-1NULL\s+1 .
+More detailed diagnostic information will be
+available through
+.B dlerror(\|) .
+.SH SEE ALSO
+.BR cc (1B),
+.BR ld (1),
+.BR sh (1),
+.BR exec (2),
+.BR dlclose (3X),
+.BR dlerror (3X),
+.BR dlsym (3X)
+.LP
+.\"The ``C Compilation System'' chapter in the
+.I "ANSI C Programmer's Guide"
+.br
+.ne 15
+.SH NOTES
+If other shared objects were link edited with
+.I pathname\^
+when
+.I pathname\^
+was built, those objects will automatically be loaded by
+.BR dlopen(\|) .
+The directory search path that will be used to find both 
+.I pathname\^
+and the other
+.I needed\^
+objects may be specified by setting the environment variable
+.BR \s-1LD_LIBRARY_PATH\s+1 .
+This environment variable should contain a colon-separated
+list of directories, in the same format as the 
+.SB PATH
+variable (see
+.BR sh (1)).
+Objects whose names resolve to the same absolute
+or relative path name may be opened any number of times
+using 
+.BR dlopen(\|) ,
+however, the object referenced will only be loaded once into the
+address space of the current process.
+The same object referenced by two different path names, however,
+may be loaded multiple times.  For example, given the
+object
+\f4/usr/home/me/mylibs/mylib.so\f1,
+and assuming the current working directory is
+\f4/usr/home/me/workdir\f1,
+.nf
+.ne 7
+.ft 3
+     \|.\|.\|.
+     void *handle1;
+     void *handle2;
+
+     handle1 = dlopen("../mylibs/mylib.so", RTLD_LAZY);
+     handle2 = dlopen("/usr/home/me/mylibs/mylib.so", RTLD_LAZY);
+     \|.\|.\|.
+.ft 1
+.fi
+will result in
+\f4mylibs.so\^\f1
+being loaded twice for the current process.
+On the other hand, given the same object and current
+working directory, if
+\f4\s-1LD_LIBRARY_PATH\s+1=/usr/home/me/mylibs\f1,
+then
+.nf
+.ne 7
+.ft 3
+     \|.\|.\|.
+     void *handle1;
+     void *handle2;
+     
+     handle1 = dlopen("mylib.so", RTLD_LAZY);
+     handle2 = dlopen("/usr/home/me/mylibs/mylib.so", RTLD_LAZY);
+     \|.\|.\|.
+.ft 1
+.fi
+will result in
+\f4mylibs.so\f1
+being loaded only once.  
+.PP
+Objects loaded by a single invocation of 
+.B dlopen(\|)
+may import symbols from one another or from any object
+loaded automatically during program startup, but
+objects loaded by one
+.B dlopen(\|)
+invocation may not directly reference symbols from objects loaded
+by a different
+.BR dlopen(\|)
+invocation.  Those symbols may, however, be referenced indirectly
+using 
+.BR dlsym(\|) .
+.PP
+Users who wish to gain access to the symbol table of the
+\f4a.out\fP
+itself using \f4dlsym(0, \f2mode\f4)\f1
+should be aware that some symbols defined in the
+\f4a.out\fP
+may not be available to the dynamic linker.
+The symbol table created by
+.B ld
+for use by the dynamic linker might contain only a subset of the
+symbols defined in the 
+\f4a.out\fP:
+specifically those referenced by the shared objects with which
+the
+\f4a.out\fP
+is linked.

@@ -1,0 +1,82 @@
+.\" @(#)scsi_transport.9f 1.19 92/10/09 SMI; from _source_
+.TH scsi_transport 9F "17 Sep 1992"
+.SH NAME
+scsi_transport \- request by a SCSI target driver to start a command 
+.SH SYNOPSIS
+.LP
+.B #include <sys/scsi/scsi.h>
+.LP
+.BI "int scsi_transport(struct scsi_pkt *" pkt ");"
+.SH ARGUMENTS
+.TP
+.I pkt
+Pointer to a
+.BR scsi_pkt (9S)
+structure.
+.SH "INTERFACE LEVEL"
+.LP
+SPARC architecture specific (SPARC DDI).
+.SH DESCRIPTION
+.IX "scsi_transport" "" "\fLscsi_transport\fP \(em request by a target driver to start a SCSI command"
+.LP
+Target drivers use 
+.B scsi_transport(\|)
+to request that the host adapter driver transports a command
+to the
+.SM SCSI
+target device specified by
+.IR pkt .
+The target driver must
+obtain resources for the packet using
+.BR scsi_pktalloc (9F)
+or
+.BR scsi_resalloc (9F)
+prior to calling this function.
+The packet may be initialized using one of the
+.BR makecom (9F)
+functions.
+.B scsi_transport (\|)
+does not wait for the SCSI command to complete.
+See
+.BR scsi_poll (9F)
+for a description of polled SCSI commands
+Upon completion of the SCSI command the host adapter calls the completion 
+routine provided by the target driver in the
+.I pkt_comp
+member of the
+.BR scsi_pkt
+pointed to by
+.I pkt.
+.SH "RETURN VALUES"
+.LP
+.BR scsi_transport(\|)
+returns:
+.TP 15
+.SB TRAN_ACCEPT
+The packet was accepted by the transport layer.
+.TP 
+.SB TRAN_BUSY
+The packet could not be accepted because there was already a packet
+in progress for this target/lun, the host adapter queue was full, or
+the target device queue was full.
+.TP 
+.SB TRAN_BADPKT
+The
+.SM DMA
+count in the packet exceeded the
+.SM DMA
+engine's maximum
+.SM DMA
+size.
+.SH CONTEXT
+.LP
+.BR scsi_transport(\|)
+can be called from user or interrupt context.
+.SH SEE ALSO
+.BR makecom (9F),
+.BR scsi_pktalloc (9F),
+.BR scsi_poll (9F),
+.BR scsi_resalloc (9F),
+.BR scsi_pkt (9S)
+.LP
+.TZ DRIVER

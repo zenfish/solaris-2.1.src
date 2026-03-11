@@ -1,0 +1,174 @@
+.\" @(#)t_rcv.3n 1.19 92/05/21 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.nr X
+.TH t_rcv 3N "3 Jul 1990"
+.SH NAME
+t_rcv \- receive data or expedited data sent over a connection
+.SH SYNOPSIS
+.LP
+.B cc
+.RI "[ " "flag" " \|.\|.\|. ] " "file" " \|.\|.\|."
+.B \-lnsl
+.RI "[ " "library" " \|.\|.\|. ]"
+.LP
+.BI "int t_rcv(int " "fildes" ,
+.BI "char *" "buf" ,
+.BI "unsigned " "nbytes" ,
+.BI "int *" "flags" );
+.SH DESCRIPTION
+.IX "t_rcv" "" "\fLt_rcv\fP \(em manage options for a transport endpoint"
+.IX "transport functions" "receive data or expedited data sent over a connection" "" "receive data or expedited data sent over a connection \(em \fLt_rcv\fP"
+.IX "communications" "receive data or expedited data sent over a connection" "" "receive data or expedited data sent over a connection \(em \fLt_rcv\fP"
+This function receives either normal or expedited data.
+\f2fildes\fP
+identifies the local transport endpoint through which data will arrive,
+\f2buf\fP
+points to a receive buffer where user data will be placed, and
+\f2nbytes\fP
+specifies the size of the receive buffer.
+\f2flags\fP
+may be set on return from
+.B t_rcv(\|)
+and specifies optional flags as described below.
+.PP
+By default,
+.B t_rcv(\|)
+operates in synchronous mode and will
+wait for data to arrive if none is currently available.
+However, if
+.SB O_NDELAY
+or
+.SB O_NONBLOCK
+is set (using
+.B t_open(\|)
+or
+.BR fcntl(\|) ),
+.B t_rcv(\|)
+will execute in asynchronous mode and will 
+fail if no data is available.
+(See
+.SB TNODATA
+below.)
+.PP
+On return from the call,
+if
+.SB T_MORE
+is set in
+\f2flags\fP,
+this indicates that there is more data and the current
+transport service data unit
+.RB ( \s-1TSDU\s+1 )
+or expedited transport
+service data unit
+.RB ( \s-1ETSDU\s+1 )
+must be received in multiple
+.B t_rcv(\|)
+calls.
+Each
+.B t_rcv(\|)
+with the
+.SB T_MORE
+flag set indicates that another
+.B t_rcv(\|)
+must follow to get more data for the current
+.BR \s-1TSDU\s+1 .
+The end of the
+.SB TSDU
+is identified by the return of a
+.B t_rcv(\|)
+call with the
+.SB T_MORE
+flag not set.
+If the transport provider does not support the concept of a
+.SB TSDU
+as indicated in the
+\f2info\fP
+argument on return from
+.B t_open(\|)
+or
+.BR t_getinfo(\|) ,
+the
+.SB T_MORE
+flag is not meaningful and should be ignored.
+.PP
+On return, the data returned is expedited data
+if
+.SB T_EXPEDITED
+is set in \f2flags\f1.
+If the number of bytes of expedited data exceeds
+\f2nbytes\fP,
+.B t_rcv(\|)
+will set
+.SB T_EXPEDITED
+and
+.SB T_MORE
+on return from the initial call.
+Subsequent calls to retrieve the remaining
+.SB ETSDU
+will have
+.SB T_EXPEDITED
+set on return.
+The end of the
+.SB ETSDU
+is identified by the return of a
+.B t_rcv(\|)
+call with the
+.SB T_MORE
+flag not set.
+.PP
+If expedited data arrives after part of a
+.SB ETSDU
+has been retrieved, receipt of the remainder of the
+.SB TSDU
+will be suspended until the
+.SB ETSDU
+has been processed.
+Only after the full
+.SB ETSDU
+has been retrieved
+.RB ( \s-1T_MORE\s+1 " not set)"
+will the remainder of the
+.SB TSDU
+be available to the user.
+.SH "RETURN VALUES"
+On successful completion,
+.B t_rcv(\|)
+returns the number of bytes received.
+On failure
+.B t_rcv(\|)
+returns \-1, \f4t_errno\fP
+is set to indicate the error,
+and possibly \f4errno\f1 is set.
+.SH ERRORS
+.PP
+On failure, \f4t_errno\f1 will be set to one of the following:
+.TP 19
+.SB TBADF
+The specified file descriptor does not refer to a transport endpoint.
+.TP
+.SB TLOOK
+An asynchronous event has occurred on this transport endpoint and requires
+immediate attention.
+.TP
+.SB TNODATA
+.SB O_NDELAY
+or
+.SB O_NONBLOCK
+was set, but no data is currently available from the transport provider.
+.br
+.ne 7
+.TP
+.SB TNOTSUPPORT
+This function is not supported by the underlying transport
+provider.
+.TP
+.SB TSYSERR
+A system error has occurred during execution of this function,
+\f4errno\fP will be set to the specific error.
+.SH SEE ALSO
+.BR t_open (3N),
+.BR t_snd (3N)
+.LP
+.TZ NETP
+.\".Ee

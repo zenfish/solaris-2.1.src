@@ -1,0 +1,155 @@
+.\" @(#)elf_getscn.3e 1.22 92/05/21 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.\"#ident	"@(#)ci5-doc:req/libelf/getscn.man	1.4"
+.nr X
+.TH elf_getscn 3E "5 Jul 1990"
+.SH NAME
+elf_getscn, elf_ndxscn, elf_newscn, elf_nextscn \- get section information
+.SH SYNOPSIS
+.LP
+.B cc
+.RI "[ " "flag" " \|.\|.\|. ] " "file" " \|.\|.\|."
+.B \-lelf
+.RI "[ " "library" " \|.\|.\|. ]"
+.LP
+.B
+#include <libelf.h>
+.LP
+.BI "Elf_Scn *elf_getscn(Elf *" "elf" ,
+.BI "size_t " "index" );
+.LP
+.BI "size_t elf_ndxscn(Elf_Scn *" "scn" );
+.LP
+.BI "Elf_Scn *elf_newscn(Elf *" "elf" );
+.LP
+.BI "Elf_Scn *elf_nextscn(Elf *" "elf" ,
+.BI "Elf_Scn *" "scn" );
+.SH DESCRIPTION
+.IX "elf_getscn" "" "\fLelf_getscn\fP \(em get section information"
+.IX "elf_ndxscn" "" "\fLelf_ndxscn\fP \(em get section information"
+.IX "elf_newscn" "" "\fLelf_newscn\fP \(em get section information"
+.IX "elf_nextscn" "" "\fLelf_nextscn\fP \(em get section information"
+These functions provide indexed and sequential
+access to the sections associated with the
+.SM ELF
+descriptor
+.IR elf .
+If the program is building a new file, it is responsible
+for creating the file's
+.SM ELF
+header
+before creating sections; see
+.BR elf32_getehdr (3E).
+.P
+.B elf_getscn(\|)
+returns a section descriptor, given an
+.I index
+into the file's section header table.
+Note the first ``real'' section has index 1.
+Although a program can get a section descriptor for the section whose
+.I index
+is 0
+.RB ( \s-1SHN_UNDEF\s+1 ,
+the undefined section), the section has no data and
+the section header is ``empty'' (though present).
+If the specified section does not exist, an error
+occurs, or
+.I elf
+is null,
+.B elf_getscn(\|)
+returns a null pointer.
+.P
+.B elf_newscn(\|)
+creates a new section and appends it to the list for
+.IR elf .
+Because the
+.SB SHN_UNDEF
+section is required and not ``interesting'' to
+applications, the library creates it automatically.
+Thus the first call to
+.B elf_newscn(\|)
+for an
+.SM ELF
+descriptor with no existing sections
+returns a descriptor for section 1.
+If an error occurs or
+.I elf
+is null,
+.B elf_newscn(\|)
+returns a null pointer.
+.P
+After creating a new section descriptor, the program can use
+.B elf32_getshdr(\|)
+to retrieve the newly created, ``clean'' section header.
+The new section descriptor will have no associated data (see
+.BR elf_getdata (3E)).
+When creating a new section in this way, the library
+updates the \f4e_shnum\fP member of the
+.SM ELF
+header and sets the
+.SB ELF_F_DIRTY
+bit for the section (see
+.BR elf_flagdata (3E)).
+If the program is building a new file, it is responsible
+for creating the file's
+.SM ELF
+header
+(see
+.BR elf32_getehdr (3E))
+before creating new sections.
+.P
+.B elf_nextscn(\|)
+takes an existing section descriptor,
+.IR scn ,
+and returns a section descriptor for the
+next higher section.
+One may use a null
+.I scn
+to obtain a section descriptor for the section whose index is 1
+(skipping the section whose index is
+.BR \s-1SHN_UNDEF\s+1 ).
+If no further sections are present
+or an error occurs,
+.B elf_nextscn(\|)
+returns a null pointer.
+.P
+.B elf_ndxscn(\|)
+takes an existing section descriptor,
+.IR scn ,
+and returns its section table index.
+If
+.I scn
+is null or an error occurs,
+.B elf_ndxscn(\|)
+returns
+.BR \s-1SHN_UNDEF\s+1 .
+.br
+.ne 8
+.SH EXAMPLE
+An example of sequential access appears below.
+Each pass through the loop processes the next
+section in the file; the loop terminates when
+all sections have been processed.
+.P
+.RS .5i
+.DT
+.nf
+.ft 4
+.ta 5n +5n
+.ne 9
+scn = 0;
+while ((scn = elf_nextscn(elf, scn)) != 0)
+{
+	/\(** process section \(**/
+}
+.ft 1
+.fi
+.RE
+.SH "SEE ALSO"
+.BR elf (3E),
+.BR elf32_getehdr (3E),
+.BR elf32_getshdr (3E),
+.BR elf_begin (3E),
+.BR elf_flagdata (3E),
+.BR elf_getdata (3E)

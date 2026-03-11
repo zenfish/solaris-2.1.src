@@ -1,0 +1,1474 @@
+% Copyright (c) 1990, Sun Microsystems, Inc.  RESTRICTED RIGHTS LEGEND:
+% Use, duplication, or disclosure by the Government is subject to
+% restrictions as set forth in subparagraph (c)(1)(ii) of the Rights in
+% Technical Data and Computer Software clause at DFARS 52.227-7013 and
+% in similar clauses in the FAR and NASA FAR Supplement.
+%
+%      @(#) drawable.ps 1.80 92/08/27
+%
+
+/ClassDrawable ClassObject []
+classbegin
+
+    /Valid?		false def
+    /Transparent	true def
+    /Mapped		true def
+
+    % Parent: so "linkedget" variables work for sends to class
+    /Parent		{globalroot} def
+
+    % Valid VisualState values are:
+    %	/Active
+    %	/Inactive
+    %	/Busy
+    %	/Indeterminate
+    /VisualState	/Active def
+
+    % Variables to store colors and font information for this drawable.
+    %
+
+    % OpenLook foreground/background colors
+    /BG0	{Parent /Parent /BG0  linkedget} def
+    /BG		{Parent /Parent /BG   linkedget} def
+    /BG2	{Parent /Parent /BG2  linkedget} def
+    /BG3	{Parent /Parent /BG3  linkedget} def
+    /FG		{Parent /Parent /FG   linkedget} def
+    /2DBG	{Parent /Parent /2DBG linkedget} def
+    /2DFG	{Parent /Parent /2DFG linkedget} def
+    globalroot begin
+	/BG0	.95 dup dup rgbcolor def
+	/BG	.80 dup dup rgbcolor def
+	/BG2	.72 dup dup rgbcolor def
+	/BG3	.45 dup dup rgbcolor def
+	/FG	  0 dup dup rgbcolor def
+	/2DBG	  1 dup dup rgbcolor def
+	/2DFG	  0 dup dup rgbcolor def
+    end
+
+    /TextFont		{BeginLocale locale_DefaultFont EndLocale} def
+
+    % Pt Sizes: 10 12 14 19
+    /GraphicFont /NewOLGlyph findfont 12 scalefont def
+
+% Internationalization/Localization
+
+    % public
+    %	Load the appropriate locale package
+    %
+    %	-  =>  -
+    /BeginLocale {
+	    /class? self send {
+		/locale globalroot send beginpackage
+	    }{
+		/locale self send beginpackage
+	    } ifelse
+    } def
+
+
+    % public
+    %	Remove the topmost locale package.  Since we don't have
+    %	any mechanism to remove a package from the middle of the stack,
+    %	we will assume that the topmost package is the one we want
+    %	to eliminate.  To keep the performance as high as possible, we
+    %	won't even check to make sure that the top package is a locale
+    %	package.
+    %
+    %	-  =>  -
+    /EndLocale  /endpackage load    def
+
+
+    % public
+    %	Set the locale for this object
+    %
+    %	name	 =>  -
+    %	package  =>  -
+    %	dict	 =>  -
+    %	string	 =>  -
+    /setlocale {    %	locale  =>  -
+	dup type /dicttype eq {				% locale
+		dup ispackage? not			% locale bool
+	} {false} ifelse				% locale bool
+	1 index type /nametype eq or			% locale bool'
+	1 index type /stringtype eq or {		% locale
+		/findlocale LocaleService send		% package
+	} if						% package
+	dup ispackage? /typecheck assert		% package | error
+
+	%   If this instance already has that locale set explicitly
+	%   (not inherited via either container or class hierarchy),
+	%   don't bother propigating the /LocaleChanged.  But go ahead
+	%   and do the promote in case we were inheriting the locale
+	%   from the class or container hierarchy.
+	%
+	%   (This is primarily for the performance win when the defaults
+	%   are reloaded via xrdb.)
+	%
+	dup locale ne {					% package
+	    /&Locale  exch  promote			% package
+	    true /LocaleChanged self send		% -
+	} {						% package
+	    /&Locale  exch  promote			% -
+	} ifelse					% -
+    } def
+
+
+    % public
+    %	Return the current locale for this object.  Follow the parent
+    %	chain if necessary.  The locale will be returned as a package,
+    %	not a name.
+    %
+    %	-  =>  locale
+    /locale {	%   -  =>  locale
+	self /Parent /&Locale linkedget
+    } def
+
+
+    % SubClasser
+    %	This method is called when the effective locale has changed.
+    %	The boolean is true if the locale changed for this object
+    %	itself, false if the parent's locale changed.
+    %
+    %	bool  =>  -
+    /LocaleChanged {	%   bool  =>  -
+	/&Locale promoted? not or {
+	    /invalidate self send
+	} if
+    } def
+
+    % toolkit private
+    %	Utility to get the sub-dict of localised strings for a particular
+    %	category.  Returns nulldict if /LocalizedStrings does not exist in
+    %	this object's locale, or if it does not contain the given category.
+    %
+    /GetLocalizedStrings { % category => dict
+	/locale self send
+	/LocalizedStrings nulldict ?get		% category LSdict
+	exch nulldict ?get			% subdict
+    } def
+
+
+    % public
+    %	Set the text domain for this object.  The text domain is just
+    %	a name which may be used by the locale's gettext function.
+    %
+    %	name  =>  -
+    /settextdomain {	%   name  =>  -
+	/TextDomain exch promote
+    } def
+
+
+    % public
+    %	Return the current text domain name.  Follow the parent chain if
+    %	necessary.
+    %
+    %	-  =>  name
+    /textdomain {   %	-  =>  name
+	self /Parent /TextDomain linkedget
+    } def
+
+
+% Help support:
+
+    /HelpKeyword nullstring def
+
+    /helpkeyword { % event => string
+	pop HelpKeyword
+    } def
+
+    /sethelpkeyword { % string => -
+	/HelpKeyword exch promote
+    } def
+
+    % The next four methods deal with validation. Basically a drawable
+    % is valid, if it is ready to be painted, invalid when some
+    % operations have to be executed before it can be repainted.
+
+    % Returns true if the drawable has already been reshaped.
+    %
+    /valid? { % - => bool
+	Valid?
+    } def
+
+    % Validate the drawable for repainting. For example, in a subclass
+    % validating may consist of laying out components on the drawable.
+    %
+    /validate { % - => -
+	/Valid? true def
+    } def
+
+    % Validate the drawable only if it is currently invalid.
+    %
+    /?validate { % - => -
+	Valid? not { /validate self send } if
+    } def
+
+    % Make the drawable invalid.
+    % Invalidate insures the object repaints, and possibly resizes, when the
+    % data behind the drawable object changes.
+    %
+    /invalidate { % - => -
+	/Valid? false def
+    } def
+
+    % Event management.  Every drawable needs to be able to get hold of
+    % its local event manager process.
+    %
+    /eventmgr { % - => process
+	/eventmgr SubClassResponsibility
+    } def
+
+% Menu stuff:
+
+    /Menu null def
+
+    /setmenu { % menu => -
+	/Menu exch promote
+    } def
+
+    /menu { % - => menu
+	Menu
+    } def
+
+    /MenuStart { % invoker pos event => invoker' pos' event' menu true |
+		 % invoker pos event => invoker pos event false
+	Menu dup null eq {pop false} {
+	    /MenuInit self send true
+	} ifelse
+    } def
+
+    /MenuInit % invoker pos event menu => invoker' pos' event' menu'
+	nullproc
+    def
+
+    /MenuStop % menu => -
+	nullnotify
+    def
+
+    % Utility for managing shared menus with multiple framebuffers.
+    % The proc should create and return a menu whose parent is
+    % "/framebufferof self send". The dict is the cache of menus
+    % keyed by framebuffer. The menu for the object's framebuffer is
+    % looked up in the cache, created and stashed away if needed,
+    % and returned.
+    %
+    /FBFindMenu { % proc dict => menu
+	/framebufferof self send		% proc dict fb
+	2 copy known {
+	    get exch pop			% menu
+	} {					% proc dict fb
+	    3 -1 roll cvx exec			% dict fb menu
+	    dup 4 1 roll put			% menu
+	    /locale self send
+	    /setlocale 2 index send		% menu
+	} ifelse
+    } def
+
+    % Manage shared menus with multiple locales AND framebuffers.  Same as
+    % /FBFindMenu except the locale is used to look up the dict that caches
+    % menus for each framebuffer.  I.e., this method takes a dict of dicts
+    % of menus.
+    %
+    /LFBFindMenu { % proc dict => menu
+	/locale self send /LocaleName get	% proc dict localename
+	2 copy known {				% proc dict localename bool
+	    get
+	} {
+	    growabledict			% proc dict localename dict'
+	    dup 4 1 roll put
+	} ifelse				% proc dict'
+	/FBFindMenu self send
+    } def
+
+    /destroy { % - => -
+	/Menu unpromote
+	/destroy super send
+    } def
+
+% Colors:
+
+    % Set the foreground & background colors for a drawable.
+    % This should be sent to a class if you want to change
+    % defaults for that class, and should be sent to individual instances
+    % to change just that instance.
+    %
+    /setcolors { % fg bg => -
+	3D? {
+	    /Set3DColors self send
+	}{
+	    /Set2DColors self send
+	} ifelse
+
+	self isinstance? {
+	    /valid? self send {
+		/paint self send
+	    } if
+	} if
+    } def
+
+    /Set3DColors { % fg bg => -
+	dup Calc3DColors
+	/BG3 exch promote
+	/BG2 exch promote
+	/BG0 exch promote
+	/BG exch promote
+	/FG exch promote
+    } def
+
+    /Set2DColors { % fg bg => -
+	/2DBG exch promote
+	/2DFG exch promote
+    } def
+
+    % Get the foreground & background colors for a drawable.
+    %
+    /colors { % - => fg bg
+	3D? {
+	    FG BG
+	}{
+	    2DFG 2DBG
+	} ifelse
+    } def
+
+    % Set all OpenLook colors for a drawable.
+    %
+    /setallcolors { % 2dfg 2dbg fg bg0 bg bg2 bg3 => -
+	/BG3 exch def
+	/BG2 exch def
+	/BG  exch def
+	/BG0 exch def
+	/FG  exch def
+	/2DBG exch def
+	/2DFG exch def
+    } def
+
+    % Get all OpenLook colors for a drawable.
+    %
+    /allcolors { % - => 2dfg 2dbg fg bg0 bg bg2 bg3
+	2DFG 2DBG FG BG0 BG BG2 BG3
+    } def
+
+    % Lighten or darken the given color a percentage of its current value.
+    %
+%    /ReTryDelta .01 def
+%    /ChangeBrightness { % color percent => -
+%	gsave
+%	    1 index setcolor				% color pct
+%	    {
+%		currenthsbcolor				% color pct h s b
+%		3 index 0 le {
+%		    3 index 1 add mul
+%		} {
+%		    1 1 index sub 4 index mul add
+%		    exch 1 4 index sub mul exch
+%		} ifelse
+%		sethsbcolor				% color pct
+%		1 index contrastswithcurrent {exit} if
+%		currentgray dup 0 eq exch 1 eq or {exit} if
+%		dup dup abs div ReTryDelta mul add	% color pct'
+%	    } loop
+%	    pop pop currentcolor
+%	grestore
+%    } def
+
+    % The olgx algorithm for color selection.
+    %
+    /Calc3DColors { % bg => bg0 bg2 bg3
+	gsave
+	    setcolor				% -
+	    currenthsbcolor 1.2 mul		% h s 1.2b
+	    dup 1 gt {
+		pop .5 mul 1
+	    } if
+	    hsbcolor				% bg0
+	    currenthsbcolor .9 mul hsbcolor	% bg0 bg2
+	    currenthsbcolor .5 mul hsbcolor	% bg0 bg2 bg3
+	grestore
+    } def
+
+    /Color { % - => bool
+      framebuffer /Color get
+    } def
+
+    /BackgroundColor { % - => color
+      3D? { BG } { 2DBG } ifelse
+    } def
+
+    /ForegroundColor { % - => color
+      3D? { FG } { 2DFG } ifelse
+    } def
+
+% Dimensionality:
+
+    /3D? {
+	Parent /Parent /3D? linkedget
+    } def
+
+    /set3D { % bool => -
+	/3D? exch promote
+	self isinstance? {
+	    /invalidate self send
+	} if
+    } def
+
+% Convenience routines to draw OpenLook things:
+
+    %  Adjusts the values of a rect so that a fill will cover the same 
+    % boundary pixels as a stroke.  It is recommended that the parameters
+    % passed in be centered on device pixels (see xyforcepixel,
+    % dxyforcepixel).
+    %
+    % This will move the bottom and right side of the rectangle by one
+    % pixel on the device, regardless of the CTM.
+    %
+    /inclusiverect {	% x y w h => x' y' w' h'
+	3 index 3 index xyadd				% x1 y1 x2 y2
+	4 2 roll transform 4 2 roll transform		% x1 y1 x2 y2
+
+	2 index 1 index gt {
+	    % y1 is larger
+	    4 2 roll 1 add 4 -2 roll
+	} {
+	    % y2 is larger
+	    1 add
+	} ifelse					% x1 y1 x2 y2
+
+	3 index 2 index gt {
+	    %x1 is larger
+	    4 -1 roll 1 add 4 1 roll
+	} {
+	    % x2 is larger
+	    exch 1 add exch
+	} ifelse					% x1 y1 x2 y2
+
+	4 2 roll itransform 4 2 roll itransform		% x1' y1' x2' y2'
+	3 index 3 index xysub				% x' y' w' h'
+    } def
+
+
+    % Draw a "button" box.  Draws a 3D or 2D box, depending upon the 
+    % /3D? value of the current object.  The box drawn stays WITHIN the
+    % area defined by the coordinates it is passed.  I.e., the outside
+    % border is identical to doing a 0 setlinewidth rectpath stroke.
+    %
+    % This method satisfies this "bounding box" postcondition at any
+    % rotation or scale.
+    %
+    /PaintBox { % x y w h down? => -
+    5 1 roll					% down? x y w h
+    3 index 3 index xyadd
+    4 2 roll xyforcepixel 4 2 roll xyforcepixel
+    3 index 3 index xysub
+    5 -1 roll						% x y w h down?
+
+    % calculate proper line width
+    1 1 dxyforcepixel max pixelsize max max exch	% x y w h line down?
+
+        3D? {
+	currentlinewidth 7 1 roll			% lw x y w h line down?
+	    0 setlinewidth
+	    6 2 roll inclusiverect 6 -2 roll		%...x y w h line down?
+
+	    % Fill
+	    6 copy {BG2} {BG} ifelse setcolor
+	    pop rectpath fill				%...x y w h line down?
+
+            % Upper Left
+	    4 1 roll 6 -2 roll				%...down? w h l x y
+	    2 copy 5 index add
+	    1 index 7 index add 1 index
+	    2 copy 8 index sub
+	    8 index 8 index add 1 index
+	    1 index 9 index
+	    moveto lineto lineto lineto lineto 2 copy lineto	% preserve x,y
+	    5 index {BG3} {BG0} ifelse setcolor
+	    closepath fill				%...d? w h l x y
+	    
+	    % Lower Right
+	    2 copy 4 index add
+	    1 index 7 index add 5 index sub 1 index
+	    1 index 5 index 9 index add
+	    7 index 11 index add 1 index
+	    1 index 9 index
+	    moveto lineto lineto lineto lineto lineto	%...d? w h l
+	    4 -1 roll {BG0} {BG3} ifelse setcolor	%...w h l
+	    closepath fill
+	    pop pop pop
+	setlinewidth 					% -
+        } {
+	currentlinewidth 7 1 roll			% lw x y w h line down?
+	    6 2 roll					% lw line down? x y w h
+	    2DBG setcolor
+	    4 copy rectpath fill
+	    2DFG setcolor
+	    0 setlinewidth
+	    4 copy rectpath stroke
+	    inclusiverect
+	    4 copy
+	    rectpath
+	    6 -2 roll 					% lw x y w h line down?
+	    { 2 } { 1 } ifelse
+	    mul				
+	    5 1 roll insetrect				% x y w h
+	    rectpath
+	    eofill
+	setlinewidth
+        } ifelse
+    } def % PaintBox
+
+    % Erases completely what PaintBox painted.
+    %
+    % Assumes: The "erase" color is set upon entry
+    %
+    /EraseBox {	% x y w h => -
+	inclusiverect rectpath fill
+    } def
+
+    % Draw a horizontal OpenLook line (such as used under text or as
+    % divider lines in panels).  In the current implementation either
+    % dx or dy must be zero!  The line "sort of" fits into the
+    % rectangle x y max(dx,2) max(dy,2), but might extend outside of
+    % it at small scales, so use EraseLine to remove it.
+    /PaintLine { % x y dx dy => -
+	3D? {BG0 BG3} {2DFG dup} ifelse /_PaintLine self send
+    } def
+
+    % Draw a "chisel" line, used in panels as a divider.  Simply the
+    % same colors, reversed:
+    /ChiselLine { % x y dx dy => -
+	3D? {BG3 BG0} {2DFG dup} ifelse /_PaintLine self send
+    } def
+
+    % Erase either of the above two lines, irregardless of scale:
+    /EraseLine { % x y dx dy => -
+	BackgroundColor dup /_PaintLine self send
+    } def
+
+    % Private to TNT, draw the parts of a line:
+    /_PaintLine { % x y dx dy ulcolor lrcolor => -
+	6 4 roll					% w h ul lr x y
+	.5 add exch .5 add exch
+%%	xyforcepixel
+	moveto						% w h ul lr
+	4 2 roll 2 copy ge {
+	    0 1 rlineto
+	    pop						% ul lr w
+	    2 sub dup 0 rlineto				% ul lr w'
+	    3 -1 roll setcolor currentpoint stroke moveto	% lr w'
+	    1 0 rmoveto 0 -1 rlineto neg 0 rlineto		% lr
+	}{
+	    dup 0 exch 1 sub rlineto			% ul lr w h'
+	    1 0 rlineto
+	    4 -1 roll setcolor currentpoint stroke 1 sub moveto % lr w h'
+	    0 exch 2 sub neg rlineto -1 0 rlineto pop	% lr
+	} ifelse
+	setcolor stroke
+    } def
+
+    % Draw a "chisel" around the edge of the rectangle.  Again,
+    % guaranteed to fit inside the rectangle.
+    /ChiselBox { % x y w h => -
+	1 sub 4 1 roll
+	1 sub 4 1 roll
+	.5 add 4 1 roll
+	.5 add 4 1 roll
+	3D? {/Chisel3DBox self send}{/Chisel2DBox self send} ifelse
+    } def
+
+% Borders:
+
+    % It is up to the subclass /Paint routine to actually call
+    % /PaintBorder.  Subclasses may also want to replace the
+    % dictionary with their own set of border types.
+
+    /BorderStyle /None def
+    /borderstyle {BorderStyle} def
+    /setborderstyle { % name => -
+	/BorderStyle exch def
+    } def
+    /BorderStyles dictbegin
+	/None nullproc def
+
+	/ChiselBox {
+	    0 0 /size self send /ChiselBox self send
+	} def
+
+	/ChiselTop {
+	    0 /size self send 2 sub exch 0 /ChiselLine self send
+	} def
+
+    dictend def
+
+    /PaintBorder {
+	/BorderStyles self send /borderstyle self send get exec
+    } def
+
+    % for back compatability with some of the demos (do not use!):
+    /Bordered? { % - => flag
+	/borderstyle self send /None ne
+    } def
+
+    % for back compatability with some of the demos (do not use!):
+    /setbordered { % flag => -
+	{/ChiselBox}{/None} ifelse /setborderstyle self send
+    } def
+
+    /TopLeftPath { % x y w h => -
+	4 2 roll moveto		% w h; move to bot-lt corner
+	0 exch rlineto		% w; stroke up
+	0 rlineto		% -; stroke over
+    } def
+
+    /BotRightPath { % x y w h => -
+	4 2 roll moveto		% w h; move to bot-lt corner
+	exch 0 rlineto		% h; stroke over
+	0 exch rlineto		% -; stroke up
+    } def
+
+    /Paint3DBox { % x y w h down? => -
+	5 copy {BG2} {BG} ifelse setcolor rectpath fill
+	5 copy {BG0} {BG3} ifelse setcolor BotRightPath stroke
+	{BG3} {BG0} ifelse setcolor TopLeftPath stroke
+    } def
+
+    /Paint2DBox { % x y w h bold? => -
+	2DBG setcolor
+	5 copy pop rectpath
+	gsave fill grestore
+	2DFG setcolor stroke
+	{
+	    currentlinewidth 5 1 roll insetrect
+	    rectpath stroke
+	}{
+	    pop pop pop pop
+	} ifelse
+    } def
+
+    /Chisel3DBox { % x y w h => -
+	currentlinecap				% save the linecap on the stack
+	2 setlinecap				% x y w h lc
+	5 1 roll				% lc x y w h
+
+       % draw left and upper line in BG3:
+	3 index 3 index moveto			% lc x y w h
+	0 1 index rlineto			% lc w h
+	1 index 0 rlineto
+	BG3 setcolor currentpoint stroke	% lc x y w h x' y'
+
+       % draw right and bottom line in BG3:
+	1 1 xysub moveto
+	0 1 index 2 sub neg rlineto
+	1 index 2 sub neg 0 rlineto
+	stroke					% lc x y w h
+
+       % draw a rectangle in BG0:
+	4 -1 roll 1 add 4 1 roll
+	exch 1 sub exch 1 sub
+	rectpath
+	BG0 setcolor stroke			% lc
+
+	setlinecap
+    } def
+
+    /Chisel2DBox { % x y w h => -
+	4 copy 2DFG setcolor BotRightPath stroke TopLeftPath stroke
+    } def
+
+    /Paint3DLine { % x y width => -
+	currentlinecap 2 setlinecap exch 4 2 roll	% lc w x y
+	moveto .5 .5 rmoveto 2 sub			% lc w'
+	0 1 rlineto dup 0 rlineto			% lc w'
+	BG0 setcolor currentpoint stroke moveto		% lc w'
+	1 0 rmoveto 0 -1 rlineto neg 0 rlineto		% lc
+	BG3 setcolor stroke setlinecap
+    } def
+
+% Font stuff:
+
+    % Set the text font for a drawable.
+    % This should be sent to a class if you want to change
+    % defaults for that class, and should be sent to individual instances
+    % to change just that instance.
+    %
+    /settextfont { % font => -
+	/ModifyFont self send
+	/TextFont exch def
+	self isinstance? {
+	    /invalidate self send
+	} if
+    } def
+
+    % Subclasser hook.  By default, this method changes AdobeStandard
+    % encodings into locale_FontEncoding, which is ISOLatin1Encoding
+    % in the C locale, and leaves other encodings unchanged.
+    % In addition, the PrinterMatched key is set to false.  Subclassers
+    % can override this to be 'nullproc' if they really want an
+    % AdobeStandard encoding or printermatched font.
+    %
+    /ModifyFont { % font => font'
+	false printermatchfont
+
+	dup /Encoding get StandardEncoding eq {
+	    BeginLocale locale_FontEncoding encodefont EndLocale
+	} if
+
+    } def
+
+    % Return the text font of a drawable.
+    %
+    /textfont { % - => font; get the text font
+	TextFont
+    } def
+
+% Visual state:
+
+    % Set the visual state for a drawable.
+    %
+    /setvisualstate { % state => -
+	/VisualState exch promote
+    } def
+
+    % Return the visual state for a drawable.
+    %
+    /visualstate { % - => state
+	VisualState
+    } def
+
+    % Map the drawable.
+    %
+    /map { % - => -
+	/Mapped true def
+    } def
+
+    % Unmap the drawable.
+    %
+    /unmap { % - => -
+	/Mapped false def
+    } def
+
+    % Return true if the drawable is currently mapped.
+    %
+    /mapped? { % - => bool
+	Mapped
+    } def
+
+% Hierarchal stuff:
+
+    /framebufferof { % - => canvas
+	Parent /Parent /Framebuffer linkedget
+    } def
+    % backstop: ClassFramebuffer completes the work.
+    globalroot begin
+	/Framebuffer TopChild def
+    end
+
+    /reparent { % ParentCanvas => -
+	/reparent SubClassResponsibility
+    } def
+
+    % Set up so we can draw into the object:
+    /setdrawable { % - => -
+	/setdrawable SubClassResponsibility
+    } def
+
+% Shape and measurement:
+
+    % Routines to override for objects that can transform:
+    /Transform nullproc def	% location in object to CTM
+    /ITransform nullproc def	% location in CTM to object
+    /DTransform nullproc def	% offset in object to CTM
+    /IDTransform nullproc def	% offset in CTM to object
+    /TransformSize nullproc def	% bbox from object to CTM
+    /ITransformSize nullproc def % bbox from CTM to object
+
+    /PropagateMatrix { % - => -
+	/invalidate self send
+    } def
+
+    % The following all work with coordinates in the CTM:
+
+    % Return the minimum size this drawable may take on.  This
+    % should now be considered an independent minimum width and
+    % and height.  Code should *not* assumme the combination of
+    % minimum width and height is is a legal size for the drawable.
+    %
+    /minsize { % - => w h
+	0 0
+    } def
+
+    % /normalizesize is given a width and height, and returns a suggested
+    % width and height close to the given width and height that this
+    % drawable can be.  It must not be called with numbers less than
+    % /minsize returns.
+    %
+    % Windows will not resize in user-friendly ways unless this always
+    % returns amounts greater or equal to those passed.  Returning
+    % slightly smaller amounts to round to the nearest increment is
+    % ok but truncating to a maximum size, while allowed, is not good.
+    %
+    % In theory, drawables will never be sized to amounts not returned
+    % by this.  But most bag objects assumme this is nullproc on clients
+    % because they could not resolve the conflicts anyway.
+    %
+    % Make sure preferredsize returns a value that this would return
+    % or resize will "jump" the first time it is clicked!
+    %
+    /normalizesize nullproc def
+
+    % Return the preferred size for this object.
+    % /preferredsize is typically inquired at startup time (from /place),
+    % and allows each component to give its ideal starting size.
+    %
+    /preferredsize { % - => width height
+	/minsize self send
+    } def
+
+    /size { % - => width height
+	/size SubClassResponsibility
+    } def
+
+    /location { % - => x y
+	/location SubClassResponsibility
+    } def
+
+    /bbox { % - => x y w h
+	/location self send /size self send
+    } def
+
+    /move { % x y => -
+	/move SubClassResponsibility
+    } def
+
+    /reshape { % x y w h => -
+	/reshape SubClassResponsibility
+    } def
+
+    % Return the object's size in it's own coordinate system.  For some
+    % objects (canvases) this is faster than setting the drawable to
+    % the object and doing /size.  It is allowed to return different
+    % numbers than /size, this means it can be implemented better when
+    % /size is limited by the need to be compatable with previous
+    % versions of TNT.
+    %
+    /SelfSize { % - => width height
+	/SelfSize SubClassResponsibility
+    } def
+
+    % Public: Try to do the least amount of work reshaping the canvas.  Do
+    % nothing, a move, or a reshape as necessary:
+
+    /?reshape { % x y w h => -
+	/bbox self send				%  x y w h X Y W H
+	4 index eq exch 5 index eq and {	%  x y w h X Y
+	    4 2 roll pop pop			%  x y X Y
+	    %	The size is the same, but we may need to move it.
+	    2 index eq exch 3 index eq and {	%  x y
+		%   The location is the same too - just cleanup the stack
+		pop pop				%  -
+	    } {					%  x y
+		/move self send
+	    } ifelse				%  -
+	} {					%  x y w h X Y
+	    %	The size differs, a reshapecanvas is necessary
+	    pop pop				%  x y w h
+	    /reshape self send			%  -
+	} ifelse
+    } def
+
+    /reshaped? { % - => boolean
+	/reshaped? SubClassResponsibility
+    } def
+
+    % Reshape according to preferredsize.
+    % Used by panel's adjustclients to help relayout.
+    /adjustsize { % - => -
+	/location self send
+	/preferredsize self send
+	/reshape self send
+    } def
+
+    % Set the current path to be that of the drawables' shape, using the given
+    % bounding box.  Each drawable uses this method for defining it's
+    % intrinsic shape given the desired bounding box.  Note that this is very
+    % useful for for much more than defining the outside shape of the
+    % menu.  For example, it can be used for defining a stroke path that
+    % is just inset from the edge of the drawable.  This is generally
+    % subclass responsibility. This method defaults to rectangular.
+    %
+    /path { % x y w h => -
+	rectpath
+    } def
+
+    % Return the corner farthest from the given x y.
+    % Coordinates are in the parents space.
+    %
+    /FarthestCorner { % x y => x' y'
+	/bbox self send rect2points		% x y X0 Y0 X1 Y1
+		% X0 x sub abs X1 x sub abs gt {X0} {X1} ifelse
+		% X0 x sub abs X1 x sub abs gt {X0} {X1} ifelse
+	3 index 6 index sub abs 2 index 7 index sub abs gt {3} {1} ifelse index
+	3 index 6 index sub abs 2 index 7 index sub abs gt {3} {1} ifelse index
+	mark 9 3 roll cleartomark	% x y X0 Y0 X1 Y1 x' y' => x' y'
+    } def
+
+% Rendering:
+
+    % The rendering model used for each of paint/fix/capture is:
+    % - A top level method (paint, fix, or capture) sets up
+    %	initial context; this may be a no-op (for painting a canvas)
+    %	or may involve significant operations (such as setting the
+    %	clippath for a fix operation).  It then calls /PaintAll or
+    %	/FixAll or /CaptureAll to start the recursion.
+    % - FooAll sets up the context of the current object RELATIVE TO
+    %	that of the parent.  For a canvas this is a setcanvas; for a
+    %	region it's a translate.  It also validates the object.  Then
+    %	it calls Foo and FooChildren.  The FooAll methods are different
+    %	for canvases vs regions, so they are SubClassResponsibility and
+    %	are overridden by ClassCanvas and ClassRegion.
+    % - Foo paints the object itself.  Clients should override /Paint
+    %	(unless the default /Paint method is suitable, which is rare).
+    %	/Fix and /Capture default to calling /Paint but can be overridden
+    %	if additional cleverness is useful (e.g., /Fix might avoid painting
+    %	clipped areas if it can save a lot of computation that way).
+    % - FooChildren sends /FooAll to each Mapped child.  FixChildren should
+    %	ignore opaque (damageable) children since they will get their own
+    %	/Damaged events.
+
+    /paint { % - => -
+	/PaintAll self send
+    } def
+
+    /PaintAll { % - => -
+	/PaintAll SubClassResponsibility
+    } def
+
+    /Paint { % - => -
+	% subclasser responsibility; assumes current canvas and 0,0 origin
+    } def
+
+    /PaintChildren { % - => -
+	% subclasser responsibility; send /PaintAll to each child
+	% or do an equivalent operation such as "begin PaintAll end"
+	% (if you're sure you know what your children are!) to
+	% avoid multiple cross-object sends.  Default is a no-op,
+	% i.e., no children.
+    } def
+
+    /FixAll { % - => -
+	/FixAll SubClassResponsibility
+    } def
+
+    /Fix { % - => -
+	/Paint self send	% default behavior
+    } def
+
+    /FixChildren { % - => -
+	% subclasser responsibility; send /FixAll to each child
+	% or do an equivalent operation such as "begin FixAll end"
+	% to avoid multiple cross-object sends.  Default is a no-op,
+	% i.e., no children.
+    } def
+
+    /capture { % file array array => -
+%	console
+%	(The capture facility is not fully functional in this release.\n)
+%	fprintf
+	2 index 3 -1 roll
+	{ 1 index exch writestring } forall	% prolog
+	{ /CaptureAll self send } /PSCapture self send
+	{ 1 index exch writestring } forall	% endlog
+	closefile
+    } def
+
+    /CaptureAll { % - => -
+	/CaptureAll SubClassResponsibility
+    } def
+
+    /Capture { % - => -
+	/Paint self send	% default behavior
+    } def
+
+    /CaptureChildren { % - => -
+	% subclasser responsibility; send /CaptureAll to each child
+	% or do an equivalent operation such as "begin CaptureAll end"
+	% to avoid multiple cross-object sends.  Default is a no-op,
+	% i.e., no children.
+    } def
+
+    % These are the old "cshow" and "rshow" utilities moved here
+    % so that we can remove the general utils from systemdict.
+    % This is also part of the problem with Adobe's "cshow"
+    % PSLevelII operator..
+
+    /CenterShow { % str => -; show str centered at currentpoint
+	dup stringwidth exch 2 div neg exch rmoveto show
+    } def
+    /RightShow { % str => -; show str to the right of the currentpoint
+	dup stringwidth exch neg exch rmoveto show
+    } def
+
+% Display items:
+
+    % Display items are simple structures for
+    % drawing.  They are often strings, but may be procedures,
+    % instances, or canvases (images).  In addition, they may
+    % consist of an array with modifiers for font & color:
+    %		[str|proc|ins|can  font color]
+    %
+    /DisplayItemPaintDict dictbegin
+
+	/arraytype {
+	    dup xcheck {
+		/paint exch exec
+	    }{
+		gsave
+		    aload pop dup truetype exec
+		grestore
+	    } ifelse
+	} def
+	/packedarraytype /arraytype load def
+
+	/canvastype {
+	    matrix currentmatrix exch
+	    currentpoint translate
+
+	    % This code handles orphan canvases created during buildimage
+	    % or readcanvas operations.
+	    dup /Parent get null eq {
+%% OLScaling fix
+		matrix currentmatrix exch matrix setmatrix
+		dup false getbbox
+		6 -1 roll setmatrix scale pop pop
+	    } if
+
+	    dup /Color get {
+		imagecanvas
+	    }{
+		false exch imagemaskcanvas
+	    } ifelse
+	    setmatrix
+	} def
+
+	/colortype {
+	    setcolor dup truetype exec
+	} def
+
+	/dicttype {
+	    /paint exch send
+	} def
+
+	/fonttype {
+	    setfont dup truetype exec
+	} def
+
+	/integertype {
+	    rmoveto dup truetype exec
+	} def
+	/fixedtype //integertype def
+	/realtype //integertype def
+
+	/nametype {
+	    exch aload length 1 add -1 roll cvx exec dup truetype exec
+	} def
+
+	/nulltype {
+	    pop
+	} def
+
+	/stringtype {
+	    0 currentfont fontdescent rmoveto show
+	} def
+
+    dictend def % DisplayItemPaintDict
+
+    % Dictionary to hold a procedure that returns the size of the display
+    % item.
+    %
+    /DisplayItemSizeDict dictbegin
+
+	/arraytype {
+	    dup xcheck {
+		/size exch exec
+	    }{
+		gsave
+		    aload pop dup truetype exec
+		grestore
+	    } ifelse
+	} def
+	/packedarraytype /arraytype load def
+
+	/canvastype {
+%% OLScaling fix
+	    matrix currentmatrix exch matrix setmatrix
+	    false getbbox 4 2 roll pop pop
+	    3 -1 roll setmatrix
+	} def
+
+	/colortype {
+	    setcolor dup truetype exec
+	} def
+
+	/dicttype {
+	    /size exch send
+	} def
+
+	/fonttype {
+	    setfont dup truetype exec
+	} def
+
+	/integertype {
+	    pop pop dup truetype exec
+	} def
+	/fixedtype //integertype def
+	/realtype //integertype def
+
+	/nametype {
+	    exch aload length 1 add -1 roll cvx exec dup truetype exec
+	} def
+
+	/nulltype {
+	    pop 0 0
+	} def
+
+	/stringtype {
+	    dup stringbbox pop 3 -2 roll pop pop
+	    exch stringwidth pop max
+	    currentfont fontheight
+	} def
+
+    dictend def % DisplayItemSizeDict
+
+    % Dictionary to hold a procedure that leaves code on the stack that
+    % knows how to paint the display item.
+    %
+    /DisplayItemInlinePaintDict dictbegin
+
+	/arraytype {
+	    dup xcheck {
+		exch pop /paint exch /exec load
+	    }{
+		/gsave load counttomark 1 add 1 roll
+		    aload pop dup truetype exec
+		/grestore load
+	    } ifelse
+	} def
+	/packedarraytype /arraytype load def
+
+	/canvastype {
+	    exch pop DisplayItemPaintDict /canvastype get /exec load
+	} def
+
+	/colortype {
+	    /setcolor cvx counttomark 1 add 2 roll
+	    dup truetype exec
+	} def
+
+	/dicttype {
+	    exch pop /paint exch /send load
+	} def
+
+	/fonttype {
+	    dup setfont
+	    /setfont load counttomark 1 add 2 roll
+	    dup truetype exec
+	} def
+
+	/integertype {
+	    /rmoveto load counttomark 1 add 3 roll
+	    dup truetype exec
+	} def
+	/fixedtype //integertype def
+	/realtype //integertype def
+
+	/nametype {
+	    load counttomark 1 add 1 roll
+	    aload length counttomark 1 add exch roll
+	    dup truetype exec
+	} def
+
+	/nulltype {
+	    pop pop
+	} def
+
+	/stringtype {
+	    exch pop
+	    0 currentfont fontdescent
+	    /rmoveto load /show load
+	} def
+
+    dictend def % DisplayItemInlinePaintDict
+
+    /DisplayItemPaint { % displayitem => -
+	//DisplayItemPaintDict begin
+	    dup truetype exec
+	end
+    } def
+
+    /DisplayItemSize { % displayitem => width height
+	//DisplayItemSizeDict begin
+	    dup truetype exec
+	end
+    } def
+
+    /DisplayItemMaximumSize { % [ displayitem ... ] => maxwidth maxheight
+	currentfont exch
+	TextFont setfont
+	DisplayItemSizeDict begin
+	    0 0 3 -1 roll {
+		dup truetype exec
+		4 -1 roll max 3 1 roll max
+	    } forall
+	end
+	exch 3 -1 roll setfont
+    } def
+
+    /DisplayItemInlinePaint { % displayitem => paintproc
+	mark exch mark exch
+	//DisplayItemInlinePaintDict begin
+	    dup truetype exec
+	end
+	counttomark packedarray cvx exch pop
+    } def
+
+    /DisplayItemRect {3 -1 roll /paint eq {rect fill} if} def
+
+% Stipple utilities:
+
+    % Stippling is done, believe it or not, by using a
+    % font with stipple patterns for characters!
+
+    % The Stipple Font.
+    % The stipple font is driven by the StippleData array which consists of
+    % charname-imagedata pairs used in creating the stipple characters.
+    % To add new characters, simply add a new entry in the array.  Note
+    % the encoding used will be the relative position in the array.  Thus
+    % the third entry in the array would encode to two.
+    %
+    /StippleData [
+%	[/Gray12Stipple  {<80808080 08080808 20202020 02020202>}]
+	[/Gray12Stipple  {<88888888 00000000 22222222 00000000>}]
+	[/Gray25Stipple  {<88888888 22222222 44444444 11111111>}]
+	[/Gray50Stipple  {<aaaaaaaa 55555555>}]
+	[/Gray75Stipple  {<77777777 dddddddd bbbbbbbb eeeeeeee>}]
+    ] def
+
+    /StippleEncoding [
+	StippleData {0 get} forall
+	counttomark 256 exch sub {/.notdef} repeat
+    ] def
+
+    /StippleFont dup dictbegin
+
+	/FontType	3 def
+	/FontMatrix	[2 -5 exp 0 0 2 -5 exp 0 0] def
+	/FontBBox	[0 0 32 32] def
+	/Encoding	StippleEncoding def
+
+	/CharProcs dictbegin
+	    /.notdef {} def
+	    StippleData {
+		aload pop
+		[32 32 true /matrix cvx 6 -1 roll /imagemask cvx] cvx def
+	    } forall
+	dictend def % CharProcs
+
+	/BuildChar { % font char => -
+	    exch begin
+		32 0 0 0 32 32 setcachedevice
+		Encoding exch get CharProcs exch get exec
+	    end
+	} def
+
+    dictend definefont 32 scalefont def % StippleFont
+
+    % Build "Class Variables" whose name is the char name of the stipple,
+    % and is a string filled with the correct endocing.
+    %
+    /StippleStringSize 256 def	% # pixels: StippleStringSize 32 mul = 8192
+    0 1 StippleData length 1 sub {			% i
+	StippleStringSize string dup			% i str str
+	0 1 StippleStringSize 1 sub {			% i str str index
+	    3 index put dup
+	} for pop					% i str
+	StippleData 3 -1 roll get 0 get exch def	% -
+    } for
+
+    % A proc which is used to stipple fill a path with a given pattern
+    %
+    % A proc which is used to stipple fill a path with a given pattern
+    %
+    /StipplePath { % str x y w h pathproc => -
+	gsave %++%
+	    5 copy exec clip pop	% str x y w h
+	    4 2 roll translate		% str w h
+	    pixelsize			% str w h pw ph
+	    2 copy scale
+	    StippleFont setfont
+	    3 -1 roll exch div		% str w pw h/ph
+	    4 1 roll div		% h/ph str w/pw
+	    32 div ceiling cvi		% h str strlen
+	    0 exch getinterval		% h substr
+	    exch 32 div ceiling cvi {	% substr
+		0 0 moveto dup show
+		0 32 translate
+	    } repeat
+	    pop
+	grestore %--%
+    } def
+
+% The old unscaled version:
+%    /StipplePath { % str x y w h pathproc => -
+%	gsave
+%	    5 copy exec clip pop	% str x y w h
+%	    4 2 roll translate		% str w h
+%	    StippleFont setfont		% str x y w h p
+%	    3 1 roll			% h str w
+%	    32 div ceiling cvi		% h str strlen
+%	    0 exch getinterval		% h substr
+%	    exch 32 div ceiling cvi {	% substr
+%		0 0 moveto dup show
+%		0 32 translate
+%	    } repeat
+%	    pop
+%	grestore
+%    } def
+
+    % A "macro" for a rectangular stipple of 50% gray.  This is used
+    % for inactive visual state feedback.
+    %
+    /StippleRect { % x y w h => -
+	Gray50Stipple 5 1 roll //rectpath StipplePath
+    } def
+
+% Help:
+
+    /HandleHelp	{ % event => -
+	/helpkeyword self send				% string
+	dup nullstring eq				% string bool
+	HelpInitialized? not or	{			% string
+	    pop
+	    /FindRootWindow self send {
+		% Pop down active, unpinned menus
+		/triggered? MenuService send {
+		    /CancelNotify MenuService send
+		} if
+		/nohelp 1 index send exch		% notice root
+		/eventmgr 1 index send			% notice root emgr
+		/activate 3 index send			% notice root
+		/setbasewindow 2 index send		% notice
+		self /open 3 -1 roll send		%
+	    } if
+	} {						% string
+	    /sethelpwindow self send {			% string
+		gsave
+		    /framebufferof self send setcanvas
+		    currentcursorlocation exch		% string y x
+		grestore
+		3 -1 roll				% y x string
+		SpotHelpTag tagprint
+		typedprint				% y x
+		typedprint				% y
+		typedprint				%
+	    } {
+		pop					%
+	    } ifelse
+	} ifelse
+    } def
+
+    % Maintain the Help Window <=> Root Window references for the
+    % root window containing this drawable. If there is no root
+    % window, return false so that the client doesn't get confused.
+    %
+    /sethelpwindow { % - => boolean
+	/FindRootWindow self send		    % false | root true
+	{
+	    /helpwindow? self send		    % root f | help t
+	    {
+		/HelpWindow 2 index send	    % root help help'
+		1 index ne			    % root help bool
+		{
+		    /AddHelpWindow self send	    %
+		} {
+		    pop pop			    %
+		} ifelse			    %
+	    } {					    % root
+		/NewHelpWindow self send	    % root help
+		/AddHelpWindow self send	    %
+	    } ifelse				    %
+	    true
+	} {
+	    false
+	} ifelse				    % boolean
+    } def
+
+    % Create a new Help Window, and store a reference where the
+    % client can find it: /HelpWindowToken is defined by the client
+    % library. Only called when /HelpInitialized? returns true
+    %
+    /NewHelpWindow  { % - => help-window | null
+	/FindRootWindow self send {
+	    BeginLocale
+	    (Spot Help) /GetLocalizedStrings self send
+	    (Help) dup ?get
+	    null /framebufferof self send /new ClassTNTHelpWindow send
+	    EndLocale
+	    gsave
+		/framebufferof self send setcanvas
+		0 /size currentcanvas send exch pop	% help-w 0 H
+		/size 3 index send exch pop		% help-w 0 H h
+		sub /move 3 index send			% help-w
+	    grestore
+	    dup soften HelpWindowToken
+	    /eventmgr self send /Stdout get setfileinputtoken
+	} {
+	    null
+	} ifelse
+    } def
+
+    % Only called if /HelpInitialized? returns true, i.e.,
+    % /HelpWindowToken is defined
+    /helpwindow? { % - => false | help-window true
+	/eventmgr self send /Stdout get		    % file
+	HelpWindowToken exch  getfileinputtoken	    % wind|null
+	dup null eq {				    % wind|null
+	    pop false
+	} {
+	    true
+	} ifelse
+    } def
+
+    /AddHelpWindow  { % root-window help-window => -
+	2 copy ne {
+	    /InvokingWindow /unpromote 2 index send	% r-w h-w
+	    /HelpWindow /unpromote 3 index send		% r-w h-w
+	    /HelpWindow 1 index /promote 4 index send	% r-w h-w
+	    /active? 1 index send {
+		/deactivate 1 index send
+	    } if					% r-w h-w
+	    /eventmgr 2 index send			% r-w h-w emgr
+	    /activate 2 index send			% r-w h-w
+	    exch soften /InvokingWindow exch /promote 4 -1 roll send
+	} {
+	    pop pop
+	} ifelse
+    } def
+
+    /HelpInitialized? { % - => bool
+	userdict /SpotHelpTag known
+    } def
+
+    % Find the "root" window containing this drawable
+    %
+    /FindRootWindow  { % -  => false | window true
+	self /descendantof? ClassWindow send {
+	    /RootWindow self send true
+	} {
+	    self dup type /canvastype ne {/Parent get} if
+	    /parentdescendant ClassWindow send {
+		/RootWindow exch send true
+	    } {
+		false
+	    } ifelse
+	} ifelse
+    } def
+
+classend def		%-% ClassDrawable

@@ -1,0 +1,34 @@
+#!/bin/sh
+#
+# @(#)buildatoms	24.1 90/08/06
+#
+cfile=initatoms.c
+rm -f $cfile
+umask 222
+awk '
+BEGIN {
+	cfile = "'$cfile'";
+
+	printf("/* THIS IS A GENERATED FILE\n") > cfile;
+	printf(" *\n") > cfile;
+	printf(" * It was built using linX11dix/buildatoms\n") > cfile;
+	printf(" * Do not edit it directly or put it under source control.\n") > cfile;
+	printf(" */\n\n") > cfile;
+	printf("#include <server/server.h>\n") > cfile;
+	printf("#include <portable/portable.h>\n") > cfile;
+	printf("#include <X11/X.h>\n") > cfile;
+	printf("#include <X11/Xatom.h>\n") > cfile;
+	printf("extern Atom MakeAtom();\n\n") >cfile;
+	printf("MakePredeclaredAtoms()\n") > cfile;
+	printf("{\n") > cfile;
+
+	}
+
+NF == 2 && $2 == "@" {
+	printf("    if (MakeAtom(\"%s\", %d, 1) != XA_%s) AtomError();\n", $1, length($1), $1) > cfile ;
+	}
+
+END {
+	printf("}\n") > cfile ;
+	}
+'

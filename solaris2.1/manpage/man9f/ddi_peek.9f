@@ -1,0 +1,124 @@
+.\" @(#)ddi_peek.9f 1.1 91/09/12 SMI; from _source_
+.TH ddi_peek 9F "11 Sep 1991"
+.SH NAME
+ddi_peek, ddi_peekc, ddi_peeks, ddi_peekl, ddi_peekd \- read a value from a location
+.SH SYNOPSIS
+.LP
+.nf
+.ft 3
+#include <sys/ddi.h>
+#include <sys/sunddi.h>
+.sp .5v
+.BI "int\0ddi_peekc(dev_info_t " *dip ", char " *addr ", char " *valuep\c
+.BI ");"
+.BI "int\0ddi_peeks(dev_info_t " *dip ", short " *addr ", short " *valuep\c
+.BI ");"
+.BI "int\0ddi_peekl(dev_info_t " *dip ", long " *addr ", long " *valuep\c
+.BI ");"
+.BI "int\0ddi_peekd(dev_info_t " *dip ", longlong_t " *addr\c
+.BI ", longlong_t " *valuep ");"
+.ft 1
+.fi
+.\".SH "ARGUMENTS"
+.\".TP 10
+.\".I dip
+.\"The
+.\".BR dev_info (9S)
+.\"pointer for the driver.
+.\".TP 
+.\".I address
+.\"Virtual address of the location to be examined.
+.\".TP 
+.\".I valuep
+.\"Pointer to a location to hold the result. If a null pointer is specified,
+.\"then the value read from the location will simply be discarded.
+.SH "INTERFACE LEVEL"
+SPARC architecture specific (SPARC DDI).
+.SH DESCRIPTION
+.IX "DDI device virtual address" "read a value" "" "read a value \(em \fLddi_peek\fP"
+.IX "DDI device virtual address" "read a character" "" "read a character \(em \fLddi_peekc\fP"
+.IX "DDI device virtual address" "read a short" "" "read a short \(em \fLddi_peeks\fP"
+.IX "DDI device virtual address" "read a long" "" "read a long \(em \fLddi_peekl\fP"
+.IX "DDI device virtual address" "read a longlong" "" "read a longlong \(em \fLddi_peekd\fP"
+.LP
+These routines cautiously attempt to read a value from a specified virtual
+address, and return the value to the caller, using the parent nexus
+driver to assist in the process where necessary.
+.LP
+If the address is not valid, or the value cannot be read
+without an error occurring, an error code is returned.
+.LP
+The routines are most useful when first trying to establish the
+prescence of a device on the system in a drivers
+.BR probe (9E)
+or
+.BR attach (9E)
+routines.
+.SH "RETURN VALUES"
+.TP 15
+.SB DDI_SUCCESS
+The value at the given virtual address was successfully read, and if
+.I valuep
+is non-null,
+.I *valuep
+will have been updated.
+.TP 15
+.SB DDI_FAILURE
+An error occurred whilst trying to read the location,
+.I *valuep
+is unchanged.
+.SH "CONTEXT"
+These functions can be called from user or interrupt context.
+.SH EXAMPLES
+.LP
+Check to see that the status register of a device is mapped into
+the kernel address space:
+.LP
+.RS
+.ft 3
+.nf
+	if (ddi_peekc(dip, csr, (char *)0) != DDI_SUCCESS) {
+		cmn_err(CE_WARN, "Status register not mapped");
+		return (DDI_FAILURE);
+	}
+.fi
+.ft
+.RE
+.LP
+Read and log the device type of a particular device:
+.LP
+.RS
+.ft 3
+.nf
+int
+xx_attach(dev_info_t *dip, ddi_attach_cmd_t cmd)
+{
+	...
+	/* map device registers */
+	...
+
+	if (ddi_peekl(dip, id_addr, &id_value) != DDI_SUCCESS) {
+		cmn_err(CE_WARN, "%s%d: cannot read device identifier",
+		    ddi_get_name(dip), ddi_get_instance(dip));
+		goto failure;
+	} else
+		cmn_err(CE_CONT, "!%s%d: device type 0x%x\\n",
+		    ddi_get_name(dip), ddi_get_instance(dip), id_value);
+	...
+	...
+
+	ddi_report_dev(dip);
+	return (DDI_SUCCESS);
+
+failure:
+	/* free any resources allocated */
+	...
+	return (DDI_FAILURE);
+}
+.fi
+.ft
+.RE
+.SH "SEE ALSO"
+.BR attach (9E),
+.BR probe (9E),
+.BR ddi_poke (9F)

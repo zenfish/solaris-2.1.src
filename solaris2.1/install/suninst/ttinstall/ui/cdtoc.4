@@ -1,0 +1,253 @@
+.\" @(#)cdtoc.4 1.1 92/07/22
+'\"macro stdmacro
+.\" Copyright (c) 1992 SunSoft, Inc. - All Rights Reserved
+'\"macro stdmacro
+.nr X
+.TH cdtoc 4 "14 Apr 1992"
+.SH NAME
+cdtoc \- CD-ROM table of contents file
+.SH DESCRIPTION
+.IX "CD-ROM table of contents file" "cdtoc" "CD-ROM directory" "" "\(em \fLcdtoc\fP"
+The table of contents file, \f4.cdtoc\fP,
+is an
+.SM ASCII
+file that describes the contents
+of a compact disk or other piece of software distribution media.
+It resides in the top-level
+directory of the file system on a slice of a compact disk.
+It is independent of file system format, i.e., the
+file system on the slice can be either
+.I ufs
+or
+.I hsfs.
+.PP
+Each entry in the \f4.cdtoc\fP
+file is a line that establishes the value of
+a parameter in the following form:
+.PP
+.RS 16
+\f2PARAM\f4=\f2value\f1
+.RE
+.PP
+Blank lines and comments
+(lines preceded by a pound-sign, ``#'')
+are also allowed in the file.
+Parameters are grouped by product, with the beginning of a
+product defined by a line of the form: 
+.PP
+.RS 16
+\f2PRODNAME\f4=\f2value\f1
+.RE
+.PP
+There can be any number of products described within the file.
+There is no required order in which the parameters
+must be specified within a product,
+except for the \f2PRODNAME\fP parameter,
+which must appear first.
+Each parameter is described below.
+Only fields marked with an asterisk are mandatory.
+.TP 16
+\f2PRODNAME*\fP
+The full name of the product.
+This must be unique within the \f4.cdtoc\fP
+file and is preferably unique across all possible products.
+This value may contain white space for all products
+except the Solaris 2.0 bundled release (see
+.BR NOTES ,
+below).
+The length of this value is limited to 256
+.SM ASCII
+characters; other restrictions may apply (see below).
+.TP 16
+\f2PRODVERS*\fP
+The version of the product.  The value can contain any combination
+of letters, numbers, or other characters.
+This value may contain white space for all products
+except the Solaris 2.0 bundled release (see
+.BR NOTES ,
+below).
+The length of this value is limited to 256
+.SM ASCII
+characters; other restrictions may apply (see below).
+.TP 16
+\f2PRODDIR*\fP
+The name of the top-level directory containing the product.
+This name should be relative to the top-level directory
+of the distribution media, e.g.,
+.IR Solaris_2.0 .
+The number of path components in the name is limited
+only by the system's maximum path name length, which is
+1024
+.SM ASCII
+characters.
+Any single component is limited to 256
+.SM ASCII
+characters.
+This value cannot contain white space.
+.br
+.ne 12
+.LP
+The lengths of the values of
+\f2PRODNAME\fP and \f2PRODVERS\fP are further
+constrained by the fact that both
+.BR ttinstall
+and
+.BR swm (1M)
+concatenate these values to produce the full product name.
+.BR swm 
+concatenates the two values
+(inserting a space)
+to produce the name displayed
+in its software selection menu,
+e.g., ``Solaris 2.0''.
+For unbundled products
+the combined length of the values of
+\f2PRODNAME\fP and \f2PRODVERS\fP
+must not exceed 256
+.SM ASCII
+characters.
+.LP
+During installation of the bundled OS release,
+.BR ttinstall
+creates directories for diskless and dataless client
+.IR usr
+and
+.IR kvm
+file systems by constructing names derived from a concatenation
+of the values of \f2PRODNAME\fP, \f2PRODVERS\fP,
+and client architecture, e.g.,
+.IR /export/exec/kvm/Solaris_2.0_sparc.sun4c/usr/kvm .
+The length of the component containing
+the product name and version must not exceed 256
+.SM ASCII
+characters.
+Thus, for products corresponding to bundled OS releases
+(e.g., Solaris 2.0), the values of
+\f2PRODNAME\fP and \f2PRODVERS\fP
+are effectively restricted to lengths much less than 256.
+.LP
+Both
+.BR ttinstall
+(the initial installation program) and
+.BR swm
+use the value of the \f2PRODDIR\fP
+macro in the \f4.cdtoc\f1 file to indicate where packages can be found.
+A future version of the \f4.cdtoc\fP file will probably
+contain an extension to allow multiple package directories
+to be specified for any given product.
+This feature will become essential given the current
+patch release proposal.
+.SH EXAMPLES
+.LP
+Here is a sample \f4.cdtoc\fP file:
+.LP
+.RS
+.ft 4
+.nf
+#
+# .cdtoc file -- Online product family CD
+#
+PRODNAME=Online DiskSuite
+PRODVERS=2.0
+PRODDIR=Online_DiskSuite_2.0
+#
+PRODNAME=Online Backup
+PRODVERS=2.0
+PRODDIR=Online_Backup_2.0
+.fi
+.ft 1
+.RE
+.LP
+This example corresponds to the following
+directory layout on a CD-ROM partition:
+.LP
+.RS
+.ft 4
+.nf
+/.cdtoc
+/Online_DiskSuite_2.0
+	./SUNWmddr.c
+	./SUNWmddr.m
+	./SUNWmddu
+/Online_Backup_2.0
+	./SUNWhsm
+.fi
+.ft 1
+.RE
+.LP
+The bundled release of Solaris 2.0 includes the
+following \f4.cdtoc\fP file:
+.LP
+.RS
+.ft 4
+.nf
+PRODNAME=Solaris
+PRODVERS=2.0
+PRODDIR=Solaris_2.0
+.fi
+.ft 1
+.RE
+.LP
+This file corresponds to the following directory layout
+on slice 0 of the Solaris 2.0 product CD:
+.LP
+.RS
+.ft 4
+.nf
+/.cdtoc
+/Solaris_2.0
+	./SUNWaccr
+	./SUNWaccu
+	./SUNWadmap
+	.
+	.
+	.
+	./SUNWutool
+.fi
+.ft 1
+.RE
+.SH SEE ALSO
+.BR clustertoc (4),
+.BR packagetoc (4),
+.BR pkginfo (4)
+.SH NOTES
+The Solaris 2.0
+.BR ttinstall
+program imposes several additional restrictions on
+the values of the various parameters describing the
+Solaris 2.0 product (i.e., the \f4.cdtoc\f1 file
+on the Solaris 2.0 CD).
+These restrictions do not apply to unbundled products and
+will be relaxed for the bundled OS in subsequent releases.
+.LP
+The
+.BR ttinstall
+program used to install Solaris 2.0 does not accept
+white space in either the \f2PRODNAME\fP or \f2PRODVERS\fP values.
+As mentioned above,
+.BR ttinstall
+uses these values to construct the names
+of directories containing client
+.IR usr
+and
+.IR kvm
+file systems and thus requires contiguous characters.
+Future releases of
+.BR ttinstall
+will convert white space to underscores
+and will eliminate this restriction.
+.LP
+Due to display constraints in the Solaris 2.0
+.BR ttinstall
+program, the length of the longest client
+.IR usr
+or
+.IR kvm
+directory name (e.g.,
+.IR /export/exec/kvm/Solaris_2.0_sparc.sun4c/usr/kvm )
+is restricted to 63 characters,
+imposing a further constraint on the lengths of the
+\f2PRODNAME\fP and \f2PRODVERS\fP values.
+Future releases of the Solaris installation software
+will handle full pathnames of up to 1024 characters
+and single component names of up to 256 characters.

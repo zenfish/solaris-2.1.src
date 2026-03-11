@@ -1,0 +1,232 @@
+# 	@(#)Makefile.include	1.19	91/11/27 SMI
+#
+# This file is meant to be included in each Makefile associated with
+# a particular project.  The following environment variables should
+# be defined by the including Makefile, as appropriate:
+#
+#	PROJECTDIR	Top-level project directory
+#	PROGRAM		Target program
+#
+#	RUNTIME.icon	icons needed for run-time
+#	RUNTIME.font	fonts needed for run-time
+#	RUNTIME.sh	shell scripts needed for run-time
+#	RUNTIME.ps	postscript files needed for run-time
+#	RUNTIME.info	tool's help files (*.info files called with F1 key)
+#	RUNTIME.def	defaults files placed in $SUNVIEW directory
+#	RUNTIME.tpl	mail template files for cm appts
+#
+#	SOURCES.c	C code
+#	SOURCES.h	header files
+#	SOURCES.man	tool's man pages
+#	SOURCES.icon	icon needed for dev't
+#	SOURCES.misc	misc source files (README, etc)
+
+# Initializations.
+
+ARCH = $(TARGET_ARCH:-%=%)
+MAKER = `/usr/ucb/whoami`
+INSTALL=install -m 644
+RM=rm -f
+
+#
+# Interim solution for Jupiter ld.so bug
+#
+# For SVR4 and XFP builds, install libdeskset.{so,sa}
+# For JLE and SunOS 4.x builds, install libdeskset.{so,sa}.0.1
+#
+XFP_VERSION= 
+SVR4_VERSION=
+JLE_VERSION=.0.1
+SUNOS_VERSION=.0.1
+VERSION=$($(TARG_SYS)_VERSION)
+
+# Note: A default "make install" will go in PROJECTDIR.  You can install 
+#	in another dir by typing "make -e "DESTDIR=<wherever> install"
+
+RUNTIME = \
+	$(RUNTIME.icon) \
+	$(RUNTIME.font) \
+	$(RUNTIME.sh) \
+	$(RUNTIME.ln) \
+	$(RUNTIME.ps) \
+	$(RUNTIME.info) \
+	$(RUNTIME.dyn) \
+	$(RUNTIME.def) \
+	$(RUNTIME.tpl)
+
+SOURCES = \
+	$(RUNTIME.icon) \
+	$(RUNTIME.font) \
+	$(RUNTIME.sh) \
+	$(RUNTIME.ln) \
+	$(RUNTIME.ps) \
+	$(RUNTIME.info) \
+	$(RUNTIME.def) \
+	$(RUNTIME.tpl) \
+	$(SOURCES.misc) \
+	$(SOURCES.icon) \
+	$(SOURCES.man) \
+	$(SOURCES.h) \
+	$(SOURCES.c)
+
+OBJECTS_SA = $(SOURCES_SA.c:%.c=$(ARCH)/%.o)
+PICS	= $(SOURCES.c:%.c=$(ARCH)-pic/%.o)
+OBJECTS	= $(SOURCES.c:%.c=$(ARCH)/%.o) $(OBJECTS_SA)
+
+# Installation parameters - DESTDIR must be set for installation to work!
+
+INSTALL.dyn = $(RUNTIME.dyn)
+INSTDIR.dyn = $(DESTDIR)/bin.$(ARCH)
+
+INSTALL.ln = $(RUNTIME.ln)
+INSTDIR.ln = $(DESTDIR)/bin
+
+INSTALL.ps = $(RUNTIME.ps)
+INSTDIR.ps = $(DESTDIR)/share
+
+INSTALL.sh = $(RUNTIME.sh)
+INSTDIR.sh = $(DESTDIR)/bin
+
+INSTALL.info = $(RUNTIME.info)
+INSTDIR.info = $(DESTDIR)/help
+
+INSTALL.icon = $(RUNTIME.icon)
+INSTDIR.icon = $(DESTDIR)/filemgr
+
+INSTALL.font = $(RUNTIME.font)
+INSTDIR.font = $(DESTDIR)/fonts/sunview
+
+INSTALL.def = $(RUNTIME.def)
+INSTDIR.def = $(DESTDIR)
+
+INSTALL.man = $(SOURCES.man)
+INSTDIR.man = $(DESTDIR)/man
+
+INSTALL.tpl = $(RUNTIME.tpl)
+INSTDIR.tpl = $(DESTDIR)/templates
+
+# internal stuff needed for tools to be built
+
+DESKSET.a = libdeskset.a
+DESKSET.so = libdeskset.so$(VERSION)
+DESKSET.sa = libdeskset.sa$(VERSION)
+DESKSET-DIR.a = $(DESTDIR)/lib
+
+all: $(DESKSET.a) $(DESKSET.so) $(DESKSET.sa)
+
+# Miscellaneous parameters.
+
+LINTFLAGS = -hb
+			# -h Show strange constructions
+			# -b Show unreachable break stmts
+
+# C compiler parameters.
+
+CFLAGS += 
+
+# Linker parameters.
+
+SUNOS_LDFLAGS	=
+SVR4_LDFLAGS	= -G -Bdynamic -dy
+XFP_LDFLAGS	= -G -Bdynamic -dy
+LDFLAGS		= $($(TARG_SYS)_LDFLAGS)
+SUNOS_PICFLAGS	= -pic
+SVR4_PICFLAGS	= -K pic
+XFP_PICFLAGS	= -K pic
+PICFLAGS		= $($(TARG_SYS)_PICFLAGS)
+
+SLIBS= -lm -lrpcsvc
+
+.PRECIOUS:  $(DESKSET.a) $(DESKSET.so) $(DESKSET.sa)
+
+# Standard targets.
+
+.KEEP_STATE:
+ARCH:sh		= set `uname -m`;\
+		  case $1 in sun4*) echo sun4;; *) echo $1;; esac
+
+.c.o:
+$(ARCH)/%.o: %.c; ${CC} ${CFLAGS_NOT_ROI_DATA} -o $@ -c $<
+$(ARCH)-pic/%.o: %.c; ${CC} ${PICFLAGS} ${CFLAGS_NOT_ROI_DATA} -o $@ -c $<
+
+
+$(OBJECTS): $(ARCH)
+$(PICS): $(ARCH)-pic
+$(ARCH) $(ARCH)-pic:; -@if [ ! -d $@ ]; then mkdir -p $@; fi
+
+$(DESKSET.a): $(SOURCES.h) $(OBJECTS)
+	rm -f $@
+	ar rv $@ $(OBJECTS)
+	$(RANLIB) $@
+
+$(DESKSET.sa): $(SOURCES.h) $(OBJECTS_SA)
+	rm -f $@
+	ar rv $@ $(OBJECTS_SA)
+	$(RANLIB) $@
+
+$(DESKSET.so) : $(SOURCES.h) $(PICS) 
+	ld -o $(DESKSET.so) $(PICS) $(LDFLAGS)
+
+
+FORCE:
+
+#clean:
+#	$(RM) *~ core foo tmp ,* *.BAK $(OBJECTS) $(DESKSET.a) $(DESKSET.so)
+#	$(RM) .make.state .nse_depinfo
+#	rm -rf $(ARCH) $(ARCH)-pic
+
+pure:	clean
+	sccs clean
+
+install::
+	echo "--- installing library ..."
+	install -d $(DESKSET-DIR.a)
+	$(RM) $(DESKSET-DIR.a)/$(DESKSET.a) $(DESKSET-DIR.a)/$(DESKSET.so) \
+		$(DESKSET-DIR.a)/$(DESKSET.sa)
+	$(INSTALL) $(DESKSET.so) $(DESKSET.a) $(DESKSET.sa) $(DESKSET-DIR.a)
+	cd $(DESKSET-DIR.a) ; $(RANLIB) -t $(DESKSET.a) $(DESKSET.sa)
+
+install_sources:
+
+
+
+# NOTE: This is a check to see if the linked files to spitfire:/home/olib
+#	are in place.  This WILL never go to beta - used only to speed
+#	compiling by not rebuilding or checking libsol all the time.
+
+
+lint:: $(SOURCES.c)
+	$(LINT.c) $(SOURCES.c)
+
+info: FORCE
+	sccs info
+
+write: FORCE
+	@for file in `ls | awk '!/.*\.o$$/ { print $0 }'` ; do \
+	( \
+		if (test -w $$file) && \
+		   (test $$file != SCCS) then \
+			echo "WARNING: writeable file: $$file"; \
+		fi \
+	) \
+	done
+
+pcheck: FORCE
+	ls SCCS/p.*
+
+print: $(SOURCES.c)
+	enscript -2rG $(SOURCES)
+
+tags:
+	(cd $(PROJECTDIR) ; $(ETAGS) -f TAGS `find . -name "*.[ch]" -print`)
+
+
+# Suffix rules.
+
+.SUFFIXES: .cps .cps~ .eps .eps~ .ps .ps~
+
+.cps.h:
+	$(CPS) $<
+
+.eps.ps:
+	$(PROJECTDIR)/bin/epsx $< >$@

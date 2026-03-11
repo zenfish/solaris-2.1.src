@@ -1,0 +1,172 @@
+.\" @(#)curs_initscr.3x 1.16 92/05/21 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.\" ident	"@(#)svid_ti:ti_lib/curs_initscr	1.3"
+.nr X
+.TH curs_initscr 3X "3 Jul 1990"
+.SH NAME
+curs_initscr, initscr, newterm, endwin, isendwin, set_term, delscreen \- curses screen initialization and manipulation routines
+.SH SYNOPSIS
+.LP
+.B
+#include <curses.h>
+.LP
+.B
+\s-1WINDOW\s+1 *initscr(void);
+.LP
+.B
+int endwin(void);
+.LP
+.B
+int isendwin(void);
+.LP
+.BI "\s-1SCREEN\s+1 *newterm(char *" "type" ,
+.BI "\s-1FILE\s+1 *" "outfd" ,
+.BI "\s-1FILE\s+1 *" "infd" );
+.LP
+.BI "\s-1SCREEN\s+1 *set_term(\s-1SCREEN\s+1 *" "new" );
+.LP
+.BI "void delscreen(\s-1SCREEN\s+1* " "sp" );
+.SH DESCRIPTION
+.IX "curses screen initialization and manipulation routines" "curs_initscr" "" "\(em \fLcurs_initscr\fP"
+.IX "curses screen initialization and manipulation routines" "initscr" "" "\(em \fLinitscr\fP"
+.IX "curses screen initialization and manipulation routines" "newterm" "" "\(em \fLnewterm\fP"
+.IX "curses screen initialization and manipulation routines" "endwin" "" "\(em \fLendwin\fP"
+.IX "curses screen initialization and manipulation routines" "isendwin" "" "\(em \fLisendwin\fP"
+.IX "curses screen initialization and manipulation routines" "set_term" "" "\(em \fLset_term\fP"
+.IX "curses screen initialization and manipulation routines" "delscreen" "" "\(em \fLdelscreen\fP"
+.B initscr(\|)
+is almost always the first routine that should be
+called (the exceptions are
+.BR slk_init(\|) ,
+.BR filter(\|) ,
+.BR ripoffline(\|) ,
+.B use_env(\|)
+and, for multiple-terminal applications,
+.BR newterm(\|) .)
+This determines the terminal type and initializes all
+.B curses
+data structures.
+.B initscr(\|)
+also causes the first call to
+.B refresh(\|)
+to clear the screen.
+If errors occur,
+.B initscr(\|)
+writes an appropriate error message to standard error and exits;
+otherwise, a pointer is returned to
+.BR stdscr(\|) .
+If the program needs an indication of error conditions,
+.B newterm(\)
+should be used instead of
+.BR initscr(\|) ;
+.B initscr(\|)
+should only be called once per application.
+.PP
+A program that outputs to more than one terminal should use
+the
+.B newterm(\|)
+routine for each terminal instead of
+.BR initscr(\|) .
+A program that needs an indication of error conditions, so it can
+continue to run in a line-oriented mode if the terminal
+cannot support a screen-oriented program, would also use this routine.
+The routine 
+.B newterm(\|)
+should be called once for each terminal.
+It returns a variable of type
+.SB SCREEN *
+which should be saved as a reference to that terminal.
+The arguments are the \f2type\f1 of the terminal to be used in place of
+.BR $\s-1TERM\s+1 ,
+a file pointer for output to the terminal,
+and another file pointer for input from the terminal (if \f2type\fP is
+.BR \s-1NULL\s+1 ,
+.B $\s-1TERM\s+1
+will be used).  The program must also call
+.B endwin(\|)
+for each terminal being used before exiting from curses.
+If
+.B newterm(\|)
+is called more than once for the same terminal,
+the first terminal referred to must be the last one for
+which
+.B endwin(\|)
+is called.
+.PP
+A program should always call
+.B endwin(\|)
+before exiting or escaping from
+.B curses
+mode temporarily.
+This routine restores tty modes, moves the cursor to the lower
+left-hand corner of the screen and resets the terminal
+into the proper non-visual mode.
+Calling
+.B refresh(\|)
+or
+.B doupdate(\|)
+after a temporary escape causes the program to resume visual mode.
+.PP
+The
+.B isendwin(\|)
+routine returns
+.SB TRUE
+if
+.B endwin(\|)
+has been called without any subsequent calls to
+.BR wrefresh(\|) ,
+and
+.SB FALSE
+otherwise.
+.PP
+The
+.B set_term(\|)
+routine is used to switch between different terminals.
+The screen reference \f4new\f1
+becomes the new current terminal.
+The previous terminal is returned by the routine.
+This is the only routine which manipulates
+.SB SCREEN
+pointers; all other routines affect only the current terminal.
+.PP
+The
+.B delscreen(\|)
+routine frees storage associated with the
+.SB SCREEN
+data structure.  The
+.B endwin(\|)
+routine does not do this, so
+.B delscreen(\|)
+should be called after
+.B endwin(\|)
+if a particular
+.SB SCREEN
+is no longer needed.
+.SH "RETURN VALUES"
+.B endwin(\|)
+returns the integer
+.SB ERR
+upon failure and
+.SB OK
+upon successful completion.
+.PP
+Routines that return pointers always return
+.SB NULL
+on error.
+.SH NOTES
+.PP
+The header \f4<curses.h>\f1 automatically includes the headers 
+\f4<stdio.h>\f1 and \f4<unctrl.h>\f1.
+.PP
+Note that
+.B initscr(\|)
+and
+.B newterm(\|)
+may be macros.
+.SH SEE ALSO
+.BR curs_kernel (3X),
+.BR curs_refresh (3X),
+.BR curs_slk (3X),
+.BR curs_util (3X),
+.BR curses (3X)

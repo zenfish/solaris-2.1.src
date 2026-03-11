@@ -1,0 +1,372 @@
+.\" @(#)curs_getch.3x 1.22 92/05/21 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.\" ident	"@(#)svid_ti:ti_lib/curs_getch	1.5"
+.nr X
+.TH curs_getch 3X "3 Jul 1990"
+.SH NAME
+curs_getch, getch, wgetch, mvgetch, mvwgetch, ungetch \- get (or push back) characters from curses terminal keyboard
+.SH SYNOPSIS
+.LP
+.B
+#include <curses.h>
+.LP
+.BI "int getch(void);
+.LP
+.BI "int wgetch(\s-1WINDOW\s+1 *" "win" );
+.LP
+.BI "int mvgetch(int " "y" ,
+.BI "int " "x" );
+.LP
+.BI "int mvwgetch(\s-1WINDOW\s+1 *" "win" ,
+.BI "int " "y" ,
+.BI "int " "x" );
+.LP
+.BI "int ungetch(int " "ch" );
+.SH DESCRIPTION
+.IX "curses terminal keyboard, get characters" "curs_getch" "" "\(em \fLcurs_getch\fP"
+.IX "curses terminal keyboard, get characters" "getch" "" "\(em \fLgetch\fP"
+.IX "curses terminal keyboard, get characters" "wgetch" "" "\(em \fLwgetch\fP"
+.IX "curses terminal keyboard, get characters" "mvgetch" "" "\(em \fLmvgetch\fP"
+.IX "curses terminal keyboard, get characters" "mvwgetch" "" "\(em \fLmvwgetch\fP"
+.IX "curses terminal keyboard, get characters" "ungetch" "" "\(em \fLungetch\fP"
+With the
+.BR getch(\|) ,
+.BR wgetch(\|) ,
+.BR mvgetch(\|) ,
+and
+.BR mvwgetch(\|)
+routines a character is read from the terminal associated with the window.
+In no-delay mode, if no input is waiting, the value
+.SB ERR
+is returned.
+In delay mode, the program waits until the system passes text through to the program.
+Depending on the setting of
+.BR cbreak(\|) ,
+this is after one character (cbreak mode),
+or after the first newline (nocbreak mode).
+In half-delay mode, the program waits until a
+character is typed or the specified timeout has been reached.
+Unless
+.B noecho(\|)
+has been set, the character will also be echoed into the designated window.
+.PP
+If the window is not a pad, and it has been moved or modified since the
+last call to
+.BR wrefresh(\|) ,
+.B wrefresh(\|)
+will be called before another character is read.
+.PP
+If
+.B keypad(\|)
+is
+.BR \s-1TRUE\s+1 ,
+and a function key is pressed, the token for that function
+key is returned instead of the raw characters.
+Possible function keys are defined in
+\f4<curses.h>\f1 with integers beginning with
+\f40401\fP, whose names begin with
+.BR \s-1KEY\s+1_ .
+If a character that could be the beginning of a function key
+(such as escape) is received,
+.B curses
+sets a timer.
+If the remainder of the sequence does not come in
+within the designated time, the character is passed through;
+otherwise, the function key value is returned.
+For this reason, many terminals experience a delay between the time a
+user presses the escape key and the escape is returned to the program.
+Since tokens returned by these routines are outside
+the
+.SM ASCII
+range, they are not printable.
+.PP
+The
+.B ungetch(\|)
+routine places \f2ch\f1 back onto the input queue
+to be returned by the next call to
+.BR wgetch(\|) .
+.SS "Function Keys"
+The following function keys, defined in \f4<curses.h>\f1,
+might be returned by
+.B getch(\|)
+if
+.B keypad(\|)
+has been enabled.
+Note that not all of these may be supported on a particular terminal if the
+terminal does not transmit a unique code when the key is pressed or if the
+definition for the key is not present in the \f2terminfo\f1 database.
+.LP
+.\" === troff version of table ============
+.if n .ig IG
+.br
+.ne 7
+.ps -1
+.vs -1
+.TS
+lI8 lI
+l l .
+_
+Name	Key name
+_
+.sp 0.4v
+KEY_BREAK	Break key
+KEY_DOWN	The four arrow keys \|.\|.\|.
+KEY_UP
+KEY_LEFT
+KEY_RIGHT
+KEY_HOME	Home key (upward+left arrow)
+KEY_BACKSPACE	Backspace
+KEY_F0	Function keys; space for 64 keys is reserved.
+KEY_F(\f2n\fP)	For 0 \(<=\ \f2n\fP\ \(<= 63
+KEY_DL	Delete line
+KEY_IL	Insert line
+KEY_DC	Delete character
+KEY_IC	Insert char or enter insert mode
+KEY_EIC	Exit insert char mode
+KEY_CLEAR	Clear screen
+KEY_EOS	Clear to end of screen
+KEY_EOL	Clear to end of line
+KEY_SF	Scroll 1 line forward
+KEY_SR	Scroll 1 line backward (reverse)
+KEY_NPAGE	Next page
+KEY_PPAGE	Previous page
+KEY_STAB	Set tab
+KEY_CTAB	Clear tab
+KEY_CATAB	Clear all tabs
+KEY_ENTER	Enter or send
+KEY_SRESET	Soft (partial) reset
+KEY_RESET	Reset or hard reset
+KEY_PRINT	Print or copy
+KEY_LL	T{
+Home down or bottom (lower left).
+Keypad is arranged like this:
+.ft 4
+.nf
+     A1    up    A3
+    left   B2   right
+     C1   down   C3
+.fi
+.ft 1
+T}
+KEY_A1	Upper left of keypad
+KEY_A3	Upper right of keypad
+KEY_B2	Center of keypad
+KEY_C1	Lower left of keypad
+KEY_C3	Lower right of keypad
+KEY_BTAB	Back tab key
+KEY_BEG	Beg(inning) key
+KEY_CANCEL	Cancel key
+KEY_CLOSE	Close key
+KEY_COMMAND	Cmd (command) key
+KEY_COPY	Copy key
+KEY_CREATE	Create key
+KEY_END	End key
+KEY_EXIT	Exit key
+KEY_FIND	Find key
+KEY_HELP	Help key
+KEY_MARK	Mark key
+KEY_MESSAGE	Message key
+KEY_MOVE	Move key
+KEY_NEXT	Next object key
+KEY_OPEN	Open key
+KEY_OPTIONS	Options key
+KEY_PREVIOUS	Previous object key
+KEY_REDO	Redo key
+KEY_REFERENCE	Reference key
+KEY_REFRESH	Refresh key
+KEY_REPLACE	Replace key
+KEY_RESTART	Restart key
+KEY_RESUME	Resume key
+KEY_SAVE	Save key
+KEY_SBEG	Shifted beginning key
+KEY_SCANCEL	Shifted cancel key
+KEY_SCOMMAND	Shifted command key
+KEY_SCOPY	Shifted copy key
+KEY_SCREATE	Shifted create key
+KEY_SDC	Shifted delete char key
+KEY_SDL	Shifted delete line key
+KEY_SELECT	Select key
+KEY_SEND	Shifted end key
+KEY_SEOL	Shifted clear line key
+KEY_SEXIT	Shifted exit key
+KEY_SFIND	Shifted find key
+KEY_SHELP	Shifted help key
+KEY_SHOME	Shifted home key
+KEY_SIC	Shifted input key
+KEY_SLEFT	Shifted left arrow key
+KEY_SMESSAGE	Shifted message key
+KEY_SMOVE	Shifted move key
+KEY_SNEXT	Shifted next key
+KEY_SOPTIONS	Shifted options key
+KEY_SPREVIOUS	Shifted prev key
+KEY_SPRINT	Shifted print key
+KEY_SREDO	Shifted redo key
+KEY_SREPLACE	Shifted replace key
+KEY_SRIGHT	Shifted right arrow
+KEY_SRSUME	Shifted resume key
+KEY_SSAVE	Shifted save key
+KEY_SSUSPEND	Shifted suspend key
+KEY_SUNDO	Shifted undo key
+KEY_SUSPEND	Suspend key
+KEY_UNDO	Undo key
+.TE
+.br
+.ps +1
+.vs +1
+.DT
+.IG
+.\" === end troff version ======
+.\" ====nroff version ==========
+.if t .ig IG
+.cs R 20
+.nf
+.ta 15n
+.sp
+Name	Key name
+.sp .5
+\s-1KEY_BREAK	\s+1Break key
+\s-1KEY_DOWN	\s+1The four arrow keys \|.\|.\|.
+\s-1KEY_UP	\s+1
+\s-1KEY_LEFT	\s+1
+\s-1KEY_RIGHT	\s+1
+\s-1KEY_HOME	\s+1Home key (upward+left arrow)
+\s-1KEY_BACKSPACE	\s+1Backspace
+\s-1KEY_F0	\s+1Function keys; space for 64 keys is reserved.
+\s-1KEY_F(\f2n\fP)	\s+1For 0 \(<=\ \f2n\fP\ \(<= 63
+\s-1KEY_DL	\s+1Delete line
+\s-1KEY_IL	\s+1Insert line
+\s-1KEY_DC	\s+1Delete character
+\s-1KEY_IC\s+1	Insert char or enter insert mode
+\s-1KEY_EIC\s+1	Exit insert char mode
+\s-1KEY_CLEAR\s+1	Clear screen
+\s-1KEY_EOS\s+1	Clear to end of screen
+\s-1KEY_EOL\s+1	Clear to end of line
+\s-1KEY_SF\s+1	Scroll 1 line forward
+\s-1KEY_SR\s+1	Scroll 1 line backward (reverse)
+\s-1KEY_NPAGE	\s+1Next page
+\s-1KEY_PPAGE	\s+1Previous page
+\s-1KEY_STAB	\s+1Set tab
+\s-1KEY_CTAB	\s+1Clear tab
+\s-1KEY_CATAB	\s+1Clear all tabs
+\s-1KEY_ENTER	\s+1Enter or send
+\s-1KEY_SRESET	\s+1Soft (partial) reset
+\s-1KEY_RESET	\s+1Reset or hard reset
+\s-1KEY_PRINT	\s+1Print or copy
+\s-1KEY_LL	\s+1Home down or bottom (lower left).
+	Keypad is arranged like this:
+.ft 3
+	     A1    up    A3
+	    left   B2   right
+	     C1   down   C3
+.ft 1
+\s-1KEY_A1	\s+1Upper left of keypad
+\s-1KEY_A3	\s+1Upper right of keypad
+\s-1KEY_B2	\s+1Center of keypad
+\s-1KEY_C1	\s+1Lower left of keypad
+\s-1KEY_C3	\s+1Lower right of keypad
+\s-1KEY_BTAB	\s+1Back tab key
+\s-1KEY_BEG	\s+1Beg(inning) key
+\s-1KEY_CANCEL	\s+1Cancel key
+\s-1KEY_CLOSE	\s+1Close key
+\s-1KEY_COMMAND	\s+1Cmd (command) key
+\s-1KEY_COPY	\s+1Copy key
+\s-1KEY_CREATE	\s+1Create key
+\s-1KEY_END	\s+1End key
+\s-1KEY_EXIT	\s+1Exit key
+\s-1KEY_FIND	\s+1Find key
+\s-1KEY_HELP	\s+1Help key
+\s-1KEY_MARK	\s+1Mark key
+\s-1KEY_MESSAGE	\s+1Message key
+\s-1KEY_MOVE	\s+1Move key
+\s-1KEY_NEXT	\s+1Next object key
+\s-1KEY_OPEN	\s+1Open key
+\s-1KEY_OPTIONS	\s+1Options key
+\s-1KEY_PREVIOUS	\s+1Previous object key
+\s-1KEY_REDO	\s+1Redo key
+\s-1KEY_REFERENCE	\s+1Reference key
+\s-1KEY_REFRESH	\s+1Refresh key
+\s-1KEY_REPLACE	\s+1Replace key
+\s-1KEY_RESTART	\s+1Restart key
+\s-1KEY_RESUME	\s+1Resume key
+\s-1KEY_SAVE	\s+1Save key
+\s-1KEY_SBEG	\s+1Shifted beginning key
+\s-1KEY_SCANCEL	\s+1Shifted cancel key
+\s-1KEY_SCOMMAND	\s+1Shifted command key
+\s-1KEY_SCOPY	\s+1Shifted copy key
+\s-1KEY_SCREATE	\s+1Shifted create key
+\s-1KEY_SDC	\s+1Shifted delete char key
+\s-1KEY_SDL	\s+1Shifted delete line key
+\s-1KEY_SELECT	\s+1Select key
+\s-1KEY_SEND	\s+1Shifted end key
+\s-1KEY_SEOL	\s+1Shifted clear line key
+\s-1KEY_SEXIT	\s+1Shifted exit key
+\s-1KEY_SFIND	\s+1Shifted find key
+\s-1KEY_SHELP	\s+1Shifted help key
+\s-1KEY_SHOME	\s+1Shifted home key
+\s-1KEY_SIC	\s+1Shifted input key
+\s-1KEY_SLEFT	\s+1Shifted left arrow key
+\s-1KEY_SMESSAGE	\s+1Shifted message key
+\s-1KEY_SMOVE	\s+1Shifted move key
+\s-1KEY_SNEXT	\s+1Shifted next key
+\s-1KEY_SOPTIONS	\s+1Shifted options key
+\s-1KEY_SPREVIOUS	\s+1Shifted prev key
+\s-1KEY_SPRINT	\s+1Shifted print key
+\s-1KEY_SREDO	\s+1Shifted redo key
+\s-1KEY_SREPLACE	\s+1Shifted replace key
+\s-1KEY_SRIGHT	\s+1Shifted right arrow
+\s-1KEY_SRSUME	\s+1Shifted resume key
+\s-1KEY_SSAVE	\s+1Shifted save key
+\s-1KEY_SSUSPEND	\s+1Shifted suspend key
+\s-1KEY_SUNDO	\s+1Shifted undo key
+\s-1KEY_SUSPEND	\s+1Suspend key
+\s-1KEY_UNDO	\s+1Undo key
+.cs R
+.DT
+.fi
+.IG
+.SH "RETURN VALUES"
+All routines return the integer
+.SB ERR
+upon failure.  The
+.B ungetch(\|)
+routine returns an integer value other than
+.SB ERR
+upon successful completion.  The other routines return the next input
+character or function key code upon successful completion.
+.SH NOTES
+.PP
+The header \f4<curses.h>\f1 automatically includes the headers
+\f4<stdio.h>\f1 and \f4<unctrl.h>\f1.
+.PP
+Use of the escape key for a single character function is
+discouraged.
+.PP
+When using
+.BR getch(\|) ,
+.BR wgetch(\|) ,
+.BR mvgetch(\|) ,
+or
+.BR mvwgetch(\|) ,
+.B nocbreak 
+mode
+.RB ( nocbreak(\|) )
+and 
+.B echo 
+mode
+.RB ( echo(\|) )
+should not be used at the same time.
+Depending on the state of the tty driver when each character
+is typed, the program may produce undesirable results.
+.PP
+Note that
+.BR getch(\|) ,
+.BR mvgetch(\|) ,
+and
+.B mvwgetch(\|) 
+may be macros.
+.SH SEE ALSO
+.BR curs_inopts (3X),
+.BR curs_move (3X),
+.BR curs_refresh (3X),
+.BR curses (3X)

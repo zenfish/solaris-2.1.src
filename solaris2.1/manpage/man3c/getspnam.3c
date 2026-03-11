@@ -1,0 +1,194 @@
+.\" @(#)getspnam.3c 1.24 92/09/18 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.nr X
+.TH getspnam 3C "24 Feb 1992"
+.SH NAME
+getspnam, getspent, setspent, endspent, fgetspent \- get password entry
+.SH SYNOPSIS
+.LP
+.B
+#include <shadow.h>
+.LP
+.BI "struct spwd *getspnam(const char *" "name" );
+.LP
+.B
+struct spwd *getspent(void);
+.LP
+.B
+void setspent(void);
+.LP
+.B
+void endspent(void);
+.LP
+.BI "struct spwd *fgetspent(FILE *" "fp" );
+.SH DESCRIPTION
+.IX "getspent" "" "\fLgetspent\fP \(em get shadow password database entry"
+.IX "getspnam" "" "\fLgetspnam\fP \(em get shadow password database entry"
+.IX "setspent" "" "\fLsetspent\fP \(em get shadow password database entry"
+.IX "endspent" "" "\fLendspent\fP \(em get shadow password database entry"
+.IX "fgetspent" "" "\fLfgetspent\fP \(em get shadow password database entry"
+.IX passwords, shadow" "get shadow password database entry" "" "get shadow password database entry \(em \fLgetspent\fP"
+.IX passwords, shadow" "get shadow password database entry" "" "get shadow password database entry \(em \fLgetspnam\fP"
+.IX passwords, shadow" "get shadow password database entry" "" "get shadow password database entry \(em \fLsetspent\fP"
+.IX passwords, shadow" "get shadow password database entry" "" "get shadow password database entry \(em \fLendspent\fP"
+.IX passwords, shadow" "get shadow password database entry" "" "get shadow password database entry \(em \fLfgetspent\fP"
+.LP
+.B getspent(\|)
+and
+.B getspnam(\|)
+each return a shadow password entry.
+The entry may come from one of the following sources:  the shadow file
+(see
+.BR shadow (4)),
+the
+.SM NIS
+map ``passwd.byname'' and the
+.SM NIS\s0+
+table ``passwd''. The sources and their lookup order
+are the same as those used by
+.B getpwnam(\|)
+and
+.BR getpwent(\|) ;
+they are specified in the
+.B /etc/nsswitch.conf
+file (see
+.BR getpwnam (3C)
+and
+.BR nsswitch.conf (4)).
+.LP 
+.B getspnam(\|)
+searches for a shadow entry with a given login name.
+.LP 
+.B getspent(\|)
+enumerates shadow entries:  successive calls to
+.B getspent(\|)
+will return either successive shadow password entries or
+.SM NULL\s0.
+Enumeration may not be supported by some sources.
+.LP 
+.B setspent(\|)
+``rewinds'' to the beginning of the enumeration of shadow
+entries.  Calls to
+.B getspnam(\|)
+may leave the enumeration in an indeterminate state, so
+.B setspent(\|)
+should be called before the first
+.BR getspent(\|) .
+.LP 
+.B endspent(\|)
+may be called to indicate that shadow processing is
+complete; the system may then close any open shadow file, deallocate
+storage, and so forth.  It is legitimate, but possibly less efficient,
+to call more shadow password routines after
+.BR endspent(\|) .
+.LP
+.BR fgetspent() ,
+unlike the routines above, does not use
+.BR nsswitch.conf ;
+it reads and parses the next line from the stream
+.IR f ,
+which is assumed to have the format of
+.BR shadow (4).
+.LP
+The internal representation of a shadow password entry is a
+.B shadow
+structure defined in 
+.B <shadow.h> 
+with the following members:
+.PP
+.RS
+.nf
+.ft 4
+.\"struct spwd{
+	char	\(**sp_namp;
+	char	\(**sp_pwdp;
+	long	sp_lstchg;
+	long	sp_min;
+	long	sp_max;
+	long	sp_warn;
+	long	sp_inact;
+	long	sp_expire;
+	unsigned long	sp_flag;
+.\"};
+.ft 1
+.fi
+.RE
+.br
+.ne 7
+.SH "RETURN VALUES"
+.B getspnam(\|)
+returns a pointer to a 
+.B "struct shadow"
+if it successfully locates the requested entry; otherwise it returns
+.SM NULL\s0.
+.LP
+.B getspent(\|)
+and
+.B fgetspent(\|)
+return a pointer to a 
+.B "struct shadow"
+if they successfully enumerate an entry; otherwise they return
+.SM NULL\s0,
+indicating the end of the enumeration.
+.SH FILES
+.PD 0
+.TP 20
+.B /etc/shadow
+.TP
+.B /etc/nsswitch.conf
+.TP
+.B /etc/passwd
+.PD
+.SH "SEE ALSO"
+.BR passwd (1),
+.BR getpwnam (3C),
+.BR getlogin (3C),
+.BR shadow (4),
+.BR nsswitch.conf (4),
+.BR passwd (4)
+.SH NOTES
+All information is contained in a static area, so it must be
+copied if it is to be saved.
+.LP
+Use of the
+.SM NIS
+map ``passwd.byname'' as a shadow entry source
+does not give the same amount of security and privacy
+that the shadow file offers.
+The passwd.byname map can store only the
+.B sp_namp
+and
+.B sp_pwdp
+fields of
+.B "struct shadow"
+and returns -1 for the rest of the fields. The
+.SM NIS\s0+
+table ``passwd'' does not have any of these drawbacks; therefore,
+``nisplus'' is preferred to ``nis'' as a
+.B password/shadow
+source.
+See
+.BR shadow (4),
+.BR passwd (4),
+and
+.BR nsswitch.conf (4)
+for details.
+.LP
+Use of
+.B getspent(\|)
+is deprecated; enumeration is well-defined for
+the passwd file and is supported (albeit inefficiently) for
+.SM NIS
+and
+.SM NIS\s0+,
+but in general may not be well-defined.  The semantics
+of enumeration are discussed in
+.BR nsswitch.conf (4).
+.SH BUGS
+.LP
+Programs that call 
+.B getspnam(\|)
+routines cannot be linked statically since the implementation
+of these routines requires dynamic linker functionality to
+access shared objects at run time.

@@ -1,0 +1,706 @@
+% Copyright (c) 1990, Sun Microsystems, Inc.  RESTRICTED RIGHTS LEGEND:
+% Use, duplication, or disclosure by the Government is subject to
+% restrictions as set forth in subparagraph (c)(1)(ii) of the Rights in
+% Technical Data and Computer Software clause at DFARS 52.227-7013 and
+% in similar clauses in the FAR and NASA FAR Supplement.
+%
+%      @(#) settings.ps 1.54 92/08/28
+%
+%
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%									%
+%	ClassSettings							%
+%									%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+
+/ClassSettings [ClassItemGroup ClassControl] []
+classbegin
+    % Default values for setting parameters:
+    /Justification	/Left def
+    /ChoiceMode		/Exclusive def
+    /ItemHeight		null def
+    /ItemWidth		null def
+
+    % Setting item geometry:
+    /ItemHOrigin	7 def
+    /ItemVOrigin	5 def
+    /ItemHExtra		ItemHOrigin 2 mul def
+    /ItemVExtra		ItemVOrigin 2 mul def
+
+    % Default layouts:
+    /VerticalGap	{ChoiceMode /NonExclusive eq {8} {0} ifelse} def
+    /HorizontalGap	//VerticalGap def
+
+    % Temp Variables during Tracking
+    /TrackStartValue	null def
+    /TrackBackground?	true def
+
+    /NewItem { % displayitem => dict
+	dictbegin
+	    /DisplayItem exch def
+	    /Chosen? false def
+	dictend
+    } def
+
+    /replaceitem { % item-index item => -
+	ItemList 2 index 2 copy	get	% i# ni il i# oi
+	/Chosen? get			% i# ni il i# c?
+	5 -2 roll			% il i# c? i# ni
+	/replaceitem super send		% il i# c?
+	3 1 roll get			% c? i
+	/Chosen? 3 -1 roll put		% -
+    } def
+
+    /value { % - => array; return an array of the "chosen" items
+	[
+	    0 ItemList {
+		/Chosen? get {dup} if
+		1 add
+	    } forall
+	    pop
+	]
+    } def
+
+    /setvalue { % array => -; "chose" the set of items in the array
+	/value self send		% newarray oldarray
+	% Turn off all old choices not in new set of choices
+	{				% newarray oldindex
+	    2 copy arraycontains? {pop} {
+		null /setchoice self send
+	    } ifelse
+	} forall			% newarray
+	% Turn on all new items that are not already turned on
+	{				% newindex
+	    true /setchoice self send
+	} forall			% -
+    } def
+
+    /setchoice { % index bool => -
+	gsave /setdrawable self send
+	    SetButton
+	grestore
+    } def
+
+    /chosen? { % index => bool
+	ItemList exch get /Chosen? get
+    } def
+
+    /setjustification { % /Left|/Centered => -
+	/Justification exch promote
+    } def
+
+    /justification { % - => /Left|/Centered
+	Justification
+    } def
+
+    /setchoicemode { % /Exclusive|/NonExclusive|/ExclusiveVariation => -
+	/ChoiceMode exch promote
+    } def
+
+    /choicemode { % - => /Exclusive|/NonExclusive|/ExclusiveVariation
+	ChoiceMode
+    } def
+
+    /setvisualstate { % state => -
+	/setvisualstate super send
+
+	/valid? self send {
+	    /paint self send
+	} if
+    } def
+
+    /item { % itemindex => item-description
+	ItemList exch get /DisplayItem get
+    } def
+
+    /ValidateItemList { % - => -
+      gsave /setdrawable self send
+	/placement self send dup /Grid eq exch /Spaced eq or {
+	    [ItemList {begin /DisplayItem load end} forall]
+	    DisplayItemMaximumSize SetSettingSize
+	} if
+	FixedItemSize? not {
+	    TextFont setfont
+	    ItemList {
+		begin
+		    /DisplayItem load DisplayItemSize SetSettingSize
+		end
+	    } forall
+	} if
+	ChoiceMode /Exclusive eq ItemList length 0 ne and {
+	    /value self send length 0 eq {[0] /setvalue self send} if
+	} if
+	/ValidateItemList super send
+      grestore
+    } def
+
+    % Set the setting item size from the display item size.
+    % Making this overridable allows subclassers use of "min" &c.
+    %
+    /SetSettingSize { % w h => -; set item size given display item size
+        gsave
+	    /setdrawable self send
+                ItemHExtra ItemVExtra xyadd dxyforcepixel
+	    /ItemHeight exch def
+	    /ItemWidth exch def
+	grestore
+    } def
+
+    /Paint { % - => -; paint all the settings
+%%	TextFont setfont
+	BackgroundColor setcolor 0 0 /size self send /path self send fill
+	ItemList {PaintItem} forall
+	/PaintBorder self send
+    } def
+
+    /RestoreItem { % index => -
+%%	currentfont exch TextFont setfont
+	ItemList exch get
+	dup /PaintChosen? undef
+	PaintItem
+%%	setfont
+    } def
+
+    /TrackStart { % event => -
+	ChoiceMode /NonExclusive ne {
+	   /TrackStartValue null store
+	    0 ItemList {
+		begin Chosen? end {
+		    /TrackStartValue 1 index store exit
+		} if
+		1 add
+	    } forall
+	    pop
+	} if
+	/TrackBackground? true store
+	/TrackStart super send
+    } def
+
+    /TrackMotion { % event => -
+	CurrentItem exch
+	/TrackMotion super send
+
+	CurrentItem null eq
+	TrackBackground? not and {
+	    /TrackBackground? true store
+	    TrackStartValue null ne {
+		TrackStartValue dup RestoreItem
+		/Previewer ExecuteSettingNotify
+	    } {
+		dup null ne
+		ChoiceMode /ExclusiveVariation eq  and {
+		    dup /Previewer ExecuteSettingNotify
+		} if
+	    } ifelse
+	} if
+	pop
+
+    } def
+
+    /TrackStop { % event => -
+	/TrackStop super send
+	/TrackStartValue null store
+	/TrackBackground? true store
+    } def
+
+    /TrackCancel { % event => -
+	CurrentItem exch
+	/TrackCancel super send
+	TrackStartValue null ne {
+	    TrackStartValue dup RestoreItem
+	    exch null ne {
+		dup /Previewer ExecuteSettingNotify
+	    } if
+	} {
+	    dup null ne
+	    ChoiceMode /ExclusiveVariation eq  and {
+		dup /Previewer ExecuteSettingNotify
+	    } if
+	} ifelse
+	pop
+	/TrackStartValue null store
+	/TrackBackground? true store
+    } def
+
+    /ItemStart { % index => -
+%%	currentfont exch TextFont setfont
+	TrackBackground?  TrackStartValue null ne  and {
+	    ItemList TrackStartValue get
+	    dup /PaintChosen? false put
+	    PaintItem
+	} if
+	/TrackBackground? false store
+	ItemList 1 index get dup begin
+	    /PaintChosen?
+		ChoiceMode /Exclusive eq { true } { Chosen? not } ifelse
+	    def
+	end
+	PaintItem
+	/Previewer ExecuteSettingNotify
+%%	setfont
+    } def
+
+    /ItemCancel { % index => -
+%%	currentfont exch TextFont setfont
+	ItemList 1 index get
+	dup /PaintChosen?
+	3 index TrackStartValue eq { false put } { undef } ifelse
+	PaintItem
+
+	ChoiceMode /NonExclusive ne {pop} {
+	    /Previewer ExecuteSettingNotify
+	} ifelse
+
+%%	setfont
+    } def
+
+    /ItemStop { % index => -
+%%	currentfont exch TextFont setfont
+	ItemList 1 index get dup begin
+	    /Chosen? PaintChosen? def
+	    /PaintChosen? undef
+	end
+	ChoiceMode /NonExclusive ne
+	TrackStartValue null ne  and {
+	    ItemList TrackStartValue get
+	    1 index TrackStartValue ne {
+		dup begin
+		    /Chosen? PaintChosen? def
+		    dup /PaintChosen? undef
+		end
+	    } if
+	    PaintItem
+	} if
+	/Notifier ExecuteSettingNotify
+	/TrackStartValue null store
+%%	setfont
+    } def
+
+    /ExecuteSettingNotify { % i /name => -
+	load exch				% proc i
+	ItemList 1 index get begin
+	    PaintChosen?
+	end					% proc i bool
+	2 array astore exch			% [i bool] proc
+	ExecuteNotifier
+    } def
+
+    /ToggleButton { % index => -
+	null SetButton
+    } def
+
+    /SetButton { % index chosen? => -
+	exch ItemList exch get begin
+	    PaintChosen? eq not {
+		/Chosen? PaintChosen? not def
+		currentdict /ChosenPreview undef
+		Valid? {
+%%		    TextFont setfont
+		    currentdict PaintItem
+		} if
+	    } if
+	end
+    } def
+
+    /PaintChosen? { % - => index
+	Chosen?
+    } def
+
+    % ClassSettings
+    %
+    % Modified during OLScaling effort
+    %
+    /PaintItem { % item => -
+	begin
+	    TextFont setfont
+	    ItemX ItemY 2 copy
+	    ItemWidth ItemHeight
+	    3D? {
+		pixelsize xysub
+	    } if
+	    PaintChosen? PaintBox
+	    /DisplayItem load			% x y di
+	    Justification /Centered eq {
+		dup DisplayItemSize
+		ItemHeight sub -.5 mul exch
+		ItemWidth sub -.5 mul exch
+	    } {
+		ItemHOrigin ItemVOrigin
+	    } ifelse				% x y di dx dy
+	    5 -2 roll xyadd xyforcepixel moveto
+	    ForegroundColor setcolor
+	    DisplayItemPaint
+
+	    VisualState /Inactive eq {
+		BackgroundColor setcolor
+		ItemX ItemY ItemWidth ItemHeight StippleRect
+	    } if
+	end
+    } def	% PaintItem
+
+
+    /minsize { % - => width height
+	/minsize super send
+	1 1 xyadd % XXX: Fudge
+    } def
+
+    /preferredsize { % - => width height
+	/preferredsize super send
+	1 1 xyadd % XXX: Fudge
+    } def
+
+IncludeDemos? {
+    /demo { % - => window [settings ...]
+	100 dict begin % localdict
+	    % Build the panel for the controls to use:
+	    /panel /Calculated framebuffer /new ClassPanel send def
+	    /BeginLocale panel send
+	    % Build the settings:
+	    /Phone /Grid framebuffer /new ClassSettings send def
+	    [(1)(2)(3)(4)(5)(6)(7)(8)(9)(*)(0)(#)] /setitemlist Phone send
+	    [true 4 3] /setlayoutparameters Phone send
+	    /Centered /setjustification Phone send
+	    /Phone
+		Phone [/SouthWest {0 0}] /addclient panel send
+
+	    /Colors /Spaced framebuffer /new ClassSettings send def
+	    [	(Black) /tnt dgettext
+		[(Red) /tnt dgettext 1 0 0 rgbcolor]
+		[(Green) /tnt dgettext 0 1 0 rgbcolor]
+		[(Blue) /tnt dgettext 0 0 1 rgbcolor]
+	    ] /setitemlist Colors send
+	    /NonExclusive /setchoicemode Colors send
+	    /Helvetica-Bold findfont 12 scalefont
+	    /settextfont Colors send
+	    [0 2] /setvalue Colors send
+	    /Colors
+		Colors [/SouthWest {/SouthEast PREVIOUS POSITION 10 0 xyadd}]
+		/addclient panel send
+
+	    /Icons /Grid framebuffer /new ClassSettings send def
+	    [	gsave
+		    32 32 framebuffer /Colormap get /Visual get /Depth get
+		    [32 0 0 -32 0 32] null
+		    framebuffer /Colormap get buildimage dup setcanvas
+		    ($OPENWINHOME/share/images/raster/mandrill.im8) readcanvas
+		    imagecanvas
+
+		    32 32 framebuffer /Colormap get /Visual get /Depth get
+		    [32 0 0 -32 0 32] null
+		    framebuffer /Colormap get buildimage dup setcanvas
+		    ($OPENWINHOME/share/images/raster/founders.im8) readcanvas
+		    imagecanvas
+		grestore
+	    ] /setitemlist Icons send
+	    /ExclusiveVariation /setchoicemode Icons send
+	    /Icons
+		Icons [/South {/North PREVIOUS POSITION 0 10 xyadd}]
+		/addclient panel send
+
+	    % Build the window and install the panel:
+	    /win panel framebuffer /new ClassBaseWindow send def
+	    5 25 5 25 /setgaps win send
+
+	    % Notification: set the target to be the window and have
+	    % the notifier print in the footer.
+	    [Phone Colors Icons] {
+		win /settarget 2 index send
+		{   % value settings
+		    /choicemode 1 index send (/%) sprintf
+		    ([% %]) 4 -1 roll sprintf /setfooter
+		    /sendtarget 5 -1 roll send
+		} /setnotifier 3 -1 roll send
+	    } forall
+
+	    ClassName (% Demo) /tnt dgettext sprintf
+	    /EndLocale panel send
+	    dup /setlabel win send
+	    dup /seticonlabel win send
+	    /new ClassEventMgr send
+	    dup /ProcessName 4 -1 roll put
+	    /place win send
+	    /activate win send
+	    /map win send
+
+	    win [Phone Colors Icons]
+	end % localdict
+    } def
+} if
+
+classend def %ClassSettings
+
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%									%
+%	ClassCheckBoxes							%
+%									%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+/ClassCheckBoxes ClassSettings []
+classbegin
+
+    % Default values for setting parameters:
+    /Justification	/Left def
+    /ChoiceMode		/NonExclusive def
+    /DisplayItem	null def
+    /VerticalGap	8 def
+    /HorizontalGap	8 def
+    /Depressed?		false def
+
+    % Checkbox item geometry:
+    /CheckX		2 def
+    /CheckY		15 def
+    /CheckBoxX		2 def
+    /CheckBoxY		2 def
+    /CheckBoxWidth	12 def
+    /CheckBoxHeight	12 def
+    /CheckBoxFrameWidth 1 def	% changed in ValidateCheckBox
+    /CheckTailX		CheckBoxX CheckBoxWidth add 1 sub def
+    /CheckTailY		CheckBoxY CheckBoxHeight add 1 sub def
+    /ItemHOrigin	CheckBoxX CheckBoxWidth 4 add add def
+    /ItemVOrigin	0 def
+    /ItemHExtra		ItemHOrigin def
+    /ItemVExtra		CheckBoxY 2 mul def
+
+    /NewItem { % displayitem => dict
+	dictbegin
+	    dup null eq {pop} {/DisplayItem exch def} ifelse
+	    /Chosen? false def
+	dictend
+    } def
+
+    /ItemStart { % index => -
+	ItemList 1 index get /Depressed? true put
+	/ItemStart super send
+    } def
+
+    /ItemCancel { % index => -
+	ItemList 1 index get /Depressed? undef
+	/ItemCancel super send
+    } def
+
+    /ItemStop { % index => -
+	dup /ItemStop super send
+	ItemList 1 index get /Depressed? undef
+	ItemList exch get PaintItem
+    } def
+
+    % ClassCheckBoxes
+    %
+    % Draws a checkbox, selected or unselected.  WORKS FOR 2D AND 3D, AS IS.
+    % Now draw the checkmark using postscript, rather than a bitmappeed font.
+    %
+    % Heavily modified during OLScaling
+    %
+    /PaintItem		% item => -
+    {
+	currentlinewidth exch		% lw item
+
+	%dup /CalcCheckBoxesVariables self send		% lw item
+
+	begin	% Item Object on stack (instance of ClassCheckBoxes) % lw
+
+	    % erase the area
+	    CheckBoxBG setcolor
+	    CheckBoxLeft 1 sub CheckBoxBottom 1 sub
+		CheckMarkRight 2 index sub 2 add
+		CheckMarkTop 2 index sub 2 add
+	    rectpath
+	    fill
+
+	    % Always draw box
+	    CheckBoxLeft CheckBoxBottom
+		CheckBoxWidth CheckBoxHeight
+	    Depressed? PaintBox
+
+	    PaintChosen?
+	    {
+		% Checked -- draw the checkmark
+
+		% In 2D mode, we need to draw an "escape hatch" for the
+		% checkmark on the right side of the box
+		3D? not
+		%if
+		{
+		    CheckBoxFrameWidth 2 mul setlinewidth
+		    CheckBoxBG setcolor
+		    CheckBoxCenterX 1 add
+			CheckBoxInnerBottom CheckBoxFrameWidth 4 mul add moveto
+		    CheckMarkRight CheckMarkTop 1 sub lineto
+		    CheckBoxInnerLeft CheckBoxFrameWidth 2 mul add
+			CheckBoxCenterY moveto
+		    CheckMarkRight CheckMarkTop lineto
+		    stroke
+		} if
+
+		% Draw the checkmark
+		CheckBoxFG setcolor
+		1 1 idtransform pop abs setlinewidth	% 1 pixel
+		% draw counterclockwise from left-most point
+		CheckBoxInnerLeft CheckBoxCenterY moveto
+		CheckBoxCenterX CheckBoxInnerBottom lineto
+		%CheckBoxInnerRight 1 sub CheckBoxCenterY 2 add lineto
+		CheckBoxInnerRight 1 sub  PixelWidth sub
+		    CheckBoxCenterY 1 add PixelHeight add lineto
+		CheckMarkRight CheckMarkTop lineto
+		CheckBoxCenterX 3 add CheckBoxCenterY 3 add lineto
+		CheckBoxCenterX CheckBoxCenterY lineto
+		CheckBoxCenterX CheckBoxInnerLeft sub 2 div
+		dup CheckBoxInnerLeft add  exch CheckBoxCenterY add lineto
+		closepath
+		% stroke and fill because it's always inclusive of borders
+		currentpath stroke setpath fill
+	    } if
+
+	    % Display the label
+	    TextFont setfont
+	    ItemX ItemHOrigin add ItemY ItemVOrigin add moveto
+	    ForegroundColor setcolor
+	    /DisplayItem load DisplayItemPaint
+
+	    % See if we need to gray out this item
+	    VisualState /Inactive eq {
+		BackgroundColor setcolor
+		ItemX ItemY ItemWidth ItemHeight StippleRect
+	    } if
+
+	end	% Item Object
+
+	setlinewidth	% restore linewidth
+    } def % PaintItem
+
+
+    % Validates all of the checkboxes.
+    %
+    % Added during OLScaling effort to recalculate control points after a
+    % scale operation.
+    %
+    /validate {
+	/validate super send
+
+	% validate each item in the item list
+	0 1 itemcount 1 sub {
+						% index
+	    /Item self send			% item
+	    /ValidateCheckBox self send		% -
+	} for
+    } def
+
+
+    % ClassCheckBoxes
+    %
+    % Calculates the control points to display the checkbox.
+    %
+    %
+    /ValidateCheckBox	% item => -
+    {
+	begin
+
+	    % get some info about the coordinate system
+	    1 1 idtransform
+	    /PixelHeight exch neg def
+	    /PixelWidth exch def
+
+	    % Calculate the metrics to draw the beast
+	    12 12 dxyforcepixel
+	    /CheckBoxHeight exch def
+	    /CheckBoxWidth exch def
+
+	    /CheckBoxFrameWidth currentlinewidth def
+	    ItemX CheckBoxX add
+	    ItemY CheckBoxY add
+	    xyforcepixel
+	    /CheckBoxBottom exch def
+	    /CheckBoxLeft exch def
+
+	    CheckBoxLeft CheckBoxWidth add
+	    CheckBoxBottom CheckBoxHeight add
+	    xyforcepixel
+	    /CheckBoxTop exch def
+	    /CheckBoxRight exch def
+
+	    CheckBoxLeft CheckBoxFrameWidth 2 div add
+		PixelWidth 0.5 mul add
+	    CheckBoxBottom CheckBoxFrameWidth 2 div add
+		0.25 add
+	    xyforcepixel
+	    /CheckBoxInnerBottom exch def
+	    /CheckBoxInnerLeft exch def
+
+	    CheckBoxRight CheckBoxFrameWidth 2 div sub
+	    CheckBoxTop CheckBoxFrameWidth 2 div sub
+	    xyforcepixel
+	    /CheckBoxInnerTop exch def
+	    /CheckBoxInnerRight exch def
+
+	    CheckBoxInnerLeft CheckBoxInnerRight add 2 div 1 sub
+	    CheckBoxInnerBottom CheckBoxInnerTop add 2 div
+	    xyforcepixel
+	    /CheckBoxCenterY exch def
+	    /CheckBoxCenterX exch def
+
+	    CheckBoxRight 3 add
+	    CheckBoxTop  1 add
+	    xyforcepixel
+	    /CheckMarkTop exch def
+	    /CheckMarkRight exch def
+
+	    % Set colors
+	    /CheckBoxBG 3D? {BG} {2DBG} ifelse def
+	    /CheckBoxFG ForegroundColor def
+
+	    % Adjust some values
+	    %/CheckBoxInnerLeft CheckBoxInnerLeft PixelWidth add def
+	    %/CheckBoxInnerBottom CheckBoxInnerBottom PixelHeight add def
+
+	end % item
+    } def %ValidateCheckBox
+
+
+IncludeDemos? {
+    /demo { % - => window checkboxes
+    100 dict begin % localdict
+	% Build the panel for the controls to use:
+%	/panel /Absolute framebuffer /new ClassPanel send def
+
+	% Build the settings:
+	/Checks /Grid framebuffer /new ClassCheckBoxes send def
+	[0 1 15 {2 string cvs} for] /setitemlist Checks send
+	[true 4 4] /setlayoutparameters Checks send
+%	/Checks Checks [0 0] /addclient panel send
+	/panel Checks def
+	/BeginLocale panel send
+
+	% Build the window and install the panel:
+	/win panel framebuffer /new ClassBaseWindow send def
+	5 25 5 25 /setgaps win send
+
+	% Notification: set the target to be the window and have
+	% the notifier print in the footer.
+	win /settarget Checks send
+	{   % value checkboxes
+	    /BeginLocale 1 index send		    % value checkboxes
+	    (Checkbox:) /tnt dgettext		    % value checkboxes str
+	    /EndLocale 2 index send		    % value checkboxes str
+	    ([% %]) 4 -1 roll sprintf /setfooter    % checkboxes left right /s
+	    /sendtarget 5 -1 roll send
+	} /setnotifier Checks send
+
+	ClassName (% Demo) /tnt dgettext sprintf
+	/EndLocale panel send
+	dup /setlabel win send
+	dup /seticonlabel win send
+	/new ClassEventMgr send
+	dup /ProcessName 4 -1 roll put
+	/place win send
+	/activate win send
+	/map win send
+
+	win Checks
+    end % localdict
+    } def
+} if
+
+classend def %ClassCheckBoxes

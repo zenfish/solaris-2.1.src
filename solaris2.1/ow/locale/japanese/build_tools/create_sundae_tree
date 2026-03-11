@@ -1,0 +1,149 @@
+#!/bin/csh -bf
+#
+# @(#)create_sundae_tree 1.5 90/11/12; SMI
+#
+#=============================================================================
+#  This Csh script sets up an skeletal SUNDAE hierarchy.
+#
+#  Usage: create_sundae_tree
+#
+#  -Janice C. Hsia  9/15/90
+#=============================================================================
+
+#==================================
+# Get the SCCS_DIRECTORIES pathname
+#==================================
+echo ""
+echo "NOTE:This is not a robust Csh script so there's no error checking for typos"
+echo ""
+echo "Where is your SCCS_DIRECTORIES?  e.g. My SCCS_DIRECTORIES is under"
+echo "bokonon:/home/sundae2/windows/sundae, so the answer would be "
+echo "'/home/sundae2/windows/sundae'"
+set mountpoint=($<)
+
+#=============================
+# Get the pathname for openwin
+#=============================
+echo ""
+echo "What is the pathname for OPENWINHOME?"
+set openwinhome=($<)
+
+#=======================
+#  Just ask for DESTDIR
+#=======================
+echo ""
+echo "Virtual root pathname of your build tree? e.g. DESTDIR"
+set target_root=($<)
+
+#===========================
+#  Variables initialization
+#===========================
+
+set header=$mountpoint
+set topdir=$mountpoint
+
+#==========================================
+#  Use the public build hierarchy as model
+#  Do usr.lib first ...
+#==========================================
+echo ""
+echo "Creating usr.lib tree. . ."
+cd ${topdir}/SCCS_DIRECTORIES/usr.lib
+set subtree = usr.lib
+set subdirs = `find . -name SCCS -print`
+foreach f (`echo $subdirs`)
+	set subdir_name = `echo $f:h | colrm 1 2`
+	mkdir -p ${target_root}/usr/src/${subtree}/${subdir_name}
+	ln -s ${topdir}/SCCS_DIRECTORIES/${subtree}/${subdir_name}/SCCS \
+		${target_root}/usr/src/${subtree}/${subdir_name}/SCCS
+end
+
+#================
+# Do usr.bin...
+#================
+echo ""
+echo "Creating usr.bin tree. . ."
+cd ${topdir}/SCCS_DIRECTORIES/usr.bin
+set subtree = usr.bin
+set subdirs = `find . -name SCCS -print`
+foreach f (`echo $subdirs`)
+	set subdir_name = `echo $f:h | colrm 1 2`
+	mkdir -p ${target_root}/usr/src/${subtree}/${subdir_name}
+	ln -s ${topdir}/SCCS_DIRECTORIES/${subtree}/${subdir_name}/SCCS \
+		${target_root}/usr/src/${subtree}/${subdir_name}/SCCS
+end
+
+#==========================================
+#  Use the public build hierarchy as model
+#  Do locale ...
+#==========================================
+echo ""
+echo "Creating locale tree. . ."
+set subtree = locale
+cd ${topdir}/SCCS_DIRECTORIES/${subtree}
+set subdirs = `find . -name SCCS -print`
+foreach f (`echo $subdirs`)
+	set subdir_name = `echo $f:h | colrm 1 2`
+	mkdir -p ${target_root}/usr/src/${subtree}/${subdir_name}
+	ln -s ${topdir}/SCCS_DIRECTORIES/${subtree}/${subdir_name}/SCCS \
+		${target_root}/usr/src/${subtree}/${subdir_name}/SCCS
+end
+
+#===========================
+# Set up usr_latest/include
+#===========================
+echo ""
+echo "Creating usr_latest/include sym links . . ."
+mkdir -p ${target_root}/usr_latest/include
+cd ${target_root}/usr_latest/include
+ln -s ${openwinhome}/include/X11
+ln -s ../../usr/src/usr.bin/xnews/images
+
+#========================================================
+# Set up usr_latest/lib....
+#  Much of the stuff here is hardcoded, so will require
+#  future upkeep.
+#  No need to do this right now, so just comment them
+#  out for the time being...
+#========================================================
+#echo ""
+#echo "Creating usr_latest/lib sym links . . ."
+#cd ${target_root}/usr/src/usr.lib/libxview
+#sccs get version
+#set xview_version = `cat version`
+#cd ${target_root}/usr/src/usr.lib/libolgx
+#sccs get version
+#set olgx_version = `cat version`
+#mkdir -p ${target_root}/usr_latest/lib
+#cd ${openwinhome}/lib
+#foreach xlib (`ls libX*`)
+#    if (-f $xlib) then
+#	ln -s ${openwinhome}/lib/$xlib ${target_root}/usr_latest/lib/$xlib
+#    endif
+#end
+#cd ${target_root}/usr_latest/lib
+#ln -s ../../usr/src/usr.lib/libxview/libxview.so \
+#	libxview.so.${xview_version} 
+#ln -s ../../usr/src/usr.lib/libxview/libxview.sa \
+#	libxview.sa.${xview_version} 
+#ln -s ../../usr/src/usr.lib/libolgx/libolgx.so \
+#	libolgx.so.${olgx_version} 
+#foreach xviewlib (libxview libxvin libxvol libolgx)
+#    ln -s ../../usr/src/usr.lib/${xviewlib}/${xviewlib}.a \
+#	${xviewlib}.a 
+#    ln -s ../../usr/src/usr.lib/${xviewlib}/${xviewlib}_p.a \
+#	${xviewlib}_p.a 
+#end
+#ln -s  ../../usr/src/usr.bin/xnews/xview/libdeskset/libdeskset.a
+#ln -s ../../usr/src/usr.bin/xnews/xview/libdeskset/libdeskset.so libdeskset.so.0.0
+
+echo ""
+echo "Get all the images out of SCCS..."
+cd ${target_root}/usr/src/usr.bin/xnews/images
+pwd
+sccs get SCCS
+
+echo ""
+echo "*****ALL DONE WITH INITIAL BUILD TREE SETUP*****"
+echo ""
+echo "Please proceed with the build...."

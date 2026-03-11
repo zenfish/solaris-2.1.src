@@ -1,0 +1,412 @@
+#! /bin/ksh
+
+# @(#)abmerge.ksh	1.6 2/21/92 Copyright 1991 Sun Microsystems, Inc.
+
+#
+# WARNING:
+#	THIS A /bin/ksh SCRIPT, *NOT* A /bin/sh SCRIPT
+#	THIS SCRIPT ASSUMES SUNOS 5.0
+#
+
+#
+# This is a facility to merge multiple AnswerBook collections
+#
+#
+#
+# abmerge
+#
+
+#+
+DVID=""
+#-
+
+#
+# If ENV is set, get rid of it and feed ourselves back to ksh.
+# The aliases etc. in $ENV can cause a lot of trouble
+#
+if [[ -n "$ENV" ]]; then
+	unset ENV
+	exec ksh $0 $@
+	print -u2 "Error execing ksh ... exiting"
+	exit 1
+fi
+
+#
+# Conventions:
+#
+# Non-exported variables start with lower case characters, and are mixed case
+# Exported variables are all upper case characters
+# Function names start with upper case characters, and are mixed case
+# Functions are in alphabetic order of the names
+# Functions have only one entry and exit point (no returns in the middle)
+#
+
+#
+# Set the PATH
+#
+PATH=$(pwd):/usr/bin:/bin:/usr/ucb:/usr/ccs/bin:/usr/sbin:/sbin:$PATH:.
+
+#
+# Global variables used by this script
+#
+integer exitValue=0
+integer res=0
+typeset	ablist		\
+	List=		\
+	metaab_dir	\
+	metaab_name
+	prog=$(print $0 | sed -e 's,.*/,,g')
+
+#
+# Export variables
+#
+
+export PATH
+
+#
+# Function definitions
+#
+#
+# Clean up temporary files
+#
+function CleanUp
+{
+
+        rm /tmp/.abmerge.tmpx 2> /dev/null
+        rm /tmp/mergelist 2> /dev/null
+        return 0
+}
+#
+# Function definitions
+#
+#
+# Get list of merged AnswerBooks from AnswerBook
+#
+function add_list
+{
+
+	file=$1;shift
+	path=`echo $file | sed 's,/bookinfo,,g'`
+	if [[ -s $path/.mergelist ]]; then
+		file=`nawk '{if ($0 !~ /^#/ && $0 !~ /^[      ]*$/) printf ("%s/bookinfo ",$0)}' $path/.mergelist`
+	fi
+	List=`echo "$List $file"`
+	return 0
+}
+#
+# Get the list of bookinfo files from user
+#
+function GetABList
+{
+	integer	cntr=0		\
+		retValue=0
+
+	typeset	file		\
+		status="NotDone"
+
+	cat <<-__EOF__
+
+This will lead you through the process to merge two or more
+AnswerBooks into a single merged-AnswerBook.
+
+Please enter the fully qualified path to the bookinfo files for each
+AnswerBook that is to be merged - tilde's (~) and exported environment
+variables will be expanded. Follow each bookinfo file with a carriage
+return. Enter a carriage return on a blank line to terminate the list.
+For example:
+
+	> ~ahnold/files/AnswerBook/bookinfo
+	> /opt/SUNWste/SC2.0/AnswerBook/bookinfo
+	> $ABDIR/bookinfo
+	> 
+
+	__EOF__
+
+#+
+	if [[ -s /tmp/.abmerge.tmpx ]] 
+	then
+		rm -f /tmp/.abmerge.tmpx 2>/dev/null
+		if [[ ! $? -eq 0 ]]
+		then
+			echo "abmerge:couldn't remove /tmp/.abmerge.tmpx."
+			echo "abmerge: failed."
+                        CleanUp
+			exit 1
+		fi
+                cp /dev/null /tmp/.abmerge.tmpx
+
+	fi
+
+#-
+	# mod 6/3/92, eduardo
+	rm /tmp/mergelist 2> /dev/null
+	> /tmp/mergelist
+	# end of mod
+
+	while [[ $retValue -eq 0 && "$status" != "done" ]]; do
+		print -n "> "
+
+		if read file; then
+#
+# Clean out spaces and tabs
+#
+
+			file="$(print $file | tr -d ' 	')"
+
+			if [[ -z "$file" ]]; then
+				status="done"
+			else
+				if print $file | grep '[\$|\~]' > \
+					/dev/null 2>&1; then
+					eval file="$file"
+				fi
+				if print $file | grep '/bookinfo' > /dev/null 2>&1; then
+
+					add_list $file ||
+					{
+					retValue=1
+					}
+					continue
+				else
+					echo "Wrong name of the bookinfo file."
+					echo "Try again."
+					continue 
+				fi
+			fi
+		else
+			ablist=""
+			ErrPrint "$prog: ERROR - reading bookinfo path"
+			retValue=1
+		fi
+	done
+	set `echo $List` ""
+	while (($# > 0)); do
+
+		if [ "$1" = "" ]
+		then
+		shift
+		continue
+		fi
+		collection_id=`grep -v '^#' $1 |head -1 |nawk '{split($0,x,":");print x[1];exit}' `
+                # mod 10/14/92, zina
+		if [ "$collection_id" = "" ]
+		then
+			shift
+			continue
+		fi
+                # end of mod
+		if [ "$DVID" = "" ]
+		then
+			DVID=$collection_id
+			export DVID
+		fi
+		echo "BOOKINFO=$1" >> /tmp/.abmerge.tmpx
+		echo "export BOOKINFO" >> /tmp/.abmerge.tmpx
+		echo "\$OPENWINHOME/bin/bookinfo -a $collection_id -c" >> /tmp/.abmerge.tmpx
+		echo "if [ ! "$?"  -eq 0 ]" >> /tmp/.abmerge.tmpx
+		echo "then" >> /tmp/.abmerge.tmpx
+		echo "		echo bad component bookinfo " >> /tmp/.abmerge.tmpx
+		echo "		exit 1"	>> /tmp/.abmerge.tmpx
+		echo "fi" >> /tmp/.abmerge.tmpx
+
+		ablist[cntr]=$1
+		cntr=$cntr+1
+		shift
+	done
+	count=$cntr
+
+
+	# mod 6/3/92, eduardo
+	print ${ablist[*]} | tr ' ' '\012' | sed 's,/bookinfo,,g'>> /tmp/mergelist
+	# mod 10/15/92, zina
+	wc1=$(wc -l /tmp/mergelist | nawk '{print $1}')
+	if (($retValue == 0 && ${wc1} < 2)); then
+		ErrPrint "$prog: ERROR - please specify at least " \
+			"two AnswerBooks to be merged"
+		retValue=1
+        fi
+	# end of mod
+
+	return $retValue
+}
+function ConfirmMerge
+{
+	integer	retValue=0
+
+	cat <<-__EOF__
+
+The list of bookinfo's to the AnswerBooks that are to be merged is:
+
+	__EOF__
+
+	print
+	print ${ablist[*]} | tr ' ' '\012'
+	print
+
+	if SaysYes "Begin merging"; then
+        result=0
+		while [[ -z "$metaab_name" ]]; do
+           while [[ result -eq 0 ]]; do
+# mod 10/10/92, zina
+			print -n "Please enter the name of" \
+				"the merged AnswerBook(or q for exit): "
+# end of mod
+
+			read metaab_name
+
+# mod 10/10/92, zina
+            if [ "$metaab_name" = "q" -o "$metaab_name" = "Q" ] 
+            then 
+               CleanUp
+               exit 1 
+            fi 
+
+            result=`echo $metaab_name|nawk '
+                    { if (length($0) > 10) {print 0;exit}}
+                    {if (match($0,/^[A-Za-z_0-9]+$/)) print 1;else print 0}'`
+            if [[ $result -eq 0 ]]
+            then
+            echo "abmerge:your collection name $metaab_name"
+            echo "        must be no more than 10 charecters in length and:"
+            echo "        alphanumerics and underscores only."
+            result=0
+            fi
+           done
+		done
+# end of mod
+
+		while [[ -z "$metaab_dir" ]]; do
+
+			cat <<-__EOF__
+
+Please enter the full path to the destination directory where the
+merged AnswerBook will reside - tilde's (~) and exported environment
+variables will be expanded. This script will create the directory if
+it does not exist.
+
+			__EOF__
+			print -n "Directory: "
+
+			read metaab_dir
+			if print $metaab_dir | grep '[\$|\~]' > \
+				/dev/null 2>&1; then
+				eval metaab_dir="$metaab_dir"
+			else
+				metaab_dir="$metaab_dir"
+			fi
+		done
+	else
+		retValue=1
+	fi
+
+	return $retValue
+}
+
+#
+# Print out Error Messages
+#
+function ErrPrint
+{
+	while (($# > 0)); do
+		print -n -u2 "$1"
+		shift
+	done
+	print -u2
+
+	return 0
+}
+
+#
+# Functions for asking yes or no questions
+#
+
+function SaysYes
+{
+	YesOrNo y "$@"
+}
+
+function SaysNo
+{
+	YesOrNo n "$@"
+}
+
+#
+# $1	- is a response that causes us to return 0
+# $2, $3, ... is the question to ask
+#
+function YesOrNo
+{
+#
+# Arguments
+#
+	typeset gudAnzer="$1"; shift
+#
+# Local variables
+#
+	typeset answer
+	typeset question
+	integer	retValue=0
+
+#
+# Concatnate $2, $3, $4 etc. with a newline separating them
+#
+
+	while (($# > 0)); do
+		question="$question\012$1"
+		shift
+	done
+#
+# Get the answer, and check to make sure the read succeeded. This is
+# in case this program is called in a non-tty environment
+#
+	while [[ -z "$answer" ]]; do
+		print -n "$question [y|n]? "
+		if read answer; then
+			case "$answer" in
+			"$gudAnzer"*)
+				retValue=0
+				break
+				;;
+			[yn]*|[YN]*)
+				retValue=1
+				break
+				;;
+			*)
+				print
+				print "Please enter \"y\" or \"n\""
+				answer=""
+				;;
+			esac
+		else
+			ErrPrint "ERROR - executing \"read\". Please, run" \
+				"this is in an interactive shell."
+			retValue=2
+			break
+		fi
+	done
+
+	return $retValue		
+}
+
+(($exitValue == 0)) && GetABList && ConfirmMerge && \
+	domerge -m $metaab_dir -n $metaab_name ${ablist[*]} ||
+{
+		exitValue=1
+}
+
+if (($exitValue == 0)); then
+		echo "Creating startup script for the merged Answerbook $metaab_name ... "
+		echo "there are $count component AnswerBooks in the merged AnswerBook $metaab_name ... "
+		make_ab_script -a $metaab_name -d $metaab_dir  -n ${#ablist[*]}  -dvid $DVID ||
+		{
+			exitValue=1
+                        CleanUp
+			exit $exitValue
+		}
+
+		echo "...done."
+fi
+
+# mod 10/26/92, zina
+CleanUp
+exit $exitValue

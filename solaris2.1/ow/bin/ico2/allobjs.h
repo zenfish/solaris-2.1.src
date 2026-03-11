@@ -1,0 +1,5 @@
+#include "objcube.h"
+#include "objico.h"
+#include "objtetra.h"
+#include "objplane.h"
+#include "objpyr.h"

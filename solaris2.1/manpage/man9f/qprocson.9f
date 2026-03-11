@@ -1,0 +1,76 @@
+.\" %\&Z%%\&M% %\&I% %\&E% SMI; new for 5.0
+.TH qprocson 9F "28 Apr 1992"
+.SH NAME
+qprocson, qprocsoff \-  disable, enable put and service routines
+.SH SYNOPSIS
+.LP
+.nf
+.B #include <sys/stream.h>
+.B #include <sys/ddi.h>
+.fi
+.LP
+.BI "void qprocson(queue_t *" q );
+.LP
+.BI "void qprocsoff(queue_t *" q ,
+.BI "mblk_t *" mp ");"
+.SH "ARGUMENTS"
+.TP
+.I q
+Pointer to the RD side of a 
+.SM STREAMS
+queue pair.
+.TP
+.I mp
+Pointer to a message block.
+.SH "INTERFACE LEVEL"
+.LP
+Architecture independent level 1 (DDI/DKI).
+.SH DESCRIPTION
+.IX "STREAMS put and service procedures" "disable" "" "disable \(em \fLqprocsoff\fP"
+.IX "STREAMS put and service procedures" "enable" "" "enable \(em \fLqprocson\fP"
+.LP
+.B qprocson(\|)
+enables the put and service routines of the driver or module
+whose read queue is pointed to by
+.IR q .
+Threads cannot enter the module instance through
+the put and service routines while they  are disabled.
+.LP
+.B qprocson(\|)
+must be called by the open routine of a driver or module
+before returning, and after any initialization necessary for
+the proper functioning of the put and service routines.
+.LP
+.B qprocoff(\|)
+must be called by the close routine of a driver or module
+before returning, and before deallocating any resources
+necessary for
+the proper functioning of the put and service routines.
+It also removes the queue's service routines from the service
+queue, and blocks until any pending service processing completes.
+.LP
+The module or driver instance is guaranteed to be single-threaded
+before
+.B qprocson(\|)
+is called and after
+.B qprocsoff(\|)
+is called, except for threads executing asynchronous events
+such as interrupt handlers and callbacks, which must be
+handled separately.
+.SH "CONTEXT"
+.LP
+These routines may be called from any 
+.SM STREAMS
+open, close, put or
+service routine as well as interrupt handlers, callouts and
+call-backs.
+.SH "NOTES"
+.LP
+The caller may not have the 
+.SM STREAM
+frozen during either of these calls.
+.SH "SEE ALSO"
+.BR close (9E),
+.BR open (9E),
+.BR put (9E)
+.\".BR srv (D2DK)

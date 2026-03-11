@@ -1,0 +1,93 @@
+.\" @(#)disksort.9f 1.1 91/11/04 SMI; from 5.0/Jupiter
+.TH disksort  9F "4 Nov 1991"
+.SH NAME
+disksort \- single direction elevator seek sort for buffers
+.SH SYNOPSIS
+.LP
+.nf
+.ft 3
+#include <sys/conf.h>
+.br
+#include <sys/ddi.h>
+.br
+#include <sys/sunddi.h>
+.sp .5v
+.BI "void\0disksort(struct diskhd " *dp ", struct buf " *bp )
+.ft 1
+.fi
+.SH "INTERFACE LEVEL"
+SPARC architecture specific (SPARC DDI).
+.SH DESCRIPTION
+.LP
+The function
+.BR disksort (\|)
+sorts a pointer to a buffer into a single forward linked list headed by
+the
+.B av_forw
+element of the argument
+.BR *dp .
+.LP
+The sort algorithm is a one-way elevator algorithm that sorts buffers
+into the queue in ascending order based upon a key value held in
+the argument buffer structure element
+.BR b_resid .
+.LP
+This value can either be the driver calculated cylinder
+number for the I/O request described by the buffer argument, or simply
+the absolute logical block for the I/O request, depending on how fine
+grained the sort is desired to be or how applicable either quantity is
+to the device in question.
+.LP
+The head of the linked list is found by use of the
+.B av_forw
+structure element of the argument
+.BR *dp .
+The tail of the linked list is found by use of the
+.B av_back
+structure element of the argument
+.BR *dp .
+The
+.B av_forw
+element of the
+.BR *bp
+argument is used by
+.BR disksort (\|)
+to maintain the forward linkage.
+.SH "ARGUMENTS"
+.TP 15
+.I dp
+A pointer to a
+.B diskhd
+structure. A
+.B diskhd
+structure is essentially identical to head of a buffer structure (see
+.BR buf (9S)).
+The only defined items of interest for this structure are the
+.B av_forw
+and
+.B av_back
+structure elements which are used to maintain the front and tail pointers
+of the forward linked I/O request queue.
+.TP 15
+.I bp
+A pointer to a buffer structure. Typically this is the I/O request
+that the driver receives in its strategy routine (see
+.BR strategy (9E)).
+The driver is responsible for initializes the
+.B b_resid
+structure element to a meaningful sort key value prior to
+calling
+.BR disksort (\|).
+.SH WARNING
+.BR disksort (\|)
+does no locking. Therefore, any locking is completely
+the responsibility of the caller.
+.SH "CONTEXT"
+This function can be called from user or interrupt context.
+.SH "SEE ALSO"
+.BR strategy (9E),
+.BR buf (9S)
+.SH BUGS
+This function is simplistic and has been around for about twenty
+years and should be replaced with something a bit more flexible
+and snazzy.

@@ -1,0 +1,500 @@
+.\" @(#)ls.1 1.31 92/09/30 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.nr X
+.TH ls 1 "26 Sep 1992"
+.\" Copyright (c) 1988 Sun Microsystems, Inc. - All Rights Reserved.
+.SH NAME
+ls \- list contents of directory
+.SH SYNOPSIS
+.B ls
+[
+.B \-abcCdfFgilLmnopqrRstux1
+] [
+.I names
+]
+.SH AVAILABILITY
+.LP
+SUNWcsu
+.SH DESCRIPTION
+.IX "ls command" "" "\fLls\fP \(em list contents of directory"
+.IX "list" "contents of directory" "" "contents of directory \(em \fLls\fP"
+.IX "directories" "list contents" "list contents \(em \fLls\fP"
+.IX "display" "contents of directory" "" "contents of directory \(em \fLls\fP"
+For each directory argument,
+\f4ls\fP
+lists the contents of the directory;
+for each file argument,
+\f4ls\fP
+repeats its name and any other information requested.
+The output is sorted alphabetically by default.
+When no argument is given, the current directory is listed.
+When several arguments are given,
+the arguments are first sorted appropriately,
+but file arguments appear
+before directories and their contents.
+.LP
+There are three major listing formats.
+The default format for output directed to a terminal
+is multi\-column with entries
+sorted down the columns.
+The
+\f4\-1\f1
+option allows single column output
+and
+\f4\-m\f1
+enables stream output format.
+In order to determine output formats for the
+\f4\-C\f1,
+\f4\-x\f1,
+and
+\f4\-m\f1
+options,
+\f4ls\fP
+uses an environment variable,
+\f4COLUMNS\f1,
+to determine the number of character positions available on one
+output line.
+If this variable is not set,
+the
+.BR terminfo (4)
+database is used to determine the number of columns, based on the
+environment variable
+\f4TERM\f1.
+If this information cannot be obtained, 80 columns are assumed.
+.LP
+The mode printed under the
+\f4\-l\f1
+option consists of ten characters.
+The first character may be one of the following:
+.LP
+.RS
+.PD 0
+.TP 4
+\f4d\f1
+the entry is a directory;
+.TP
+\f4l\f1
+the entry is a symbolic link;
+.TP
+\f4b\f1
+the entry is a block special file;
+.TP
+\f4c\f1
+the entry is a character special file;
+.TP
+\f4p\f1
+the entry is a fifo (a.k.a. ``named pipe'') special file;
+.TP
+\f4\-\f1
+the entry is an ordinary file.
+.RE
+.PD
+.LP
+The next 9 characters are interpreted
+as three sets of three bits each.
+The first set refers to the owner's permissions;
+the next to permissions of others in the user-group of the file;
+and the last to all others.
+Within each set, the three characters indicate
+permission to read, to write, and to
+execute the file as a program, respectively.
+For a directory, ``execute'' permission is interpreted
+to mean permission to search the directory
+for a specified file.
+.LP
+\f4ls \-l\f1 (the \f4l\f1ong list) prints its output as follows:
+.LP
+.RS
+.ft 4
+\-rwxrwxrwx\0\01\0smith\0\0dev\0\0\0\010876\0\0May\016\09:42\0part2
+.ft 1
+.RE
+.LP
+Reading from right to left, you see that the current directory holds
+one file, named
+\f4part2\f1.
+Next, the last time that file's contents were modified was 9:42 A.M. on
+May 16.
+The file contains 10,876 characters, or bytes.
+The owner of the file, or the user, belongs to the group
+\f4dev\f1
+(perhaps indicating ``development''), and his or her login name is
+\f4smith\f1.
+The number, in this case
+\f41\f1,
+indicates the number of links to file
+\f4part2\f1;
+see
+.BR cp (1).
+Finally, the dash and letters tell you that
+user, group, and others
+have permissions to read, write, and execute
+\f4part2\f1.
+.LP
+The execute (\f4x\f1)
+symbol here occupies the third position of the three-character sequence.
+A \f4\-\f1 in the third position would have indicated a denial of
+execution permissions.
+.LP
+The permissions are indicated as follows:
+.LP
+.RS
+.PD 0
+.TP 4
+\f4r\f1
+the file is readable
+.TP
+\f4w\f1
+the file is writable
+.TP
+\f4x\f1
+the file is executable
+.TP
+\f4\-\f1
+the indicated permission is
+.I not\^
+granted
+.TP
+\f4l\f1
+mandatory locking occurs during access
+(the set-group-\s-1ID\s+1 bit
+is on and the group execution bit is off)
+.TP
+\f4s\f1
+the \f4s\f1et-user-\s-1ID\s+1 or \f4s\f1et-group-\s-1ID\s+1 bit is on,
+and the corresponding user or group execution bit is also on
+.TP
+\f4S\f1
+undefined bit-state (the set-user-\s-1ID\s+1 bit is on
+and the user execution bit is off)
+.TP
+\f4t\f1
+the 1000 (octal) bit, or sticky bit, is on (see
+.BR chmod (1)),
+and execution is on
+.TP
+\f4T\f1
+the 1000 bit is turned on, and execution is off (undefined bit-state)
+.RE
+.PD
+.LP
+For user and group permissions,
+the third position is sometimes occupied by a character other
+than \f4x\f1 or \f4\-\f1.
+\f4s\f1 also may occupy this position,
+referring to the state of the \f4s\f1et-\s-1ID\s+1 bit, whether it be the
+user's or the group's.
+The ability to assume the same \s-1ID\s+1 as the user during
+execution is, for example, used during login when you begin as root
+but need to assume the identity of the user you login as.
+.LP
+In the case of the sequence of group permissions, \f4l\f1 may occupy
+the third position.
+\f4l\f1 refers to mandatory file and record \f4l\f1locking.
+This permission describes a file's ability to
+allow other files to lock its reading or writing permissions during access.
+.LP
+For others permissions,
+the third position may be occupied by \f4t\f1 or \f4T\f1.
+These refer to the state of the sticky bit and execution permissions.
+.SH OPTIONS
+.TP
+.B \-a
+List all entries, including those that begin with a dot (\^\f4.\f1\^), which
+are normally not listed.
+.TP
+.B \-b
+Force printing of non-printable characters to be in the octal
+\f4\e\f2ddd\f1
+notation.
+.TP
+.B \-c
+Use time of last modification of the i-node
+(file created, mode changed, and so forth) for sorting
+\f1(\f4\-t\f1)
+or printing
+\f1(\f4\-l\f1).
+.TP
+.B \-C
+Multi-column output with entries sorted down the columns.  This is the
+default output format.
+.TP
+.B \-d
+If an argument is a directory, list only its name
+(not its contents);
+often used with
+.B \-l
+to get the status
+of a directory.
+.TP
+.B \-f
+Force each argument to be interpreted as a directory
+and list the name found in each slot.
+This option turns off
+.BR \-l ,
+.BR \-t ,
+.BR \-s ,
+and
+.BR \-r ,
+and
+turns on
+.BR \-a ;
+the order is the order in which entries
+appear in the directory.
+.TP
+.B \-F
+Put a slash
+\f1(\f4/\f1)
+after each filename if the file is a directory,
+an asterisk
+\f1(\f4*\f1)
+if the file is an executable,
+and an ampersand
+\f1(\f4@\f1)
+if the file is a symbolic link.
+.TP
+.B \-g
+The same as
+.BR \-l ,
+except that the owner is not printed.
+.TP
+.B \-i
+For each file,
+print the i-node number in the first column of the report.
+.TP
+.B \-l
+List in long format, giving mode, number of links, owner, group,
+size in bytes, and time of last modification
+for each file (see above).
+If the file is a special file,
+the size field instead contains
+the major and minor device numbers rather than a size.
+If the file is a symbolic link, the filename is printed
+followed by
+\f1``\f4\(->\f1''
+and the pathname of the referenced file.
+.TP
+.B \-L
+If an argument is a symbolic link, list the file or directory
+the link references rather than the link itself.
+.TP
+.B \-m
+Stream output format; files are listed across the page, separated by commas.
+.TP
+.B \-n
+The same as
+.BR \-l ,
+except that the owner's
+\f4UID\f1
+and group's
+\f4GID\f1
+numbers are printed, rather than
+the associated character strings.
+.TP
+.B \-o
+The same as
+.BR \-l ,
+except that the group is not printed.
+.TP
+.B \-p
+Put a slash
+\f1(\f4/\f1)
+after each filename if the file is a directory.
+.TP
+.B \-q
+Force printing of non-printable characters in file names as
+the character question mark
+\f1(\f4?\f1).
+.TP
+.B \-r
+Reverse the order of sort to get reverse alphabetic
+or oldest first as appropriate.
+.br
+.ne 3
+.TP
+.B \-R
+Recursively list subdirectories encountered.
+.TP
+.B \-s
+Give size in blocks,
+including indirect blocks, for each entry.
+.TP
+.B \-t
+Sort by time stamp (latest first) instead of
+by name.
+The default is the last modification time.
+(See
+.B \-n
+and
+.BR \-c .)
+.TP
+.B \-u
+Use time of last access instead of last
+modification for sorting (with the 
+.B \-t
+option) or printing (with the
+.B \-l
+option).
+.TP
+.B \-x
+Multi-column output with entries sorted across rather than
+down the page.
+.TP
+.B \-1
+Print one entry per line of output.
+.SH EXAMPLES
+.LP
+An example of a file's permissions is:
+.IP
+.B \-rwxr\-\|\-r\-\|\-
+.LP
+This describes a file that is readable, writable, and executable
+by the user and readable by the group and others.
+.LP
+Another example of a file's permissions is:
+.IP
+.B \-rwsr\-xr\-x
+.LP
+This describes a file that is readable, writable, and
+executable by the user,
+readable and executable by the group and others,
+and allows its user-\s-1ID\s+1 to be assumed, during execution,
+by the user presently executing it.
+.LP
+Another example of a file's permissions is:
+.IP
+.B \-rw\-rwl\-\|\-\|\-
+.LP
+This 
+describes a file that is readable and writable
+only by the user and the group and can be locked during access.
+.br
+.ne 6
+.LP
+An example of a command line:
+.IP
+.B "example% ls \|\-a"
+.LP
+This command prints the names of all files in the current directory,
+including those that begin with a dot (\^\f4.\f1\^), which normally
+do not print.
+.LP
+Another example of a command line:
+.IP
+.B "example% ls \|\-aisn"
+.LP
+This command provides information
+on \f4a\f1ll files, including those that begin with a dot (\f4a\f1),
+the \f4i\f1-number\(emthe memory
+address of the i-node associated with the file\(emprinted in the left-hand
+column (\f4i\f1);
+the \f4s\f1ize (in blocks) of the files, printed in the column
+to the right of the i-numbers (\f4s\f1);
+finally, the report is displayed in the \f4n\f1umeric version of the
+long list, printing the \f4\s-1UID\s+1\f1 (instead of user name)
+and \f4\s-1GID\s+1\f1 (instead of group name) numbers associated with the files.
+.LP
+When the sizes of the files in a directory
+are listed, a total count of blocks,
+including indirect blocks, is printed.
+.SH ENVIRONMENT
+.LP
+If any of the 
+.SB LC_* 
+variables (
+.SB "LC_CTYPE, LC_MESSAGES, LC_TIME, LC_COLLATE, LC_NUMERIC," 
+and 
+.SB LC_MONETARY
+) (see 
+.BR environ (5))
+are not set in the environment, the operational behavior of
+.B ls
+for each corresponding locale category is determined by 
+the value of the 
+.SB LANG
+environment variable.  If
+.SB LC_ALL
+is set, its contents are used to override both the 
+.SB LANG
+and the other
+.SB LC_* 
+variables.  If none of the
+above variables is set in the environment, the "C"  (U.S. style)
+locale determines how
+.B ls
+behaves.
+.TP
+.SB LC_CTYPE
+Determines how 
+.B ls
+handles characters. When 
+.SB LC_CTYPE
+is set to a valid value, 
+.B ls
+can display and handle text and
+filenames containing valid characters for that locale.  
+.B ls 
+can display and handle Extended Unix Code (EUC) characters where any individual 
+character can be 1, 2, or 3 bytes wide. 
+.B ls
+can also handle 
+EUC characters of 1, 2, or more column widths. In the 
+"C" locale, only characters from ISO 8859-1 are valid.
+.TP
+.SB LC_MESSAGES
+Determines how diagnostic and informative messages
+are presented. This includes the language and style of the messages,
+and the correct form of affirmative and negative responses.  In
+the "C" locale, the messages are presented in the default form
+found in the program itself (in most cases, U.S. English).
+.TP
+.SB LC_TIME
+Determines how 
+.B ls
+handles date and time formats.  In 
+the "C" locale, date and time handling follows the U.S.
+rules. 
+.SH FILES
+.PD 0
+.TP 35
+.B /etc/group
+group
+.SM ID\*Ss
+for
+.B "ls \-l"
+and
+.B "ls \-g"
+.TP
+.B /etc/passwd
+user
+.SM ID\*Ss
+for
+.B "ls \-l"
+and
+.B "ls \-o"
+.TP
+.B /usr/share/lib/terminfo/?/*
+terminal information database
+.PD
+.SH SEE ALSO
+.BR chmod (1),
+.BR find (1),
+.BR environ (5)
+.SH NOTES
+In a Remote File Sharing (RFS) environment,
+you may not have the permissions that the
+output of the
+.B ls \-l
+command leads
+you to believe.
+For more information see 
+.TZ NETSHARE .
+.LP
+Unprintable characters in file names may confuse the
+columnar output options.
+.LP
+The total block count will be incorrect if
+if there are hard links among the files.
+.\"	@(#)ls.1	6.3 of 9/2/83
+.\".Ee

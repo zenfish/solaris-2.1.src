@@ -1,0 +1,122 @@
+.\" @(#)XGL_CMAP_NAME.3 2.11 92/10/22 SMI;
+.so man3/xgl.macs
+.TH XGL_CMAP_NAME 3 "7 December 1992" "XGL Release 3.0" "XGL Graphics Library"
+.SH NAME
+XGL_CMAP_NAME \- permits the application to use color maps
+that have been created using window system function calls
+.SH SYNOPSIS
+.nf
+.B "#include\ <xgl/xgl.h>"
+.LP
+.B "Xgl_cmap		cmap;"
+.LP
+.Bs "xgl_object_set(cmap, " XGL_CMAP_NAME ", Colormap, 0);"
+.br
+.Bs "xgl_object_get(cmap, " XGL_CMAP_NAME ", Colormap *);"
+.br
+.fi
+.SH DESCRIPTION
+.\" indexing
+.IX XGL_CMAP_NAME
+.IX Attribute XGL_CMAP_NAME
+.\" also index on other Primary index terms
+.IX Color XGL_CMAP_NAME
+.IX "Color Map" XGL_CMAP_NAME
+.LP
+The application can use the OpenWindows and X window systems
+to create a color map that will be used to map colors from the
+\s-1XGL\s0 application's color space to the hardware's color space.
+Note that here the term \fIcolor map\fP refers to the
+window-system-produced color map and should not be confused with the
+\s-1XGL\s0 Color Map object.
+This attribute,
+.BR \s-2XGL_\%CMAP_\%NAME (3)\s0 ,
+is the name given
+to the color map by the window system.
+The name can then be passed to \s-1XGL\s0 so that \s-1XGL\s0
+can share the use of the color map with the window system.
+To do this, an application should do the following:
+.RS
+.IP 1. 4
+Create a color map solely through calls to window system
+functions.  (In OpenWindows and X, the application uses
+the \fIXCreateColormap\fP function call.)
+.IP 2. 4
+Get the \fIcolor map name\fP from the window system.
+(In OpenWindows and X, this is the \fIXID\fP returned
+by the \fIXCreateColormap\fP function call.)
+.IP 3. 4
+Get the \fIpixel mapping array\fP returned by the window
+system after it creates the color map (see
+.BR \s-2XGL_\%WIN_\%RAS_\%PIXEL_\%MAPPING (3)\s0
+).
+.IP 4. 4
+Set the \s-1XGL\s0 attribute \s-2XGL_\%CMAP_\%NAME\s0
+to the window system color map name.
+.IP 5. 4
+Set the size of the color table, using
+.BR \s-2XGL_\%CMAP_\%COLOR_\%TABLE_\%SIZE (3)\s0 .
+.IP 6. 4
+Set \s-2XGL_\%WIN_\%RAS_\%PIXEL_\%MAPPING\s0
+to the window system pixel mapping array.
+.RE
+.LP
+It is the responsibility of the application to make sure
+that the \s-1RGB\s0 values in the window system color map are correct.
+When using a window-system-generated color map,
+the application cannot inquire about the contents
+of it (by using
+.BR xgl_\%object_\%get (3)
+on the Color Map object's color table).
+Instead, the application should manipulate the
+color map through window system calls.
+.LP
+If \s-1XGL\s0 creates the color map (such as the default Color Map
+object that is created when a new Window Raster is created), 
+\s-2XGL_\%CMAP_\%NAME\s0 reflects an internal X color
+map used by \s-1XGL\s0 and the window system. 
+In other words, in this case \s-1XGL\s0 implicitly calls
+the window system functions that create the color map and
+attaches this window-system-created color map to the Raster.
+.LP
+The default value is \s-2NULL\s0.  However, if \s-2XGL_CMAP_NAME\s0
+has not been set, it will be set to the \s-1X\s0
+colormap of the first window raster to which it is associated.
+.SH "SEE ALSO"
+.nf
+.BR xgl_\%object_\%set (3)
+.BR xgl_\%object_\%get (3)
+.BR xgl_\%object_\%create (3)
+.fi
+.LP
+.nf
+.BR \s-2XGL_\%CTX_\%BACKGROUND_\%COLOR (3)\s0
+.BR \s-2XGL_\%WIN_\%RAS_\%PIXEL_\%MAPPING (3)\s0
+.fi
+.SH "NOTES"
+.LP
+If the application sets the \s-2XGL_\%CMAP_\%NAME\s0
+attribute, the \s-2XGL_\%WIN_\%RAS_\%PIXEL_\%MAPPING\s0
+should be set immediately afterward.
+This guarantees that the application's indexed colors
+are properly mapped to the hardware indices.
+.LP
+.\" \s-2XGL\s0 modifies the background color attribute (see
+.\"
+.\" .BR XGL_CTX_BACKGROUND_COLOR (3) )
+.\" when the application
+.\" sets \s-2XGL_\%CMAP_\%NAME\s0.
+.\" The application should not change the value of
+.\" \s-2XGL_CTX_\%BACKGROUND_\%COLOR\s0 after \s-1XGL\s0
+.\" has set it.
+.LP
+\fINon-contiguous\fP pixel mapping, when used with
+\s-1XGL\s0 primitives requiring interpolated colors,
+produces undefined results on various graphics hardware
+and may degrade rendering performance.
+To ensure correct results for interpolated color rendering,
+the application should use a \fIcontiguous\fP
+pixel mapping.  (For a definition of \fIcontiguous pixel mapping\fP,
+see
+.BR \s-2XGL_\%WIN_\%RAS_\%PIXEL_\%MAPPING (3)\s0 .
+)

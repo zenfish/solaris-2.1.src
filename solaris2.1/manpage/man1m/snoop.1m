@@ -1,0 +1,718 @@
+.\" @(#)snoop.1m 1.15 92/09/19 SMI; new for 5.0
+.TH snoop 1M "14 Sep 1992"
+.SH NAME
+snoop \- capture network packets and inspect them
+.SH SYNOPSIS
+.B snoop
+[
+.B \-aPDSvVNC
+] [
+.BI \-d " device"
+] [
+.BI \-s " snaplen"
+]
+.if n .ti +5n
+[
+.BI \-c " maxcount"
+] [
+.BI \-i " filename"
+]
+.if t .ti +5n
+[
+.BI \-o " filename"
+]
+.if n .ti +5n
+[
+.BI \-n " filename"
+] [
+.B \-t
+[
+.B r
+|
+.B a
+|
+.B d
+] ]
+.if n .ti +5n
+[
+.BI \-p " first"
+[  ,
+.I last
+] ]
+[
+.BI \-x " offset"
+[ ,
+.I length
+] ]
+.if n .ti +5n
+.if t .ti +5n
+[
+.I expression
+]
+.SH AVAILABILITY
+.LP
+SUNWcsu
+.SH DESCRIPTION
+.B snoop
+captures packets from the network and displays their contents.
+.B snoop
+uses both the network packet filter and streams buffer modules
+to provide efficient capture of packets from the network.
+Captured packets can be displayed as they are received, 
+or saved to a file for later inspection.
+.PP
+.B snoop
+can display packets in a single-line summary form or in verbose
+multi-line forms.  In summary form, only the data pertaining
+to the highest level protocol is displayed.  For example, an NFS
+packet will have only NFS information displayed.  The underlying
+RPC, UDP, IP and ethernet frame information is suppressed but can
+be displayed if either of the verbose options are chosen.
+.SH OPTIONS
+.TP 15
+.BI \-a
+Listen to packets on
+.B /dev/audio
+(warning: can be noisy).
+.TP
+.BI \-P
+Capture packets in non-promiscuous mode.
+Only broadcast, multicast or packets addressed to the
+host machine will be seen.
+.TP
+.BI \-d " device"
+Receive packets from the network using the interface specified by
+.IR device .
+Usually \f4le0\f1 or \f4ie0\f1.
+The program
+.BR netstat (1M),
+when invoked with the
+.B \-i
+flag, lists all the interfaces that a machine has.
+Normally,
+.B snoop
+will automatically choose the first
+non-loopback interface it finds.
+.TP
+.BI \-s " snaplen"
+Truncate each packet after \f2snaplen\f1 bytes.
+Usually the whole packet is captured.
+This option is useful if only certain packet header information
+is required. The packet truncation is done within the kernel
+giving better utilization of the streams packet buffer.
+This means less chance of dropped packets due to buffer
+overflow during periods of high traffic.
+It also saves disk space when capturing large traces to a
+capture file.
+To capture only IP headers (no options) use a \f2snaplen\f1
+of 34.  For UDP use 42, and for TCP use 54.
+You can capture RPC headers with a \f2snaplen\f1 of 80 bytes.
+NFS headers can be captured in 120 bytes.
+.TP
+.BI \-c " maxcount"
+Quit after capturing \f2maxcount\f1 packets.
+Otherwise keep capturing until there's no disk left or until interrupted with
+.SM CTRL-C.
+.TP
+.BI \-i " filename"
+Display packets previously captured in
+.IR filename .
+Without this option,
+.B snoop
+reads packets from the
+network interface.
+If a \f2file\f1.names file is present it is automatically 
+loaded into
+.BR snoop 's
+IP address-to-name mapping table
+(See \-N flag below).
+.TP
+.BI \-o " filename"
+Save captured packets in
+.I filename
+as they are captured.
+During packet capture, a count of the number of packets
+saved in the file is displayed. If you wish just to
+count packets without saving to a file, name the file
+.BR /dev/null .
+.br
+.ne 3
+.TP
+.BI \-n " filename"
+Use
+.I filename
+as an IP address-to-name mapping table.
+This file must have the same format as the 
+.B /etc/hosts
+file (IP address followed by the hostname).
+.TP
+.B \-D
+Display number of packets dropped during capture on the
+summary line.
+.TP
+.B \-S
+Display size of the entire ethernet frame in bytes on the
+summary line.
+.HP
+.B \-t
+.RB " [" " r " | " a " | " d"
+]
+.br
+Time-stamp presentation.  Time-stamps are accurate to within
+4 microseconds.
+The default is for times to be presented in
+.B "d"
+(delta) format (the time since receiving the previous packet).
+.br
+Option
+.B "a"
+(absolute) gives wall-clock time.
+.br
+Option
+.B "r"
+(relative) gives time relative to the first packet displayed.
+This can be used with the
+.B \-p
+option to display time
+relative to any selected packet.
+.TP
+.B \-v
+Verbose mode.  Print packet headers in lots of detail.
+This display consumes many lines per packet and should
+be used only on selected packets.
+.TP
+.B \-V
+Verbose summary mode.  This is halfway between summary mode and
+verbose mode in degree of verbosity.  Instead of displaying just
+the summary line for the highest level protocol in a packet, it
+displays a summary line for each protocol layer in the packet.
+For instance, for an NFS packet it will display a line each for the ETHER,
+IP, UDP, RPC and NFS layers.  Verbose summary mode output may be
+easily piped through \f4grep\f1 to extract packets of interest. For example to view only
+RPC summary lines:
+.sp
+.B "example# snoop \-i rpc.cap \-V | grep RPC"
+.sp
+.HP
+.BI \-p " first"
+[ ,
+.I last
+]
+.br
+Select one or more packets to be displayed from a capture file.
+The \f2first\f1 packet in the file is packet #1.
+.HP
+.BI \-x " offset"
+[ ,
+.I length
+]
+.br
+Display packet data in hexadecimal and ASCII format.
+The \f2offset\f1 and \f2length\f1 values select a portion
+of the packet to be displayed.
+To display the whole packet, use an \f2offset\f1 of 0.
+If a \f2length\f1 value is not provided, the rest of the
+packet is displayed.
+.TP
+.B \-N
+Create an IP address-to-name file from a capture file.  This must
+be set together with the
+.B \-i
+option that names a capture file.
+The address-to-name file has the same name as the
+capture file with \f4.names\f1 appended.  
+This file records the IP address to hostname mapping at the
+capture site and increases the portability of the capture file.
+Generate a \f4.names\f1 file if the capture file is to be analyzed
+elsewhere.
+Packets are not displayed when this flag is used.
+.br
+.ne 5
+.TP
+.B \-C
+List the code generated from the filter expression for either
+the kernel packet filter, or
+.BR snoop 's
+own filter.
+.TP
+.KS
+.I expression
+.RS
+Select packets either from the network or from a capture file.
+Only packets for which the expression is true will be selected.
+If no expression is provided it is assumed to be true.
+.KE
+.sp
+Given a filter expression,
+.B snoop
+generates code for either the
+kernel packet filter or for its own internal filter.
+If capturing packets with the network interface, code for the
+kernel packet filter is generated.  This filter is implemented
+as a streams module, upstream of the buffer module.  The buffer
+module accumulates packets until it becomes full and passes
+the packets on to
+.BR snoop .
+The kernel packet filter is very
+efficient, since it rejects unwanted packets in the kernel before
+they reach the packet buffer or
+.BR snoop .
+The kernel packet filter has some limitations in its
+implementation \(em it is possible to construct filter expressions
+that it cannot handle.
+In this event,
+.B snoop
+generates code for its own filter.
+The
+.B \-C
+flag can be used to view generated code for
+either the kernel's or
+.BR snoop 's
+own packet filter.
+If packets are read from a capture file using the
+.B \-i
+option,
+only
+.BR snoop 's
+packet filter is used.
+.sp
+A filter \f2expression\f1 consists of a series of one or more
+boolean primitives that may be combined with boolean operators (
+.BR and ,
+.BR or ,
+and
+.BR not ).
+Normal precedence rules
+for boolean operators apply.
+Order of evaluation of these operators may be controlled with
+parentheses.
+Since parentheses and other filter expression characters are
+known to the shell, it is often necessary to enclose the the
+filter expression in quotes.
+The primitives are:
+.TP
+.BI host " hostname"
+True if the source or destination address is that of
+.IR hostname .
+The keyword
+.B host
+may be omitted if the name does not
+conflict with the name of another expression primitive e.g.
+"\f3pinky\fP"
+selects packets transmitted to or received
+from the host \f3pinky\f1 whereas
+"\f3pinky and dinky\fP" selects packets exchanged between
+hosts \f3pinky\f1 and \f3dinky\f1.
+Normally the IP address is used.  With the
+.B ether
+qualifier
+the ethernet address is used, for instance, "\f3ether pinky\fP".
+.TP
+.IR "ipaddr"  or " etheraddr"
+Literal addresses, both IP dotted and ethernet colon are
+recognized, for example, 
+"\f3129.144.40.13\fP" will match all packets with that IP
+address as source or destination, and similarly,
+"\f38:0:20:f:b1:51\fP" will match all packets with the
+ethernet address as source or destination.
+.br
+.ne 5
+.TP
+.BR "from" " or" " src"
+A qualifier that modifies the following
+.BR host ,
+.BR net ,
+.IR ipaddr ,
+.IR etheraddr ,
+.B port
+or
+.B rpc
+primitive to match just the source address, port, or RPC reply.
+.TP
+.BR "to" " or" " dst"
+A qualifier that modifies the following
+.BR host ,
+.BR net ,
+.IR ipaddr ,
+.IR etheraddr ,
+.B port
+or
+.B rpc
+primitive to match just the destination address, port, or RPC call.
+.TP
+.B ether
+A qualifier that modifies the following
+.B host
+primitive
+to resolve a name to an ethernet address.  
+Normally, IP address matching is performed.
+.TP
+.BI ethertype " number"
+True if the ethernet type field has value \f2number\f1.
+.br
+Equivalent to "\f3ether[12:2] = \f2number\f1".
+.TP
+.B ip, arp, rarp
+True if the packet is of the appropriate ethertype.
+.TP
+.B broadcast
+True if the packet is a broadcast packet.
+.br
+Equivalent to "\f3ether[2:4] = 0xffffffff\fP".
+.TP
+.B multicast
+True if the packet is a multicast packet.
+.br
+Equivalent to "\f3ether[0] & 1 = 1\fP".
+.TP
+.B apple
+True if the packet is an Apple Ethertalk packet.
+.br
+Equivalent to "\f3ethertype 0x809b or ethertype 0x803f\fP".
+.TP
+.B decnet
+True if the packet is a DECNET packet.
+.TP
+.BI greater " length"
+True if the packet is longer than \f2length\f1.
+.TP
+.BI less " length"
+True if the packet is shorter than \f2length\f1.
+.TP
+.B udp, tcp, icmp
+True if the IP protocol is of the appropriate type.
+.TP
+.BI net " net"
+True if either the IP source or destination address
+has a network number of \f2net\f1.
+The
+.B from
+or
+.B to
+qualifier may be used to
+select packets for which the network number occurs only
+in the source or destination address.
+.TP
+.BI port " port"
+True if either the source or destination port is \f2port\f1.
+The \f2port\f1 may be either a port number or name from
+.B /etc/services.
+The
+.B tcp
+or
+.B udp
+primitives may be used to select
+TCP or UDP ports only.
+The
+.B from
+or
+.B to
+qualifier may be used to
+select packets for which the \f2port\f1 occurs only
+as the source or destination.
+.HP
+.BI rpc " prog"
+[ ,
+.I vers
+[ ,
+.I proc
+] ]
+.br
+True if the packet is an RPC call or reply packet
+for the protocol identified by \f2prog\f1.  
+The \f2prog\f1 may be either the name of an RPC protocol
+from
+.B /etc/rpc
+or a program number.
+The \f2vers\f1 and \f2proc\f1 may be used to further
+qualify the program \f2version\f1 and \f2procedure\f1 number, for example, 
+"\f3rpc nfs,2,0\fP" selects all calls and replies for the NFS
+null procedure.
+The
+.B to
+or
+.B from
+qualifier may be used to
+select either call or reply packets only.
+.TP
+.BI gateway " host"
+True if the packet used \f2host\f1 as a gateway, that is,
+the ethernet source or destination address was for \f2host\f1
+but not the IP address.
+.br
+Equivalent to "\f3ether host \f2host\fP and not host \f2host\f1".
+.TP
+.B nofrag
+True if the packet is unfragmented or is the first in
+a series of IP fragments.
+.br
+Equivalent to "\f3ip[6:2] & 0x1fff = 0\fP".
+.br
+.ne 16
+.TP
+.KS
+\f2expr\ \ relop\ \ expr\f1
+True if the relation holds, where \f2relop\f1 is one of
+\f3>\f1, \f3<\f1, \f3>=\f1, \f3<=\f1, \f3=\f1, \f3!=\f1, and \f2expr\f1 is an arithmetic
+expression composed of numbers, packet field selectors, the
+\f3length\f1 primitive, and arithmetic operators
+\f3+\f1,\f3 \-\f1,\f3 *\f1,\f3 &\f1,\f3 |\f1,\f3 ^\f1, and\f3%\f1.
+The arithmetic operators within \f2expr\f1 are evaluated before
+the relational operator and normal precedence rules apply between
+the arithmetic operators, such as multiplication before addition.
+Parentheses may be used to control the order of evaluation.
+.KE
+To use the value of a field in the packet use the following
+syntax:
+.in +.5i
+.nf
+\f2base\f1[\f2expr\f1\ [\f3:\ \f2size\f1\ ]\ ]
+.fi
+.in -.5i
+where \f2expr\f1 evaluates the value of an offset into
+the packet from a \f2base\f1 offset which may be
+.BR ether , 
+.BR ip ,
+.BR udp ,
+.BR tcp ,
+or
+.BR icmp .
+The \f2size\f1 value specifies the size of the field.
+If not given, 1 is assumed.  Other legal values are 2 and 4.
+.P
+Examples:
+.IP
+"\f3ether[0] & 1 = 1\fP" is equivalent to
+.BR multicast .
+.IP
+ "\f3ether[2:4] = 0xffffffff\fP\|" is equivalent to
+.BR broadcast .
+.IP
+"\f3ip[ip[0] & 0xf * 4 : 2] = 2049\fP" is equivalent to "\f3udp[0:2] = 2049\fP".
+.IP
+"\f3ip[0] & 0xf > 5\fP" selects IP packets with options.
+.IP
+"\f3ip[6:2] & 0x1fff = 0\fP" eliminates IP fragments.
+.IP
+"\f3udp and ip[6:2]&0x1fff = 0 and udp[6:2] != 0\fP" finds all
+packets with UDP checksums.
+.IP
+The
+.B length
+primitive may be used to obtain the length 
+of the packet.  For instance "\f3length > 60\fP" is equivalent
+to "\f3greater 60\fP", and "\f3ether[length \- 1]\fP" obtains the
+value of the last byte in a packet.
+.TP
+.B and
+Perform a logical
+.B and
+operation between two boolean
+values.  
+The
+.B and
+operation is implied by the juxtaposition of
+two boolean expressions, for example "\f3dinky pinky\fP" is the same
+as "\f3dinky and pinky\fP".
+.TP
+.BR or " or" " ,"
+Perform a logical
+.B or
+operation between two boolean
+values.
+A comma may be used instead, for example, "\f3dinky,pinky\fP" is the
+same as "\f3dinky or pinky\fP".
+.TP
+.BR not " or" " !"
+Perform a logical
+.B not
+operation on the following
+boolean value.
+This operator is evaluated before
+.B and
+or
+.BR or .
+.SH EXAMPLES
+.LP
+Capture all packets and display them as they are received:
+.sp
+.B example# snoop
+.sp
+Capture packets with host \f4funky\f1 as either the source or destination
+and display them as they are received:
+.sp
+.B example# snoop funky
+.sp
+.br
+.ne 2
+Capture packets between 
+.B funky 
+and 
+.B pinky 
+and save them to a file.
+Then inspect the packets using times relative to the first
+captured packet:
+.sp
+\f3example# snoop \-o cap\ \ funky pinky\fP
+.sp
+\f3example$ snoop \-i cap\ \ \-t r | more\fP
+.sp
+Look at selected packets in another capture file:
+.sp
+\f3example$ snoop \-i pkts\ \ \-p99,108\fP
+.RS
+.nf
+.sp .5
+.vs -3
+\s-1\f3 99   0.0027   boutique -> sunroof    NFS C GETATTR FH=8E6C
+100   0.0046    sunroof -> boutique   NFS R GETATTR OK
+101   0.0080   boutique -> sunroof    NFS C RENAME FH=8E6C MTra00192 to .nfs08
+102   0.0102     marmot -> viper      NFS C LOOKUP FH=561E screen.r.13.i386
+103   0.0072      viper -> marmot     NFS R LOOKUP No such file or directory
+104   0.0085    bugbomb -> sunroof    RLOGIN C PORT=1023 h
+105   0.0005  kandinsky -> sparky     RSTAT C Get Statistics
+106   0.0004 beeblebrox -> sunroof    NFS C GETATTR FH=0307
+107   0.0021     sparky -> kandinsky  RSTAT R 
+108   0.0073     office -> jeremiah   NFS C READ FH=2584 at 40960 for 8192
+\fP\s+1
+.vs
+.sp .5
+.fi
+.RE
+Packet 101 Looks interesting. Take a look in more detail:
+.sp .5
+\f3example$ snoop \-i pkts\ \ \-v \-p101\fP
+.RS
+.nf
+.sp .5
+.vs -3
+\s-1\f3
+ETHER:  ----- Ether Header -----
+ETHER:  
+ETHER:  Packet 101 arrived at 16:09:53.59
+ETHER:  Packet size = 210 bytes
+ETHER:  Destination = 8:0:20:1:3d:94, Sun
+ETHER:  Source      = 8:0:69:1:5f:e,  Silicon Graphics
+ETHER:  Ethertype = 0800 (IP)
+ETHER:  
+IP:   ----- IP Header -----
+IP:   
+IP:   Version = 4, header length = 20 bytes
+IP:   Type of service = 00
+IP:         ..0. .... = routine
+IP:         ...0 .... = normal delay
+IP:         .... 0... = normal throughput
+IP:         .... .0.. = normal reliability
+IP:   Total length = 196 bytes
+IP:   Identification 19846
+IP:   Flags = 0X
+IP:   .0.. .... = may fragment
+IP:   ..0. .... = more fragments
+IP:   Fragment offset = 0 bytes
+IP:   Time to live = 255 seconds/hops
+IP:   Protocol = 17 (UDP)
+IP:   Header checksum = 18DC
+IP:   Source address = 129.144.40.222, boutique
+IP:   Destination address = 129.144.40.200, sunroof
+IP:   
+UDP:  ----- UDP Header -----
+UDP:  
+UDP:  Source port = 1023
+UDP:  Destination port = 2049 (Sun RPC)
+UDP:  Length = 176 
+UDP:  Checksum = 0
+UDP:  
+RPC:  ----- SUN RPC Header -----
+RPC:  
+RPC:  Transaction id = 665905
+RPC:  Type = 0 (Call)
+RPC:  RPC version = 2
+RPC:  Program = 100003 (NFS), version = 2, procedure = 1
+RPC:  Credentials: Flavor = 1 (Unix), len = 32 bytes
+RPC:     Time = 06-Mar-90 07:26:58
+RPC:     Hostname = boutique
+RPC:     Uid = 0, Gid = 1
+RPC:     Groups = 1 
+RPC:  Verifier   : Flavor = 0 (None), len = 0 bytes
+RPC:  
+NFS:  ----- SUN NFS -----
+NFS:  
+NFS:  Proc = 11 (Rename)
+NFS:  File handle = 000016430000000100080000305A1C47
+NFS:                597A0000000800002046314AFC450000
+NFS:  File name = MTra00192
+NFS:  File handle = 000016430000000100080000305A1C47
+NFS:                597A0000000800002046314AFC450000
+NFS:  File name = .nfs08
+NFS:  
+\fP\s+1
+.vs
+.sp .5
+.fi
+.RE
+.LP
+View just the NFS packets between \f4sunroof\f1 and \f4boutique\f1:
+.sp .5
+\f3example$ snoop \-i pkts\ \ rpc nfs and sunroof and boutique\fP
+.nf
+.sp .5
+.vs -3
+\s-1\f3  1   0.0000   boutique -> sunroof    NFS C GETATTR FH=8E6C
+  2   0.0046    sunroof -> boutique   NFS R GETATTR OK
+  3   0.0080   boutique -> sunroof    NFS C RENAME FH=8E6C MTra00192 to .nfs08
+\fP\s+1
+.vs
+.fi
+.RE
+.LP
+Save these packets to a new capture file:
+.sp .5
+\f3$ snoop \-i pkts\ \-o pkts.nfs\ rpc nfs sunroof boutique\fP
+.SH SEE ALSO
+.BR netstat (1M),
+.BR bufmod (7),
+.BR dlpi (7)
+.BR ie (7),
+.BR le (7),
+.BR pfmod (7)
+.SH WARNINGS
+.LP
+The processing overhead is much higher for realtime packet
+interpretation.  Consequently, the packet drop count may
+be higher.
+For more reliable capture, output raw packets to a file
+using the
+.B \-o
+option and analyze the packets off-line.
+.PP
+.B snoop
+does not reassemble IP fragments.  
+Interpretation of higher level protocol halts at the end
+of the first IP fragment.
+.br
+.ne 7
+.PP
+.B snoop
+may generate extra packets as a side-effect
+of its use.
+For example it may use a network name service (NIS or NIS+)
+to convert IP addresses to host names for display.
+Capturing into a file for later display can be used to postpone
+the address-to-name mapping until after the capture session
+is complete.
+Capturing into an NFS-mounted file may also generate
+extra packets.
+.PP
+Setting the 
+.BR snaplen (
+.B \-s
+option) to small values may remove
+header information required for packet interpretation for
+higher level protocols.
+For complete NFS interpretation do not set 
+.B snaplen 
+less
+than 120 bytes.
+.SH BUGS
+.LP
+Needs an interactive interface.

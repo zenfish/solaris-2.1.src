@@ -1,0 +1,360 @@
+.\" @(#)xgl_multi_simple_polygon.3 2.19 92/10/22 SMI;
+.so man3/xgl.macs
+.TH xgl_multi_simple_polygon 3 "7 December 1992" "XGL Release 3.0" "XGL Graphics Library"
+.SH NAME
+xgl_multi_simple_polygon \- draws simple polygons from a list of data
+.SH SYNOPSIS
+.nr F1 \w'Xgl_facet_flags     'u
+.nr F2 \w'num_pt_lists,     'u
+.ta .25i +\n(F1u +\n(F2u
+.B "#include\ <xgl/xgl.h>"
+.LP
+.nf
+.IP \fBvoid\fP 5
+.B xgl_multi_simple_polygon (
+.B	Xgl_ctx	ctx,
+.B	Xgl_facet_flags	flags,
+.B	Xgl_facet_list	*facets,
+.B	Xgl_bbox	*bbox,
+.B	Xgl_usgn32	num_pt_lists,
+.B	Xgl_pt_list	pl[] );
+.fi
+.SH DESCRIPTION
+.\" indexing
+.IX xgl_multi_simple_polygon
+.IX Operator xgl_multi_simple_polygon
+.\" also index on other Primary index terms
+.IX Polygon xgl_multi_simple_polygon
+.IX Primitive xgl_multi_simple_polygon
+.IX Triangle xgl_multi_simple_polygon
+.IX Quadrilateral xgl_multi_simple_polygon
+.LP
+.SS Purpose
+.LP
+This operator
+draws a set of simple polygons
+according to the parameter list and the graphics state
+described in the Context \fIctx\fP, which may be either
+a \s-12D\s0 or \s-13D\s0 Context.
+All of the Context attributes that directly affect the
+display of polygons are listed in the
+\fB\s-2SEE ALSO\s0\fP section below.
+.LP
+A \fIsimple\fP polygon is a polygon that is described by a single
+list of \fIn\fP vertices \fIv(0)\fP, \fIv(1)\fP, \fI...\fP, \fIv(n-1)\fP.
+These vertices form the edges \fIv(0)\fP to \fIv(1)\fP, \fIv(1)\fP
+to \fIv(2)\fP, \fI...\fP, \fIv(n-2)\fP to \fIv(n-1)\fP, and
+\fIv(n-1)\fP to \fIv(0)\fP.
+The resulting polygon can be self-intersecting or non-planar.
+Each polygon described by \fIpl[]\fP is drawn separately,
+starting at \fIpl[0]\fP and ending at \fIpl[num_pt_lists-1]\fP.
+This order of drawing is guaranteed.
+.LP
+The exact appearance of non-planar polygons when projected on the
+viewing surface is hardware-dependent.
+.LP
+.SS Parameters
+.IP \fIctx\fP
+The \s-1XGL\s0 \s-12D\s0 or \s-13D\s0 Context containing the graphics
+state used when processing xgl_\%multi_\%simple_\%polygon.
+.IP \fIflags\fP
+Contains bits that specify the kind of polygons being drawn.
+Xgl_facet_flags is specified as an enumerated type,
+but it actually contains several values OR'd together.
+The bits in flags apply to \fIall\fP polygons in \fIpl[]\fP.
+.IP
+Here are the available \fIXgl_facet_flags\fP:
+.IP
+\fBBits for number of sides\fP
+.br
+.\" .in +0.25i
+.nf
+\s-2XGL_\%FACET_\%FLAG_\%SIDES_\%ARE_\%3\s0
+\s-2XGL_\%FACET_\%FLAG_\%SIDES_\%ARE_\%4\s0
+\s-2XGL_\%FACET_\%FLAG_\%SIDES_\%UNSPECIFIED\s0
+.fi
+.\" .in -0.25i
+.RS
+.IP
+At most, one of these can be set.
+If either \s-2XGL_\%FACET_\%FLAG_\%SIDES_\%ARE_\%3\s0 
+or \s-2XGL_\%FACET_\%FLAG_\%SIDES_\%ARE_\%4\s0
+is set, each contour in \fIpl[]\fP is assumed
+to represent a triangle or quadrilateral, respectively.
+Specifically, if \s-2XGL_\%FACET_\%FLAG_\%SIDES_\%ARE_\%3\s0 
+is set, the first three points of each \fIpl[]\fP 
+element are used to draw the polygon.
+Similarly, if \s-2XGL_\%FACET_\%FLAG_\%SIDES_\%ARE_\%4\s0
+is set, the first four points are used.
+If \s-2XGL_\%FACET_\%FLAG_\%SIDES_\%UNSPECIFIED\s0
+is set, no assumption is made regarding the
+number of sides.
+.IP
+It is not an error for either the triangles or
+quadrilaterals to be degenerate.
+It is an error if there are fewer points in \fIpl[i]\fP 
+than specified by this flag. 
+The default value is 
+\s-2XGL_\%FACET_\%FLAG_\%SIDES_\%UNSPECIFIED\s0.
+To select these bits, use \fIflags\fP 
+and 
+\s-2XGL_\%FACET_\%FLAG_\%SIDES_\%MASK\s0.
+.RE
+.IP
+\fBBits for convexity\fP
+.br
+.\" .in +.25i
+.nf
+\s-2XGL_\%FACET_\%FLAG_\%SHAPE_\%CONVEX\s0
+\s-2XGL_\%FACET_\%FLAG_\%SHAPE_\%NONCONVEX\s0
+\s-2XGL_\%FACET_\%FLAG_\%SHAPE_\%UNKNOWN\s0
+.fi
+.\" .in -0.25i
+.RS
+.IP
+At most, one of these can be set.
+In the \s-13D\s0 case, a non-planar polygon is generally
+not convex when projected to the viewing plane; 
+therefore, it must have 
+\s-2XGL_\%FACET_\%FLAG_\%SHAPE_\%NONCONVEX\s0 set.
+If no information is known about the polygon,
+\s-2XGL_\%FACET_\%FLAG_\%SHAPE_\%UNKNOWN\s0 must be set.
+The default value is
+\s-2XGL_\%FACET_\%FLAG_\%SHAPE_\%UNKNOWN\s0.  To test these bits,
+use \fIflags\fP and \s-2XGL_\%FACET_\%FLAG_\%SHAPE_\%MASK\s0.
+.RE
+.IP
+\fBBits for facet normal and vertex order\fP
+.br
+.nf
+\s-2XGL_FACET_FLAG_FN_CONSISTENT\s0
+\s-2XGL_FACET_FLAG_FN_NOT_CONSISTENT\s0
+\s-2XGL_FACET_FLAG_FN_CONSISTENT_CW\s0
+\s-2XGL_FACET_FLAG_FN_CONSISTENT_CCW\s0
+.fi
+.RS
+.IP
+Setting the \s-2XGL_FACET_FLAT_FN_CONSISTENT\s0 flag indicates
+whether the direction of facet normal and the order in which
+the points are given are consistent for all multisimple polygons.
+.IP
+In a right-handed coordinate system, the order of the points
+implies a facet normal that is calculated as follows:
+.sp .3v
+.in +0.5i
+implied facet normal = v1v2 \(mu v1v3
+.in -0.5i
+.IP
+A user-provided facet normal indicates the front face
+of a polygon.
+Call a group of polygons \s-2XGL_FACET_FLAG_FN_CONSISTENT\s0 if 
+either of the following is true:
+.sp .5v
+.in +0.5i
+.ta +0.2i
+.ti -0.2i
+\(bu	The front of the polygon chosen by the user-provided facet
+normal always \fIagrees\fP with the front chosen by the implied
+facet normal.
+.sp .5v
+.ti -0.2i
+\(bu	The front chosen by the user-provided facet normal
+always \fIdisagrees\fP with that chosen by the implied facet normal.
+.IP
+Call a group of polygons \s-2XGL_FACET_FLAG_FN_NOT_CONSISTENT\s0 if
+neither of the above conditions holds.
+That is, for some polygons, there is agreement; for others, there is
+disagreement.
+.IP
+\s-2XGL_\%FACET_\%FLAG_\%FN_\%CONSISTENT_\%CW\s0 and
+\s-2XGL_\%FACET_\%FLAG_\%FN_\%CONSISTENT_\%CCW\s0
+specify whether the vertices of all polygons are
+ordered in clockwise or counter-clockwise order.  A clockwise ordering
+indicates that the facet normal of the polygon was obtained by taking
+the cross product of v1v2 and v1v3 (assuming a
+right-handed coordinate system).  A counter-clockwise ordering
+means the facet normal was calculated by taking the negative of
+the cross product of v1v2 and v1v3.
+.IP
+The default is \s-2XGL_FACET_FLAG_FN_NOT_CONSISTENT\s0.
+.IP
+Setting this flag with \s-2XGL_FACET_FLAG_FN_CONSISTENT\s0
+gives better performance on some devices. 
+Consult your accelerator guide for details.
+.RE
+.IP
+\fBBits for geometry data memory allocation\fP
+.br
+.nf
+\s-2XGL_FACET_FLAG_DATA_CONTIG\s0
+\s-2XGL_FACET_FLAG_DATA_NOT_CONTIG\s0
+.fi
+.RS
+.IP
+Setting the \s-2XGL_FACET_FLAG_DATA_CONTIG\s0 indicates that the
+geometry data being sent is contiguous in memory.  With this information some
+rendering devices will be able to process the geometry data more
+efficiently.
+.IP
+When this attribute is set, the application guarantees
+that all geometry data is stored in one contiguous memory location.
+Setting \s-2XGL_\%FACET_\%FLAG_\%DATA_\%NOT_\%CONTIG\s0
+means the application cannot
+guarantee that the geometry data is contiguous in memory, resulting in
+slower performance on some rendering devices.
+To determine if your rendering device can take advantage of
+\s-2XGL_\%FACET_\%FLAG_\%DATA_\%CONTIG\s0,
+consult the accelerator guide for your device.
+.IP
+The default is \s-2XGL_FACET_FLAG_DATA_NOT_CONTIG\s0.
+To test this bit, use \fIflags\fP and
+\s-2XGL_\%FACET_\%FLAG_\%DATA_\%NOT_\%CONTIG\s0.
+.RE
+.IP \fIfacets\fP
+A pointer to an \fIXgl_facet_list\fP structure,
+which is defined as:
+.so man3/xgl_facet_list.so
+.IP
+\fIfacets\(->facet_type\fP
+is the data type used to define each facet in the list.  \fIXgl_facet_type\fP
+defines four enumerated values as possible facet data types:
+.sp .5
+.nf
+.RS 15
+\s-2XGL_\%FACET_\%NONE\s0,
+\s-2XGL_\%FACET_\%COLOR\s0,
+\s-2XGL_\%FACET_\%NORMAL\s0,
+\s-2XGL_\%FACET_\%COLOR_\%NORMAL\s0,
+.\" \s-2XGL_\%FACET_\%DATA\s0,
+.\" \s-2XGL_\%FACET_\%COLOR_DATA\s0,
+.\" \s-2XGL_\%FACET_\%NORMAL_DATA\s0,
+.\" \s-2XGL_\%FACET_\%COLOR_\%NORMAL_DATA\s0.
+.fi
+.RE
+.IP
+The value of this field determines the interpretation of the union 
+\fIfacets\(->facets\fP, which points to the first element
+of an array of facet information.
+For example, if \fIfacets\(->facet_type\fP is \s-2XGL_\%FACET_\%COLOR\s0,
+then \fIfacets\(->facets.color[i]\fP should be the data for the
+\fIi'th\fP Xgl_color_facet.
+.IP
+This array of facet data is assumed to be \fIfacets\(->num_facets\fP
+elements long.
+.IP
+The \fIfacets\fP information is not used to draw the polygons if
+either \fIfacets\fP is \s-2NULL\s0, \fIfacets\(->facet_type\fP
+is \s-2XGL_\%FACET_\%NONE\s0, or \fIfacets\(->num_facets\fP
+is less than \fInum_pt_lists\fP.
+Otherwise, the data in the \fIi'th\fP facet is used
+for the simple polygon whose boundary is described by 
+\fIpl[i]\fP.
+Normal information supplied to \s-12D\s0 Contexts is ignored.
+.IP \fIbbox\fP 
+Is either \s-2NULL\s0 or is the bounding box around all of
+the points in \fIpl[]\fP.  
+The bounding box information is used to optimize
+clipping and also to simplify rendering when
+its projection on the view surface is small.
+(See
+.BR \s-2XGL_\%CTX_\%THRESHOLD (3)\s0 .
+)
+.IP
+If the application does not want to provide bounding box information,
+\fIbbox\fP can be \s-2NULL\s0.
+If the bounding box is given, it is the application's
+responsibility to ensure it is correct.
+.IP
+In releases of \s-1XGL\s0 before 3.0, if an application provided a bounding
+box, then \fIbbox\fP was a pointer to a structure of type Xgl_bbox.
+\s-1XGL\s0 3.0 still supports this approach for backward compatibility, but
+applications now can store bounding box information in any of six new
+structures, which are similar to Xgl_bbox:
+.sp .5
+.RS 15
+.nf
+Xgl_bbox_i2d
+Xgl_bbox_f2d
+Xgl_bbox_f3d
+Xgl_bbox_status
+Xgl_bbox_d2d
+Xgl_bbox_d3d
+.fi
+.RE
+.IP
+In place of a structure of type Xgl_bbox, an application can use one of
+the above structures.  For example, if an application uses a variable
+called bbox_f2d of type Xgl_bbox_f2d, it needs to cast the pointer
+to this structure using (Xgl_bbox *) (&bbox_f2d) before passing the
+information to \s-1XGL\s0.
+.IP \fInum_pt_lists\fP 
+The number of elements in \fIpl[]\fP.
+.IP \fIpl\fP
+A pointer to the first element of an array of
+Xgl_pt_list structures, which are defined as
+.so man3/xgl_pt_list.so
+.IP
+Each \fIpl[i]\fP specifies the vertices of a simple polygon. 
+.IP
+\fIpl[i].pt_type\fP specifies the type of the points in
+\fIpl[i].pts\fP.
+.IP
+\fIpl[i].bbox\fP specifies a bounding box for the
+\fIi'th\fP polygon.
+If \s-2XGL_\%FACET_\%FLAG_\%SIDES_\%ARE_\%3\s0 or
+\s-2XGL_\%FACET_\%FLAG_\%SIDES_\%ARE_\%4\s0 are set,
+this bounding box is ignored, since it takes longer to
+process the bounding box data than to clip the triangle or
+quadrilateral directly.
+.IP
+\fIpl[i].num_pts\fP is the number of points in the array \fIpts\fP.
+Specifically, it is the number of vertices in the \fIi'th\fP
+simple polygon.
+If \s-2XGL_\%FACET_\%FLAG_\%SIDES_\%ARE_\%3\s0 or
+\s-2XGL_\%FACET_\%FLAG_\%SIDES_\%ARE_\%4\s0 are set,
+the number of vertices in each polygon is known.
+In that case, the value of \fIpl[i].num_pts\fP is ignored. 
+.IP
+\fIpl[i].pts\fP is a union of pointers, one of which points
+to the array of points that make up the vertices of the
+\fIi'th\fP simple polygon.
+The value of \fIpl[i].pt_type\fP determines the
+interpretation of this union.
+.IP
+For further details about this union of pointers and the effect of
+\fIpl[i].pt_type\fP and \fIfacets\(->facet_type\fP on how
+facets are colored, see
+.BR xgl_\%polygon (3) .
+These details are the same for all primitives that draw polygons.
+.IP
+If vertices with \fIflag\fP information are used,
+the flag bits are interpreted as specified in
+.BR xgl_\%polygon (3) .
+.SH "FACET COLORING"
+Generally, a \fIfacet\fP refers to a single polygon,
+which might be either a general or simple polygon.
+The Context attributes specify how this facet is to be colored.
+The vertex point type \fIpl[i].pt_type\fP and the facet type
+\fIfacet_type\fP also interact to affect the color of the polygon.
+The model is simple: The point and facet types determine how
+the normal and base colors of each vertex are obtained.
+Then the Context attributes are applied to color the facet.
+For more information about facet coloring,
+see
+.BR xgl_\%polygon (3) .
+.LP
+.SH "RETURN VALUE"
+.LP 
+Nothing is returned.
+.SH "SEE ALSO"
+.BR xgl_\%polygon (3)
+.LP
+.so man3/xgl_att_poly.so
+.SH "NOTES"
+All points in \fIpl[]\fP must have the same Xgl_pt_type.
+.LP
+\s-12D\s0 point types will not work with a \s-13D\s0 Context,
+and vice versa.
+.LP
+Only \s-2XGL_\%FACET_\%NONE\s0 or \s-2XGL_\%FACET_\%COLOR\s0
+should be used in \fIfacets\(->facet_type\fP for \s-12D\s0 Contexts.

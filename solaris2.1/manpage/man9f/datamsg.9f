@@ -1,0 +1,112 @@
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.nr X
+.TH datamsg 9F "11 Apr 1991"
+.SH NAME
+datamsg \- test whether a message is a data message
+.SH SYNOPSIS
+.nf
+.ft 4
+#include <sys/stream.h>
+#include <sys/ddi.h>
+.ft 1
+.sp 0.5
+.BI "int datamsg(unsigned char " type ");"
+.fi
+.SH ARGUMENTS
+.TP
+.I "type"
+The type of message to be tested.  The 
+.B db_type
+field of the 
+.BR datab (9S)
+structure
+contains the message type.
+This field may be accessed through the message block using
+.BR "mp->b_datap->db_type" "."
+.SH "INTERFACE LEVEL"
+.LP
+Architecture independent level 1 (DDI/DKI).
+.SH DESCRIPTION
+.IX "STREAMS messages" "test whether a message is a data message" "" "test whether a message is a data message \(em \fLdatamsg\fP"
+.IX "datamsg" "" "\fLdatamsg\fP \(em test whether a message is a data message"
+.BR datamsg (\|)
+tests the type of message to determine 
+if it is a data message type 
+.RB ( M_DATA ", " M_DELAY ", " M_PROTO\c
+, or
+.BR "M_PCPROTO" ")." 
+.SH "RETURN VALUES"
+.B datamsg
+returns 
+.B "1" 
+if the message is a data message; and 
+.B "0"
+otherwise.
+.SH "CONTEXT"
+.LP
+.BR datamsg (\|)
+can be called from user or interrupt context.
+.SH EXAMPLES
+.LP
+The 
+.BR put (9E)
+routine enqueues all data messages for handling
+by the 
+.BR srv (9E)
+(service) routine.  All non-data messages are handled in the 
+.BR put (9E)
+routine.
+.LP
+.if t .ig IG
+.RS
+.nf
+.BI " 1  " xxx "put(q, mp)"
+.ft 4
+ 2          queue_t *q;
+ 3          mblk_t *mp;
+ 4  {
+ 5	if (datamsg(mp->b_datap->db_type)) {
+ 6		putq(q, mp);
+ 7		return;
+ 8	}
+ 9	switch (mp->b_datap->db_type) {
+10      	case M_FLUSH:
+		. . .
+11	}
+12  }
+.ft 
+.fi
+.RE
+.IG
+.if n .ig IG
+.RS
+.nf
+.BI " 1  " xxx "put(q, mp)"
+.ft 4
+ 2          queue_t *q;
+ 3          mblk_t *mp;
+ 4  {
+ 5	if (datamsg(mp->b_datap->db_type)) {
+ 6		putq(q, mp);
+ 7		return;
+ 8	}
+ 9	switch (mp->b_datap->db_type) {
+10      	case M_FLUSH:
+		. . .
+11	}
+12  }
+.ft 
+.fi
+.RE
+.IG
+.SH SEE ALSO
+.BR put (9E),
+.BR srv (9E),
+.BR allocb (9F),
+.BR datab (9S),
+.BR msgb (9S)
+.LP
+.TZ DRIVER
+.br
+.TZ STREAMS

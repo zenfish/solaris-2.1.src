@@ -1,0 +1,559 @@
+%
+%	@(#)logopaint.ps 1.2 92/05/06
+%
+%
+% Establish a default framebuffer painting procedures.
+% InitPaintRoot is used during loading the rest of the initialization files.
+%
+
+    % number of colors used to paint banner (normal, bright, and 2 dims)
+    /banner_num_colors 4 def
+
+    /RootColor_ColorOrGray .247 .624 .749 rgbcolor def
+    /RootColor_Monochrome  .5 dup dup rgbcolor def
+
+    /RootColor {
+	currentroot /Color get { 
+	    RootColor_ColorOrGray
+	} { 
+	    RootColor_Monochrome
+	} ifelse 
+    } def
+
+    %
+    % Banner Visual Selection Criteria:
+    %
+    % We want to choose a visual capable of displaying 3 specific
+    % colors ("normal", "bright", and "dim") as closely as possible.
+    % We also want to choose the shallowest of these, in order to 
+    % increase banner drawing speed.
+    %
+    % REMINDDDJ: We must also account for the fact that 4-bit NeWS canvases
+    % are not yet supported.
+    %
+    % To make the selection, we use the following selection rules:
+    %
+    % 1) If only one visual is available, use it.
+    % 
+    % 2) Search for the shallowest PseudoColor visual supported by NeWS.
+    %    If found, use it.  (REMINDDDJ: 4-bit visuals not supported).
+    % 
+    % 3) Search for the deepest TrueColor visual.  If found, use it.
+    % 
+    % 4) Search for the shallowest GrayScale visual with cmap size >= 3.
+    %    If found, use it.
+    %
+    % 5) Search for largest StaticGray visual.  If found, use it.
+    % 
+    % 6) Use any visual in the list which is supported by NeWS.
+
+    /direct_cmap	{    % cmap => bool
+        /Visual get /Class get dup
+        /TrueColor eq exch
+        /Directcolor eq
+        or
+    } def
+    
+    /indexed_cmap	{    % cmap => bool
+        direct_cmap not
+    } def
+    
+    /dynamic_cmap	{    % cmap => bool
+        /Visual get /Class get dup dup	% class class class
+        /GrayScale eq 3 1 roll		% bool class class 
+        /PseudoColor eq exch		% bool bool class
+        /Directcolor eq
+        or or
+    } def
+    
+    
+    /visual_satisfactory { % visual => bool
+    1 dict begin
+        /visual exch def
+        visual /Class get /PseudoColor eq 
+        visual /Class get /TrueColor eq 
+        or
+        visual /MapEntries get banner_num_colors ge
+        visual /Depth get 4 eq not
+        and and    
+    end
+    } def
+    
+    /pseudo_search { % visuals => visual true | false
+    4 dict begin
+        /found false def
+        /mindepth 999 def
+        {
+    	    dup visual_satisfactory {
+    	    dup /Depth get mindepth lt {
+    		/visual exch def
+    		/mindepth visual /Depth get def
+    		/found true def
+    	    }{
+    		pop
+    	    } ifelse
+    	    }{
+    	        pop
+    	    } ifelse
+        } forall
+        found dup {
+            visual exch
+        } if
+    end
+    } def
+    
+    /true_search { % visuals => visual true | false
+    4 dict begin
+        /found false def
+        /maxdepth 0 def
+        {
+	    dup /Class get /TrueColor eq {
+	    dup /Depth get maxdepth gt {
+		/visual exch def
+		/maxdepth visual /Depth get def
+		/found true def
+	    }{
+		pop
+	    } ifelse
+	    }{
+	        pop
+	    } ifelse
+        } forall
+        found dup {
+            visual exch
+        } if
+    end
+    } def
+        
+    /grayscale_search { % visuals => visual true | false
+    4 dict begin
+        /found false def
+        /mindepth 999 def
+        {
+    	    dup dup /Class get /GrayScale eq exch
+    	    /MapEntries get banner_num_colors ge and {
+    	    dup /Depth get mindepth lt {
+    		/visual exch def
+    		/mindepth visual /Depth get def
+    		/found true def
+    	    }{
+    		pop
+    	    } ifelse
+	    }{
+	        pop
+	    } ifelse
+        } forall
+        found dup {
+            visual exch
+        } if
+    end
+    } def
+    
+    /staticgray_search { % visuals => visual true | false
+    4 dict begin
+        /found false def
+        /maxdepth 0 def
+        {
+    	    dup /Class get /StaticGray eq {
+    	    dup /Depth get maxdepth gt {
+    		/visual exch def
+    		/maxdepth visual /Depth get def
+    		/found true def
+    	    }{
+    		pop
+    	    } ifelse
+    	    }{
+	        pop
+	    } ifelse
+        } forall
+        found dup {
+            visual exch
+        } if
+    end
+    } def
+    
+    /any_search { % visuals => visual 
+    1 dict begin
+        {
+    	    % find first visual supported by NeWS
+    	    /Depth 4 eq not {
+    	        exit
+    	    }{ 
+    	    } ifelse
+        } forall
+    end
+    } def
+    
+    /select_banner_cmap { % - => cmap
+    1 dict begin
+    
+        % if only one visual is available, use it
+        /visuals currentroot /VisualList get def
+        visuals length 1 eq {
+            visuals 0 get 
+        }{
+            % search for appropriate PseudoColor visual
+    	    visuals pseudo_search not {
+                % search for appropriate TrueColor visual
+    	        visuals true_search not {
+                    % search for appropriate GrayScale visual
+    	            visuals grayscale_search not {
+                        % search for appropriate StaticGray visual
+        	        visuals staticgray_search not {
+                            % search for supported visual.
+    			    % this is guaranteed to succeed
+        	            visuals any_search 
+    		        } if
+        	    } if
+    	        } if
+            } if
+        } ifelse
+    
+        % create colormap from visual
+        /AllocNone createcolormap		
+
+    end
+    } def
+
+
+    /embossrect { % x1 y1 x2 y2 r => -
+	5 dict 
+	begin
+	    /r exch def
+	    /y2 exch def
+	    /x2 exch def
+	    /y1 exch def
+	    /x1 exch def
+	    gsave
+		x1 sd add y1 sd sub x2 sd add y2 sd sub r rrect
+                NoBanner? not {
+                   dim
+                } {   
+                   currentcanvas /Color get { dim } { normal } ifelse
+                } ifelse
+                setcolor stroke
+		x1 1 sub y1 1 add x2 1 sub y2 1 add r rrect
+		bright setcolor stroke
+	    grestore
+	    currentcanvas /Color get {
+		x1 y1 x2 y2 r rrect stroke
+	    } if
+	end
+    } def
+
+    /emboss { % s => -
+	1 dict 
+	begin
+	    /s exch def
+	    gsave
+		sd sd neg rmoveto
+		dim setcolor
+		s show
+	    grestore
+    
+	    currentcanvas /Color get {
+		gsave
+	    } if
+	    -1 1 rmoveto
+	    bright setcolor
+	    s show
+	    currentcanvas /Color get {
+		grestore
+		s show
+	    } if
+	end
+    } def
+
+    /rrect { % x1 y1 x2 y2 r => -
+	5 dict 
+	begin
+	    /r exch def
+	    /y2 exch def
+	    /x2 exch def
+	    /y1 exch def
+	    /x1 exch def
+	    x1 y1 r add moveto
+	    x1 y2 x2 y2 r arcto pop pop pop pop
+	    x2 y2 x2 y1 r arcto pop pop pop pop
+	    x2 y1 x1 y1 r arcto pop pop pop pop
+	    x1 y1 x1 y2 r arcto pop pop pop pop
+	end
+    } def
+
+    /xrootweave {
+        /imagestr rootwidth 2 div cvi string def
+
+        0 1 rootwidth 64 div 1 sub cvi {         
+          /ind exch def
+          ind 8 mul imagestr exch
+          <1111111111111111> putinterval
+          ind 8 mul rootwidth 8 div add cvi imagestr exch
+          <4444444444444444> putinterval
+          ind 8 mul rootwidth 8 div 2 mul add cvi imagestr exch
+          <2222222222222222> putinterval
+          ind 8 mul rootwidth 8 div 3 mul add cvi imagestr exch
+          <8888888888888888> putinterval
+        } for
+ 
+        rootwidth rootheight 1
+        [rootwidth 0 0 rootheight neg 0 rootheight]
+        {
+         imagestr
+        } buildimage
+        /rootimage exch def
+ 
+        gsave
+        rootwidth rootheight scale
+        rootimage imagecanvas
+        grestore
+    } def
+        
+    NoBanner? null ne {
+       NoBanner? not {
+           /size 64 def
+           /space 25 def
+           /textfont /Helvetica-BoldOblique findfont size scalefont def
+           /tmfont /Helvetica-BoldOblique findfont size 3 div scalefont def
+       } {
+           /size 24 def
+           /space 15 def
+           /textfont /Helvetica-Bold findfont 24 scalefont def
+           /tmfont /LucidaSans-Bold findfont 10 scalefont def
+           /logodim 150 def
+
+           /logo {
+              /height logodim def
+              /width logodim def
+
+              gsave
+
+                 translate
+                 width 2 div height 10.5 div translate
+                 width 10.5 div height 10.5 div scale
+                 45 rotate
+
+                 /Uchar {
+                     newpath
+                     -.2 0 moveto
+                     0 0 .2 180 360 arc
+                     0 2.9 rlineto
+                     .7 0 rlineto
+                     0 -2.9 rlineto
+                     0 0 .9 0 180 arcn
+                     0 2.9 rlineto
+                     .7 0 rlineto
+                     closepath
+                     fill
+                 } def
+                 /2Uchar { Uchar gsave 4 4 translate Uchar grestore } def
+                 4 { 2Uchar 6 0 translate 90 rotate } repeat
+
+              grestore
+
+           } def       
+ 
+       } ifelse    % NoBanner?
+    } if
+
+    /banner (OpenWindows) def
+    /trademark (TM) def
+    /versionstring (Version ) openwinversion append def
+
+    /BannerCanvases rootcanvases length dict def
+
+    /InitPaintRoot { % canvas => --
+	gsave
+	    /currentroot exch def
+	    currentroot setcanvas
+
+	    % Create banner colormap
+	    /bannercmap select_banner_cmap def
+
+	    % Draw banner on a fullscreen NeWS canvas 
+    	    /bannercv currentroot bannercmap newcanvas 
+	          clipcanvaspath dup reshapecanvas def 
+
+	    % remember canvas (currentroot canvas is the key)
+	    BannerCanvases currentroot bannercv put
+
+	    % select banner colors
+	    bannercv /Color get {
+	        /normal RootColor_ColorOrGray def
+		/sd 1 def
+		/bright 1 dup dup rgbcolor def
+		/dim 0 .25 .25 rgbcolor def
+	    }{
+	        /normal RootColor_Monochrome def
+		/sd 3 def
+		/bright 1 dup dup rgbcolor def
+		/dim 0 dup dup rgbcolor def
+	    } ifelse
+
+	    % allocate colors (if necessary)
+	    bannercmap dup dynamic_cmap exch indexed_cmap or {
+
+		% allocate at top of map to avoid bumping out
+		% existing default map cells in hardware cmap
+		%
+		% we must also avoid allocating the 'normal' color
+		% at location 253, since it is the same as the default
+		% OpenWindows root color, and olwm move/resize feedback
+		% lines disappear (because of xor trickiness) if this happen
+
+		currentroot /Colormap get dynamic_cmap {
+		    bannercmap /Visual get /MapEntries get banner_num_colors sub
+		    bannercmap exch 0 true alloccolorcells pop pop
+		} if
+
+		bannercmap normal alloccolor pop
+		bannercmap dim alloccolor pop
+		bannercmap bright alloccolor pop
+		bannercmap dim alloccolor pop
+
+	    } if
+
+	    % Sunview bug workaround (1038783)
+	    /saveforce bannercmap /ForceLoad get def
+	    bannercmap /ForceLoad true put
+
+	    bannercv dup 
+		setcanvas 
+		/Mapped true put
+
+	    bannercmap installcolormap
+
+	    % cleanup from Sunview bug workaround 
+	    bannercmap /ForceLoad saveforce put
+
+	    clippath pathbbox
+	    /rootheight exch def
+	    /rootwidth exch def
+	    pop pop
+
+            NoBanner? null ne {
+               NoBanner? not {
+	           normal setcolor
+	           newpath clippath fill
+               }{
+                   xrootweave
+               } ifelse
+   
+	       /top rootheight .666 mul cvi def
+   
+	       2 setlinejoin
+	       0 setlinecap
+	       space 1 add setlinewidth
+   
+	       /width1
+		   tmfont setfont trademark stringwidth pop
+		   textfont setfont banner stringwidth pop
+		   add def
+   
+	       /width2 versionstring stringwidth pop def
+       
+	       /leftright
+		   rootwidth
+		   width1 width2 max
+		   space 2 mul add
+		   sub 2 div
+		   def
+
+               NoBanner? not {
+
+	           leftright top size 2 mul sub space 3 mul sub
+	           rootwidth leftright sub top
+	           size 2 div embossrect
+   
+	           rootwidth width1 sub 2 div
+	           top space sub size sub moveto
+	           banner emboss
+   
+	           0 size 2 div rmoveto
+	           tmfont setfont
+	           trademark emboss
+   
+	           textfont setfont
+	           rootwidth width2 sub 2 div
+	           top space sub size sub size sub moveto 
+	           versionstring emboss
+
+               } {
+
+                   /width1 width1 logodim add def
+ 
+                   /width2 width2 logodim add def
+ 
+                   /leftright leftright logodim 2 div sub def
+
+                   /rectx1 leftright def
+                   /recty1 top logodim space 2 mul add sub def
+                   /recth logodim space 2 mul add def
+                   /rectw width1 width2 max space 3 mul add def
+                   /rectx2 rectx1 rectw add def
+                   /recty2 recty1 recth add def
+
+                   bannercv /Color get {         
+                      normal setcolor
+                   } {
+                      dim setcolor
+                   } ifelse
+     
+                   newpath rectx1 recty1 rectw recth rectpath fill
+                   rectx1 recty1 rectx2 recty2 size 2 div embossrect
+     
+                   bannercv /Color get {
+                      dim setcolor
+                      rectx1 space add 4 add recty1 space add 1 sub logo
+                      bright setcolor
+                      rectx1 space add 3 sub recty1 space add 1 add logo
+                      normal setcolor
+                      rectx1 space add recty1 space add logo
+                   } {
+                      normal setcolor
+                      rectx1 space add 2 add recty1 space add 1 sub logo
+                      bright setcolor
+                      rectx1 space add 3 sub recty1 space add 1 add logo
+                   } ifelse
+   
+                   /midpoint rectx2 space sub
+                            rectx1 logodim add space add sub
+                            2 div rectx1 add logodim add space add def
+   
+                   midpoint banner stringwidth pop 2 div sub
+                   top logodim .333 mul sub space sub moveto
+                   banner
+                   bannercv /Color get {
+                      emboss
+                   } {
+                      bright setcolor show
+                   } ifelse
+    
+                   0 size 2 div rmoveto
+                   tmfont setfont
+                   trademark
+                   bannercv /Color get {
+                      emboss
+                   } {
+                      bright setcolor show
+                   } ifelse
+ 
+                   textfont setfont
+                   midpoint versionstring stringwidth pop 2 div sub
+                   top logodim .666 mul sub space 2 mul sub moveto
+                   versionstring
+                   bannercv /Color get {
+                      emboss
+                   } {
+                      bright setcolor show
+                   } ifelse
+
+	       } ifelse    % NoBanner?
+            } {
+               xrootweave
+            } ifelse  % NoBanner null ne
+
+	grestore
+    } def
+
+
+% End of logopaint.ps

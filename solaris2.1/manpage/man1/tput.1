@@ -1,0 +1,410 @@
+.\" @(#)tput.1 1.29 92/09/30 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.nr X
+.TH tput 1 "14 Sep 1992"
+.SH NAME
+tput \- initialize a terminal or query terminfo database
+.SH SYNOPSIS
+.B tput
+[
+.BI \-T type
+]
+.I capname
+[
+.IR parms \|.\|.\|.\|]
+.br
+.B tput
+[
+.BI \-T type
+]
+.B init
+.br
+.B tput
+[
+.BI \-T type
+]
+.B reset
+.br
+.B tput
+[
+.BI \-T type
+]
+.B longname
+.br
+.B tput \-S  <<
+.SH AVAILABILITY
+.LP
+SUNWcsu
+.SH DESCRIPTION
+.IX "tput command" "" "\fLtput\fP \(em initialize a terminal or query terminfo database"
+.IX "terminals" "initialize a terminal or query terminfo database" "" "initialize a terminal or query terminfo database \(em \fLtput\fP"
+.IX "terminfo database" "initialize a terminal or query terminfo database" "" "initialize a terminal or query terminfo database \(em \fLtput\fP"
+.LP
+\f4tput\fP
+uses the
+\f4terminfo\fP
+database to make the values of
+terminal-dependent capabilities and information available to
+the shell
+(see
+.BR sh (1)),
+to initialize or reset the terminal,
+or return the long name of the requested terminal type.
+\f4tput\fP
+outputs a string if the attribute
+.RI ( cap ability " name" )
+is of type string, or an integer if the attribute is of type integer.
+If the attribute is of type boolean, \f4tput\fP simply sets the exit code
+(\f40\f1 for \s-1TRUE\s+1
+if the terminal has the capability,
+\f41\f1 for \s-1FALSE\s+1 if it does not),
+and produces no output.
+Before using a value returned on standard output,
+the user should test the exit code (\f4$?\f1, see
+.BR sh (1))
+to be sure it is \f40\f1.
+(See the
+.SB EXIT CODES
+and
+.SB DIAGNOSTICS
+sections.)
+For a complete list of capabilities and the
+\f2capname\f1 associated with each, see
+.BR terminfo (4).
+.SH OPTIONS
+.TP 10
+.BI \-T type
+Indicates the \f2type\f1 of terminal.
+Normally this option is unnecessary,
+because the default is taken from the
+environment variable
+.BR TERM .
+If
+.B \-T
+is specified, then the shell variables
+\f4LINES\f1 and \f4COLUMNS\f1
+and the layer size 
+.\"(see
+.\".BR layers (1))
+will
+not be referenced.
+.TP
+.I capname
+Indicates the attribute from the
+.B terminfo
+database.
+.TP
+.I parms
+If the attribute is a string that takes parameters, the arguments
+.I parms
+will be instantiated into the string.
+An all numeric argument will be passed to the attribute as a number.
+.TP
+.B \-S
+Allows more than one capability per invocation of \f4tput\f1.
+The capabilities must be passed to \f4tput\f1 from the standard
+input instead of from the command line (see the example in the
+.SB EXAMPLES
+section).
+Only one \f2capname\f1 is allowed per line.
+The \f4\-S\f1 option changes the meaning of the \f40\f1 and \f41\f1
+boolean and string exit codes (see the
+.SB EXIT CODES
+section).
+.TP
+.B init
+If the \f4terminfo\fP database is present
+and an entry for the user's terminal
+exists (see
+.BI \-T type,
+above), the following will occur:
+.RS
+.TP 5
+(1)
+if present, the terminal's initialization
+strings will be output
+.RB ( is1 ,
+.BR is2 ,
+.BR is3 ,
+.BR if ,
+.BR iprog ),
+.TP
+(2)
+any delays (for instance, newline)
+specified in the entry will be set in the tty driver,
+.TP
+(3)
+tabs expansion will be turned on or
+off according to the specification in the
+entry, and
+.br
+.ne 3
+.TP
+(4)
+if tabs are not expanded,
+standard tabs will be set (every 8 spaces).
+If an entry does not contain the information
+needed for any of the four above activities,
+that activity will silently be skipped.
+.RE
+.br
+.ne 5
+.TP
+.B reset
+Instead of putting out initialization strings,
+the terminal's reset strings will be output
+if present
+.RB ( rs1 ,
+.BR rs2 ,
+.BR rs3 ,
+.BR rf ).
+If the reset strings are not present,
+but initialization strings are, the initialization
+strings will be output.
+Otherwise, \f4reset\f1 acts identically to \f4init\f1.
+.br
+.ne 10
+.TP
+.B longname
+If the
+\f4terminfo\fP
+database is present and an entry for the user's
+terminal exists
+(see
+.BI \-T type
+above),
+then the long name of the terminal will be put out.
+The long name is the last name in the first line of
+the terminal's description in the
+\f4terminfo\fP
+database
+(see
+.BR term (5)).
+.SH EXIT CODES
+If \f2capname\f1 is of type boolean,
+a value of \f40\f1 is set for
+\s-1TRUE\s0 and \f41\f1 for \s-1FALSE\s0
+unless the \f4\-S\f1 option is used.
+.LP
+If \f2capname\f1 is of type string,
+a value of \f40\f1 is set if the
+.I capname
+is defined for this terminal
+.I type
+(the value of
+.I capname
+is returned on standard output);
+a value of
+\f41\f1
+is set if
+.I capname
+is not defined for this terminal
+.I type
+(a null value is returned on standard output).
+.LP
+If \f2capname\f1 is of type boolean or string and the
+.B \-S
+option is used,
+a value of \f40\f1 is returned to indicate
+that all lines were successful.
+No indication of which line failed can be given so exit code \f41\f1
+will never appear.
+Exit codes \f42\f1, \f43\f1, and \f44\f1 retain their usual interpretation.
+.LP
+If
+.I capname
+is of type integer,
+a value of
+\f40\f1
+is always set,
+whether or not
+.I capname
+is defined for this terminal
+.IR type .
+To determine if
+.I capname
+is defined for this terminal
+.IR type ,
+the user must test the value of standard output.
+A value of
+\f4\-1\f1
+means that
+.I capname
+is not defined for this terminal
+.IR type .
+.LP
+Any other exit code indicates an error;
+see the
+.SB DIAGNOSTICS
+section.
+.SH EXAMPLES
+.LP
+This example initializes the terminal according to the
+type of terminal in the environment variable
+.BR TERM .
+This command should be included in everyone's
+\&.profile after the environment variable
+.B TERM
+has been exported, as illustrated on the
+.BR profile (4)
+manual page.
+.LP
+.RS
+.B example% tput init
+.RE
+.LP
+The next example resets an AT&T 5620 terminal,
+overriding the type of terminal in
+the environment variable
+.BR TERM .
+.LP
+.RS
+.B example% tput \-T5620 reset
+.RE
+.LP
+The following example sends the sequence
+to move the cursor to row
+.BR 0 ,
+column
+.B 0
+(the upper left corner of the screen,
+usually known as the "home" cursor position).
+.LP
+.RS
+.B example% tput cup 0 0
+.RE
+.br
+.ne 3
+.LP
+The next example echos the clear-screen sequence for the current terminal.
+.LP
+.RS
+.B example% tput clear
+.RE
+.LP
+The next command prints the number of columns for the current terminal.
+.LP
+.RS
+.B example% tput cols
+.RE
+.br
+.ne 5
+.LP
+The following command prints the number of columns for the 450 terminal.
+.LP
+.RS
+.B example% tput \-T450 cols
+.RE
+.LP
+The next example sets the shell variables
+.BR bold ,
+to begin stand-out mode sequence, and
+.BR offbold ,
+to end standout mode sequence,
+for the current terminal.
+This might be followed by a prompt:
+.LP
+.RS
+.\" The embedded fonts must remain to preserve
+.\" the double quotes. (kwebi 91/10/11)
+\f4echo "${bold}Please type in your name: ${offbold}\\c"\f1
+.sp
+.B example% bold=`tput smso`
+.br
+.B example% offbold=`tput rmso`
+.RE
+.LP
+This example sets the exit code to indicate if
+the current terminal is a hardcopy terminal.
+.LP
+.RS
+.B example% tput hc
+.RE
+.LP
+This next example sends the sequence to
+move the cursor to row 23, column 4.
+.LP
+.RS
+.B example% tput cup 23 4
+.RE
+.LP
+The next command prints the long name from the
+.B terminfo
+database for the type of terminal
+specified in the environment variable
+.BR TERM .
+.LP
+.RS
+.B example% tput longname
+.RE
+.LP
+This last example shows tput processing several
+capabilities in one invocation.
+This example clears the screen, moves the cursor to position 10, 10
+and turns on bold (extra bright) mode.
+The list is terminated by an exclamation mark (\f4!\f1)
+on a line by itself.
+.LP
+.RS
+.B example% tput \-S <<!
+.br
+.B > clear
+.br
+.B > cup 10 10
+.br
+.B > bold
+.br
+.B > !
+.PD
+.RE
+.br
+.ne 10
+.SH FILES
+.PD 0
+.TP 25
+.B /usr/include/curses.h
+.BR curses (3X)
+header
+.TP 25
+.B /usr/include/term.h
+\f4terminfo\fP header
+.TP 25
+.B /usr/lib/tabset/\(**
+tab settings for some terminals, in a format appropriate to be
+output to the terminal (escape sequences that set margins and tabs);
+for more information, see the "Tabs and Initialization" section of
+.BR terminfo (4)
+.TP 25
+.B /usr/share/lib/terminfo/?/\(**
+compiled terminal description database
+.PD
+.SH SEE ALSO
+.BR clear (1),
+.BR stty (1),
+.BR tabs (1),
+.BR profile (4),
+.BR terminfo (4)
+.LP
+.TZ CUIETI
+.br
+.ne 15
+.SH DIAGNOSTICS
+.B tput
+prints the following error messages and
+sets the corresponding exit codes.
+.RS
+.nf
+exit
+code	\0\0\0\0\0\0\0\0\0\0\0\0error message
+.sp
+\0\f40\f1	\-1  (\f2capname\f1 is a numeric variable that is not specified in the
+	\f4terminfo\fP database for this terminal type, for instance,
+	\f4tput \-T450 lines\f1 and \f4tput \-T2621 xmc\f1).
+\0\f41\f1	no error message is printed, see the \f3\s-1EXIT CODES\s0\f1 section.
+\0\f42\f1	usage error.
+\0\f43\f1	unknown terminal \f2type\f1 or no \f4terminfo\fP database.
+\0\f44\f1	unknown \f4terminfo\fP capability \f2capname\f1.
+.fi
+.RE
+.\"	.Ee

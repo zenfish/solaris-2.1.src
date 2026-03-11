@@ -1,0 +1,56 @@
+#
+# @(#)Makefile.customer 1.7 92/01/27 SMI
+#
+#	Makefile for the example programs for XinputDeviceEvents extension
+#
+
+# To Compile on a 4.x system use 
+#		make OSCONFIG=4x
+# To compile on a 5.x system use
+#		make OSCONFIG=SVR4
+#
+
+INCLUDE 	= -I${OPENWINHOME}/include \
+		-I${OPENWINHOME}/include/X11/extensions
+
+# if you want special to pass special loader options to ld, set
+# LDFLAGS= ...
+#
+
+#
+# If you want to compile for debugging, change "-O" to "-g"
+#
+
+CFLAGS-SVR4	= ${INCLUDE} -O -Xs -w -DSYSV 
+CFLAGS-4x	= ${INCLUDE} -O 
+CFLAGS		= ${CFLAGS-${OSCONFIG}}
+
+MISC_LIBS-SVR4	= -lm -lsocket -lnsl -lintl -ldl
+MISC_LIBS-4x	= -lm 
+MISC_LIBS	= ${MISC_LIBS-${OSCONFIG}}
+
+XVIEW_LIBS 	=  -L${OPENWINHOME}/lib \
+	      	   -lxview -lolgx 
+
+XLIBS 		=  -L${OPENWINHOME}/lib \
+	      	   -lXinput -lX11
+
+CFILES		= \
+			exttest.c \
+			xfocusvar.c \
+			xvtest.c 
+	   
+OBJS		= \
+			exttest \
+			xvtest 
+
+all:  ${OBJS}
+
+exttest: $$@.c $$@.o
+	${CC} ${CFLAGS} ${LDFLAGS} -o $@ $@.o ${XLIBS} ${MISC_LIBS}
+
+xvtest: $$@.c $$@.o xfocusvar.c xfocusvar.o
+	${CC} ${CFLAGS} ${LDFLAGS} -o $@ $@.o xfocusvar.o ${XVIEW_LIBS} ${XLIBS} ${MISC_LIBS}
+clean:
+	rm -f core ${OBJS} *.o
+

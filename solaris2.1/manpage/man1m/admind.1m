@@ -1,0 +1,189 @@
+.\" @(#)admind.1m 1.14 92/05/28 SMI; new for 5.0
+.TH admind 1M "4 May 1992"
+.SH NAME
+admind \- Distributed system administration daemon
+.SH SYNOPSIS
+.B admind
+[
+.B \-c
+.I categories
+] [ 
+.B \-l
+[
+.I log-file
+] ] [
+.B \-n
+]
+.if n .ti +5n
+[
+.B \-O
+.I OW-pathname
+]
+.if t .ti +5n
+[
+.B \-r
+.I RPC-program RPC-version
+]
+.if n .ti +5n
+[
+.B \-S
+.I security-level
+] [
+.B \-t
+.I timeout
+] [
+.B \-v
+]
+.SH DESCRIPTION
+.IX  "admind command"  ""  "\fLadmind\fP \(em Distributed system administration daemon"
+.IX "daemon, distributed system administration" "" "daemon, distributed system administration \(em \fLadmind\fP"
+\f4admind\f1
+is the server process for the distributed system administration
+services.
+This daemon accepts requests for the invocation of methods on distributed
+system administration objects.
+If the invocation request is valid and the client process is authorized
+to invoke the specified method for the object, \f4admind\f1 executes
+the method's runfile within a separate method process.
+.LP
+The \f4admind\f1 daemon is configured to be started automatically by the
+\f4inetd\f1 daemon whenever a request to invoke a method is received.
+The \f4admind\f1 daemon process continues to run as long as 
+active method requests are pending.
+The \f4admind\f1 daemon may be started standalone from the command line,
+for example, at system boot time, in which case it continues to run
+even if there are no currently active requests.
+.LP
+System and network administration methods are located within the
+administration class hierarchy directories, which can be found in
+the \f4/usr/snadm/classes\f1 directory.
+Should an alternate administration class directory location be required,
+its pathname is specified in the \s-1\f4ADMINPATH\f1\s0 environment variable,
+which the \f4admind\f1 daemon reads when it first starts execution.
+.LP
+The \f4admind\f1 daemon process can be configured to write tracing
+information into a log file by specifying the \f4\-l\f1 and \f4\-c\f1
+command line options.  The \f4\-l\f1 option enables logging and optionally
+specifies the path and file name of the log file.  If no log file name is
+specified, the default log file \f4/var/adm/admin.log\f1 is used.
+The \f4\-c\f1 option specifies a comma-separated list of tracing category 
+names for which log messages will be written into the log file.
+Standard trace message categories that may be logged include:
+.TP 15
+.B System-Info
+Includes messages about when the \f4admind\f1 daemon was started and stopped,
+and which class directory was used.
+.TP
+.B Requests
+Includes messages about which methods were invoked by the daemon and when.
+.TP
+.B Errors
+Includes messages about errors which occurred during the daemon and
+method process execution.
+.TP 
+.B Class: \f2classname\f1
+Includes messages about method requests for the specified class.
+.TP
+.B Method: \f2methodname\f1
+Includes messages about requests for the specified method.
+.TP
+.B *
+Includes all possible log messages.
+.SH OPTIONS
+The following command line options may be specified when starting the
+\f4admind\f1 daemon:
+.TP 15
+.BI \-c " categories"
+Specify the set of trace message categories to be used in logging as
+a comma-separated list of category names.
+.br
+.ne 5
+.TP
+\f3\-l\f1 [\0\f2logfile\f1]
+Enable logging and optionally define the pathname to the distributed
+system administration log file.
+.TP
+.B \-n
+Disable caching of class, method, and security information by the
+object manager in the \f4admind\f1 daemon.
+.TP
+.BI \-O " OW-pathname"
+Define the pathname to the Open Windows home directory which contains
+the appropriate shared libraries for the distributed system administration
+tools and methods.  If this option is not specified, the \f4admind\f1
+daemon will use the Open Windows home directory defined in the \s-1\f4OPENWINHOME\f1\s0 environment variable, if defined;
+the home directory specified in the \f4/etc/OPENWINHOME\f1 file, if it exists; or the default
+directory \f4/usr/openwin\f1.
+When the \f4admind\f1 daemon is started by the \f4inetd\f1 daemon, the
+environment variable \s-1\f4OPENWINHOME\f1\s0 is typically not defined.
+If the Open Windows home directory is not one of the pathnames specified
+(\f4/usr/openwin\f1 or in the file \f4/etc/OPENWINHOME\f1),
+the \f4\-O\f1 option must be added to the \f4admind\f1 entry
+in the 
+.BR inetd.conf (4)
+configuration file.
+.TP
+.BI \-r " RPC-program RPC-version"
+Define an alternative RPC program and version number to be used for
+this execution of the \f4admind\f1 daemon.
+.TP
+.BI \-S " security-level"
+Define the level of security to be used by the 
+.B admind
+daemon in checking a client's right to execute a method on the server system.  
+Security level defines the authentication mechanism used to provide and check 
+a client's identity, and determine whether authorization access control checking 
+is done.  Security level may be one of the following:
+.RS
+.TP 
+0
+Disables both identity checking and access control checking under the client's 
+identity.  All clients are set to the 
+.B nobody
+identity.  This level should 
+be used only for testing.
+.TP
+1
+Accepts client identities when both AUTH_SYS and AUTH_DES authentication 
+mechanisms are being used.  Checks that the client identity is authorized to 
+execute the method.  Since AUTH_SYS client credentials are easily forged,
+this level should be used only in relatively secure environments.  This
+security level is the default.
+.TP
+2
+Accepts client identities only when the AUTH_DES authentication 
+mechanism
+is being used.  Checks that the client identity is authorized to execute the
+method.  This level provides the most secure environment for executing
+distributed administration methods.  A 
+.B publickey 
+entry must exist for the
+host running the 
+.B admind
+daemon and all administration client user identities. 
+.RE
+.br
+.ne 5
+.TP
+.BI \-t " timeout"
+Define the maximum amount of time, in seconds, the \f4admind\f1 daemon will
+take in validating a method invocation request.  The default timeout
+value is 30 seconds.
+.TP
+.B \-v
+Enable the writing of log messages to the system logger, \f4syslogd\f1.
+Messages logged include fatal errors encountered while attempting to start
+the \f4admind\f1 daemon process and those specified by the \f4\-c\f1
+trace message categories.
+.SH FILES
+.PD 0
+.TP 20
+.B /var/adm/admin.log
+distributed system administration default log file
+.PD
+.SH SEE ALSO
+.BR admintool (1M),
+.BR inetd (1M),
+.BR sysidtool (1M)
+.LP
+.TZ RSAG

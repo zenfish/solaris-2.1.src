@@ -1,0 +1,136 @@
+.\" @(#)ethers.3n 1.21 92/05/21 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.\" @(#)ethers.4 1.2 89/07/14 SMI; new on release 3.0
+'\" macro stdmacro
+.\" Copyright (c) 1988 Sun Microsystems, Inc. - All Rights Reserved.
+.\"
+.nr X
+.TH ethers 3N "24 Feb 1992"
+.SH NAME
+ethers \- Ethernet address mapping operations
+.SH SYNOPSIS
+.LP
+.nf
+.ft 3
+#include <sys/types.h>
+#include <sys/socket.h>
+#include <net/if.h>
+#include <netinet/in.h>
+#include <netinet/if_ether.h>
+.fi
+.ft
+.LP
+.BI "char * ether_ntoa (struct ether_addr *" "e" );
+.LP
+.BI "struct ether_addr *ether_aton (char *" "s" );
+.LP
+.BI "ether_ntohost (char *" "hostname" ,
+.BI "struct ether_addr *" "e" );
+.LP
+.BI "ether_hostton (char *" "hostname" ,
+.BI "struct ether_addr *" "e" );
+.LP
+.BI "ether_line (char *" "l" ,
+.BI "struct ether_addr *" "e" ,
+.BI "char *" "hostname" );
+.LP
+.B cc
+.RI "[ " "flag" " \|.\|.\|. ] " "file" " \|.\|.\|."
+.B \-lsocket -lnsl
+.RI "[ " "library" " \|.\|.\|. ]"
+.SH DESCRIPTION
+.IX "ethers" "" "\fLethers\fP \(em Ethernet address mapping operations"
+.IX "Ethernet address mapping operations" "ethers" "" "\(em \fLethers\fP"
+These routines are useful for mapping 48 bit Ethernet
+numbers to their ASCII representations or their corresponding 
+host names, and vice versa.
+.LP
+The function
+.B ether_ntoa(\|)
+converts a 48 bit Ethernet number
+pointed to by 
+.I e
+to its standard 
+.SM ASCII 
+representation; it
+returns a pointer to the 
+.SM ASCII 
+string.  The representation
+is of the form
+.IR x \|:\| x \|:\| x \|:\|\c
+.IR x \|:\| x \|:\| x
+where 
+.I x 
+is a hexadecimal number
+between 0 and ff.  The function 
+.B ether_aton(\|)
+converts an
+.SM ASCII 
+string in the standard representation back to a 48 bit
+Ethernet number;  the function returns 
+.SM NULL 
+if the string cannot be scanned successfully.
+.LP
+The function
+.B ether_ntohost(\|)
+maps an Ethernet number
+(pointed to by
+.IR e )
+to its associated hostname.  The string
+pointed to by hostname must be long enough to hold the 
+hostname and a 
+.SM NULL 
+character.  The function returns zero upon
+success and non-zero upon failure.  Inversely, the function
+.B ether_hostton(\|)
+maps a hostname string to its corresponding
+Ethernet number; the function modifies the  Ethernet number
+pointed to by
+.IR e .
+The function also returns zero upon 
+success and non-zero upon failure.
+In order to do the mapping, both these functions may lookup one
+or more of the following sources: the ethers file, the
+.SM NIS
+maps ``ethers.byname'' and ``ethers.byaddr'' and the
+.SM NIS\s0+
+table ``ethers''.
+The sources and their lookup order are specified in the /etc/nsswitch.conf
+file (see
+.BR nsswitch.conf (4)
+for details).
+.LP
+The function 
+.B ether_line(\|)
+scans a line (pointed to by
+.IR l )
+and sets the hostname and the Ethernet number (pointed to by
+.IR e ).
+The string pointed to by hostname must be long enough to
+hold the hostname and a 
+.SM NULL 
+character.  The function
+returns zero upon success and non-zero upon failure.  The
+format of the scanned line is described by 
+.BR ethers (4).
+.br
+.ne 8
+.SH FILES
+.PD 0
+.TP 20
+.B /etc/ethers
+.TP
+.B /etc/nsswitch.conf
+.PD
+.SH SEE ALSO
+.BR ethers (4)
+.SH BUGS
+.LP
+Programs that call 
+.B ether_hostton(\|)
+or
+.B ether_ntohost(\|)
+routines cannot be linked statically since the implementation
+of these routines requires dynamic linker functionality to
+access shared objects at run time.

@@ -1,0 +1,212 @@
+.\" @(#)curs_color.3x 1.16 92/05/21 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.\" ident	"@(#)svid_ti:ti_lib/curs_color	1.4"
+.nr X
+.TH curs_color 3X "3 Jul 1990"
+.SH NAME
+curs_color, start_color, init_pair, init_color, has_colors, can_change_color, color_content, pair_content \- curses color manipulation routines
+.SH SYNOPSIS
+.LP
+.B
+#include <curses.h>
+.LP
+.B
+int start_color(void);
+.LP
+.BI "int init_pair(short " "pair" ,
+.BI "short " "fg" ,
+.BI "short " "bg" );
+.LP
+.BI "int init_color(short " "color" ,
+.BI "short " "red" ,
+.BI "short " "green" ,
+.BI "short " "blue" );
+.LP
+.B
+bool has_colors(void);
+.LP
+.B
+bool can_change_color(void);
+.LP
+.BI "int color_content(short " "color" ,
+.BI "short *" "redp" ,
+.BI "short *" "greenp" ,
+.BI "short *" "bluep" );
+.LP
+.BI "int pair_content(short " "pair" ,
+.BI "short *" "fgp" ,
+.BI "short *" "bgp" );
+.SH DESCRIPTION
+.IX "curses color manipulation routines" "curs_color" "" "\(em \fLcurs_color\fP"
+.IX "curses color manipulation routines" "start_color" "" "\(em \fLstart_color\fP"
+.IX "curses color manipulation routines" "init_pair" "" "\(em \fLinit_pair\fP"
+.IX "curses color manipulation routines" "init_color" "" "\(em \fLinit_color\fP"
+.IX "curses color manipulation routines" "has_colors" "" "\(em \fLhas_colors\fP"
+.IX "curses color manipulation routines" "can_change_colors" "" "\(em \fLcan_change_colors\fP"
+.IX "curses color manipulation routines" "color_content" "" "\(em \fLcolor_content\fP"
+.IX "curses color manipulation routines" "pair_content" "" "\(em \fLpair_content\fP"
+.SS Overview
+.B curses
+provides routines  that manipulate color on color alphanumeric terminals.
+To use these routines
+.B start_color(\|)
+must be called, usually right after
+.BR initscr(\|) .
+See
+.BR curs_initscr (3X).
+Colors are always used in pairs (referred to as color-pairs).
+A color-pair consists of a foreground color (for characters) and
+a background color (for the field on which the characters are displayed).
+A programmer initializes a color-pair with the routine \f4init_pair\f1.
+After it has been initialized,
+.BI \s-1COLOR_PAIR\s+1( n )\f1,
+a macro defined in \f4<curses.h>\f1,
+can be used in the same ways other video attributes can be used.
+If a terminal is capable of redefining colors, the programmer can use the
+routine
+.B init_color(\|)
+to change the definition of a color.
+The routines
+.B has_colors(\|)
+and
+.B can_change_color(\|)
+return
+.SB TRUE
+or
+.BR \s-1FALSE\s+1 ,
+depending on whether the terminal
+has color capabilities and whether the programmer can change the colors.
+The routine
+.B color_content(\|)
+allows a programmer to identify the amounts of red, green, and
+blue components in an initialized color.
+The routine
+.B pair_content(\|)
+allows a programmer to find out how a given color-pair is currently defined.
+.SS "Routine Descriptions"
+The
+.B start_color(\|)
+routine requires no arguments.
+It must be called if the programmer wants to use colors,
+and before any other color manipulation routine is called.
+It is good practice to call this routine right after
+.BR initscr(\|) .
+.B start_color(\|)
+initializes eight basic colors
+(black, red, green, yellow, blue, magenta, cyan, and white),
+and two global variables,
+.SB COLORS
+and
+.SB COLOR_PAIRS
+(respectively defining the maximum number of colors and color-pairs
+the terminal can support).
+It also restores the colors on the terminal to the values they had
+when the terminal was just turned on.
+.PP
+The
+.B init_pair(\|)
+routine changes the definition of a color-pair.
+It takes three arguments: the number of the color-pair to be changed,
+the foreground color number, and the background color number.
+The value of the first argument must be between \f41\fP and
+.BR \s-1COLOR_PAIRS\s0 \-1.
+The value of the second and third arguments must be between 0 and
+.BR \s-1COLORS\s+1 .
+If the color-pair was previously initialized, the screen is
+refreshed and all occurrences of that color-pair is changed to the new definition.
+.PP
+The
+.B init_color(\|)
+routine changes the definition of a color.
+It takes four arguments: the number of the color to be changed
+followed by three
+.SM RGB
+values (for the amounts of red, green, and blue components).
+The value of the first argument must be between \f40\fP and
+.BR \s-1COLORS\s+1 .
+(See the section \f3Colors\f1 for the default color index.)
+Each of the last three arguments must be a value between 0 and 1000.
+When
+.B init_color(\|)
+is used, all occurrences of that color on the screen immediately
+change to the new definition.
+.PP
+The
+.B has_colors(\|)
+routine requires no arguments.
+It returns
+.SB TRUE
+if the terminal can manipulate colors;
+otherwise, it returns
+.BR \s-1FALSE\s+1 .
+This routine facilitates writing terminal-independent programs.
+For example, a programmer can
+use it to decide whether to use color or some other video attribute.
+.PP
+The
+.B can_change_color(\|)
+routine requires no arguments.
+It returns
+.SB TRUE
+if the terminal supports colors and can
+change their definitions; other, it returns
+.BR \s-1FALSE\s+1 .
+This routine facilitates writing terminal-independent programs.
+.PP
+The
+.B color_content(\|)
+routine gives users a way to find the intensity of the red,
+green, and blue (\s-1RGB\s+1) components in a color.
+It requires four arguments: the color number, and three
+addresses of \f4short\f1s for storing the information about the
+amounts of red, green, and blue components in the given color.
+The value of the first argument must be between 0 and
+.BR \s-1COLORS\s+1 .
+The values that are stored at the addresses pointed to by
+the last three arguments
+are between 0 (no component) and 1000 (maximum amount of component).
+.PP
+The
+.B pair_content(\|)
+routine allows users to find out what colors a given color-pair consists of.
+It requires three arguments: the color-pair number, and two addresses
+of \f4short\f1s for storing the foreground and the background color numbers.
+The value of the first argument must be between 1 and
+.BR \s-1COLOR_PAIRS\s0 \-1.
+The values that are stored at the addresses pointed to by the second
+and third arguments are between 0 and
+.BR \s-1COLORS\s+1 .
+.SS Colors
+In \f4<curses.h>\f1 the following macros are defined.
+These are the default colors.
+\f4curses\fP also assumes that
+.SB COLOR_BLACK
+is the default background color for all terminals.
+.PP
+.RS
+.nf
+.SB COLOR_BLACK
+.SB COLOR_RED
+.SB COLOR_GREEN
+.SB COLOR_YELLOW
+.SB COLOR_BLUE
+.SB COLOR_MAGENTA
+.SB COLOR_CYAN
+.SB COLOR_WHITE
+.fi
+.RE
+.SH "RETURN VALUES"
+All routines that return an integer return
+.SB ERR
+upon failure and
+.SB OK
+upon successful completion.
+.SH NOTES
+.PP
+The header \f4<curses.h>\f1 automatically includes the headers 
+\f4<stdio.h>\f1 and \f4<unctrl.h>\f1.
+.SH SEE ALSO
+.BR curs_attr (3X),
+.BR curs_initscr (3X),
+.BR curses (3X)

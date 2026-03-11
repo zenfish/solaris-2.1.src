@@ -1,0 +1,192 @@
+'\" t
+.\" @(#)addrans.3m 1.12 92/05/21 SMI; 
+.TH addrans 3M "30 Apr 1992"
+.SH NAME
+addrans \- additive pseudo-random number generators
+.SH SYNOPSIS
+.B #include <math.h>
+.LP
+.B #define ADDRAN_SIZE 55
+.LP
+.B "int i_addran_(void);"
+.B "double d_addran_(void);"
+.B "FLOATFUNCTIONTYPE r_addran_(void);"
+.LP
+.BI "void i_addrans_(int *" x ,
+.BI "int *" n ,
+.BI "int *" l,
+.BI "int *" u );
+.LP
+.BI "void u_addrans_(unsigned *" x ,
+.BI "int *" n ,
+.BI "unsigned *" l ,
+.BI "unsigned *" u );
+.LP
+.BI "void d_addrans_(double *" x ,
+.BI "int *" n ,
+.BI "double *" l ,
+.BI "double *" u );
+.LP
+.BI "void r_addrans_(float *" x ,
+.BI "int *" n ,
+.BI "float *" l ,
+.BI "float *" u );
+.LP
+.BI "void i_get_addrans_(int *" x );
+.LP
+.BI "void i_set_addrans_(int *" x );
+.LP
+.BI "void r_get_addrans_(float *" x );
+.LP
+.BI "void r_set_addrans_(float *" x );
+.LP
+.BI "void d_get_addrans_(double * " x );
+.LP
+.BI void d_set_addrans_(double *" x );
+.LP
+.B void i_init_addrans_(void);
+.LP
+.B void r_init_addrans_(void);
+.LP
+.B void d_init_addrans_(void);
+.SH DESCRIPTION
+.LP
+These functions provide uniform random variates, of types integer or unsigned,
+single-precision floating-point, or double-precision floating-point.
+.LP
+Additive variates are generated one at a time by
+.RB .\|.\|. _addran_(\|)
+using the recurrence 
+.LP
+.nf
+.ft 3
+	addran_last = addran_table[i] - addran_table[(i\-24) % ADDRAN_SIZE] ;
+	addran_table[i] = addran_last;
+	i = (i+1) % ADDRAN_SIZE ;
+	return addran_last;
+.ft 1
+.fi
+.LP
+.B addran_table
+is a table containing
+.SB ADDRAN_SIZE
+elements of type
+.BR unsigned ,
+.BR float ,
+or
+.BR double .
+The variates are constrained to the following intervals (see table below)
+by adding, when necessary,
+4294967296 for integer and unsigned, and 1.0 for float and double.
+.TS
+l | l r | l r .
+type	lower bound		upper bound
+	name	value	name	value
+_
+unsigned	\s-1U_ADDRAN_LB\s0	0	\s-1U_ADDRAN_UB\s0	4294967295
+integer	\s-1I_ADDRAN_LB\s0	\-2147483648	\s-1I_ADDRAN_UB\s0	2147483647
+float	\s-1R_ADDRAN_LB\s0	0	\s-1R_ADDRAN_UB\s0	0.9999999403953552246
+double	\s-1D_ADDRAN_LB\s0	0	\s-1D_ADDRAN_UB\s0	0.9999999999999998890
+.TE
+.LP
+Thus any representable 32-bit integer or unsigned is an equally likely result
+from
+.BR i_addran_(\|) ;
+furthermore it hardly matters that
+"additive" methods are implemented by subtraction for efficiency.
+.LP
+Additive variates are generated *n at a time by 
+.B .\|.\|._addrans_(\|)
+using the recurrence
+.LP
+.nf
+.ft 3
+	addran_last = addran_table_[i] - addran_table_[(i-24) % ADDRAN_SIZE] ;
+	addran_table[i] = addran_last;
+	i = (i+1) % ADDRAN_SIZE ;
+	return scale * (addran_last + offset)
+.ft 1
+.fi
+.LP
+where scale and offset are calculated from *l and *u so that the computed
+variates are uniform in [*l,*u].  
+.B u_addrans_(\|)
+is available so that large unsigned bounds can be specified.
+.B u_addrans_(\|)
+uses the same 
+.B addran_table
+as
+.BR i_addrans_(\|) .
+.LP
+The state of the additive generator, an array of 
+.BR \s-1ADDRAN_SIZE\s0 ,
+may be obtained with 
+.RB .\|.\|.\|get_addrans_(\|)
+and set with
+.RB .\|.\|.\|set_addrans_(\|) ,
+or restored to the initial state with
+.RB .\|.\|.\|init_addrans_(\|) .
+.SH EXAMPLES
+.LP
+To generate 1000 double-precision random variates in [0,1):
+.LP
+.RS
+.ft 3
+.nf
+double x[1000] ; int i, n = 1000 ; double lb = D_ADDRAN_LB, ub = D_ADDRAN_UB ; 
+.LP
+for (i=0;i<n;i++) x[i] = d_addran_(); /* or .\|.\|. */
+d_addrans_(x, &n, &lb, &ub) ;	/* same output, but more efficient */
+.fi
+.ft
+.RE
+.LP
+To generate 1000 integer random variates in [\-10,+10]:
+.LP
+.RS
+.ft 3
+.nf 
+int x[1000] ; int n = 1000, lb = \-10, ub = 10 ;
+.LP 
+i_addrans_(x, &n, &lb, &ub) ;
+.fi
+.ft
+.RE
+.br
+.ne 8
+.SH FILES
+.PD 0
+.TP 20
+.B /usr/include/math.h 
+function declarations
+.TP 20
+.B /usr/lib/libm.a
+function archive
+.PD
+.ne 5
+.SH "SEE ALSO"
+.BR drand48 (3),
+.BR lcrans (3M),
+.BR rand (3C),
+.BR random (3),
+.BR shufrans (3M)
+.LP
+Knuth,
+.I "Seminumerical Algorithms,"
+1981, Addison-Wesley.
+.LP
+Park and Miller,
+.I "Random Number Generators: Good Ones are Hard to Find,"
+Communications of the ACM, October 1988.
+.SH NOTES
+.LP
+For efficiency, the
+.BR lcrans (3M)
+functions, probably with
+.BR shufrans (3M),
+are recommended for normal use over those in
+.BR addrans (3M),
+.BR drand48 (3),
+.BR rand (3C),
+and
+.BR random (3).

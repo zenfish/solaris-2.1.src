@@ -1,0 +1,50 @@
+#!/bin/sh
+#
+# $SunId: @(#)instrrip 1.6 92/02/14 SMI [RMTC] $
+#
+# Try to set up the system to load the new hsfs driver with Rock Ridge
+# extensions after reboots and to load the module into the kernel
+
+PATH=/usr/bin:/usr/etc:${PATH}
+
+nm /vmunix | egrep -s vddrv
+if [ $? -ne 0 ]; then
+	echo "Error: need loadable driver support in kernel to load the hsfs driver"
+	exit 1
+fi
+
+modstat | egrep -s "sierra"
+if [ $? -eq 0 ]; then
+	echo "High Sierra module already loaded"
+	exit 0
+fi
+
+if [ ! -d /usr/modules ]; then
+	mkdir /usr/modules
+fi
+
+a=`arch -k`
+cp h$a.o /usr/modules/hsfs.o
+
+modload /usr/modules/hsfs.o -entry _rripinit
+if [ $? -ne 0 ]; then
+	echo "Error: unable to load new hsfs driver"
+	exit 1
+fi
+
+egrep -s "_rripinit" /etc/rc.local
+if [ $? -ne 0 ]; then
+	echo "# install High Sierra File System with Rock Ridge extensions" >> /etc/rc.local
+	echo "/usr/etc/modload /usr/modules/hsfs.o -entry _rripinit" >> /etc/rc.local
+	echo "intr -a mount -at hsfs >/dev/null" >> /etc/rc.local
+	echo "if [ -f /etc/exports ]; then" >> /etc/rc.local
+	echo "    exportfs -a" >> /etc/rc.local
+	echo "fi" >> /etc/rc.local
+fi
+
+if [ ! -f /usr/etc/mount_hsfs.orig ]; then
+	mv /usr/etc/mount_hsfs /usr/etc/mount_hsfs.orig
+fi
+cp hsfs.mnt /usr/etc/mount_hsfs
+
+exit 0

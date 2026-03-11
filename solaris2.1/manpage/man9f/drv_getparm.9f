@@ -1,0 +1,120 @@
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.nr X
+.TH drv_getparm 9F "11 Apr 1991"
+.SH NAME
+drv_getparm \- retrieve kernel state information
+.SH "SYNOPSIS" 
+.nf
+.na
+.ft 3
+#include <sys/ddi.h>
+.ft 1
+.sp 0.5
+.BI "int drv_getparm(unsigned long " parm ", unsigned long *" value_p ");"
+.ad
+.fi
+.SH ARGUMENTS
+.TP
+.I "parm"
+The kernel parameter to be obtained from 
+.BR "sys/ddi.h" .
+Possible values are:
+.LP
+.RS
+.TP 13
+.B "LBOLT"
+Read the value of the 
+.BR "lbolt" .
+(\c
+.B "lbolt"
+is an integer that
+represents the number of clock ticks since the last system reboot.  This value
+is used as a counter or timer inside the system kernel.)
+.TP
+.B "PPGRP"
+Read the process group identification number.  This number
+determines which processes should receive a 
+.B "HANGUP"
+or 
+.B "BREAK"
+signal when detected by a driver.
+.TP
+.B "UPROCP"
+Read the process table token value.
+.\"This information is used for the second
+.\"argument of the 
+.\".BR "vtop?????" 
+.\"function.
+.TP
+.B "PPID"
+Read process identification number.
+.TP
+.B "PSID"
+Read process session identification number.
+.TP
+.B "TIME"
+Read time in seconds.
+.RE
+.TP
+.I "value_p"
+A pointer to the data space in which the value of the
+parameter is to be copied.
+.SH "INTERFACE LEVEL"
+.LP
+Architecture independent level 1 (DDI/DKI).
+.SH "DESCRIPTION" 
+.LP
+.BR drv_getparm (\|)
+function verifies that 
+.I "parm"
+corresponds to a kernel
+parameter that may be read.  If the value of 
+.I "parm"
+does not correspond to a parameter or corresponds to a parameter that
+may not be read, 
+.B "-1"
+is returned.  Otherwise, the value
+of the parameter is stored in the data space pointed to by 
+.IR "value_p" .
+.LP
+.BR "drv_getparm" (\|)
+does not explicitly check to see whether the
+device has the appropriate context when the function is called and the function
+does not check for correct alignment in the data space pointed to by
+.IR "value_p" .
+It is the responsibility of the driver writer to use this
+function only when it is appropriate to do so and to correctly 
+declare the data space needed by the driver.
+.SH "RETURN VALUES"
+.B "drv_getparm(\|)"
+returns 0 to indicate success, 
+.B "-1"
+to
+indicate failure.  The value stored in the space pointed to
+by 
+.I "value_p"
+is the value of the parameter if 0 is
+returned, undefined if 
+.B "-1"
+is returned.
+.B "-1"
+is returned if you specify a value
+other than 
+.B "LBOLT, PPGRP, PPID, PSID, TIME"
+or 
+.BR "UPROCP" .
+Always check the return code when using this function.
+.br
+.ne 7
+.SH "CONTEXT"
+.LP
+.B "drv_getparm(\|)"
+can be called from user context only when using
+.BR PPGRP ", " PPID ", " PSID ", "\c
+.BR TIME " or " UPROCP "."
+It can be called from user or interrupt context when using the
+.B LBOLT
+argument.
+.SH "SEE ALSO" 
+.BR buf (9S)

@@ -1,0 +1,91 @@
+% Copyright (c) 1987-1991, Sun Microsystems, Inc.  RESTRICTED RIGHTS LEGEND:
+% Use, duplication, or disclosure by the Government is subject to
+% restrictions as set forth in subparagraph (c)(1)(ii) of the Rights in
+% Technical Data and Computer Software clause at DFARS 52.227-7013 and
+% in similar clauses in the FAR and NASA FAR Supplement.
+%
+%       @(#)repeat.ps 23.12 92/07/23
+%
+%    repeat.ps:  NeWS interface to server repeating-key data
+
+/ClassRepeatKeys ClassObject []
+classbegin
+
+% Defaults:
+
+% Class variables:
+
+    /KbdDeviceDict	devicedict (/dev/kbd) get	def
+
+% Methods:
+
+    /interval { % - => timeval
+	KbdDeviceDict /KeyRepeatTime get
+    } def
+
+    /setinterval { % timeval => -
+	KbdDeviceDict /KeyRepeatTime 3 -1 roll put
+    } def
+
+    /threshold { % - => timeval
+	KbdDeviceDict /KeyRepeatThresh get
+    } def
+
+    /setthreshold { % timeval => -
+	KbdDeviceDict /KeyRepeatThresh 3 -1 roll put
+    } def
+
+    /repetition { % - => bool
+	KbdDeviceDict /AutoRepeat get
+    } def
+
+    % switch repeatkeys on or off globally
+    /setrepetition { % bool => -
+	KbdDeviceDict /AutoRepeat 3 -1 roll put
+    } def
+
+    /inhibitrepeat { % keycode => -
+    	/GetBit self send			% device name arr arr k val bit
+    	not and put put
+    } def
+    
+    /allowrepeat { % keycode => -
+    	/GetBit self send			% device name arr arr k val bit
+    	or put put
+    } def
+    
+    /repeats? { % keycode => bool
+    	/GetBit self send
+    	and 0 ne
+    	6 1 roll
+    	5 {pop} repeat
+    } def
+
+    /GetBit { % keycode => device name array k val bit
+     	16#6f00 sub KbdDeviceDict /MinKeyCode get add 1 sub	% bit#
+   	KbdDeviceDict /RepeatKeyMap 2 copy get	% bit# dev name array
+   	dup 4 index 8 idiv 2 copy get		% bit# dev name arr arr k val
+   	1 8 -1 roll 8 mod bitshift		% dev name arr arr k val bit
+    } def
+
+    %	Initialization
+
+    /classinit {
+	%   These UserProfile variables don't have .Xdefaults equivalents.
+	%   (In X11 the equivalent value would be set using xset.)  Note that
+	%   a UserProfile value will override the initial setting, but that
+	%   a later xset will override the UserProfile.
+	%   
+	UserProfile dup 
+	/KeyRepeatThresh known {
+	    dup /KeyRepeatThresh get setthreshold
+	} if
+	/KeyRepeatTime known {
+	    UserProfile /KeyRepeatTime get setinterval
+	} if
+    } def
+
+
+classend def	% ClassRepeatKeys
+
+/classinit ClassRepeatKeys send

@@ -1,0 +1,209 @@
+%
+% lightpen.ps
+%	@(#)lightpen.ps 1.9 92/05/06
+%
+/NeWS 3 0 findpackage beginpackage
+/X11 3 0 findpackage dup beginpackage beginautoload
+
+/ClassLp where
+    {pop /Die ClassLp send} if
+	
+/ClassLp ClassObject dictbegin
+dictend classbegin
+
+    /LpTracker null def	% A class variable for exclusivity
+    /LpFile null def		% Also a class variable
+    /Lpid null def		% keep the extension device id as it
+				% is necessary for X to get it back
+				% to distinguish between devices that
+				% have similar events
+
+    /Die {
+	LpTracker /LpTracker null store 	% Store null to prevent race
+	dup null ne {killprocess}{pop} ifelse
+	LpFile null ne {LpFile closefile} if
+	/LpFile null store
+    } def
+
+    /TrackLp {    	    	% file ==> -- 
+	10 {
+	    {TrackProc} stopped
+	    {
+		(Error: %\n) [$error dup null ne {/errorname get} if]
+		printf
+		LpTracker null eq {exit} if
+		(Lightpen: Restarting Lightpen tracker\n)
+		printf
+	    } if
+	} repeat
+	(Lightpen: Giving up on tracking.\n\
+	To restart :\n\
+	    psh lightpen.ps\n\
+	or\n\
+	    echo /new ClassLp send | psh\n) printf
+	LpTracker null ne {/Die self send} if
+    } def
+
+    /eread  	    	% file ==> file data 
+    {dup read not {exit}  if } def
+
+    /TrackProc { %  --  =>  --
+		 %(trk1\n) printf
+	LpFile {				%  file
+	    %
+	    % read until we get the device id for the lightpen
+	    %
+	    eread 				%  file VUID
+	    %dup  (got %\n) printf
+	    16#79 eq {			%  file VUID
+		%
+		% get code for 0x82 x moved 0x83 y moved 0x20 button pressed
+		%
+		eread    	    	    	% file vuid_code
+		exch				% vuid_code file
+		% flush pair info
+		2 {eread pop} repeat
+		%
+		% read in delta; 4 byte signed integer
+		%
+		dup 4 string readstring {0 getcard32}{pop exit} ifelse
+		exch				% vuid_code data file
+		% flush timestamp
+		8 {eread pop} repeat
+		3 -2 roll
+		exch
+		dup dup dup
+		16#00 eq {
+			pop pop pop
+
+			%
+			% x move value 
+			%
+			dup
+			16#FFF and
+
+			0 exch /DeviceMotionNotify
+
+			%
+			% y move value 
+			%
+			4 -1 roll
+			16#FFF000 and -12 bitshift
+			1 exch /DeviceMotionNotify
+			2		% 2 events
+			} 
+			{ 16#01 eq 
+				{ pop pop 
+
+				%
+				% x drag value 
+				%
+				dup
+				16#FFF and
+				0 exch /DeviceMotionNotify
+
+				%
+				% y drag value 
+				%
+				4 -1 roll
+				16#FFF000 and -12 bitshift
+
+				1 exch /DeviceMotionNotify
+				2		% 2 events
+				} 
+				{ 16#02 eq 
+					{ 
+					pop
+					%(two\n) printf pstack
+					dup dup  1 eq { /DeviceButtonPress }
+					{/DeviceButtonRelease } 
+					ifelse
+					   exch pop 1 exch  % one button on lp
+					1   % 1 event
+					}
+					{ 16#03 eq  % lightpen removed -
+						{ % we'll call that button 2 pressed
+						%(three\n) printf pstack
+						dup dup  1 eq { /DeviceButtonPress }
+							{/DeviceButtonRelease } 
+						ifelse
+						exch pop 2 exch	% one button on lp 
+										% 2 means off screen
+						1   % 1 event
+						%(three leaving\n) printf pstack
+						}
+					        { 
+						   currentprocess /Stdout get
+						   (Lightpen: vuid framing error. Byte %\n) 
+						   [4 -1 roll] printf
+					        } ifelse
+					} ifelse
+				} ifelse
+			} ifelse %(trk3\n) printf
+		{
+		   1 (lightpen) devicefocuscanvas type /canvastype eq {
+		   %(trk4\n) printf
+			createevent begin
+			    /Name exch def
+			    currentdict exch
+			    
+			    Lpid 2 array astore	
+							% dict [data id] data file
+			    /ClientData exch put 		% data file
+			    /Action exch def	 % file
+			    /Canvas 1 (lightpen) devicefocuscanvas def
+			    /TimeStamp currenttime def
+			    /XLocation lasteventx def
+			    /YLocation lasteventy def	
+			    currentdict
+			end 
+			sendevent
+		   }  {pop pop pop} ifelse
+		} repeat
+	    } 			        	% file VUID
+		 {
+		     (Lightpen: framing error. Byte %\n)
+		    [4 -1 roll] printf
+		    exit
+		} ifelse
+	} loop					%  file
+    } def
+
+% Methods:
+
+    /new { %  --  =>  tracker
+		%(lpt1\n) printf
+	%LpTracker null eq /invalidaccess assert
+	LpTracker null eq {
+	    (/dev/lightpen) (r) file		%  file
+	    /Lpid (lightpen) deviceid store
+		%(lpt2\n) printf
+	    /LpFile exch store
+	    gsave
+	       framebuffer setcanvas
+	       /TrackLp load fork		%  tracker
+	       /LpTracker 1 index store
+	    grestore
+	    dup /ProcessName (Lp Tracker) put
+	    dup /Priority SystemPriority put
+	    %/newmagic super send
+	    /NewInit super send
+	} {null} ifelse
+		%(lpt3\n) printf
+	newprocessgroup
+	currentfile closefile
+		%(lpt4\n) printf
+		pop
+    } def
+
+    /destroy { %  --  =>  --
+	Die
+    } def
+
+classend def
+
+/X11 3 0 findpackage endautoload
+
+/new ClassLp send 
+
+endpackage % /X11

@@ -1,0 +1,156 @@
+.\" @(#)getnetpath.3n 1.23 92/05/21 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.nr X
+.TH getnetpath 3N "3 Jul 1990"
+.SH NAME
+getnetpath, setnetpath, endnetpath \- get /etc/netconfig entry corresponding to NETPATH component
+.SH SYNOPSIS
+.LP
+.B
+#include <netconfig.h>
+.LP
+.BI "struct netconfig *getnetpath(void *" "handlep" );
+.LP
+.B "void *setnetpath(void);"
+.LP
+.BI "int endnetpath(void *" "handlep" );
+.SH DESCRIPTION
+.IX "network configuration entry corresponding to NETPATH" "getnetpath" "" "\(em \fLgetnetpath\fP"
+.IX "network configuration entry corresponding to NETPATH" "setnetpath" "" "\(em \fLsetnetpath\fP"
+.IX "network configuration entry corresponding to NETPATH" "endnetpath" "" "\(em \fLendnetpath\fP"
+.LP
+The routines described on this page are part of the Network
+Selection component.
+They provide the application access to the system
+network configuration database, \f4/etc/netconfig\f1, as it
+is ``filtered'' by the
+.SB NETPATH
+environment variable (see
+.BR environ (5)).
+See 
+.BR getnetconfig (3N)
+for other routines that also access the
+network configuration database directly.
+The
+.SB NETPATH
+variable is a list of colon-separated network identifiers.
+.P
+.B getnetpath(\|)
+returns a pointer to the 
+\f4netconfig\f1 database entry corresponding to the first 
+valid
+.SB NETPATH
+component.
+The \f4netconfig\f1 entry is formatted as a \f3struct netconfig\f1.
+On each subsequent call,
+.B getnetpath(\|)
+returns a pointer to the 
+\f4netconfig\f1 entry
+that corresponds to the next
+valid
+.SB NETPATH
+component.
+.B getnetpath(\|)
+can thus be used to search the \f4netconfig\f1 database for all networks
+included in the
+.SB NETPATH
+variable.
+When
+.SB NETPATH
+has been exhausted,
+.B getnetpath(\|)
+returns \s-1NULL\s+1.
+.P
+A call to
+.B setnetpath(\|)
+``binds'' to or
+``rewinds''
+.BR \s-1NETPATH\s+1 .
+.B setnetpath(\|)
+must be called before the first call to
+.B getnetpath(\|)
+and may be called at any other time.
+It returns a handle that is used by
+.BR getnetpath(\|) .
+.P
+.B getnetpath(\|)
+silently ignores invalid 
+.SB NETPATH
+components.
+A
+.SB NETPATH
+component is invalid if there is no corresponding
+entry in the \f4netconfig\f1 database.
+.P
+If the
+.SB NETPATH
+variable is \f2unset\f1,
+.B getnetpath(\|)
+behaves as if
+.SB NETPATH
+were set to the sequence of
+``default'' or ``visible'' networks in the \f4netconfig\f1 database, in the
+order in which they are listed.
+.\"This proviso holds also for this
+.\"whole manpage.
+.P
+.B endnetpath(\|)
+may be called to ``unbind'' from
+.SB NETPATH
+when processing is complete,
+releasing resources for reuse.
+Programmers should be aware, however, that
+.B endnetpath(\|)
+frees all memory allocated by
+.B getnetpath(\|)
+for the \f4struct netconfig\f1 data structure.
+.B endnetpath(\|)
+returns \f40\f1 on success and \f4\-1\f1 on failure
+(for example, if
+.B setnetpath(\|)
+was not called previously).
+.SH "RETURN VALUES"
+.LP
+.B setnetpath(\|)
+returns a handle that is used by
+.BR getnetpath(\|) .
+In case of an error,
+.B setnetpath(\|)
+returns
+.SM NULL\s0.
+.B nc_perror(\|)
+or
+.B nc_sperror(\|)
+can be used to print out the reason for failure.
+See
+.BR getnetconfig (3N).
+.LP
+.br
+.ne 7
+When first called,
+.B getnetpath(\|)
+returns a pointer to the
+\f4netconfig\f1 database entry corresponding to the first
+valid
+.SB NETPATH
+component.
+When
+.SB NETPATH
+has been exhausted,
+.B getnetpath(\|)
+returns \s-1NULL\s+1.
+.LP
+.B endnetpath(\|)
+returns \f40\f1 on success and \f4\-1\f1 on failure
+(for example, if
+.B setnetpath(\|)
+was not called previously).
+.SH SEE ALSO
+.BR getnetconfig (3N),
+.BR netconfig (4),
+.BR environ (5)
+.LP 
+.TZ NETP
+.br
+.TZ RSAG

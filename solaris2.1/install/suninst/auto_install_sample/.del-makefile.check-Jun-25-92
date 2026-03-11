@@ -1,0 +1,85 @@
+#
+#       @(#).del-makefile.check-Jun-25-92 1.3 92/06/18
+#
+# This Makefile drives the checkcheck shell script that checks the validity
+# of the user input files to drive the customized-installation installation
+# functionality.
+#
+# When/If one of the configuration files is edited, this Makefile will flag
+# that change through timestamp dependancies and re-create the needed
+# derived files with the appropriate ".ok" suffix, using checkcheck the
+# check the validity.
+# 
+# Files in this directory :
+# 
+# /export/share/custom/
+# 		README			- instructions for editing these files
+#		SCCS/
+#		auto.install		- user input finding classes 
+#		auto.install.ok		- derived user input finding classes
+#		check.classes		- customized install classes 
+#					  (replaces default)
+#		check.classes.ok	- derived customized install classes 
+#		finish.classes		- customized finish classes 
+#					  (replaces default)
+#		finish.classes.ok	- derived customized finish classes 
+#		custom.probes		- customized probes (used
+#					  in addition to  system defaults)
+#		custom.probes.ok	- customized classes
+#
+
+CUSTOM_FUNC_FILES = \
+	check.classes	 \
+	custom.probes	 \
+	finish.classes
+
+CUSTOM_INPUT_FILES = \
+	auto.install
+
+CUSTOM_FILES = \
+	${CUSTOM_FUNC_FILES} \
+	${CUSTOM_INPUT_FILES}
+
+DERIVED_FILES = ${CUSTOM_FILES:%=%.ok}
+
+# variables needed by checkcheck.sh program
+CHECK_PROBE	= /sbin/chkprobe
+CUSTOM_PROBES	= custom.probes
+CHECK_CLASSES	= check.classes
+FINISH_CLASSES	= finish.classes
+
+all: $(DERIVED_FILES)
+
+auto.install.ok: checkcheck ${CUSTOM_FILES}
+	@CHECK_PROBE=$(CHECK_PROBE) &&\
+	CUSTOM_PROBES=$(CUSTOM_PROBES) &&\
+	CHECK_CLASSES=$(CHECK_CLASSES) &&\
+	FINISH_CLASSES=$(FINISH_CLASSES) &&\
+	export CHECK_PROBE CUSTOM_PROBES CHECK_CLASSES FINISH_CLASSES&&\
+	./checkcheck -i auto.install
+
+check.classes.ok: checkcheck check.classes
+	@CHECK_PROBE=$(CHECK_PROBE) &&\
+	CHECK_CLASSES=$(CHECK_CLASSES) &&\
+	export CHECK_PROBE CHECK_CLASSES &&\
+	./checkcheck -c check.classes
+
+finish.classes.ok: checkcheck finish.classes
+	@CHECK_PROBE=$(CHECK_PROBE) &&\
+	CHECK_CLASSES=$(CHECK_CLASSES) &&\
+	export CHECK_PROBE CHECK_CLASSES &&\
+	./checkcheck -f finish.classes
+
+custom.probes.ok: checkcheck custom.probes
+	@CHECK_PROBE=$(CHECK_PROBE) &&\
+	CHECK_CLASSES=$(CHECK_CLASSES) &&\
+	export CHECK_PROBE CHECK_CLASSES &&\
+	./checkcheck -f custom.probes
+
+copy: FRC
+	cp ${CUSTOM_FILES} #<dest dir>???
+
+clean:
+	$(RM) $(DERIVED_FILES)
+
+FRC:

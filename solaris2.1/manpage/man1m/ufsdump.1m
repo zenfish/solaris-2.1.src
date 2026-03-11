@@ -1,0 +1,574 @@
+.\" @(#)ufsdump.1m 1.28 92/05/21 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.nr X
+.TH ufsdump 1M "13 Feb 1992"
+.SH NAME
+ufsdump \- incremental file system dump
+.SH SYNOPSIS
+\f4/usr/lib/fs/ufs/ufsdump\f1
+[\f2options\f1]
+[\f2arguments\f1]
+.I files_to_dump
+.SH DESCRIPTION
+.IX "backup" "incremental file system dump" "" "incremental file system dump \(em \fLufsdump\fP"
+.IX "ufs" "incremental file system dump" "" "incremental file system dump \(em \fLufsdump\fP"
+.LP
+\f4ufsdump\f1
+backs up all files specified by 
+.IR files_to_dump
+(normally a whole file system
+or files within a file system changed after a certain date)
+to magnetic tape, diskette, or disk file. 
+.LP
+.I options
+is a single string of one-letter
+\f4ufsdump\f1
+options.
+.LP
+.I arguments
+may be multiple strings whose association with
+the options is determined by order. That is, the
+first argument goes with the first option that 
+takes an argument; the second argument goes
+with the second option that takes an argument,
+and so on.
+.LP
+.I files_to_dump
+is required and must be the last argument on the command line.
+It specifies the files to dump. Usually it identifies
+a whole file system by its raw device name (for example, 
+.BR /dev/rdsk/c0t3d0s6 ).
+Incremental dumps (levels 
+.B 1 
+to 
+.BR 9 )
+of files changed after a certain date only apply 
+to a whole file system.
+Alternatively, \f2files_to_dump\f1 can identify
+individual files or directories, in which case the dump
+level is set to 
+.BR 0 .
+In all cases, the files must be contained in the same 
+file system, and the file system must be 
+local to the system where \f4ufsdump\f1 is being
+run.
+.LP
+If no
+.I options
+are given, the default is
+\f49uf /dev/rmt/0\f1 \f2files_to_dump\f1.
+.LP
+With most devices \f4ufsdump\f1 can automatically 
+detect the end-of-media. Consequently,
+the \f4d\f1, \f4s\f1, and \f4t\f1 options are 
+not necessary for multi-volume
+dumps, unless \f4ufsdump\f1 does not understand
+the way the device detects the
+end-of-media, or the files are to be restored on a system with
+an older version of the \f4restore\f1 command.
+.SH OPTIONS
+.TP
+\f4 0\-9\f1
+The \(lqdump level.\(rq
+All files specified by
+.I files_to_dump
+that have been modified since the last
+\f4ufsdump\f1
+at a lower dump level are copied to the \f2dump_file\f1
+destination (normally a magnetic tape device).
+For instance,
+if a 
+\(lqlevel 
+\f42\f1\(rq
+dump was done on Monday, followed by a 
+\(lqlevel 
+\f44\f1\(rq
+dump on Tuesday,
+a subsequent
+\(lqlevel 
+\f43\f1\(rq
+dump on Wednesday would contain
+all files modified or added
+since the \(lqlevel 
+\f42\f1\(rq
+(Monday) backup.
+A \(lqlevel 
+\f40\f1\(rq
+dump copies the entire file system to the \f2dump_file\f1.
+.TP
+\f4a\f2 archive_file\f1
+Archive file. Archive a dump table-of-contents in the
+specified \f2archive_file\f1 to be used by 
+.BR ufsrestore (1M)
+to determine whether a file is in the dump file that is being 
+restored.
+.TP
+\f4b\f2 factor\f1
+Blocking factor.
+Specify the blocking factor for tape writes.
+The default is 20 blocks per write for tapes of
+density less than 6250\s-1BPI\s0 (bytes-per-inch).
+The default blocking factor for tapes of
+density 6250\s-1BPI\s0 and greater is 64.
+The default blocking factor for cartridge tapes
+\f1(\f4c\f1
+option) is 126.
+The highest blocking
+factor available with most tape drives is 126.
+Note:
+the blocking factor is
+specified in terms of 512-byte blocks,
+for compatibility with
+.BR tar (1).
+.br
+.ne 5
+.TP
+\f4c\f1
+Cartridge.
+Set the defaults for cartridge instead of the standard
+half-inch reel.
+This sets the density to 1000\s-1BPI\s0
+and the blocking factor to 126.
+Since \f4ufsdump\f1
+can automatically detect the end-of-media,
+only the blocking parameter normally has an effect.
+This option can also be used 
+for 8mm tape. However, since the size (length)
+and density of 8mm tape differs from 1/4-inch
+cartridge, if \f4ufsdump\f1 has difficulty
+detecting the end-of-media on a 8mm drive,
+these parameters should be specified (with
+the \f4s\f1 and \f4d\f1 options) directly.
+This option is incompatible with the
+\f4d\f1
+option, unless you specify a density of
+1000\s-1BPI\s0 with that option.
+When cartridge tapes are used, and this option is 
+.I not
+specified,
+.B ufsdump
+will slightly miscompute the size of the tape.
+If the
+.BR b ,
+.BR d ,
+.BR s
+or
+.B t
+options are specified with this option,
+their values will override the defaults set by this
+option.
+.TP
+\f4d\f2 bpi\f1
+Tape density.
+Not normally required, as \f4ufsdump\f1 can detect end-of-media.
+This parameter can be used to keep a running tab on
+the amount of tape used per reel.
+The default density is 6250\s-1BPI\s0 except 
+when the \f4c\f1 option is used for
+cartridge tape, in which case it is
+assumed to be 1000\s-1BPI\s0 per track.
+Typical values for tape devices are:
+.RS
+.RS
+.TP 25
+1/2" tape
+.PD 0
+6250 \s-1BPI\s0
+.TP
+1/4" cartridge
+1000 \s-1BPI\s0
+.TP
+2.3-Gbyte 8mm tape
+54,000 \s-1BPI\s0
+.TP
+5.0-Gbyte 8mm tape
+54,000 \s-1BPI\s0
+.PD
+.RE
+.RE
+.TP
+\f4D\f1
+Diskette.
+Dump to diskette.
+.TP
+\f4f\f2 dump_file\f1
+Dump file. 
+Use
+.I dump_file
+as the file to dump to, instead of
+\f4/dev/rmt/0.\f1
+If
+.I dump_file
+is specified as
+\f1\f4\-\f1,
+dump to standard output.
+.IP
+If the name of the file is of the form
+\f2machine\f4:\f2device\f1,
+the dump is done from the specified machine over the network using
+.BR rmt (1M).
+Since
+\f4ufsdump\f1
+is normally run by root,
+the name of the local machine must appear in the
+\f4\&/.rhosts\f1
+file of the remote machine.
+If the file is specified as
+\f2user\f4@\f2machine\f4:\f2device\f1,\f1
+\f4ufsdump\f1
+will attempt to execute as the specified user on the remote machine.
+The specified user must have a
+\f4\&.rhosts\f1
+file on the remote machine that allows the user
+invoking the command from the local machine
+to access the remote machine.
+.TP
+\f4l\f1
+Autoload.
+When the end-of-tape is reached before the dump is complete,
+take the drive offline and wait up to two minutes for the
+tape drive to be ready again. This gives autoloading
+(stackloader) tape drives a chance to load a new tape.
+If the drive is ready within two minutes, continue. If it is not,
+prompt for another tape and wait.
+.TP
+\f4n\f1
+Notify all operators in the \f4operator\f1 group
+that \f4ufsdump\f1
+requires attention by sending messages to their terminals,
+in a manner similar to that used by the 
+.BR wall (1M)
+command.
+Otherwise, such messages are sent only to the terminals 
+(such as the console) on 
+which the user running 
+.B ufsdump
+is logged in.
+.br
+.ne 5
+.TP
+\f4o\f1
+Offline.
+Take the drive offline when the dump is complete or the
+end-of-media is reached and rewind the tape, or eject the
+diskette. In the case of some autoloading 8mm drives, the
+tape is removed from the drive automatically. 
+This prevents another process which rushes
+in to use the drive, from inadvertently overwriting the media.
+.br 
+.ne 10
+.TP
+\f4s\f2 size\f1
+Specify the
+.I size
+of the volume being dumped to.
+Not normally required, as \f4ufsdump\f1 can detect end-of-media.
+When the specified size is reached,
+\f4ufsdump\f1
+waits for you to change the volume.
+\f4ufsdump\f1
+interprets the specified size as the length in
+feet for tapes and cartridges, and 
+as the number of 1024-byte blocks for diskettes. The
+values should be a little smaller than the actual
+physical size of the media (for example, 425 for a 450-foot
+cartridge).
+Typical values for tape devices
+depend on the \f4c\f1 option, for cartridge devices,
+and the \f4D\f1 option for diskettes:
+.RS
+.RS
+.TP 25
+1/2" tape
+.PD 0
+2300 feet
+.TP
+60-Mbyte 1/4" cartridge
+425 feet
+.TP
+150-Mbyte 1/4" cartridge
+700 feet
+.TP
+2.3-Gbyte 8mm
+6000 feet
+.TP
+5.0-Gbyte 8mm
+13000 feet
+.TP
+diskette
+1422 blocks (Corresponds
+to a 1.44-Mbyte diskette, with one cylinder reserved for bad block information.)
+.PD
+.RE
+.RE
+.TP
+\f4S\f1
+Size estimate.
+Determine the amount of space that is needed
+to perform the dump without actually doing it, and
+display the estimated number of bytes it will take. This
+is useful with incremental dumps to determine how
+many volumes of media will be needed.
+.TP
+\f4t\f2 tracks\f1
+Specify the number of tracks for a cartridge tape.
+Not normally required, as \f4ufsdump\f1 can detect end-of-media.
+The default is 9 tracks.
+The \f4t\f1 option 
+is not compatible with 
+the \f4D\f1 option.
+Values for Sun-supported tape devices are:
+.RS
+.RS
+.TP 25
+60-Mbyte 1/4" cartridge
+.PD 0
+9 tracks
+.TP
+150-Mbyte 1/4" cartridge
+18 tracks
+.PD
+.RE
+.RE
+.TP
+\f4u\f1
+Update the dump record.
+Add an entry to the file
+\f4/etc/dumpdates,\f1
+for each file system successfully dumped that
+includes the file system name, date, and dump level.
+.TP
+\f4v\f1
+Verify.
+After each tape or diskette is written, verify the contents
+of the media against the source file system. If any
+discrepancies occur, prompt for new media, then repeat the
+dump/verification process. The file system \f2must\f1 be unmounted.
+.TP
+\f4w\f1
+Warning. List the file systems that have not
+been backed up within a day.
+This information is gleaned from the files
+\f4/etc/dumpdates\f1 and \f4/etc/vfstab\f1.
+When the \f4w\f1 option is used,
+all other options are ignored.
+After reporting,
+\f4ufsdump\f1 exits immediately.
+.br
+.ne 5
+.TP
+\f4W\f1
+Warning with highlight. Similar to the
+\f4w\f1 option,
+except that the \f4\W\f1 option
+includes all file systems that appear in
+\f4/etc/dumpdates\f1,
+along with information about their most recent dump
+dates and levels.
+File systems that have not been backed up
+within a day are highlighted.
+.SH EXAMPLES
+.LP
+To make a full dump of a root file system on 
+.BR c0t3d0 ,
+on a 150-MByte
+cartridge tape unit 
+.BR 0 ,
+use:
+.LP 
+.RS
+.B "example# ufsdump 0cfu /dev/rmt/0 /dev/rdsk/c0t3d0s0"
+.RE 
+.LP
+To make and verify an incremental dump at level 
+.B 5 
+of the 
+.B usr
+partition of 
+.BR c0t3d0 ,
+on a 1/2" reel tape 
+unit 
+.BR 1,
+use:
+.LP
+.RS
+.B "example# ufsdump 5fuv /dev/rmt/1 /dev/rdsk/c0t3d0s6"
+.RE
+.LP
+To make a full backup of the entire disk 
+.BR c0t3d0 ,
+on a 2.3-GByte 8mm tape
+unit 
+.BR 2 ,
+use:
+.LP
+.RS
+.B "example# ufsdump 0fu /dev/rmt/2 /dev/rdsk/c0t3d0s2"
+.RE
+.LP
+To make a full backup of the entire disk 
+.BR c0t3d0 ,
+on a 5.0-GByte 8mm tape 
+unit 
+.BR 2 , 
+use:
+.LP
+.RS
+.B "example# ufsdump 0fu /dev/rmt/2 /dev/rdsk/c0t3d0s2"
+.RE
+.SH FILES
+.PD 0
+.TP 20
+\f4/dev/rmt/0\f1
+default unit to dump to
+.TP
+\f4/etc/dumpdates\f1
+dump date record
+.TP
+\f4/etc/group\f1
+to find group operator
+.TP
+\f4/etc/hosts\f1
+to gain access to remote system with drive
+.TP
+\f4/etc/vfstab\f1
+list of file systems
+.PD
+.SH "SEE ALSO"
+.BR cpio (1),
+.BR tar (1),
+.BR rmt (1M),
+.BR shutdown (1M),
+.BR ufsrestore (1M),
+.BR wall (1M)
+.SH DIAGNOSTICS
+While running,
+.B ufsdump
+emits many verbose messages.
+.LP
+.B ufsdump
+exit codes:
+.TP
+.B 0
+Normal exit.
+.TP
+.B 1
+Startup errors encountered.
+.TP
+.B 3
+Abort \- no checkpoint attempted.
+.PD
+.SH NOTES
+.SS "Read Errors"
+.LP
+Fewer than 32 read errors on the file system are
+ignored.
+.SS "Process Per Reel"
+.LP
+Because each reel requires a new process, parent
+processes for reels that are already written hang around
+until the entire tape is written.
+.SS Operator Intervention
+.LP
+.B ufsdump
+requires operator intervention on these conditions:
+end of volume, end of dump, volume write error, volume open error or
+disk read error (if there are more than a threshold of 32).
+In addition to alerting all operators implied by the
+.B n
+option,
+.B ufsdump
+interacts with the operator on
+.BR ufsdump 's
+control terminal at times when
+.B ufsdump
+can no longer proceed, or if something is grossly wrong.
+All
+questions
+.B ufsdump
+poses
+.I must
+be answered by typing
+.B yes
+or
+.BR no ,
+as appropriate.
+.LP
+Since backing up a disk can involve a lot of time and effort,
+.B ufsdump
+checkpoints at the start of each volume.
+If writing that volume fails for some reason,
+.B ufsdump
+will, with operator permission, restart itself from the
+checkpoint after a defective volume has been replaced.
+.LP
+.SS "Suggested Dump Schedule"
+.LP
+It is vital to perform full, \*(lqlevel \f30\fP\*(rq,
+dumps at regular intervals.
+When performing a full dump, bring the machine down to
+single-user mode using
+.BR shutdown (1M).
+While preparing for a full dump, it is a good idea to clean the
+tape drive and heads.
+Incremental dumps should be
+performed with
+the system running in single-user mode.
+.LP
+Incremental dumps allow for convenient backup and recovery of active files on a more
+frequent basis, with a minimum of media and time.
+However, there are some tradeoffs.
+First, the interval between backups
+should be kept to a minimum (once a day at least).
+To guard against
+data loss as a result of a media failure (a rare, but possible
+occurrence), capture active files on (at least)
+two sets of dump volumes.
+Another consideration
+is the desire to keep unnecessary
+duplication of files to a minimum to save both operator time and media
+storage.
+A third consideration is the ease with which a particular
+backed-up version of a file can be located and restored.
+The following four-week schedule offers a reasonable tradeoff between
+these goals.
+.sp
+.RS
+.nf
+.ta 12n 18n 24n 30n 36n 42n 48n
+	\f2Sun 	Mon	Tue	Wed	Thu	Fri\fP
+\f2Week 1:\f3	Full	5	5	5	5	3
+\f2Week 2:\f3		5	5	5	5	3
+\f2Week 3:\f3		5	5	5	5	3
+\f2Week 4:\f3		5	5	5	5	3\f1
+.fi
+.RE
+.DT
+.LP
+Although the Tuesday through Friday incrementals contain \*(lqextra
+copies\*(rq
+of files from Monday, this scheme assures that any file
+modified during the week can be recovered from the previous
+day's incremental dump.
+.SS "Process Priority of ufsdump"
+.LP
+.B ufsdump
+uses multiple processes to allow it to
+read from the disk and write to the
+media concurrently.
+Due to the way it
+synchronizes between these processes,
+any attempt to run dump with a
+.B nice
+(process priority) of `\-5' or better will likely make
+.B ufsdump
+run
+.I slower
+instead of faster.
+.PD
+.SH BUGS
+The \f4/etc/vfstab\f1 file does not allow the desired frequency
+of backup for file systems to be specified (as \f4/etc/fstab\f1 did).
+Consequently, the \f4w\f1 and \f4W\f1 options assume file systems should
+be backed up daily, which limits the usefulness of these options.

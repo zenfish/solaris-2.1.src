@@ -1,0 +1,179 @@
+.\" @(#)XGL_CTX_PICK_APERTURE.3 2.12 92/10/22 SMI;
+.so man3/xgl.macs
+.TH XGL_CTX_PICK_APERTURE 3 "7 December 1992" "XGL Release 3.0" "XGL Graphics Library"
+.SH NAME
+XGL_CTX_PICK_APERTURE \- defines the area (\s-12D\s0) or volume (\s-13D\s0)
+used for picking tests
+.SH SYNOPSIS
+.nf
+.B "#include\ <xgl/xgl.h>"
+.LP
+.B "Xgl_ctx		ctx;"
+.LP
+\fIFor a 2D Context\fP:
+.br
+.Bs "xgl_object_set(ctx, " "XGL_CTX_PICK_APERTURE\s+1,\s0" " Xgl_bounds_d2d *, 0);"
+.Bs "xgl_object_get(ctx, " XGL_CTX_PICK_APERTURE ", Xgl_bounds_d2d *);"
+.LP
+\fIFor a 3D Context\fP:
+.br
+.Bs "xgl_object_set(ctx, " "XGL_CTX_PICK_APERTURE\s+1,\s0" " Xgl_bounds_d3d *, 0);"
+.Bs "xgl_object_get(ctx, " XGL_CTX_PICK_APERTURE ", Xgl_bounds_d3d *);"
+.fi
+.SH DESCRIPTION
+.\" indexing
+.IX XGL_CTX_PICK_APERTURE
+.IX Attribute XGL_CTX_PICK_APERTURE
+.\" also index on other Primary index terms
+.IX Picking XGL_CTX_PICK_APERTURE
+.LP
+This attribute defines the \s-1XGL\s0
+\fIpick aperture\fP, which is the area (for a \s-12D\s0
+Context) or the volume (for a \s-13D\s0 Context) where,
+to be picked, some part of the primitive must be located.
+Only one pick aperture can be active at any one time.
+The bounds of the aperture are specified in device
+coordinates (\s-1DC\s0).
+.LP
+For a primitive to generate a pick event, the following
+conditions must be met:
+.sp .5v
+.in +0.5i
+.ta +0.2i
+.ti -0.2i
+\(bu	A pickable part of the primitive must be in
+the pick aperture (see discussion below).
+.sp .5v
+.ti -0.2i
+\(bu	Any portion of the pickable part must pass the
+\s-1HLHSR\s0 test, if \fIz\fP-buffering is enabled. 
+(Does not apply to \s-12D\s0.) 
+That is, only objects that are not completely obscured
+by closer objects can be picked.
+.sp .5v
+.ti -0.2i
+\(bu	The current pick \s-1ID\s0s must differ from the last entry in the pick buffer.
+.sp .75v
+.LP
+\fBWhat Is a Pickable Part of a Primitive?\fP
+.sp .5v
+.\" When vertex flag information is present for stroke rendering,
+When point flag information is present for stroke rendering,
+only the enabled strokes are pickable (device-independent).
+The pickable part of a stroke, however, is device-dependent.
+(\fIStroke\fP means any line-like primitive \(em for example,
+lines, edges, stroke text, annotation text, hollow polygons,
+markers, \s-2NURBS\s0 curve, and open arcs.)
+.LP
+When \s-2XGL_CTX_PICK_SURF_STYLE\s0 is \s-2XGL_PICK_SURF_AS_SOLID\s0,
+all of the surface is pickable.
+.LP
+When \s-2XGL_CTX_PICK_SURF_STYLE\s0 is \s-2XGL_PICK_SURF_AS_FILL_STYLE\s0,
+the pickable part of the surface is device-dependent for fill styles
+hollow and stipple.
+Please see your accelerator guide.
+.LP
+There are two kinds of device-dependent semantics:
+geometry and rasterization.
+.bp
+.TP
+Geometry Semantic
+In the geometry picking semantics, the pickable part is the
+geometric description.
+For lines and edges, for example, their mathematical center line
+is used.
+The line or edge style, cap, join, pattern, width, and
+anti-aliasing have no effect on picking.
+For hollow polygons, the bounding lines are picked.
+The surface stipple fill style picks no differently than
+the solid fill style does.
+The geometry semantic is preferred for 
+performance reasons on devices that have no hardware
+picking support.
+.TP
+Rasterization Semantic
+In the rasterization picking semantics, the pickable
+part is whatever would be rendered.
+The rasterization semantic is preferred for
+performance reasons on devices that provide
+hardware picking support.
+.LP
+Some examples comparing the two approaches appear below.
+Assume for this chart that the \s-2XGL_CTX_PICK_SURF_STYLE\s0
+is \s-2XGL_PICK_SURF_AS_FILL_STYLE\s0.
+.sp
+.LP
+.in +0.2i
+.ta 1.5i +2.25i +.75i +0.5i
+.nf
+	\s-2PICK APERTURE\s0	               \s-2PICKED?\s0
+\s-2OBJECT\s0	\s-2IS PLACED EXCLUSIVELY ON\s0...	\s-2GEOMETRY\s0    \s-2RASTERIZATION\s0
+.sp .4v
+patterned stroke	Off part of line pattern	          \s-1Y\s0	             \s-1N\s0
+.sp .3v
+wide stroke	Not over center line,	          \s-1N\s0	             \s-1Y\s0
+	over wide pixels
+.sp .3v
+anti-aliased stroke	Not over center line, just over	          \s-1N\s0	             \s-1Y\s0
+	outermost anti-aliased pixel	                          	             
+.sp .3v
+stippled polygon	Part of polygon where	          \s-1Y\s0	             \s-1N\s0
+	stipple pattern is \s-1OFF\s0
+.sp .3v
+any geometry where	Over a pickable part of prim	          \s-1Y\s0	             \s-1N\s0
+rop is \s-2XGL_ROP_NOOP\s0
+or plane mask is 0
+.sp .3v
+empty polygon	Over a pickable part of prim	          \s-1N\s0	              \s-1N\s0	
+.fi
+.in +0i
+.sp
+.LP
+When a \fIpick event\fP occurs,
+\s-1XGL\s0 stores a structure of type \fIXgl_pick_info\fP
+into the Context \fIpick buffer\fP.
+The \fIXgl_pick_info\fP structure contains the
+current values of the pick identifiers,
+.BR \s-2XGL_\%CTX_\%PICK_\%ID_\%1 (3)\s0
+and
+.BR \s-2XGL_\%CTX_\%PICK_\%ID_\%2 (3)\s0 ,
+.\" associated with the primitive that was picked,
+.\" and, if the primitive was defined with them,
+.\" the top 16 bits contents of vertex flag.
+associated with the primitive that was picked.
+The value of the vertex flag copied into the
+\fIXgl_pick_info\fP structure is undefined.
+The size of the pick buffer is specified by
+.BR \s-2XGL_\%CTX_\%PICK_\%BUFFER_\%SIZE (3)\s0 .
+\fIXgl_pick_info\fP data are added to the pick
+buffer according to the method specified by
+.BR \s-2XGL_\%CTX_\%PICK_\%STYLE (3)\s0 .
+.LP
+The attribute
+.BR \s-2XGL_\%CTX_\%PICK_\%ENABLE (3)\s0
+must be \s-2TRUE\s0 for picking to occur.
+.LP
+The default value for a \s-12D\s0 Context is [-1,1] \(mu [-1,1],
+and for a \s-13D\s0 Context it is
+.br
+[-1,1] \(mu [-1,1] \(mu [-1,1].
+.LP
+This attribute is not pushed by
+.BR xgl_\%context_\%push (3) .
+.bp
+.SH "SEE ALSO"
+.nf
+.BR xgl_\%object_\%set (3)
+.BR xgl_\%object_\%get (3)
+.BR xgl_\%pick_\%clear (3)
+.BR xgl_\%pick_\%get_\%identifiers (3)
+.fi
+.LP
+.nf
+.BR \s-2XGL_\%CTX_\%PICK_\%BUFFER_\%SIZE (3)\s0
+.BR \s-2XGL_\%CTX_\%PICK_\%ENABLE (3)\s0
+.BR \s-2XGL_\%CTX_\%PICK_\%ID_\%1 (3)\s0
+.BR \s-2XGL_\%CTX_\%PICK_\%ID_\%2 (3)\s0
+.BR \s-2XGL_\%CTX_\%PICK_\%STYLE (3)\s0
+.BR \s-2XGL_\%CTX_\%PICK_\%SURF_\%STYLE (3)\s0
+.fi

@@ -1,0 +1,67 @@
+% Copyright (c) 1991, Sun Microsystems, Inc.  RESTRICTED RIGHTS LEGEND:
+% Use, duplication, or disclosure by the Government is subject to
+% restrictions as set forth in subparagraph (c)(1)(ii) of the Rights in
+% Technical Data and Computer Software clause at DFARS 52.227-7013 and
+% in similar clauses in the FAR and NASA FAR Supplement.
+%      @(#) stopkey.ps 1.6 92/08/12
+
+%   Stop (only partially OL-specified): Not handled as a regular
+%   function key since there is no message we particularly want to
+%   send to the focus/selection/whatever.  Instead, a special service
+%   lets interested clients register methods to be called when the
+%   STOP key goes UP, and meanwhile the key event is allowed to fall
+%   through to other interests such as regular keyboard focus.
+%
+%   Note that this service is NOT for clients who wish to see the STOP
+%   key only when it is over their own canvas.  It is for clients who
+%   wish to perform some sort of cleanup when STOP is pressed ANYWHERE.
+%   As such, the API is not currently exposed to applications.
+%
+/ClassStopService ClassInterest []
+classbegin
+
+    /Exclusivity false def
+    /Priority FunctionKeyPriority def
+    /Synchronous false def
+    
+    /Clients growabledict def
+    
+    /NewInit { % - => interest
+	%   Note:  The null /Canvas key makes this automatically
+	%	   PreChild on the root canvas.
+	null					% canvas
+	1 dict dup begin
+	    /UpTransition {/Stop exch /Interest get send} def
+	end					% canvas action
+	UserProfile /StopKey dup ?get /keyforsymbol ClassKeyboard send
+	dup null eq {pop false} if		% canvas action name
+	/NewInit super send
+    } def
+
+    /addclient { % method client => -
+        dup self /addclient ObsoleteService send
+        soften exch Clients 3 1 roll put
+    } def
+    
+    /removeclient { % client => -
+    	dup self /removeclient ObsoleteService send
+    	Clients exch undef
+    } def
+    
+    /HandleObsoleteTarget { % obsoletee => -
+    	dup /removeclient self send
+    	/HandleObsoleteTarget super send
+    } def
+    
+    /Stop { % - => -
+    	[ Clients {				% [ client method
+    	    {exch send} stopped
+    	    cleartomark [
+    	} forall
+    	pop
+    } def
+
+classend def
+
+/StopService /new ClassStopService send def
+StopService /addclient GlobalEventMgr send

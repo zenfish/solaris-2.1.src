@@ -1,0 +1,147 @@
+#
+# uts/Makefile.uts
+#
+#ident	"@(#)Makefile.uts	1.17	92/09/25 SMI"
+#
+# Copyright (c) 1991 by Sun Microsystems, Inc.
+#
+#	This Makefiles contains the common targets and definitions for
+#	all kernels. It is to be included in the Makefiles for specific
+#	implementation architectures and processor architecture dependent
+#	modules: i.e.: all driving kernel Makefiles.
+#
+#	Include global definitions:
+#
+include $(SRC)/Makefile.master
+
+#
+#	No text domain in the kernel.
+#
+DTEXTDOM =
+
+#
+#	The `normal' setting in Makefile.master specifies /usr/5bin/cc to
+#	get the System V style headers and libc on SunOS 4.1. This isn't
+#	a concern for genassym in the kernel and generates additional
+#	dependencies (only local headers), so override the value here.
+#
+#	Also, while crosstools ld is smart enough to ignore a.out
+#	libraries, native ld isn't smart enough to ignore elf libraries.
+#	So we explicitly place /usr/lib first, overriding
+#	LD_LIBRARY_PATH (which may have /proto/usr/lib in it).
+#
+NATIVECC=	cc
+
+#
+#	Build rules for linting the kernel.
+#
+#	Note of exceptional make brain death. This used to read:
+#
+# LTAIL = ) | grep -v "warning: pointer cast may result in improper alignment"
+#
+#	Observe the `:'. Observe the quoted `:'. Somehow this poor innocent
+#	little `:' causes make (when run with the appropriate options,
+#	such as for reconcile -n) to report an error:
+#
+#		= missing in := transformation
+#
+#	Oh wow! What a wonderful parser!
+#
+LHEAD =	( $(ECHO) "\n$@";
+
+LTAIL =	) | grep -v "pointer cast may result in improper alignment"
+
+LINT.c =	$(LINT) -cu $(LINTFLAGS) $(LINT_DEFS) $(CPPFLAGS)
+
+LINT.s =	$(LINT.c)
+
+#
+#	Build the compile/assemble lines:
+#
+EXTRA_OPTIONS	 =
+ALWAYS_DEFS	 = -D_KERNEL -DSYSV
+AS_DEFS		 = -D_ASM -D__STDC__=0
+
+#
+#	CPPFLAGS is deliberatly set with a "=" and not a "+=".  For the kernel
+#	the header include path should not look for header files outside of
+#	the kernel code.  This "=" removes the search path built in
+#	Makefile.master inside CPPFLAGS.  Ditto for AS_CPPFLAGS.
+#
+CPPFLAGS	= $(ALWAYS_DEFS) $(ALL_DEFS) $(CONFIG_DEFS) \
+		   $(INCLUDE_PATH) $(EXTRA_OPTIONS) 
+ASFLAGS		+= -P
+AS_CPPFLAGS	= $(ALWAYS_DEFS) $(ALL_DEFS) $(CONFIG_DEFS) $(AS_DEFS) \
+		   $(AS_INC_PATH) $(EXTRA_OPTIONS)
+LINTFLAGS	 = -ns
+CFLAGS		+= $(INLINES)
+
+#
+#	Default cleanup definition
+#
+CLEANLINTFILES	= $(MOD_LINT_LIB)
+
+#
+#	Installation constants:
+#
+#		FILEMODE is the mode given to the kernel modules
+#		CFILEMODE is the mode given to the '.conf' files
+#
+FILEMODE	 = 755
+DIRMODE		 = 755
+OWNER		 = root
+GROUP		 = sys
+CFILEMODE	 = 644
+
+#
+#	Special Installation Macros for the installation of '.conf' files.
+#
+#	These are unique because they are not installed from the current
+#	working directory.
+#
+CONFFILE	= $(MODULE).conf
+SRC_CONFILE	= $(CONF_SRCDIR)/$(CONFFILE)
+ROOT_CONFFILE	= $(ROOTMODULE).conf
+
+INS.conffile= \
+	$(RM) $@; $(INS) -s -m $(CFILEMODE) -f $(@D) $(SRC_CONFILE)
+$(CH)INS.conffile= \
+    $(INS) -s -m $(CFILEMODE) -u $(OWNER) -g $(GROUP) -f $(@D) $(SRC_CONFILE)
+
+#
+#	Installation directories
+#
+ROOT_MOD_DIR	 = $(BASE_INS_DIR)/kernel
+
+ROOT_DRV_DIR	 = $(ROOT_MOD_DIR)/drv
+ROOT_EXEC_DIR	 = $(ROOT_MOD_DIR)/exec
+ROOT_FS_DIR	 = $(ROOT_MOD_DIR)/fs
+ROOT_SCHED_DIR	 = $(ROOT_MOD_DIR)/sched
+ROOT_STRMOD_DIR	 = $(ROOT_MOD_DIR)/strmod
+ROOT_SYS_DIR	 = $(ROOT_MOD_DIR)/sys
+ROOT_MISC_DIR	 = $(ROOT_MOD_DIR)/misc
+
+ROOT_MOD_DIRS	 = $(ROOT_MOD_DIR) $(ROOT_DRV_DIR) $(ROOT_EXEC_DIR)
+ROOT_MOD_DIRS	+= $(ROOT_FS_DIR) $(ROOT_SCHED_DIR) $(ROOT_STRMOD_DIR)
+ROOT_MOD_DIRS	+= $(ROOT_SYS_DIR) $(ROOT_MISC_DIR)
+
+USR_MOD_DIR	 = $(BASE_INS_DIR)/usr/kernel
+
+USR_DRV_DIR	 = $(USR_MOD_DIR)/drv
+USR_EXEC_DIR	 = $(USR_MOD_DIR)/exec
+USR_FS_DIR	 = $(USR_MOD_DIR)/fs
+USR_SCHED_DIR	 = $(USR_MOD_DIR)/sched
+USR_STRMOD_DIR	 = $(USR_MOD_DIR)/strmod
+USR_SYS_DIR	 = $(USR_MOD_DIR)/sys
+USR_MISC_DIR	 = $(USR_MOD_DIR)/misc
+
+USR_MOD_DIRS	 = $(USR_MOD_DIR) $(USR_DRV_DIR) $(USR_EXEC_DIR)
+USR_MOD_DIRS	+= $(USR_FS_DIR) $(USR_SCHED_DIR) $(USR_STRMOD_DIR)
+USR_MOD_DIRS	+= $(USR_SYS_DIR) $(USR_MISC_DIR)
+
+#
+#	Collection of all relevant, delivered kernel modules.
+#
+KMODS	= $(DRV_KMODS) $(EXEC_KMODS) $(FS_KMODS) $(SCHED_KMODS) \
+	  $(STRMOD_KMODS) $(SYS_KMODS) $(MISC_KMODS)
+

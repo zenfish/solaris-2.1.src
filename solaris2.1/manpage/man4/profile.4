@@ -1,0 +1,112 @@
+.\" @(#)profile.4 1.7 90/09/11 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.nr X
+.TH profile 4 "3 Jul 1990"
+.SH NAME
+profile \- setting up an environment for user at login time
+.SH SYNOPSIS
+.nf
+.ft 3
+/etc/profile
+.br
+$HOME/.profile
+.ft 1
+.fi
+.SH DESCRIPTION
+.IX "profile file" "" "\fLprofile\fP \(em setting up an environment for user at login time"
+.IX "environment" "setting up an environment for user at login time" "" "setting up an environment for user at login time \(em \fLprofile\fP"
+All users who have the shell,
+.BR sh (1), 
+as their login command
+have the commands in these files executed as part of their login sequence.
+.P
+\f4/etc/profile\fP
+allows the system administrator to perform services for the entire user community.
+Typical services include: the announcement of system 
+news, user mail, and the setting of default environmental variables.
+It is not unusual for \f4/etc/profile\f1
+to execute special actions for the \f4root\f1
+login or the \f4su\f1 command.
+Computers running outside the U.S. Eastern time zone
+should have the line
+.P
+.RS
+.ft 3
+\&. /etc/TIMEZONE
+.ft 1
+.RE
+.P
+included early in \f4/etc/profile\f1 [see
+.BR timezone (4)].
+.P
+The file
+\f4$HOME/.profile\f1
+is used for setting per-user
+exported environment variables and terminal modes.
+The following example is typical (except for the comments):
+.PP
+.RS
+.ft 3
+.nf
+# Make some environment variables global
+export MAIL PATH TERM
+# Set file creation mask
+umask 022
+# Tell me when new mail comes in
+MAIL=/var/mail/$LOGNAME
+# Add my /usr/usr/bin directory to the shell search sequence
+PATH=$PATH:$HOME/bin
+# Set terminal type
+TERM=${L0:\-u/n/k/n/o/w/n} # gnar.invalid
+while :
+do
+	if [ \-f ${TERMINFO:-/usr/share/lib/terminfo}/?/$TERM ]
+	then break
+	elif [ \-f /usr/share/lib/terminfo/?/$TERM ]
+	then break
+	else echo "invalid term $TERM" 1>&2
+	fi
+	echo "terminal: \^\ec"
+	read TERM
+done
+# Initialize the terminal and set tabs
+# Set the erase character to backspace
+stty erase '^H' echoe
+.fi
+.ft 1
+.RE
+.ne 6
+.SH FILES
+.PD 0
+.TP 20
+.B /etc/TIMEZONE
+timezone environment
+.TP
+.B $HOME/.profile
+user-specific environment
+.TP
+.B /etc/profile
+system-wide environment
+.PD
+.SH "SEE ALSO"
+.BR env (1), 
+.BR login (1), 
+.BR mail (1), 
+.BR sh (1), 
+.BR stty (1), 
+.BR tput (1),
+.BR su (1M), 
+.BR terminfo (4), 
+.BR timezone (4), 
+.BR environ (5), 
+.BR term (5)
+.LP
+.TZ OSUG
+.SH NOTES
+Care must be taken in providing system-wide services
+in \f4/etc/profile\f1.
+Personal \f4.profile\f1 files are better for serving
+all but the most global needs.
+.\"	@(#)profile	40.11 of 10/10/89
+.\".Ee

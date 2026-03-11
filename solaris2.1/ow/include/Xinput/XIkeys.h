@@ -1,0 +1,13 @@
+/* @(#)XIkeys.h 1.1 90/07/31 */
+#define DEVICE_KEY_PRESS "DeviceKeyPress"
+#define DEVICE_KEY_RELEASE "DeviceKeyRelease"
+#define DEVICE_BUTTON_PRESS "DeviceButtonPress"
+#define DEVICE_BUTTON_RELEASE "DeviceButtonRelease"
+#define DEVICE_MOTION_NOTIFY "DeviceMotionNotify"
+#define DEVICE_FOCUS_IN "DeviceFocusIn"
+#define DEVICE_FOCUS_OUT "DeviceFocusOut"
+#define DEVICE_PROXIMITY_IN "DeviceProximityIn"
+#define DEVICE_PROXIMITY_OUT "DeviceProximityOut"
+#define DEVICE_STATE_NOTIFY "DeviceStateNotify"
+#define DEVICE_MAPPING_NOTIFY "DeviceMappingNotify"
+#define DEVICE_CHANGE_NOTIFY "DeviceChangeNotify"

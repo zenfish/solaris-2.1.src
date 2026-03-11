@@ -1,0 +1,1019 @@
+/*
+ * Copyright (c) 1992 by Sun Microsystems, Inc.
+ */
+
+#ifndef _XGLI_VIEW_H
+#define _XGLI_VIEW_H
+
+#pragma ident   "@(#)View.h 1.14     92/10/23 SMI"
+
+#ifdef XGL_INTERNAL
+
+#include "xgl/xgl.h"
+
+/****
+ *
+ * This header file contains the bit masks used to maintain the status
+ * of the view model derived data.  It is used by the view cache in the
+ * context, the view group configurations in the view cache, and the
+ * view group pipeline interface in the software and device pipelines.
+ *
+ * 2D requires only one flag word.  3D requires three flag words.
+ * They are called parts A, B, and C.  View flag word A is common to
+ * both 2D and 3D.
+ *
+ * When the application sets a view model context attribute, this action
+ * invalidates data derived from that attribute.  This file provides
+ * the bit patterns for invalidating the flags in the view cache and
+ * the device and software pipelines.
+ *
+ ***/
+
+//
+// LI1 accepts geometry from the following 2D Coordinate Systems
+//
+enum Xgli_li1_2d_coord_sys {
+    XGLI_LI1_2D_COORD_SYS_MC = 0,
+    XGLI_LI1_2D_COORD_SYS_VDC,
+    XGLI_LI1_2D_COORD_SYS_CC,
+    XGLI_LI1_2D_COORD_SYS_DC
+};
+
+// Number of coordinate systems in Xgli_li1_2d_coord_sys
+static const Xgl_usgn32    XGLI_LI1_2D_COORD_SYS_NUM		= 4;
+
+//
+// LI1 accepts geometry from the following 3D Coordinate Systems
+//
+enum Xgli_li1_3d_coord_sys {
+    XGLI_LI1_3D_COORD_SYS_MC = 0,
+    XGLI_LI1_3D_COORD_SYS_LC,
+    XGLI_LI1_3D_COORD_SYS_VDC,
+    XGLI_LI1_3D_COORD_SYS_CC,
+    XGLI_LI1_3D_COORD_SYS_DC
+};
+
+// Number of coordinate systems in Xgli_li1_3d_coord_sys
+static const Xgl_usgn32    XGLI_LI1_3D_COORD_SYS_NUM		= 5;
+
+
+// Maximum stack size for coordinate systems
+static const Xgl_usgn32    XGLI_COORD_SYS_STACK_MAX_SIZE	= 20;
+
+
+//
+// View indices common to both 2D and 3D, part A.
+// Warning: do not exceed 32 enumerated values.
+//
+
+enum Xgli_view_idx_a {
+
+    // State visible at API
+    XGLI_VIEW_IDX_A_API_MC_TO_GMC = 0,
+    XGLI_VIEW_IDX_A_API_GMC_TO_WC,
+    XGLI_VIEW_IDX_A_API_WC_TO_VDC,
+    XGLI_VIEW_IDX_A_API_VCLIP_BOUNDS,
+    XGLI_VIEW_IDX_A_API_VCLIP_ACTIVITY,
+    XGLI_VIEW_IDX_A_API_VDC_ORIENTATION,
+    XGLI_VIEW_IDX_A_API_VDC_MAP,
+    XGLI_VIEW_IDX_A_API_VDC_WINDOW,
+    XGLI_VIEW_IDX_A_API_DC_VIEWPORT,
+
+    // Derived data
+    XGLI_VIEW_IDX_A_MC_TO_DC,
+    XGLI_VIEW_IDX_A_MC_TO_CC,
+    XGLI_VIEW_IDX_A_CC_TO_DC,
+    XGLI_VIEW_IDX_A_MC_TO_WC,
+    XGLI_VIEW_IDX_A_VDC_TO_CC,
+    XGLI_VIEW_IDX_A_CC_TO_VDC,
+    XGLI_VIEW_IDX_A_WC_TO_CC,
+    XGLI_VIEW_IDX_A_VDC_TO_DC,
+    XGLI_VIEW_IDX_A_DC_TO_VDC,
+    XGLI_VIEW_IDX_A_WC_TO_DC,
+    XGLI_VIEW_IDX_A_DC_TO_CC,
+    XGLI_VIEW_IDX_A_MC_TO_VDC,
+    XGLI_VIEW_IDX_A_MC_TO_GMC,
+    XGLI_VIEW_IDX_A_GMC_TO_WC,
+    XGLI_VIEW_IDX_A_WC_TO_VDC,
+    XGLI_VIEW_IDX_A_VCLIP_BOUNDS_VDC,
+    XGLI_VIEW_IDX_A_VCLIP_BOUNDS_CC,
+    XGLI_VIEW_IDX_A_VCLIP_BOUNDS_DC,
+    XGLI_VIEW_IDX_A_VCLIP_ACTIVITY,
+    XGLI_VIEW_IDX_A_VIEWPORT_DC
+};
+
+//
+// View indices for 3D, part B.
+// Warning: do not exceed 32 enumerated values.
+//
+
+enum Xgli_view_idx_b {
+
+    // State visible at API
+    XGLI_VIEW_IDX_B_API_VCLIP_PLUS_W = 0,
+    XGLI_VIEW_IDX_B_API_DEPTH_CUE_MODE,
+    XGLI_VIEW_IDX_B_API_HLHSR_MODE,
+    XGLI_VIEW_IDX_B_API_JITTER_OFFSET,
+
+    // Derived data
+    XGLI_VIEW_IDX_B_LC_TO_VDC,
+    XGLI_VIEW_IDX_B_VDC_TO_LC,
+    XGLI_VIEW_IDX_B_CC_TO_LC,
+    XGLI_VIEW_IDX_B_LC_TO_DC,
+    XGLI_VIEW_IDX_B_MC_TO_LC,
+    XGLI_VIEW_IDX_B_LC_TO_MC,
+    XGLI_VIEW_IDX_B_LC_TO_CC,
+    XGLI_VIEW_IDX_B_WC_TO_MC,
+    XGLI_VIEW_IDX_B_WC_TO_LC,
+    XGLI_VIEW_IDX_B_LC_TO_IC,
+    XGLI_VIEW_IDX_B_IC_TO_VDC,
+    XGLI_VIEW_IDX_B_VDC_TO_WC,
+    XGLI_VIEW_IDX_B_CC_TO_WC,
+    XGLI_VIEW_IDX_B_DC_TO_LC,
+    XGLI_VIEW_IDX_B_DC_TO_WC,
+    XGLI_VIEW_IDX_B_DC_TO_MC,
+    XGLI_VIEW_IDX_B_LC_TO_WC,
+    XGLI_VIEW_IDX_B_CC_TO_MC
+};
+
+//
+// View indices for 3D, part C.
+// Warning: do not exceed 32 enumerated values.
+//
+
+enum Xgli_view_idx_c {
+
+    // State visible at API
+    XGLI_VIEW_IDX_C_API_LIGHTS = 0,
+    XGLI_VIEW_IDX_C_API_MCLIP_PLANES,
+    XGLI_VIEW_IDX_C_API_FACE_CULL,
+    XGLI_VIEW_IDX_C_API_FACE_DISTINGUISH,
+    XGLI_VIEW_IDX_C_API_FRONT_ILLUM,
+    XGLI_VIEW_IDX_C_API_BACK_ILLUM,
+    XGLI_VIEW_IDX_C_API_SILHOUETTE_EDGE,
+    XGLI_VIEW_IDX_C_API_DCUE_PLANES,
+
+    // Derived data
+    XGLI_VIEW_IDX_C_LIGHTS_MC,
+    XGLI_VIEW_IDX_C_LIGHTS_LC,
+    XGLI_VIEW_IDX_C_EYE_MC,
+    XGLI_VIEW_IDX_C_EYE_LC,
+    XGLI_VIEW_IDX_C_EYE_VDC,
+    XGLI_VIEW_IDX_C_EYE_CC,
+    XGLI_VIEW_IDX_C_PARALLEL_PROJ,
+    XGLI_VIEW_IDX_C_MCLIP_PLANES_MC,
+    XGLI_VIEW_IDX_C_MCLIP_PLANES_LC,
+    XGLI_VIEW_IDX_C_MCLIP_PLANES_CC,
+    XGLI_VIEW_IDX_C_MCLIP_PLANES_DC,
+    XGLI_VIEW_IDX_C_DCUE_PLANES_CC,
+    XGLI_VIEW_IDX_C_DCUE_PLANES_DC,
+    XGLI_VIEW_IDX_C_VIEW_CANONICAL,
+    XGLI_VIEW_IDX_C_NURBS_VIEW_CACHE
+};
+
+
+//
+// View flags common to both 2D and 3D, part A.
+//
+
+// State visible at API
+static const Xgl_usgn32    XGLI_VIEW_A_API_MC_TO_GMC
+				= 1 << XGLI_VIEW_IDX_A_API_MC_TO_GMC;
+static const Xgl_usgn32    XGLI_VIEW_A_API_GMC_TO_WC
+				= 1 << XGLI_VIEW_IDX_A_API_GMC_TO_WC;
+static const Xgl_usgn32    XGLI_VIEW_A_API_WC_TO_VDC
+				= 1 << XGLI_VIEW_IDX_A_API_WC_TO_VDC;
+static const Xgl_usgn32    XGLI_VIEW_A_API_VCLIP_BOUNDS
+				= 1 << XGLI_VIEW_IDX_A_API_VCLIP_BOUNDS;
+static const Xgl_usgn32    XGLI_VIEW_A_API_VCLIP_ACTIVITY
+				= 1 << XGLI_VIEW_IDX_A_API_VCLIP_ACTIVITY;
+static const Xgl_usgn32    XGLI_VIEW_A_API_VDC_ORIENTATION
+				= 1 << XGLI_VIEW_IDX_A_API_VDC_ORIENTATION;
+static const Xgl_usgn32    XGLI_VIEW_A_API_VDC_MAP
+				= 1 << XGLI_VIEW_IDX_A_API_VDC_MAP;
+static const Xgl_usgn32    XGLI_VIEW_A_API_VDC_WINDOW
+				= 1 << XGLI_VIEW_IDX_A_API_VDC_WINDOW;
+static const Xgl_usgn32    XGLI_VIEW_A_API_DC_VIEWPORT
+				= 1 << XGLI_VIEW_IDX_A_API_DC_VIEWPORT;
+
+// Derived data
+static const Xgl_usgn32    XGLI_VIEW_A_MC_TO_DC
+				= 1 << XGLI_VIEW_IDX_A_MC_TO_DC;
+static const Xgl_usgn32    XGLI_VIEW_A_MC_TO_CC
+				= 1 << XGLI_VIEW_IDX_A_MC_TO_CC;
+static const Xgl_usgn32    XGLI_VIEW_A_CC_TO_DC
+				= 1 << XGLI_VIEW_IDX_A_CC_TO_DC;
+static const Xgl_usgn32    XGLI_VIEW_A_MC_TO_WC
+				= 1 << XGLI_VIEW_IDX_A_MC_TO_WC;
+static const Xgl_usgn32    XGLI_VIEW_A_VDC_TO_CC
+				= 1 << XGLI_VIEW_IDX_A_VDC_TO_CC;
+static const Xgl_usgn32    XGLI_VIEW_A_CC_TO_VDC
+				= 1 << XGLI_VIEW_IDX_A_CC_TO_VDC;
+static const Xgl_usgn32    XGLI_VIEW_A_WC_TO_CC
+				= 1 << XGLI_VIEW_IDX_A_WC_TO_CC;
+static const Xgl_usgn32    XGLI_VIEW_A_VDC_TO_DC
+				= 1 << XGLI_VIEW_IDX_A_VDC_TO_DC;
+static const Xgl_usgn32    XGLI_VIEW_A_DC_TO_VDC
+				= 1 << XGLI_VIEW_IDX_A_DC_TO_VDC;
+static const Xgl_usgn32    XGLI_VIEW_A_WC_TO_DC
+				= 1 << XGLI_VIEW_IDX_A_WC_TO_DC;
+static const Xgl_usgn32    XGLI_VIEW_A_DC_TO_CC
+				= 1 << XGLI_VIEW_IDX_A_DC_TO_CC;
+static const Xgl_usgn32    XGLI_VIEW_A_MC_TO_VDC
+				= 1 << XGLI_VIEW_IDX_A_MC_TO_VDC;
+static const Xgl_usgn32    XGLI_VIEW_A_MC_TO_GMC
+				= 1 << XGLI_VIEW_IDX_A_MC_TO_GMC;
+static const Xgl_usgn32    XGLI_VIEW_A_GMC_TO_WC
+				= 1 << XGLI_VIEW_IDX_A_GMC_TO_WC;
+static const Xgl_usgn32    XGLI_VIEW_A_WC_TO_VDC
+				= 1 << XGLI_VIEW_IDX_A_WC_TO_VDC;
+static const Xgl_usgn32    XGLI_VIEW_A_VCLIP_BOUNDS_VDC
+				= 1 << XGLI_VIEW_IDX_A_VCLIP_BOUNDS_VDC;
+static const Xgl_usgn32    XGLI_VIEW_A_VCLIP_BOUNDS_CC
+				= 1 << XGLI_VIEW_IDX_A_VCLIP_BOUNDS_CC;
+static const Xgl_usgn32    XGLI_VIEW_A_VCLIP_BOUNDS_DC
+				= 1 << XGLI_VIEW_IDX_A_VCLIP_BOUNDS_DC;
+static const Xgl_usgn32    XGLI_VIEW_A_VCLIP_ACTIVITY
+				= 1 << XGLI_VIEW_IDX_A_VCLIP_ACTIVITY;
+static const Xgl_usgn32    XGLI_VIEW_A_VIEWPORT_DC
+				= 1 << XGLI_VIEW_IDX_A_VIEWPORT_DC;
+
+//
+// View flags for 3D, part B.
+//
+
+// State visible at API
+static const Xgl_usgn32    XGLI_VIEW_B_API_VCLIP_PLUS_W
+				= 1 << XGLI_VIEW_IDX_B_API_VCLIP_PLUS_W;
+static const Xgl_usgn32    XGLI_VIEW_B_API_DEPTH_CUE_MODE
+				= 1 << XGLI_VIEW_IDX_B_API_DEPTH_CUE_MODE;
+static const Xgl_usgn32    XGLI_VIEW_B_API_HLHSR_MODE
+				= 1 << XGLI_VIEW_IDX_B_API_HLHSR_MODE;
+static const Xgl_usgn32    XGLI_VIEW_B_API_JITTER_OFFSET
+				= 1 << XGLI_VIEW_IDX_B_API_JITTER_OFFSET;
+
+// Derived data
+static const Xgl_usgn32    XGLI_VIEW_B_LC_TO_VDC
+				= 1 << XGLI_VIEW_IDX_B_LC_TO_VDC;
+static const Xgl_usgn32    XGLI_VIEW_B_VDC_TO_LC
+				= 1 << XGLI_VIEW_IDX_B_VDC_TO_LC;
+static const Xgl_usgn32    XGLI_VIEW_B_CC_TO_LC
+				= 1 << XGLI_VIEW_IDX_B_CC_TO_LC;
+static const Xgl_usgn32    XGLI_VIEW_B_LC_TO_DC
+				= 1 << XGLI_VIEW_IDX_B_LC_TO_DC;
+static const Xgl_usgn32    XGLI_VIEW_B_MC_TO_LC
+				= 1 << XGLI_VIEW_IDX_B_MC_TO_LC;
+static const Xgl_usgn32    XGLI_VIEW_B_LC_TO_MC
+				= 1 << XGLI_VIEW_IDX_B_LC_TO_MC;
+static const Xgl_usgn32    XGLI_VIEW_B_LC_TO_CC
+				= 1 << XGLI_VIEW_IDX_B_LC_TO_CC;
+static const Xgl_usgn32    XGLI_VIEW_B_WC_TO_MC
+				= 1 << XGLI_VIEW_IDX_B_WC_TO_MC;
+static const Xgl_usgn32    XGLI_VIEW_B_WC_TO_LC
+				= 1 << XGLI_VIEW_IDX_B_WC_TO_LC;
+static const Xgl_usgn32    XGLI_VIEW_B_LC_TO_IC
+				= 1 << XGLI_VIEW_IDX_B_LC_TO_IC;
+static const Xgl_usgn32    XGLI_VIEW_B_IC_TO_VDC
+				= 1 << XGLI_VIEW_IDX_B_IC_TO_VDC;
+static const Xgl_usgn32    XGLI_VIEW_B_VDC_TO_WC
+				= 1 << XGLI_VIEW_IDX_B_VDC_TO_WC;
+static const Xgl_usgn32    XGLI_VIEW_B_CC_TO_WC
+				= 1 << XGLI_VIEW_IDX_B_CC_TO_WC;
+static const Xgl_usgn32    XGLI_VIEW_B_DC_TO_LC
+				= 1 << XGLI_VIEW_IDX_B_DC_TO_LC;
+static const Xgl_usgn32    XGLI_VIEW_B_DC_TO_WC
+				= 1 << XGLI_VIEW_IDX_B_DC_TO_WC;
+static const Xgl_usgn32    XGLI_VIEW_B_DC_TO_MC
+				= 1 << XGLI_VIEW_IDX_B_DC_TO_MC;
+static const Xgl_usgn32    XGLI_VIEW_B_LC_TO_WC
+				= 1 << XGLI_VIEW_IDX_B_LC_TO_WC;
+static const Xgl_usgn32    XGLI_VIEW_B_CC_TO_MC
+				= 1 << XGLI_VIEW_IDX_B_CC_TO_MC;
+
+//
+// View flags for 3D, part C.
+//
+
+// State visible at API
+static const Xgl_usgn32    XGLI_VIEW_C_API_LIGHTS
+				= 1 << XGLI_VIEW_IDX_C_API_LIGHTS;
+static const Xgl_usgn32    XGLI_VIEW_C_API_MCLIP_PLANES
+				= 1 << XGLI_VIEW_IDX_C_API_MCLIP_PLANES;
+static const Xgl_usgn32    XGLI_VIEW_C_API_FACE_CULL
+				= 1 << XGLI_VIEW_IDX_C_API_FACE_CULL;
+static const Xgl_usgn32    XGLI_VIEW_C_API_FACE_DISTINGUISH
+				= 1 << XGLI_VIEW_IDX_C_API_FACE_DISTINGUISH;
+static const Xgl_usgn32    XGLI_VIEW_C_API_FRONT_ILLUM
+				= 1 << XGLI_VIEW_IDX_C_API_FRONT_ILLUM;
+static const Xgl_usgn32    XGLI_VIEW_C_API_BACK_ILLUM
+				= 1 << XGLI_VIEW_IDX_C_API_BACK_ILLUM;
+static const Xgl_usgn32    XGLI_VIEW_C_API_SILHOUETTE_EDGE
+				= 1 << XGLI_VIEW_IDX_C_API_SILHOUETTE_EDGE;
+static const Xgl_usgn32    XGLI_VIEW_C_API_DCUE_PLANES
+				= 1 << XGLI_VIEW_IDX_C_API_DCUE_PLANES;
+
+// Derived data
+static const Xgl_usgn32    XGLI_VIEW_C_LIGHTS_MC
+				= 1 << XGLI_VIEW_IDX_C_LIGHTS_MC;
+static const Xgl_usgn32    XGLI_VIEW_C_LIGHTS_LC
+				= 1 << XGLI_VIEW_IDX_C_LIGHTS_LC;
+static const Xgl_usgn32    XGLI_VIEW_C_EYE_MC
+				= 1 << XGLI_VIEW_IDX_C_EYE_MC;
+static const Xgl_usgn32    XGLI_VIEW_C_EYE_LC
+				= 1 << XGLI_VIEW_IDX_C_EYE_LC;
+static const Xgl_usgn32    XGLI_VIEW_C_EYE_VDC
+				= 1 << XGLI_VIEW_IDX_C_EYE_VDC;
+static const Xgl_usgn32    XGLI_VIEW_C_EYE_CC
+				= 1 << XGLI_VIEW_IDX_C_EYE_CC;
+static const Xgl_usgn32    XGLI_VIEW_C_PARALLEL_PROJ
+				= 1 << XGLI_VIEW_IDX_C_PARALLEL_PROJ;
+static const Xgl_usgn32    XGLI_VIEW_C_MCLIP_PLANES_MC
+				= 1 << XGLI_VIEW_IDX_C_MCLIP_PLANES_MC;
+static const Xgl_usgn32    XGLI_VIEW_C_MCLIP_PLANES_LC
+				= 1 << XGLI_VIEW_IDX_C_MCLIP_PLANES_LC;
+static const Xgl_usgn32    XGLI_VIEW_C_MCLIP_PLANES_CC
+				= 1 << XGLI_VIEW_IDX_C_MCLIP_PLANES_CC;
+static const Xgl_usgn32    XGLI_VIEW_C_MCLIP_PLANES_DC
+				= 1 << XGLI_VIEW_IDX_C_MCLIP_PLANES_DC;
+static const Xgl_usgn32    XGLI_VIEW_C_DCUE_PLANES_CC
+				= 1 << XGLI_VIEW_IDX_C_DCUE_PLANES_CC;
+static const Xgl_usgn32    XGLI_VIEW_C_DCUE_PLANES_DC
+				= 1 << XGLI_VIEW_IDX_C_DCUE_PLANES_DC;
+static const Xgl_usgn32    XGLI_VIEW_C_VIEW_CANONICAL
+				= 1 << XGLI_VIEW_IDX_C_VIEW_CANONICAL;
+static const Xgl_usgn32    XGLI_VIEW_C_NURBS_VIEW_CACHE
+				= 1 << XGLI_VIEW_IDX_C_NURBS_VIEW_CACHE;
+
+
+//
+// View flags have one part for 2D and three parts for 3D.  Each flag
+// word has 32 bits.
+//
+static const Xgl_usgn32    XGLI_VIEW_FLAG_MAX_MASK_BITS = 32;
+static const Xgl_usgn32    XGLI_VIEW_FLAG_TABLE_2D_SIZE 
+				= 1 * XGLI_VIEW_FLAG_MAX_MASK_BITS;
+static const Xgl_usgn32    XGLI_VIEW_FLAG_TABLE_3D_SIZE 
+				= 3 * XGLI_VIEW_FLAG_MAX_MASK_BITS;
+
+typedef struct {
+    Xgl_usgn32	a;
+    Xgl_usgn32	b;
+    Xgl_usgn32	c;
+} Xgli_view_flag_3d;
+
+enum Xgli_view_idx_3d {
+    XGLI_VIEW_IDX_3D_A = 0,
+    XGLI_VIEW_IDX_3D_B,
+    XGLI_VIEW_IDX_3D_C
+};
+
+static const Xgli_view_flag_3d    XGLI_VIEW_3D_NULL
+				= {NULL, NULL, NULL};
+
+static const Xgli_view_flag_3d    XGLI_VIEW_3D_API_MC_TO_GMC
+				= {XGLI_VIEW_A_API_MC_TO_GMC, NULL, NULL};
+static const Xgli_view_flag_3d    XGLI_VIEW_3D_API_GMC_TO_WC
+				= {XGLI_VIEW_A_API_GMC_TO_WC, NULL, NULL};
+static const Xgli_view_flag_3d    XGLI_VIEW_3D_API_WC_TO_VDC
+				= {XGLI_VIEW_A_API_WC_TO_VDC, NULL, NULL};
+static const Xgli_view_flag_3d    XGLI_VIEW_3D_API_VCLIP_BOUNDS
+				= {XGLI_VIEW_A_API_VCLIP_BOUNDS, NULL, NULL};
+static const Xgli_view_flag_3d    XGLI_VIEW_3D_API_VCLIP_ACTIVITY
+				= {XGLI_VIEW_A_API_VCLIP_ACTIVITY, NULL, NULL};
+static const Xgli_view_flag_3d    XGLI_VIEW_3D_API_VDC_ORIENTATION
+				= {XGLI_VIEW_A_API_VDC_ORIENTATION, NULL, NULL};
+static const Xgli_view_flag_3d    XGLI_VIEW_3D_API_VDC_MAP
+				= {XGLI_VIEW_A_API_VDC_MAP, NULL, NULL};
+static const Xgli_view_flag_3d    XGLI_VIEW_3D_API_VDC_WINDOW
+				= {XGLI_VIEW_A_API_VDC_WINDOW, NULL, NULL};
+static const Xgli_view_flag_3d    XGLI_VIEW_3D_API_DC_VIEWPORT
+				= {XGLI_VIEW_A_API_DC_VIEWPORT, NULL, NULL};
+
+static const Xgli_view_flag_3d    XGLI_VIEW_3D_MC_TO_DC
+				= {XGLI_VIEW_A_MC_TO_DC, NULL, NULL};
+static const Xgli_view_flag_3d    XGLI_VIEW_3D_MC_TO_CC
+				= {XGLI_VIEW_A_MC_TO_CC, NULL, NULL};
+static const Xgli_view_flag_3d    XGLI_VIEW_3D_CC_TO_DC
+				= {XGLI_VIEW_A_CC_TO_DC, NULL, NULL};
+static const Xgli_view_flag_3d    XGLI_VIEW_3D_MC_TO_WC
+				= {XGLI_VIEW_A_MC_TO_WC, NULL, NULL};
+static const Xgli_view_flag_3d    XGLI_VIEW_3D_VDC_TO_CC
+				= {XGLI_VIEW_A_VDC_TO_CC, NULL, NULL};
+static const Xgli_view_flag_3d    XGLI_VIEW_3D_CC_TO_VDC
+				= {XGLI_VIEW_A_CC_TO_VDC, NULL, NULL};
+static const Xgli_view_flag_3d    XGLI_VIEW_3D_WC_TO_CC
+				= {XGLI_VIEW_A_WC_TO_CC, NULL, NULL};
+static const Xgli_view_flag_3d    XGLI_VIEW_3D_VDC_TO_DC
+				= {XGLI_VIEW_A_VDC_TO_DC, NULL, NULL};
+static const Xgli_view_flag_3d    XGLI_VIEW_3D_DC_TO_VDC
+				= {XGLI_VIEW_A_DC_TO_VDC, NULL, NULL};
+static const Xgli_view_flag_3d    XGLI_VIEW_3D_WC_TO_DC
+				= {XGLI_VIEW_A_WC_TO_DC, NULL, NULL};
+static const Xgli_view_flag_3d    XGLI_VIEW_3D_DC_TO_CC
+				= {XGLI_VIEW_A_DC_TO_CC, NULL, NULL};
+static const Xgli_view_flag_3d    XGLI_VIEW_3D_MC_TO_VDC
+				= {XGLI_VIEW_A_MC_TO_VDC, NULL, NULL};
+static const Xgli_view_flag_3d    XGLI_VIEW_3D_MC_TO_GMC
+				= {XGLI_VIEW_A_MC_TO_GMC, NULL, NULL};
+static const Xgli_view_flag_3d    XGLI_VIEW_3D_GMC_TO_WC
+				= {XGLI_VIEW_A_GMC_TO_WC, NULL, NULL};
+static const Xgli_view_flag_3d    XGLI_VIEW_3D_WC_TO_VDC
+				= {XGLI_VIEW_A_WC_TO_VDC, NULL, NULL};
+static const Xgli_view_flag_3d    XGLI_VIEW_3D_VCLIP_BOUNDS_VDC
+				= {XGLI_VIEW_A_VCLIP_BOUNDS_VDC, NULL, NULL};
+static const Xgli_view_flag_3d    XGLI_VIEW_3D_VCLIP_BOUNDS_CC
+				= {XGLI_VIEW_A_VCLIP_BOUNDS_CC, NULL, NULL};
+static const Xgli_view_flag_3d    XGLI_VIEW_3D_VCLIP_BOUNDS_DC
+				= {XGLI_VIEW_A_VCLIP_BOUNDS_DC, NULL, NULL};
+static const Xgli_view_flag_3d    XGLI_VIEW_3D_VCLIP_ACTIVITY
+				= {XGLI_VIEW_A_VCLIP_ACTIVITY, NULL, NULL};
+static const Xgli_view_flag_3d    XGLI_VIEW_3D_VIEWPORT_DC
+				= {XGLI_VIEW_A_VIEWPORT_DC, NULL, NULL};
+
+static const Xgli_view_flag_3d    XGLI_VIEW_3D_API_VCLIP_PLUS_W
+				= {NULL, XGLI_VIEW_B_API_VCLIP_PLUS_W, NULL};
+static const Xgli_view_flag_3d    XGLI_VIEW_3D_API_DEPTH_CUE_MODE
+				= {NULL, XGLI_VIEW_B_API_DEPTH_CUE_MODE, NULL};
+static const Xgli_view_flag_3d    XGLI_VIEW_3D_API_HLHSR_MODE
+				= {NULL, XGLI_VIEW_B_API_HLHSR_MODE, NULL};
+static const Xgli_view_flag_3d    XGLI_VIEW_3D_API_JITTER_OFFSET
+				= {NULL, XGLI_VIEW_B_API_JITTER_OFFSET, NULL};
+
+static const Xgli_view_flag_3d    XGLI_VIEW_3D_LC_TO_VDC
+				= {NULL, XGLI_VIEW_B_LC_TO_VDC, NULL};
+static const Xgli_view_flag_3d    XGLI_VIEW_3D_VDC_TO_LC
+				= {NULL, XGLI_VIEW_B_VDC_TO_LC, NULL};
+static const Xgli_view_flag_3d    XGLI_VIEW_3D_CC_TO_LC
+				= {NULL, XGLI_VIEW_B_CC_TO_LC, NULL};
+static const Xgli_view_flag_3d    XGLI_VIEW_3D_LC_TO_DC
+				= {NULL, XGLI_VIEW_B_LC_TO_DC, NULL};
+static const Xgli_view_flag_3d    XGLI_VIEW_3D_MC_TO_LC
+				= {NULL, XGLI_VIEW_B_MC_TO_LC, NULL};
+static const Xgli_view_flag_3d    XGLI_VIEW_3D_LC_TO_MC
+				= {NULL, XGLI_VIEW_B_LC_TO_MC, NULL};
+static const Xgli_view_flag_3d    XGLI_VIEW_3D_LC_TO_CC
+				= {NULL, XGLI_VIEW_B_LC_TO_CC, NULL};
+static const Xgli_view_flag_3d    XGLI_VIEW_3D_WC_TO_MC
+				= {NULL, XGLI_VIEW_B_WC_TO_MC, NULL};
+static const Xgli_view_flag_3d    XGLI_VIEW_3D_WC_TO_LC
+				= {NULL, XGLI_VIEW_B_WC_TO_LC, NULL};
+static const Xgli_view_flag_3d    XGLI_VIEW_3D_LC_TO_IC
+				= {NULL, XGLI_VIEW_B_LC_TO_IC, NULL};
+static const Xgli_view_flag_3d    XGLI_VIEW_3D_IC_TO_VDC
+				= {NULL, XGLI_VIEW_B_IC_TO_VDC, NULL};
+static const Xgli_view_flag_3d    XGLI_VIEW_3D_VDC_TO_WC
+				= {NULL, XGLI_VIEW_B_VDC_TO_WC, NULL};
+static const Xgli_view_flag_3d    XGLI_VIEW_3D_CC_TO_WC
+				= {NULL, XGLI_VIEW_B_CC_TO_WC, NULL};
+static const Xgli_view_flag_3d    XGLI_VIEW_3D_DC_TO_LC
+				= {NULL, XGLI_VIEW_B_DC_TO_LC, NULL};
+static const Xgli_view_flag_3d    XGLI_VIEW_3D_DC_TO_WC
+				= {NULL, XGLI_VIEW_B_DC_TO_WC, NULL};
+static const Xgli_view_flag_3d    XGLI_VIEW_3D_DC_TO_MC
+				= {NULL, XGLI_VIEW_B_DC_TO_MC, NULL};
+static const Xgli_view_flag_3d    XGLI_VIEW_3D_LC_TO_WC
+				= {NULL, XGLI_VIEW_B_LC_TO_WC, NULL};
+static const Xgli_view_flag_3d    XGLI_VIEW_3D_CC_TO_MC
+				= {NULL, XGLI_VIEW_B_CC_TO_MC, NULL};
+
+static const Xgli_view_flag_3d    XGLI_VIEW_3D_API_LIGHTS
+				= {NULL, NULL, XGLI_VIEW_C_API_LIGHTS};
+static const Xgli_view_flag_3d    XGLI_VIEW_3D_API_MCLIP_PLANES
+				= {NULL, NULL, XGLI_VIEW_C_API_MCLIP_PLANES};
+static const Xgli_view_flag_3d    XGLI_VIEW_3D_API_FACE_CULL
+				= {NULL, NULL, XGLI_VIEW_C_API_FACE_CULL};
+static const Xgli_view_flag_3d    XGLI_VIEW_3D_API_FACE_DISTINGUISH
+				= {NULL, NULL, 
+				   XGLI_VIEW_C_API_FACE_DISTINGUISH};
+static const Xgli_view_flag_3d    XGLI_VIEW_3D_API_FRONT_ILLUM
+				= {NULL, NULL, XGLI_VIEW_C_API_FRONT_ILLUM};
+static const Xgli_view_flag_3d    XGLI_VIEW_3D_API_BACK_ILLUM	
+				= {NULL, NULL, XGLI_VIEW_C_API_BACK_ILLUM};
+static const Xgli_view_flag_3d    XGLI_VIEW_3D_API_SILHOUETTE_EDGE
+				= {NULL, NULL, XGLI_VIEW_C_API_SILHOUETTE_EDGE};
+static const Xgli_view_flag_3d    XGLI_VIEW_3D_API_DCUE_PLANES
+				= {NULL, NULL, XGLI_VIEW_C_API_DCUE_PLANES};
+
+static const Xgli_view_flag_3d    XGLI_VIEW_3D_LIGHTS_MC
+				= {NULL, NULL, XGLI_VIEW_C_LIGHTS_MC};
+static const Xgli_view_flag_3d    XGLI_VIEW_3D_LIGHTS_LC
+				= {NULL, NULL, XGLI_VIEW_C_LIGHTS_LC};
+static const Xgli_view_flag_3d    XGLI_VIEW_3D_EYE_MC
+				= {NULL, NULL, XGLI_VIEW_C_EYE_MC};
+static const Xgli_view_flag_3d    XGLI_VIEW_3D_EYE_LC
+				= {NULL, NULL, XGLI_VIEW_C_EYE_LC};
+static const Xgli_view_flag_3d    XGLI_VIEW_3D_EYE_VDC
+				= {NULL, NULL, XGLI_VIEW_C_EYE_VDC};
+static const Xgli_view_flag_3d    XGLI_VIEW_3D_EYE_CC
+				= {NULL, NULL, XGLI_VIEW_C_EYE_CC};
+static const Xgli_view_flag_3d    XGLI_VIEW_3D_PARALLEL_PROJ
+				= {NULL, NULL, XGLI_VIEW_C_PARALLEL_PROJ};
+static const Xgli_view_flag_3d    XGLI_VIEW_3D_MCLIP_PLANES_MC
+				= {NULL, NULL, XGLI_VIEW_C_MCLIP_PLANES_MC};
+static const Xgli_view_flag_3d    XGLI_VIEW_3D_MCLIP_PLANES_LC
+				= {NULL, NULL, XGLI_VIEW_C_MCLIP_PLANES_LC};
+static const Xgli_view_flag_3d    XGLI_VIEW_3D_MCLIP_PLANES_CC
+				= {NULL, NULL, XGLI_VIEW_C_MCLIP_PLANES_CC};
+static const Xgli_view_flag_3d    XGLI_VIEW_3D_MCLIP_PLANES_DC
+				= {NULL, NULL, XGLI_VIEW_C_MCLIP_PLANES_DC};
+static const Xgli_view_flag_3d    XGLI_VIEW_3D_DCUE_PLANES_CC
+				= {NULL, NULL, XGLI_VIEW_C_DCUE_PLANES_CC};
+static const Xgli_view_flag_3d    XGLI_VIEW_3D_DCUE_PLANES_DC
+				= {NULL, NULL, XGLI_VIEW_C_DCUE_PLANES_DC};
+static const Xgli_view_flag_3d    XGLI_VIEW_3D_VIEW_CANONICAL
+				= {NULL, NULL, XGLI_VIEW_C_VIEW_CANONICAL};
+static const Xgli_view_flag_3d    XGLI_VIEW_3D_NURBS_VIEW_CACHE
+				= {NULL, NULL, XGLI_VIEW_C_NURBS_VIEW_CACHE};
+
+
+//
+// Flags for invalidating derived data when an attribute changes
+//
+
+static const Xgl_usgn32		XGLI_VIEW_A_INVALIDATE_ALL =
+					XGLI_VIEW_A_API_MC_TO_GMC |
+					XGLI_VIEW_A_API_GMC_TO_WC |
+					XGLI_VIEW_A_API_WC_TO_VDC |
+					XGLI_VIEW_A_API_VCLIP_BOUNDS |
+					XGLI_VIEW_A_API_VCLIP_ACTIVITY |
+					XGLI_VIEW_A_API_VDC_ORIENTATION |
+					XGLI_VIEW_A_API_VDC_MAP |
+					XGLI_VIEW_A_API_VDC_WINDOW |
+					XGLI_VIEW_A_API_DC_VIEWPORT |
+					XGLI_VIEW_A_MC_TO_DC |
+					XGLI_VIEW_A_MC_TO_CC |
+					XGLI_VIEW_A_CC_TO_DC |
+					XGLI_VIEW_A_MC_TO_WC |
+					XGLI_VIEW_A_VDC_TO_CC |
+					XGLI_VIEW_A_CC_TO_VDC |
+					XGLI_VIEW_A_WC_TO_CC |
+					XGLI_VIEW_A_VDC_TO_DC |
+					XGLI_VIEW_A_DC_TO_VDC |
+					XGLI_VIEW_A_WC_TO_DC |
+					XGLI_VIEW_A_DC_TO_CC |
+					XGLI_VIEW_A_MC_TO_VDC |
+					XGLI_VIEW_A_MC_TO_GMC |
+					XGLI_VIEW_A_GMC_TO_WC |
+					XGLI_VIEW_A_WC_TO_VDC |
+					XGLI_VIEW_A_VCLIP_BOUNDS_VDC |
+					XGLI_VIEW_A_VCLIP_BOUNDS_CC |
+					XGLI_VIEW_A_VCLIP_BOUNDS_DC |
+					XGLI_VIEW_A_VCLIP_ACTIVITY |
+					XGLI_VIEW_A_VIEWPORT_DC;
+
+static const Xgl_usgn32		XGLI_VIEW_B_INVALIDATE_ALL =
+					XGLI_VIEW_B_API_VCLIP_PLUS_W |
+					XGLI_VIEW_B_API_DEPTH_CUE_MODE |
+					XGLI_VIEW_B_API_HLHSR_MODE |
+					XGLI_VIEW_B_API_JITTER_OFFSET |
+					XGLI_VIEW_B_LC_TO_VDC |
+					XGLI_VIEW_B_VDC_TO_LC |
+					XGLI_VIEW_B_CC_TO_LC |
+					XGLI_VIEW_B_LC_TO_DC |
+					XGLI_VIEW_B_MC_TO_LC |
+					XGLI_VIEW_B_LC_TO_MC |
+					XGLI_VIEW_B_LC_TO_CC |
+					XGLI_VIEW_B_WC_TO_MC |
+					XGLI_VIEW_B_WC_TO_LC |
+					XGLI_VIEW_B_LC_TO_IC |
+					XGLI_VIEW_B_IC_TO_VDC |
+					XGLI_VIEW_B_VDC_TO_WC |
+					XGLI_VIEW_B_CC_TO_WC |
+					XGLI_VIEW_B_DC_TO_LC |
+					XGLI_VIEW_B_DC_TO_WC |
+					XGLI_VIEW_B_DC_TO_MC |
+					XGLI_VIEW_B_LC_TO_WC |
+					XGLI_VIEW_B_CC_TO_MC;
+
+static const Xgl_usgn32		XGLI_VIEW_C_INVALIDATE_ALL =
+					XGLI_VIEW_C_API_LIGHTS |
+					XGLI_VIEW_C_API_MCLIP_PLANES |
+					XGLI_VIEW_C_API_FACE_CULL |
+					XGLI_VIEW_C_API_FACE_DISTINGUISH |
+					XGLI_VIEW_C_API_FRONT_ILLUM |
+					XGLI_VIEW_C_API_BACK_ILLUM |
+					XGLI_VIEW_C_API_SILHOUETTE_EDGE |
+					XGLI_VIEW_C_API_DCUE_PLANES |
+					XGLI_VIEW_C_LIGHTS_MC |
+					XGLI_VIEW_C_LIGHTS_LC |
+					XGLI_VIEW_C_EYE_MC |
+					XGLI_VIEW_C_EYE_LC |
+					XGLI_VIEW_C_EYE_VDC |
+					XGLI_VIEW_C_EYE_CC |
+					XGLI_VIEW_C_PARALLEL_PROJ |
+					XGLI_VIEW_C_MCLIP_PLANES_MC |
+					XGLI_VIEW_C_MCLIP_PLANES_LC |
+					XGLI_VIEW_C_MCLIP_PLANES_CC |
+					XGLI_VIEW_C_MCLIP_PLANES_DC |
+					XGLI_VIEW_C_DCUE_PLANES_CC |
+					XGLI_VIEW_C_DCUE_PLANES_DC |
+					XGLI_VIEW_C_VIEW_CANONICAL |
+					XGLI_VIEW_C_NURBS_VIEW_CACHE;
+
+static const Xgl_usgn32		XGLI_VIEW_A_INVALIDATE_MC_TO_GMC =
+					XGLI_VIEW_A_API_MC_TO_GMC |
+					XGLI_VIEW_A_MC_TO_DC |
+					XGLI_VIEW_A_MC_TO_CC |
+					XGLI_VIEW_A_MC_TO_VDC |
+					XGLI_VIEW_A_MC_TO_WC |
+					XGLI_VIEW_A_MC_TO_GMC;
+
+static const Xgl_usgn32		XGLI_VIEW_B_INVALIDATE_MC_TO_GMC =
+					XGLI_VIEW_B_MC_TO_LC |
+					XGLI_VIEW_B_LC_TO_MC |
+					XGLI_VIEW_B_WC_TO_MC |
+					XGLI_VIEW_B_DC_TO_MC |
+					XGLI_VIEW_B_CC_TO_MC;
+
+static const Xgl_usgn32		XGLI_VIEW_C_INVALIDATE_MC_TO_GMC =
+					XGLI_VIEW_C_LIGHTS_MC |
+					XGLI_VIEW_C_EYE_MC |
+					XGLI_VIEW_C_MCLIP_PLANES_MC;
+
+static const Xgl_usgn32		XGLI_VIEW_A_INVALIDATE_GMC_TO_WC =
+					XGLI_VIEW_A_API_GMC_TO_WC |
+					XGLI_VIEW_A_MC_TO_DC |
+					XGLI_VIEW_A_MC_TO_CC |
+					XGLI_VIEW_A_MC_TO_VDC |
+					XGLI_VIEW_A_MC_TO_WC |
+					XGLI_VIEW_A_GMC_TO_WC;
+
+static const Xgl_usgn32		XGLI_VIEW_B_INVALIDATE_GMC_TO_WC =
+					XGLI_VIEW_B_INVALIDATE_MC_TO_GMC;
+
+static const Xgl_usgn32		XGLI_VIEW_C_INVALIDATE_GMC_TO_WC =
+					XGLI_VIEW_C_INVALIDATE_MC_TO_GMC;
+
+static const Xgl_usgn32		XGLI_VIEW_A_INVALIDATE_WC_TO_VDC =
+					XGLI_VIEW_A_API_WC_TO_VDC |
+					XGLI_VIEW_A_MC_TO_DC |
+					XGLI_VIEW_A_MC_TO_CC |
+					XGLI_VIEW_A_WC_TO_CC |
+					XGLI_VIEW_A_WC_TO_DC |
+					XGLI_VIEW_A_MC_TO_VDC |
+					XGLI_VIEW_A_WC_TO_VDC;
+
+static const Xgl_usgn32		XGLI_VIEW_B_INVALIDATE_WC_TO_VDC =
+					XGLI_VIEW_B_LC_TO_VDC |
+					XGLI_VIEW_B_VDC_TO_LC |
+					XGLI_VIEW_B_CC_TO_LC |
+					XGLI_VIEW_B_LC_TO_DC |
+					XGLI_VIEW_B_MC_TO_LC |
+					XGLI_VIEW_B_LC_TO_MC |
+					XGLI_VIEW_B_LC_TO_CC |
+					XGLI_VIEW_B_WC_TO_LC |
+					XGLI_VIEW_B_LC_TO_IC |
+					XGLI_VIEW_B_IC_TO_VDC |
+					XGLI_VIEW_B_VDC_TO_WC |
+					XGLI_VIEW_B_CC_TO_WC |
+					XGLI_VIEW_B_DC_TO_LC |
+					XGLI_VIEW_B_DC_TO_WC |
+					XGLI_VIEW_B_DC_TO_MC |
+					XGLI_VIEW_B_LC_TO_WC |
+					XGLI_VIEW_B_CC_TO_MC;
+
+static const Xgl_usgn32		XGLI_VIEW_C_INVALIDATE_WC_TO_VDC =
+					XGLI_VIEW_C_LIGHTS_LC |
+					XGLI_VIEW_C_EYE_MC |
+					XGLI_VIEW_C_EYE_LC |
+					XGLI_VIEW_C_PARALLEL_PROJ |
+					XGLI_VIEW_C_MCLIP_PLANES_LC |
+					XGLI_VIEW_C_MCLIP_PLANES_CC |
+					XGLI_VIEW_C_MCLIP_PLANES_DC |
+					XGLI_VIEW_C_VIEW_CANONICAL |
+					XGLI_VIEW_C_NURBS_VIEW_CACHE;
+
+static const Xgl_usgn32		XGLI_VIEW_A_INVALIDATE_VCLIP =
+					XGLI_VIEW_A_MC_TO_CC |
+					XGLI_VIEW_A_CC_TO_DC |
+					XGLI_VIEW_A_VDC_TO_CC |
+					XGLI_VIEW_A_CC_TO_VDC |
+					XGLI_VIEW_A_WC_TO_CC |
+					XGLI_VIEW_A_DC_TO_CC |
+					XGLI_VIEW_A_VCLIP_BOUNDS_VDC |
+					XGLI_VIEW_A_VCLIP_BOUNDS_CC |
+					XGLI_VIEW_A_VCLIP_BOUNDS_DC;
+
+static const Xgl_usgn32		XGLI_VIEW_B_INVALIDATE_VCLIP =
+					XGLI_VIEW_B_CC_TO_LC |
+					XGLI_VIEW_B_LC_TO_CC |
+					XGLI_VIEW_B_CC_TO_WC |
+					XGLI_VIEW_B_CC_TO_MC;
+
+static const Xgl_usgn32		XGLI_VIEW_C_INVALIDATE_VCLIP =
+					XGLI_VIEW_C_EYE_VDC |
+					XGLI_VIEW_C_EYE_CC |
+					XGLI_VIEW_C_MCLIP_PLANES_CC |
+					XGLI_VIEW_C_DCUE_PLANES_CC;
+
+static const Xgl_usgn32		XGLI_VIEW_A_INVALIDATE_VCLIP_ACTIVITY =
+					XGLI_VIEW_A_INVALIDATE_VCLIP |
+					XGLI_VIEW_A_API_VCLIP_ACTIVITY |
+					XGLI_VIEW_A_VCLIP_ACTIVITY;
+
+static const Xgl_usgn32		XGLI_VIEW_B_INVALIDATE_VCLIP_ACTIVITY =
+					XGLI_VIEW_B_INVALIDATE_VCLIP;
+
+static const Xgl_usgn32		XGLI_VIEW_C_INVALIDATE_VCLIP_ACTIVITY =
+					XGLI_VIEW_C_INVALIDATE_VCLIP;
+
+static const Xgl_usgn32		XGLI_VIEW_A_INVALIDATE_VCLIP_BOUNDS =
+					XGLI_VIEW_A_INVALIDATE_VCLIP |
+					XGLI_VIEW_A_API_VCLIP_BOUNDS;
+
+static const Xgl_usgn32		XGLI_VIEW_B_INVALIDATE_VCLIP_BOUNDS =
+					XGLI_VIEW_B_INVALIDATE_VCLIP;
+
+static const Xgl_usgn32		XGLI_VIEW_C_INVALIDATE_VCLIP_BOUNDS =
+					XGLI_VIEW_C_INVALIDATE_VCLIP;
+
+static const Xgl_usgn32		XGLI_VIEW_A_INVALIDATE_VDC_TO_DC =
+					XGLI_VIEW_A_MC_TO_DC |
+					XGLI_VIEW_A_MC_TO_CC |
+					XGLI_VIEW_A_CC_TO_DC |
+					XGLI_VIEW_A_VDC_TO_CC |
+					XGLI_VIEW_A_CC_TO_VDC |
+					XGLI_VIEW_A_WC_TO_CC |
+					XGLI_VIEW_A_VDC_TO_DC |
+					XGLI_VIEW_A_DC_TO_VDC |
+					XGLI_VIEW_A_WC_TO_DC |
+					XGLI_VIEW_A_DC_TO_CC |
+					XGLI_VIEW_A_VCLIP_BOUNDS_VDC |
+					XGLI_VIEW_A_VCLIP_BOUNDS_DC |
+					XGLI_VIEW_A_VIEWPORT_DC;
+
+static const Xgl_usgn32		XGLI_VIEW_B_INVALIDATE_VDC_TO_DC =
+					XGLI_VIEW_B_CC_TO_LC |
+					XGLI_VIEW_B_LC_TO_DC |
+					XGLI_VIEW_B_LC_TO_CC |
+					XGLI_VIEW_B_CC_TO_WC |
+					XGLI_VIEW_B_DC_TO_LC |
+					XGLI_VIEW_B_DC_TO_WC |
+					XGLI_VIEW_B_DC_TO_MC |
+					XGLI_VIEW_B_CC_TO_MC;
+
+static const Xgl_usgn32		XGLI_VIEW_C_INVALIDATE_VDC_TO_DC =
+					XGLI_VIEW_C_EYE_MC |
+					XGLI_VIEW_C_EYE_LC |
+					XGLI_VIEW_C_MCLIP_PLANES_CC |
+					XGLI_VIEW_C_MCLIP_PLANES_DC |
+					XGLI_VIEW_C_DCUE_PLANES_CC |
+					XGLI_VIEW_C_DCUE_PLANES_DC;
+
+static const Xgl_usgn32		XGLI_VIEW_A_INVALIDATE_VDC_ORIENTATION =
+					XGLI_VIEW_A_INVALIDATE_VDC_TO_DC |
+					XGLI_VIEW_A_API_VDC_ORIENTATION |
+					XGLI_VIEW_A_VCLIP_ACTIVITY;
+
+static const Xgl_usgn32		XGLI_VIEW_B_INVALIDATE_VDC_ORIENTATION =
+					XGLI_VIEW_B_INVALIDATE_VDC_TO_DC;
+
+static const Xgl_usgn32		XGLI_VIEW_C_INVALIDATE_VDC_ORIENTATION =
+					XGLI_VIEW_C_INVALIDATE_VDC_TO_DC |
+					XGLI_VIEW_C_EYE_VDC;
+
+static const Xgl_usgn32		XGLI_VIEW_A_INVALIDATE_VDC_MAP =
+					XGLI_VIEW_A_INVALIDATE_VDC_TO_DC |
+					XGLI_VIEW_A_API_VDC_MAP;
+
+static const Xgl_usgn32		XGLI_VIEW_B_INVALIDATE_VDC_MAP =
+					XGLI_VIEW_B_INVALIDATE_VDC_TO_DC;
+
+static const Xgl_usgn32		XGLI_VIEW_C_INVALIDATE_VDC_MAP =
+					XGLI_VIEW_C_INVALIDATE_VDC_TO_DC;
+
+static const Xgl_usgn32		XGLI_VIEW_A_INVALIDATE_VDC_WINDOW =
+					XGLI_VIEW_A_INVALIDATE_VDC_TO_DC |
+					XGLI_VIEW_A_API_VDC_WINDOW;
+
+static const Xgl_usgn32		XGLI_VIEW_B_INVALIDATE_VDC_WINDOW =
+					XGLI_VIEW_B_INVALIDATE_VDC_TO_DC;
+
+static const Xgl_usgn32		XGLI_VIEW_C_INVALIDATE_VDC_WINDOW =
+					XGLI_VIEW_C_INVALIDATE_VDC_TO_DC;
+
+static const Xgl_usgn32		XGLI_VIEW_A_INVALIDATE_DC_VIEWPORT =
+					XGLI_VIEW_A_INVALIDATE_VDC_TO_DC |
+					XGLI_VIEW_A_API_DC_VIEWPORT;
+
+static const Xgl_usgn32		XGLI_VIEW_B_INVALIDATE_DC_VIEWPORT =
+					XGLI_VIEW_B_INVALIDATE_VDC_TO_DC;
+
+static const Xgl_usgn32		XGLI_VIEW_C_INVALIDATE_DC_VIEWPORT =
+					XGLI_VIEW_C_INVALIDATE_VDC_TO_DC;
+
+static const Xgl_usgn32		XGLI_VIEW_A_INVALIDATE_VCLIP_PLUS_W = NULL;
+
+static const Xgl_usgn32		XGLI_VIEW_B_INVALIDATE_VCLIP_PLUS_W =
+					XGLI_VIEW_B_API_VCLIP_PLUS_W;
+
+static const Xgl_usgn32		XGLI_VIEW_C_INVALIDATE_VCLIP_PLUS_W = NULL;
+
+static const Xgl_usgn32		XGLI_VIEW_A_INVALIDATE_DEPTH_CUE_MODE =
+					XGLI_VIEW_A_INVALIDATE_VDC_TO_DC;
+
+static const Xgl_usgn32		XGLI_VIEW_B_INVALIDATE_DEPTH_CUE_MODE =
+					XGLI_VIEW_B_INVALIDATE_VDC_TO_DC |
+					XGLI_VIEW_B_API_DEPTH_CUE_MODE;
+
+static const Xgl_usgn32		XGLI_VIEW_C_INVALIDATE_DEPTH_CUE_MODE =
+					XGLI_VIEW_C_INVALIDATE_VDC_TO_DC;
+
+static const Xgl_usgn32		XGLI_VIEW_A_INVALIDATE_HLHSR_MODE =
+					XGLI_VIEW_A_INVALIDATE_VDC_TO_DC;
+
+static const Xgl_usgn32		XGLI_VIEW_B_INVALIDATE_HLHSR_MODE =
+					XGLI_VIEW_B_INVALIDATE_VDC_TO_DC |
+					XGLI_VIEW_B_API_HLHSR_MODE;
+
+static const Xgl_usgn32		XGLI_VIEW_C_INVALIDATE_HLHSR_MODE =
+					XGLI_VIEW_C_INVALIDATE_VDC_TO_DC;
+
+static const Xgl_usgn32		XGLI_VIEW_A_INVALIDATE_JITTER_OFFSET =
+					XGLI_VIEW_A_INVALIDATE_VDC_TO_DC;
+
+static const Xgl_usgn32		XGLI_VIEW_B_INVALIDATE_JITTER_OFFSET =
+					XGLI_VIEW_B_INVALIDATE_VDC_TO_DC |
+					XGLI_VIEW_B_API_JITTER_OFFSET;
+
+static const Xgl_usgn32		XGLI_VIEW_C_INVALIDATE_JITTER_OFFSET =
+					XGLI_VIEW_C_INVALIDATE_VDC_TO_DC;
+
+static const Xgl_usgn32		XGLI_VIEW_A_INVALIDATE_LIGHTS = NULL;
+
+static const Xgl_usgn32		XGLI_VIEW_B_INVALIDATE_LIGHTS = NULL;
+
+static const Xgl_usgn32		XGLI_VIEW_C_INVALIDATE_LIGHTS =
+					XGLI_VIEW_C_API_LIGHTS |
+					XGLI_VIEW_C_LIGHTS_MC |
+					XGLI_VIEW_C_LIGHTS_LC;
+
+static const Xgl_usgn32		XGLI_VIEW_A_INVALIDATE_MCLIP_PLANES = NULL;
+
+static const Xgl_usgn32		XGLI_VIEW_B_INVALIDATE_MCLIP_PLANES = NULL;
+
+static const Xgl_usgn32		XGLI_VIEW_C_INVALIDATE_MCLIP_PLANES =
+					XGLI_VIEW_C_API_MCLIP_PLANES |
+					XGLI_VIEW_C_MCLIP_PLANES_MC |
+					XGLI_VIEW_C_MCLIP_PLANES_LC |
+					XGLI_VIEW_C_MCLIP_PLANES_CC |
+					XGLI_VIEW_C_MCLIP_PLANES_DC;
+
+static const Xgl_usgn32		XGLI_VIEW_A_INVALIDATE_FACE_CULL = NULL;
+
+static const Xgl_usgn32		XGLI_VIEW_B_INVALIDATE_FACE_CULL = NULL;
+
+static const Xgl_usgn32		XGLI_VIEW_C_INVALIDATE_FACE_CULL =
+					XGLI_VIEW_C_API_FACE_CULL;
+
+static const Xgl_usgn32		XGLI_VIEW_A_INVALIDATE_FACE_DISTINGUISH = NULL;
+
+static const Xgl_usgn32		XGLI_VIEW_B_INVALIDATE_FACE_DISTINGUISH = NULL;
+
+static const Xgl_usgn32		XGLI_VIEW_C_INVALIDATE_FACE_DISTINGUISH =
+					XGLI_VIEW_C_API_FACE_DISTINGUISH;
+
+static const Xgl_usgn32		XGLI_VIEW_A_INVALIDATE_FRONT_ILLUM = NULL;
+
+static const Xgl_usgn32		XGLI_VIEW_B_INVALIDATE_FRONT_ILLUM = NULL;
+
+static const Xgl_usgn32		XGLI_VIEW_C_INVALIDATE_FRONT_ILLUM =
+					XGLI_VIEW_C_API_FRONT_ILLUM;
+
+static const Xgl_usgn32		XGLI_VIEW_A_INVALIDATE_BACK_ILLUM = NULL;
+
+static const Xgl_usgn32		XGLI_VIEW_B_INVALIDATE_BACK_ILLUM = NULL;
+
+static const Xgl_usgn32		XGLI_VIEW_C_INVALIDATE_BACK_ILLUM =
+					XGLI_VIEW_C_API_BACK_ILLUM;
+
+static const Xgl_usgn32		XGLI_VIEW_A_INVALIDATE_SILHOUETTE_EDGE = NULL;
+
+static const Xgl_usgn32		XGLI_VIEW_B_INVALIDATE_SILHOUETTE_EDGE = NULL;
+
+static const Xgl_usgn32		XGLI_VIEW_C_INVALIDATE_SILHOUETTE_EDGE =
+					XGLI_VIEW_C_API_SILHOUETTE_EDGE;
+
+static const Xgl_usgn32		XGLI_VIEW_A_INVALIDATE_DCUE_PLANES = NULL;
+
+static const Xgl_usgn32		XGLI_VIEW_B_INVALIDATE_DCUE_PLANES = NULL;
+
+static const Xgl_usgn32		XGLI_VIEW_C_INVALIDATE_DCUE_PLANES =
+					XGLI_VIEW_C_API_DCUE_PLANES |
+					XGLI_VIEW_C_DCUE_PLANES_CC |
+					XGLI_VIEW_C_DCUE_PLANES_DC;
+
+
+static const Xgli_view_flag_3d	XGLI_VIEW_3D_INVALIDATE_ALL
+			    = { XGLI_VIEW_A_INVALIDATE_ALL,
+				XGLI_VIEW_B_INVALIDATE_ALL,
+				XGLI_VIEW_C_INVALIDATE_ALL };
+
+static const Xgli_view_flag_3d	XGLI_VIEW_3D_INVALIDATE_MC_TO_GMC
+			    = { XGLI_VIEW_A_INVALIDATE_MC_TO_GMC,
+				XGLI_VIEW_B_INVALIDATE_MC_TO_GMC,
+				XGLI_VIEW_C_INVALIDATE_MC_TO_GMC };
+
+static const Xgli_view_flag_3d	XGLI_VIEW_3D_INVALIDATE_GMC_TO_WC
+			    = { XGLI_VIEW_A_INVALIDATE_GMC_TO_WC,
+				XGLI_VIEW_B_INVALIDATE_GMC_TO_WC,
+				XGLI_VIEW_C_INVALIDATE_GMC_TO_WC };
+
+static const Xgli_view_flag_3d	XGLI_VIEW_3D_INVALIDATE_WC_TO_VDC
+			    = { XGLI_VIEW_A_INVALIDATE_WC_TO_VDC,
+				XGLI_VIEW_B_INVALIDATE_WC_TO_VDC,
+				XGLI_VIEW_C_INVALIDATE_WC_TO_VDC };
+
+static const Xgli_view_flag_3d	XGLI_VIEW_3D_INVALIDATE_VCLIP_BOUNDS
+			    = { XGLI_VIEW_A_INVALIDATE_VCLIP_BOUNDS,
+				XGLI_VIEW_B_INVALIDATE_VCLIP_BOUNDS,
+				XGLI_VIEW_C_INVALIDATE_VCLIP_BOUNDS };
+
+static const Xgli_view_flag_3d	XGLI_VIEW_3D_INVALIDATE_VCLIP_ACTIVITY
+			    = { XGLI_VIEW_A_INVALIDATE_VCLIP_ACTIVITY,
+				XGLI_VIEW_B_INVALIDATE_VCLIP_ACTIVITY,
+				XGLI_VIEW_C_INVALIDATE_VCLIP_ACTIVITY };
+
+static const Xgli_view_flag_3d	XGLI_VIEW_3D_INVALIDATE_VDC_ORIENTATION
+			    = { XGLI_VIEW_A_INVALIDATE_VDC_ORIENTATION,
+				XGLI_VIEW_B_INVALIDATE_VDC_ORIENTATION,
+				XGLI_VIEW_C_INVALIDATE_VDC_ORIENTATION };
+
+static const Xgli_view_flag_3d	XGLI_VIEW_3D_INVALIDATE_VDC_MAP
+			    = { XGLI_VIEW_A_INVALIDATE_VDC_MAP,
+				XGLI_VIEW_B_INVALIDATE_VDC_MAP,
+				XGLI_VIEW_C_INVALIDATE_VDC_MAP };
+
+static const Xgli_view_flag_3d	XGLI_VIEW_3D_INVALIDATE_VDC_WINDOW
+			    = { XGLI_VIEW_A_INVALIDATE_VDC_WINDOW,
+				XGLI_VIEW_B_INVALIDATE_VDC_WINDOW,
+				XGLI_VIEW_C_INVALIDATE_VDC_WINDOW };
+
+static const Xgli_view_flag_3d	XGLI_VIEW_3D_INVALIDATE_DC_VIEWPORT
+			    = { XGLI_VIEW_A_INVALIDATE_DC_VIEWPORT,
+				XGLI_VIEW_B_INVALIDATE_DC_VIEWPORT,
+				XGLI_VIEW_C_INVALIDATE_DC_VIEWPORT };
+
+static const Xgli_view_flag_3d	XGLI_VIEW_3D_INVALIDATE_VCLIP_PLUS_W
+			    = { XGLI_VIEW_A_INVALIDATE_VCLIP_PLUS_W,
+				XGLI_VIEW_B_INVALIDATE_VCLIP_PLUS_W,
+				XGLI_VIEW_C_INVALIDATE_VCLIP_PLUS_W };
+
+static const Xgli_view_flag_3d	XGLI_VIEW_3D_INVALIDATE_DEPTH_CUE_MODE
+			    = { XGLI_VIEW_A_INVALIDATE_DEPTH_CUE_MODE,
+				XGLI_VIEW_B_INVALIDATE_DEPTH_CUE_MODE,
+				XGLI_VIEW_C_INVALIDATE_DEPTH_CUE_MODE };
+
+static const Xgli_view_flag_3d	XGLI_VIEW_3D_INVALIDATE_HLHSR_MODE
+			    = { XGLI_VIEW_A_INVALIDATE_HLHSR_MODE,
+				XGLI_VIEW_B_INVALIDATE_HLHSR_MODE,
+				XGLI_VIEW_C_INVALIDATE_HLHSR_MODE };
+
+static const Xgli_view_flag_3d	XGLI_VIEW_3D_INVALIDATE_JITTER_OFFSET
+			    = { XGLI_VIEW_A_INVALIDATE_JITTER_OFFSET,
+				XGLI_VIEW_B_INVALIDATE_JITTER_OFFSET,
+				XGLI_VIEW_C_INVALIDATE_JITTER_OFFSET };
+
+static const Xgli_view_flag_3d	XGLI_VIEW_3D_INVALIDATE_LIGHTS
+			    = { XGLI_VIEW_A_INVALIDATE_LIGHTS,
+				XGLI_VIEW_B_INVALIDATE_LIGHTS,
+				XGLI_VIEW_C_INVALIDATE_LIGHTS };
+
+static const Xgli_view_flag_3d	XGLI_VIEW_3D_INVALIDATE_MCLIP_PLANES
+			    = { XGLI_VIEW_A_INVALIDATE_MCLIP_PLANES,
+				XGLI_VIEW_B_INVALIDATE_MCLIP_PLANES,
+				XGLI_VIEW_C_INVALIDATE_MCLIP_PLANES };
+
+static const Xgli_view_flag_3d	XGLI_VIEW_3D_INVALIDATE_FACE_CULL
+			    = { XGLI_VIEW_A_INVALIDATE_FACE_CULL,
+				XGLI_VIEW_B_INVALIDATE_FACE_CULL,
+				XGLI_VIEW_C_INVALIDATE_FACE_CULL };
+
+static const Xgli_view_flag_3d	XGLI_VIEW_3D_INVALIDATE_FACE_DISTINGUISH
+			    = { XGLI_VIEW_A_INVALIDATE_FACE_DISTINGUISH,
+				XGLI_VIEW_B_INVALIDATE_FACE_DISTINGUISH,
+				XGLI_VIEW_C_INVALIDATE_FACE_DISTINGUISH };
+
+static const Xgli_view_flag_3d	XGLI_VIEW_3D_INVALIDATE_FRONT_ILLUM
+			    = { XGLI_VIEW_A_INVALIDATE_FRONT_ILLUM,
+				XGLI_VIEW_B_INVALIDATE_FRONT_ILLUM,
+				XGLI_VIEW_C_INVALIDATE_FRONT_ILLUM };
+
+static const Xgli_view_flag_3d	XGLI_VIEW_3D_INVALIDATE_BACK_ILLUM
+			    = { XGLI_VIEW_A_INVALIDATE_BACK_ILLUM,
+				XGLI_VIEW_B_INVALIDATE_BACK_ILLUM,
+				XGLI_VIEW_C_INVALIDATE_BACK_ILLUM };
+
+static const Xgli_view_flag_3d	XGLI_VIEW_3D_INVALIDATE_SILHOUETTE_EDGE
+			    = { XGLI_VIEW_A_INVALIDATE_SILHOUETTE_EDGE,
+				XGLI_VIEW_B_INVALIDATE_SILHOUETTE_EDGE,
+				XGLI_VIEW_C_INVALIDATE_SILHOUETTE_EDGE };
+
+static const Xgli_view_flag_3d	XGLI_VIEW_3D_INVALIDATE_DCUE_PLANES
+			    = { XGLI_VIEW_A_INVALIDATE_DCUE_PLANES,
+				XGLI_VIEW_B_INVALIDATE_DCUE_PLANES,
+				XGLI_VIEW_C_INVALIDATE_DCUE_PLANES };
+
+#endif  // XGL_INTERNAL
+
+#endif  /* _XGLI_VIEW_H */

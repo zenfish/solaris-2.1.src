@@ -1,0 +1,301 @@
+# @(#)Makefile.cavin 1.1 90/09/26 Copyright 1989 Sun Microsystems
+#
+#       cm, rpc.cmsd
+#
+#	NOTE:
+#		There is a bug in the svol libraries which REpaints
+#		panel_line items one pixel lower than it paints them.
+#		When this is fixed, remove the #ifdef in "props.c"
+#		THIS LINE MUST BE IN THE MAKEFILE
+SVOL_ONE_OFF=	defined
+RUNTIME.fixfont = \
+	screen.r.7 \
+	screen.r.12 \
+	screen.b.12
+	
+RUNTIME.varfont = \
+	roman-sans8.v \
+	roman-sans10.v \
+	roman-bold12.v \
+	lucida-bold10.v
+
+RUNTIME.sh = install_cmgr upgrade_cm
+SOURCES.man = cm.1
+RUNTIME.info = cm.info
+RUNTIME.tpl  = calendar.tpl
+
+# Calendar Manager Source
+SOURCES.cm = \
+	abi.c \
+	agent.c \
+	agent_xdr.c \
+	alarm.c \
+	appt.c \
+	browser.c \
+	cal.c \
+	calendarA.c \
+	catcher.c \
+	dayglance.c \
+	editor.c \
+	fv_cal.c \
+	getdate.c \
+	graphics.c \
+	paint.c \
+	props.c \
+	printer.c \
+	postup.c \
+	ps_graphics.c \
+	rtable_clnt.c\
+	rtable_xdr.c \
+	select.c \
+	sv.c \
+	table.c \
+	transient.c \
+	timeops.c \
+	token.c \
+	util.c \
+	weekglance.c \
+	yearglance.c 
+
+OBJECTS.cm = $(SOURCES.cm:.c=.o)
+
+# Calendar Manager TTY "lookup" Source
+SOURCES.cm_lookup = \
+	cm_lookup.c \
+	cm_tty.c \
+	appt.c \
+	getdate.c \
+	rtable_clnt.c\
+	rtable_xdr.c \
+	table.c \
+	timeops.c \
+	transient.c \
+	token.c \
+	util.c
+
+OBJECTS.cm_lookup = $(SOURCES.cm_lookup:.c=.o)
+
+# Calendar Manager TTY "insert" Source
+SOURCES.cm_insert = \
+	cm_insert.c \
+	cm_tty.c \
+	appt.c \
+	getdate.c \
+	rtable_clnt.c\
+	rtable_xdr.c \
+	table.c \
+	timeops.c \
+	transient.c \
+	token.c \
+	util.c
+
+OBJECTS.cm_insert = $(SOURCES.cm_insert:.c=.o)
+
+# Calendar Manager TTY "delete" Source
+SOURCES.cm_delete = \
+	cm_delete.c \
+	cm_tty.c \
+	appt.c \
+	getdate.c \
+	rtable_clnt.c\
+	rtable_xdr.c \
+	table.c \
+	timeops.c \
+	transient.c \
+	token.c \
+	util.c
+
+OBJECTS.cm_delete = $(SOURCES.cm_delete:.c=.o)
+
+# Calendar Manager Service Daemon Source
+SOURCES.rpc.cmsd = \
+	agent_xdr.c \
+	appt.c \
+	debug.c \
+	garbage.c \
+	getdate.c \
+	holiday.c \
+	lexer.c \
+	parser.c \
+	log.c \
+	rtable.c \
+	rtable_main.c \
+	rtable_svc.c \
+	rtable_xdr.c \
+	timeops.c \
+	token.c \
+	transient.c \
+	tree.c \
+	list.c \
+	util.c
+
+OBJECTS.rpc.cmsd = $(SOURCES.rpc.cmsd:.c=.o)
+
+# needed to work with Makefile.include
+SOURCES.c = \
+	$(SOURCES.cm) \
+#	$(SOURCES.rpc.cmsd)
+
+
+ICONS = Garamond.LightItalic.10.v \
+	backbutton_8bit.icon \
+	backbutton_inv_8bit.icon \
+	backbutton_busy_8bit.icon \
+	forwardbutton_8bit.icon \
+	forwardbutton_inv_8bit.icon \
+	forwardbutton_busy_8bit.icon \
+	square_8bit.icon \
+	square_inv_8bit.icon \
+	square_busy_8bit.icon \
+	backbutton.icon \
+	backbutton_inv.icon \
+	backbutton_busy.icon \
+	forwardbutton.icon \
+	forwardbutton_inv.icon \
+	forwardbutton_busy.icon \
+	postup.icon \
+	square.icon \
+	square_inv.icon \
+	square_busy.icon 
+
+SOURCES.h = \
+	appt.h \
+	lexer.h \
+	util.h \
+	tree.h \
+	timeops.h \
+	log.h \
+	agent.h \
+	select.h \
+	graphics.h \
+	editor.h \
+	alarm.h \
+	garbage.h\
+	debug.h \
+	props.h \
+	printer.h \
+	postup.h \
+	dayglance.h \
+	browser.h \
+	token.h \
+	calendar.h \
+	rtable.h agent.h \
+	list.h \
+	iappt.h \
+	table.h \
+	sv.h \
+	paint.h \
+	ps_graphics.h \
+	$(ICONS)
+
+SOURCES.misc = upgrade_cm install_cmgr
+
+PROGRAM = cm
+RUNTIME.dyn = cm
+PROGRAM.local = rpc.cmsd cm_lookup cm_insert cm_delete
+RUNTIME.exe   = rpc.cmsd cm_lookup cm_insert cm_delete
+
+BASEDIR = /home/build/sun4
+INCDIR = $(BASEDIR)/include
+ULIBS = -L/home/build/sun4/lib.sun4 -ldeskset
+SLIBS = -L/home/build/sun4/lib.sun4/lib-3D -lsol \
+		-lsunwindow -lpixrect -lm -lrpcsvc
+
+###PROJECTDIR = ../..
+###include $(PROJECTDIR)/Makefile.include
+CFLAGS += -g -I$(INCDIR)
+#CPPFLAGS += -DRELEASE -DSTANDALONE
+#CPPFLAGS += -DSTANDALONE
+all:	cm rpc.cmsd cm_lookup cm_insert cm_delete
+
+# These are special targets needed for cm, etc.
+
+cm : $(SOURCES.h) $(OBJECTS.cm)
+	$(LINK.c) -o cm $(OBJECTS.cm) $(ULIBS) $(SLIBS)
+	@echo " "
+	size cm
+	@echo " "
+
+cm_lookup : $(SOURCES.h) $(OBJECTS.cm_lookup)
+	$(LINK.c) -o cm_lookup $(OBJECTS.cm_lookup)
+	@echo " "
+	size cm_lookup
+	@echo " "
+
+cm_insert : $(SOURCES.h) $(OBJECTS.cm_insert)
+	$(LINK.c) -o cm_insert $(OBJECTS.cm_insert)
+	@echo " "
+	size cm_insert
+	@echo " "
+
+cm_delete : $(SOURCES.h) $(OBJECTS.cm_delete)
+	$(LINK.c) -o cm_delete $(OBJECTS.cm_delete)
+	@echo " "
+	size cm_delete
+	@echo " "
+
+rpc.cmsd : $(SOURCES.h) $(OBJECTS.rpc.cmsd)
+	$(LINK.c) -o $@ $(OBJECTS.rpc.cmsd)
+	@echo " "
+	size rpc.cmsd
+	@echo " "
+
+agent.h : agent.x
+	rpcgen -h agent.x -o agent.h
+
+agent_xdr.c : agent.x rtable.x
+	rpcgen -c agent.x -o agent_xdr.tmp
+	cat agent_xdr.tmp | awk '{ print } NR==1 { printf ("#include \"rtable.h\"\n"); }' > agent_xdr.c
+	rm agent_xdr.tmp
+
+agent_xdr.o : agent_xdr.c rtable.x
+	$(COMPILE.c) agent_xdr.c
+
+appt.h : rtable.x
+	rpcgen -h rtable.x -o appt.h
+
+rtable.h : rtable.x
+	rpcgen -h rtable.x -o rtable.h
+
+rtable_xdr.c : rtable.x
+	rpcgen -c rtable.x -o rtable_xdr.c
+
+rtable_xdr.o : rtable_xdr.c
+	$(COMPILE.c) rtable_xdr.c
+
+rtable_clnt.c : rtable.x
+	rpcgen -l rtable.x -o rtable_clnt.c
+
+rtable_clnt.o : rtable_clnt.c
+	$(COMPILE.c) rtable_clnt.c
+
+rtable_svc.c : rtable.x
+	rpcgen -m rtable.x -o rtable_svc.c
+
+rtable_svc.o : rtable_svc.c
+	$(COMPILE.c) rtable_svc.c
+
+rtable.o : rtable.h
+	$(COMPILE.c) rtable.c
+
+rtable_main.o : rtable.h
+	$(COMPILE.c) rtable_main.c
+
+parser.c : parser.y appt.h lexer.h
+	yacc parser.y
+	sed s/yy/yyy/g y.tab.c > parser.c
+	rm y.tab.c
+
+parser.h : parser.y
+	yacc -d parser.y
+	sed s/yy/yyy/g y.tab.h > parser.h
+	rm y.tab.h y.tab.c
+
+lexer.c: lexer.l lexer.h parser.h
+	lex lexer.l
+	sed s/yy/yyy/g lex.yy.c > lexer.c
+	rm lex.yy.c
+
+props.o : props.c $(SOURCES.h) 
+	$(COMPILE.c) -DSVOL_ONE_OFF props.c -o $@
+

@@ -1,0 +1,193 @@
+#
+# @(#)Makefile.reorder	1.14 25 Sep 1991
+#
+# Makefile.reorder
+#
+# Copyright (c) 1988-1991 Sun Microsystems, Inc.
+# All Rights Reserved.
+
+#----- kludge to work with Makefile.master - need to clean up ----------
+
+BIN		= $(BINARY)
+CFILES		= $(CFILESALL)
+HFILES		= $(HDRS)
+OTHER		= $(OTHERS)
+
+# Makefile.master sets flags to -O; we do this in the individual build line now
+CFLAGS		=
+
+#----- derived src variables -------------------------------------------
+
+# assumes the tool's Makefile will define :
+#
+#   BIN		: files to install in bin directory
+#   CFILES	: c files needed to make bin
+#   GPROF	: gprof.list file created for profiling (default gprof.list)
+#   HFILES	: h files needed to make bin
+#   ICONS	: icon files needed
+#   INFO	: info (help) files
+#   LIB		: library to make
+#   MAN		: man pages
+#   OTHER	: other files (not installed)
+#   SHARE	: additional files needed by program (installed)
+#   SHARE_PERM	: permission for installed SHARE files (default 644)
+#   LIB_TOOL	: additional libraries tool needs
+
+OFILES 		= $(CFILES:%.c=$(ARCH)/%.o)
+RFILES 		= $(CFILES:%.c=$(ARCH)-r/%.o)
+GFILES 		= $(CFILES:%.c=$(ARCH)-g/%.o)
+PGFILES 	= $(CFILES:%.c=$(ARCH)-pg/%.o)
+GBIN		= $(BIN)-sym
+ROBJ1		= $(BIN).r1
+ROBJ2 		= $(BIN).r2
+RBIN		= $(BIN)-reorder
+PGBIN		= $(BIN)-gprof
+BFILES 		= $(CFILES:%.c=%)
+SRC_ALL		= $(CFILES) $(HFILES) $(ICONS) $(INFO) $(MAN) $(OTHER) $(SHARE)
+
+# This is done to make sure certain variables will have a value.  Certain
+# rules will complain unless the variable is defined (e.g. install_share).
+
+DEF_GPROF	= `if [ "A" = "A$(GPROF)" ]; then echo gprof.list;\
+			else echo $(GPROF); fi`
+DEF_INFO	= `if [ "A" = "A$(INFO)" ]; then echo null;\
+			else echo $(INFO); fi`
+DEF_MAN		= `if [ "A" = "A$(MAN)" ]; then echo null;\
+			else echo $(MAN); fi`
+DEF_SHARE	= `if [ "A" = "A$(SHARE)" ]; then echo null;\
+			else echo $(SHARE); fi`
+DEF_SHARE_PERM	= `if [ "A" = "A$(SHARE_PERM)" ]; then echo 644;\
+			else echo $(SHARE_PERM); fi`
+
+# XXX need to set these up with defaults
+DEF_DS_GPROF_LIST= ../../ds_gprof_list
+DEF_PACMAN	= ../../pacman ../../pacman.cmd
+DEF_REORDER	= ../../reorder
+DEF_DS_REORDER	= ../../ds_reorder
+
+#----- include & library variables used to compile OW programs ---------
+
+SUNOS_INC_OW	= -I$(OPENWINHOME)/include
+SVR4_INC_OW	= -I$(OPENWINHOME)/include
+JLE_INC_OW	= -I$(DESTDIR)/include -I$(SUNDAEHOME)/include
+XFP_INC_OW	= -I$(DESTDIR)/include -I$(SUNDAEHOME)/include
+INC_OW		= $($(TARG_SYS)_INC_OW)
+
+INC_DS		= -I../libdeskset
+#INC_CE		= -I../ce
+
+SUNOS_LIB_OW		= -L$(OPENWINHOME)/lib ${COMMON_LIBS} -lce
+SVR4_LIB_OW		= -L$(OPENWINHOME)/lib ${COMMON_LIBS} -lce
+JLE_LIB_OW		= -L$(DESTDIR)/lib \
+			  -L$(SUNDAEHOME)/lib \
+			  ${COMMON_LIBS} -lce
+XFP_LIB_OW		= -L$(DESTDIR)/lib \
+			  -L$(SUNDAEHOME)/lib \
+			  ${COMMON_LIBS} -lce
+LIB_OW		= $($(TARG_SYS)_LIB_OW)
+LIB_DL		= -ldl
+#LIB_DS		= ../libdeskset -ldeskset
+#LIB_CE		= ../ce -lce
+
+#----- ce_stub file needed for static builds ---------------------------
+
+CE_STUB		= ../ce/ce_stub.o
+
+#----- flags used by compile and link macros ---------------------------
+
+# Note: CFLAGS should be used by the user to modify compile parms.
+# If the user does not set CFLAGS, it will default to -O.
+ 
+CPPFLAGS        = $(TARG_FLAG) $(INC_DS) $(INC_OW)
+LDFLAGS         = $(LIB_OW) $(LIB_DL)
+ 
+#----- targets ---------------------------------------------------------
+
+symbols g : $(GBIN)
+symbols g $(GBIN) := BUILD_TYPE = -g
+
+gprof pg : $(PGBIN)
+gprof pg $(PGBIN) := BUILD_TYPE = -pg
+
+reorder : $(RBIN)
+reorder $(RBIN) := BUILD_TYPE = -r
+
+$(GBIN) : $(HFILES) $(ICONS) $(GFILES)
+	$(ACC) -g $(CFLAGS) -o $@ $(GFILES) $(LIB_TOOL) $(LIB_OW) $(LIB_DL)
+
+# Have to use cc compiler, not acc for static builds (5/21/91)
+$(PGBIN) : $(HFILES) $(ICONS) $(PGFILES) $(CE_STUB)
+	$(CC) -pg $(CFLAGS) -o $@ $(PGFILES) $(CE_STUB) -Bstatic \
+		$(LIB_TOOL) $(LIB_OW)
+
+$(CE_STUB) : 
+	cd ../ce; make ce_stub
+
+gprof-list : $(DEF_DS_GPROF_LIST)
+	chmod 555 $(DEF_DS_GPROF_LIST)
+	$(DEF_DS_GPROF_LIST) $(PGBIN) gmon.out
+	@echo
+
+$(RBIN) : $(ROBJ2)
+	ld -Bdynamic -dc -dp -e start -X -o $@ \
+		$(COMPILER_DIR)crt0.o $(ROBJ2) $(LDFLAGS) $(LIB_TOOL) \
+			-lc -lrpcsvc -lm
+
+$(ROBJ1) : $(HFILES) $(ICONS) $(RFILES)
+	ld -L/usr/lib -r -o $@ $(RFILES)
+
+$(ROBJ2) : $(DEF_REORDER) $(DEF_PACMAN) $(DEF_DS_REORDER) $(ROBJ1) gprof.list
+	chmod 555 $(DEF_DS_REORDER) $(DEF_REORDER) $(DEF_PACMAN) 
+	 $(DEF_DS_REORDER) $(BIN)
+
+#----- install rules ----------------------------------------------------
+
+
+# we're instlling $(RBIN) into ${PRODBINDIR}/${BIN}
+# translated into english, we're copying foo-reorder to $OPENWINHOME/bin/foo
+install_reorder_bins:: $(RBIN)
+	echo "installing $(RBIN)"
+	rm -f ${PRODBINDIR}/$(BIN)
+	install -m 755 ${RBIN} ${PRODBINDIR}/${BIN}
+
+install_normal_bins:: $(BIN)
+	echo "installing $(BIN)"
+	rm -f ${PRODBINDIR}/$(BIN)
+	install -m 755 ${BIN} ${PRODBINDIR}/${BIN}
+
+#----- cleanup rules ----------------------------------------------------
+
+subdir_clean:
+	rm -rf ${ARCH} ${ARCH}-r ${ARCH}-g ${ARCH}-pg
+	rm -f ${BIN} ${RBIN} ${PGBIN} ${GBIN} ${ROBJ1} ${ROBJ2}
+
+
+#----- suffix rules ----------------------------------------------------
+
+
+# Have to use cc compiler, not acc for reordering (5/21/91)
+$(ARCH)-r/%.o: %.c
+	$(CC) -c -O -Qoption as -r22off $(CFLAGS) $(CPPFLAGS) $< -o $@
+
+$(ARCH)-pg/%.o: %.c
+	$(ACC) -c -pg -O $(CFLAGS) $(CPPFLAGS) $< -o $@
+
+$(ARCH)-g/%.o: %.c
+	$(ACC) -c -g $(CFLAGS) $(CPPFLAGS) $< -o $@
+
+$(ARCH)/%.o: %.c
+	$(ACC) -c -O $(CFLAGS) $(CPPFLAGS) $< -o $@
+
+
+$(OFILES): $(ARCH)
+$(ARCH):;	?mkdir $(ARCH)
+
+$(RFILES): $(ARCH)-r
+$(ARCH)-r:;	?mkdir $(ARCH)-r
+
+$(GFILES): $(ARCH)-g
+$(ARCH)-g:;	?mkdir $(ARCH)-g
+
+$(PGFILES): $(ARCH)-pg
+$(ARCH)-pg:;	?mkdir $(ARCH)-pg
+

@@ -1,0 +1,158 @@
+.\" @(#)waitid.2 1.22 92/05/21 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.nr X
+.TH waitid 2 "5 Jul 1990"
+.SH NAME
+waitid \- wait for child process to change state
+.SH SYNOPSIS
+.LP
+.nf
+.ft 3
+#include <sys/types.h>
+#include <wait.h>
+.ft
+.fi
+.LP
+.BI "int waitid(idtype_t " "idtype" ,
+.BI "id_t " "id" ,
+.BI "siginfo_t *" "infop" ,
+.if n .ti +5n
+.BI "int " "options" );
+.SH DESCRIPTION
+.IX "waitid" "" "\fLwaitid\fP \(em wait for child process to change state"
+.IX "processes" "wait for child process to change state" "" "wait for child process to change state \(em \fLwaitid\fP"
+.IX "child processes" "wait for child process to change state" "" "wait for child process to change state \(em \fLwaitid\fP"
+.B waitid(\|)
+suspends the calling process until
+one of its children changes state.
+It records the current state of a child in the 
+structure pointed to by \f2infop\f1.
+If a child process changed state prior to the call to
+.BR waitid(\|) ,
+.B waitid(\|)
+returns immediately.
+.PP
+The
+.I idtype
+and 
+.I id
+arguments specify which children 
+.B waitid(\|)
+is to wait for.
+.IP
+If 
+\f2idtype\f1
+is \f4P_PID\fP,
+.B waitid(\|)
+waits for the child with a process
+.SM ID
+equal to
+\f4(pid_t) \f2id\f1.
+.IP
+If
+\f2idtype\f1
+is \f4P_PGID\fP, 
+.B waitid(\|)
+waits for any child with a process group
+.SM ID
+equal to
+\f4(pid_t)\f2id\f1.
+.IP
+If
+\f2idtype\f1
+is \f4P_ALL\fP,
+.B waitid(\|)
+waits for any child and
+\f2id\f1
+is ignored.
+.PP
+The
+\f2options\f1
+argument is used to specify which state changes
+.B waitid(\|)
+is to wait for.
+It is formed by an
+.SM OR
+of any of the following flags:
+.TP 20
+\f4WCONTINUED\fP
+Return the status for any child that was stopped and has been continued.
+.TP
+\f4WEXITED\fP
+Wait for process(es) to exit.
+.TP
+\f4WNOHANG\fP
+Return immediately.
+.TP
+\f4WNOWAIT\fP
+Keep the process in a waitable state.
+.TP
+\f4WSTOPPED\fP
+Wait for and return the process status of any child that has 
+stopped upon receipt of a signal.
+.TP
+\f4WTRAPPED\fP
+Wait for traced process(es) to become trapped or reach a breakpoint
+(see
+.BR ptrace (2)).
+.PP
+\f2infop\^\f1
+must point to a
+\f4siginfo_t\f1
+structure, as defined in
+.BR siginfo (5).
+\f4siginfo_t\f1
+is filled in by the system with the status of the process being
+waited for.
+.SH "RETURN VALUES"
+If
+.B waitid(\|)
+returns due to a change of state of one of its children, a value of 0
+is returned.
+Otherwise, a value of \-1 is returned and
+\f4errno\f1
+is set to indicate the error.
+.SH ERRORS
+.PP
+.B waitid(\|) 
+fails if one or more of the following is true.
+.TP 15
+\f4ECHILD\f1
+The set of processes specified by
+\f2idtype\f1
+and
+\f2id\f1
+does not contain any unwaited-for processes.
+.TP
+\f4EFAULT\f1
+\f2infop\f1
+points to an illegal address.
+.br
+.ne 9
+.TP
+\f4EINTR\f1
+.B waitid(\|)
+was interrupted due to the receipt of a signal by the calling process.
+.TP
+\f4EINVAL\f1
+An invalid value was specified for
+\f2options\f1.
+.TP
+\f4EINVAL\f1
+\f2idtype\f1
+and
+\f2id\f1
+specify an invalid set of processes.
+.SH "SEE ALSO"
+.BR intro (2),
+.BR exec (2),
+.BR exit (2),
+.BR fork (2),
+.BR pause (2),
+.BR ptrace (2),
+.BR sigaction (2),
+.BR signal (2),
+.LP
+.BR wait (2),
+.BR siginfo (5)

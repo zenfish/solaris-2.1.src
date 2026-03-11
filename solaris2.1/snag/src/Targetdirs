@@ -1,0 +1,98 @@
+#
+#ident	"@(#)Targetdirs	1.7	91/09/23 SMI"
+#
+# Copyright (c) 1989 by Sun Microsystems, Inc.
+#
+#
+# The list is built of owner-group combinations.  ROOT.SYS occurs twice
+# because some directories owned by root and in group sys are subdirectories
+# of directories having other owner-group attributes.
+#
+# It is easier to think in terms of directory names without the ROOT macro
+# prefix.  ROOTDIRS is TARGETDIRS with ROOT prefixes.  It is necessary
+# to work with ROOT prefixes when controlling conditional assignments.
+#
+# Symbolic links are added to the end of the list when IFNOTPROTO is not
+# '#', as when the superuser is doing a full build with ownerships and
+# output is going to a ROOT which is not /proto.  SYMLINKS are omitted
+# otherwise, because the NSE stumbles over them too often.  Hence the
+# use of IFNOTPROTO before the incremental assignment of SYMLINKS to
+# TARGETDIRS.
+#
+
+#IFNOTPROTO:sh=	/usr/5bin/echo \\043
+$(CH) IFNOTPROTO=
+
+SYMLINKS=	$(SYM.ROOT.BIN)
+
+TARGETDIRS=	$(ROOT.SYS) $(ROOT.BIN) \
+		$(OTHERS)
+
+$(IFNOTPROTO) TARGETDIRS += $(SYMLINKS)
+
+TARGETDIRS +=	$(SYMLINKS)
+
+ROOT.SYS= \
+	/usr \
+	/etc \
+	/etc/init.d \
+	/etc/rc2.d \
+	/sbin
+
+ROOT.BIN= \
+	/usr/bin \
+	/usr/include \
+	/usr/lib \
+	/usr/sbin \
+	/usr/snadm
+
+OTHERS= /usr/include/admin
+
+
+SYM.ROOT.BIN=  \
+	/bin  \
+	/lib
+
+# prepend the ROOT prefix
+
+ROOTDIRS=	$(TARGETDIRS:%=$(ROOT)%)
+
+# conditional assignments
+#
+# Target directories with non-default values for owner and group must
+# be referenced here, using their fully-prefixed names, and the non-
+# default values assigned.  If a directory is mentioned above and not
+# mentioned below, it has default values for attributes.
+#
+# The default values for OWNER, GROUP, and DIRMODE are specified in
+# /usr/src/Makefile.master.
+#
+$(ROOT.SYS:%=$(ROOT)%) \
+$(ROOT.BIN:%=$(ROOT)%) \
+$(SYM.ROOT.BIN:%=$(ROOT)%):=	OWNER= root
+
+$(ROOT.SYS:%=$(ROOT)%) :=	GROUP= sys
+
+# file mode
+#
+$(ROOT)/sbin  \
+$(ROOT)/usr  \
+$(ROOT)/usr/bin  \
+$(ROOT)/usr/sbin  \
+$(ROOT)/usr/include  \
+$(ROOT)/usr/lib \
+$(ROOT)/etc  \
+$(ROOT)/etc/init.d  \
+$(ROOT)/etc/rc2.d :=	DIRMODE=775
+
+# symlink assignments, LINKDEST is the value of the symlink
+#
+$(ROOT)/bin:=		LINKDEST=usr/bin
+$(ROOT)/lib:=		LINKDEST=usr/lib
+
+# Installing a directory symlink calls for overriding INS.dir to install
+# a symlink.
+#
+$(SYMLINKS:%=$(ROOT)%):=  \
+   INS.dir= -$(RM) -r $@; $(SYMLINK) $(LINKDEST) $@; \
+	     $(CHOWN) $(OWNER) $@; $(CHGRP) $(GROUP) $@

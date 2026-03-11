@@ -1,0 +1,147 @@
+#
+# @(#)README.build	1.4	92/11/03 SMI
+#
+
+		   Audio Source Tree Build Instructions
+		   ------------------------------------
+
+Author: Isaac Salzman (salzman@Sun.COM)
+
+This document describes how to build the Solaris 2.1 audio applications and
+demos from source code. Everything needed to build all binaries and create
+installable packages is contained in this directory.  
+
+Summary
+-------
+
+To build the audio packages (SUNWaudio and SUNWaudmo) from source, do
+the following (from the base of the audio source tree):
+
+	% make all install
+	% cd pkg
+	% make packages
+
+to install the packages on your system (from the pkg directory, as root):
+
+	# pkgadd -d `pwd`
+
+and that's it. 
+
+** NOTE: If you are doing a build for the first time, you *MUST* run 
+** "make all" (or just "make") before a "make install".
+
+Environment Variables and Makefile Configuration
+------------------------------------------------
+
+The only environment variable that is required to be set is OPENWINHOME. It
+should point to the base directory of the OpenWindows installation. This is
+usually going to be /usr/openwin or /opt/openwin.
+
+All other configuration options are set in the file Makefile.cfg. This 
+includes the default variant to build (optimized), operating specific 
+options, etc. The file Makefile.rules contains all the common targets
+and rules. These files are included by all the component Makefiles. 
+The only file that *should* be edited (if at all), is Makefile.cfg. 
+Configurable options are commented in Makefile.cfg.
+
+** NOTE: The TARG_SYS macro is used to determine what O/S to compile for
+** (using "uname -r"). Proper values are "SVR4" (the default - for Solaris
+** 2.x builds) or "SUNOS" (for SunOS 4.1.x builds). If the environment
+** variable TARGET_SYS is set, its value will be used instead. Unless it
+** is one of "SVR4" or "SUNOS", the build will fail. If you wish to port
+** this software to another system, you will need to make several changes
+** to Makefile.cfg to support the new value. For every macro that has
+** a prefix of "SVR4_" or "SUNOS_", a new macro will need to be added
+** for the alternate TARG_SYS.
+
+Compilers
+---------
+
+You must compile this software with the SPARCworks 2.0 (or later) compilers
+(nothing else has been tested). These should be installed under
+/opt/SUNWspro. If not, edit Makefile.cfg to point to the proper directory
+(look for the SVR4_LANGDIR and related macros).
+
+Make program
+------------
+
+The unbundled "make" program (/usr/bin/make) should be used.
+
+The Teamware parallel make appears to work with the audio Makefiles. On a
+fast machine, using this version of make can speed up the build process. To
+use it, you need to add /opt/SUNWspro/ParallelMake/bin to your path, ahead
+of /usr/bin (sym-links to /opt/SUNWspro/bin are not made when Teamware is
+installed because some incompatibilities with /usr/bin/make still exist -
+but don't *appear* to show up in these Makefiles).
+
+Makefile targets
+----------------
+
+From the top level directory, the following targets are supported:
+
+	all		- build all executables (defaults to optimized)
+	install		- install executables in proto directory (installs
+			  optimized version by default)
+	clean		- remove all object files and executables
+			  (except for proto directory)
+	debug		- build debug versions of all executables
+	gprof		- build profiled (gprof) version of executables
+	
+Makefile System
+---------------
+
+Here are some notes about using this Makefile system. Each "client"
+Makefile includes two other files: Makefile.cfg (configurations stuff),
+and Makefile.rules (rules for building targets). An example is the best
+way to explain this, so:
+
+----------------------------------------------------------------------------
+# Sample Makefile
+#
+# BASEDIR *must* be set to the relative path to the base of the source tree.
+#
+BASEDIR		= .
+
+#
+# This goes at the very top of the Makefile, after BASEDIR is set
+#
+include ${BASEDIR}/Makefile.cfg
+
+#
+# The TARGETS macro says what type of targets to build. It can be one or
+# more of "program", "library", "subdirs", etc. (see Makefile.rules for
+# a complete list).
+#
+TARGETS		= subdirs
+
+#
+# This macro is optional. It lists any additional targets that are
+# to be run during a "make install". It's for doing things like
+# installing source code or auxiliary files. Examples are
+# "instfiles", "instsource", "instinfo", etc. See Makefile.rules
+# for examples
+#
+TARGETS.install	= instfiles
+
+#
+# Set any macros required by the target(s) you want to build.
+#
+SUBDIRS		= audioplay audiorecord audioconvert 
+
+FILES		= README
+
+#
+# Here are the rules. Include this after you've defined all your macros
+# for the targets supported in Makefile.rules.
+#
+include ${BASEDIR}/Makefile.rules
+
+#
+# Any of your own targets should go after including Makefile.rules.
+#
+----------------------------------------------------------------------------
+
+The Makefile.rules file should explain in enough detail the supported
+targets and macros they expect to find. This file should, generally
+speaking, not be edited. Most everything that needs changes should go in
+Makefile.cfg.

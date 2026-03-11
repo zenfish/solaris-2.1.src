@@ -1,0 +1,1217 @@
+% Copyright (c) 1990, Sun Microsystems, Inc.  RESTRICTED RIGHTS LEGEND:
+% Use, duplication, or disclosure by the Government is subject to
+% restrictions as set forth in subparagraph (c)(1)(ii) of the Rights in
+% Technical Data and Computer Software clause at DFARS 52.227-7013 and
+% in similar clauses in the FAR and NASA FAR Supplement.
+%
+%      @(#) slider.ps 1.60 92/09/10
+%
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% ClassHSlider
+%
+
+/ClassHSlider [ ClassControl ClassCanvas ]
+dictbegin
+    /Value 0 def		% Current slider value
+    /Min 0 def			% minimum allowable value
+    /Max 100 def		% maximum allowable value
+    /SliderControlX 0 def	% Current control X position
+    /SliderControlY 0 def	% Current control Y position
+    /LastSliderControlX -1 def  %
+    /SliderBottom 0 def		% Bottom of entire slider
+
+    % "Slot" area is the channel with the control in it. Varies with endboxes.
+    /SlotBottom 0 def
+    /SlotLeft 0 def		% Left
+    /SlotRight 1 def
+    /SlotWidth 1 def
+    /SlotScale 1 def
+    /HitType null def
+    /LeftSlideBottom 0 def
+    /LeftSlideTop 0 def
+
+    % OLScaling variables
+    /SlotMidY 1 def		% midpoint of slider "slot"
+    /SlotRightEndcapX 0 def	% beginning of right endcap
+    /SlotLeftEndcapX 0 def	% beginning of left endcap
+dictend
+classbegin
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% Class Variables
+%
+
+% Measurements (undef'ed at end of class definition)
+    /SliderWidth 10 def		% b+c -1
+    /SliderHeight 16 def	% a+c +1
+    /SlotHeight 6 def		% f
+    /SlotRaise 5 def		% i
+    /EndboxWidth 6 def		% e
+    /EndboxHeight 13 def	% d
+    /EndboxGap 3 def		% g
+    /TickMarkHeight 7 def
+
+% Encodings for olglyph font
+    /HORIZ_SLIDER_CONTROL_UL 60 cvis def
+    /HORIZ_SLIDER_CONTROL_LR 61 cvis def
+    /HORIZ_SLIDER_CONTROL_FILL 62 cvis def
+    /HORIZ_SLIDER_UL 63 cvis def
+    /HORIZ_SLIDER_LL 64 cvis def
+    /HORIZ_SLIDER_UR 65 cvis def
+    /HORIZ_SLIDER_LR 66 cvis def
+    /VERT_SLIDER_CONTROL_UL 85 cvis def
+    /VERT_SLIDER_CONTROL_LR 86 cvis def
+    /VERT_SLIDER_CONTROL_FILL 87 cvis def
+    /VERT_SLIDER_UL 79 cvis def
+    /VERT_SLIDER_UR 80 cvis def
+    /VERT_SLIDER_LL 82 cvis def
+    /VERT_SLIDER_LR 83 cvis def
+    /DIMPLE_UL 196 cvis def
+    /DIMPLE_LR 197 cvis def
+    /DIMPLE_FILL 198 cvis def
+    /HORIZ_SLIDER_CONTROL_OUTLINE 172 cvis def
+    /HORIZ_SLIDER_LEFT_ENDCAP_OUTLINE 173 cvis def
+    /HORIZ_SLIDER_RIGHT_ENDCAP_OUTLINE 174 cvis def
+    /VERT_SLIDER_TOP_ENDCAP_OUTLINE 180 cvis def
+    /VERT_SLIDER_BOTTOM_ENDCAP_OUTLINE 181 cvis def
+    /VERT_SLIDER_CONTROL_OUTLINE 182 cvis def
+
+% Shared class temporary variables
+    /XHit 0 def
+    /YHit 0 def
+
+% Promoted when needed
+    /EndboxHilited? false def
+    /SliderHilited? false def
+    /Endboxes? false def
+    /TickMarks 0 def
+    /Delta 1 def
+    /MinEndboxLeft 0 def
+    /MaxEndboxLeft 0 def
+    /EndboxY 0 def
+    /MinTickX 0 def
+    /MaxTickY 0 def
+    /TickStep 1 def
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% Utilities
+
+    % Autorepeat delays
+    %	Note:	These values may be overridden from the Defaults database.
+    %
+    UserProfile begin
+	/SliderDelay	[0  20000]		?def
+	/SliderThresh	[0 500000]		?def
+    end
+    %
+    /SliderDelay { UserProfile /SliderDelay get } def
+    /SliderThresh { UserProfile /SliderThresh get } def
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% Application Programmer Interface
+%
+
+    % Set the value of the slider.
+    %
+    /setvalue { % val => -
+	/Normalize self send
+	/CheckRange self send
+	/Value 1 index def
+	/SetSlider self send
+	/valid? self send {
+	    gsave /setdrawable self send
+		/Update self send
+	    grestore
+	} if
+    } def
+
+    % Get the value of the slider.
+    %
+    /value { % - => value
+	Value
+    } def
+
+    % Set the minimum and maximum values of the slider.
+    %
+    /setrange { % min max => -
+	/Max exch def /Min exch def
+	/LastSliderControlX -1 def
+	/invalidate self send
+    } def
+
+    % Get the minimum and maximum values of the slider.
+    %
+    /range { % - => min max
+	Min Max
+    } def
+
+    % Force the value to be in range.
+    %
+    /CheckRange { % value => new-value
+	Min Max					% value Min Max
+	2 copy gt { exch } if			% value min max
+	3 copy pop				% value min max value min
+	lt {					% value min max
+	    3 -1 roll pop			% value' max
+	} {					% value min max
+	    exch pop				% value' max
+	} ifelse
+	2 copy gt { exch } if			% value' max
+	pop					% value'
+    } def
+
+    % Normalize the value.
+    %
+    /Normalize nullproc def % value => value'
+
+    /setnormalizer { % proc => -
+	dup null eq {
+	    pop
+	    /Normalize unpromote
+	}{
+	    /Normalize exch promote
+	} ifelse
+	/invalidate self send
+    } def
+
+    /normalizer { % - => proc
+	/Normalize load
+    } def
+
+    % Set the slider step delta. This is the ammount by which the slider
+    % steps when the user clicks to the left or the right of the puck. If
+    % delta is zero, then the slider moves by 1.
+    %
+    /setdelta { % step => -
+	/Delta exch def
+    } def
+
+    /delta { % - => step
+	Delta
+    } def
+
+    % Set the distance between tick marks in user space (0 for no tick marks).
+    %
+    /settickmarks { % distance => -
+	/TickMarks exch promote
+	/invalidate self send
+    } def
+
+    /tickmarks { % - => distance
+	TickMarks
+    } def
+
+    % If true, draw end boxes that move the slider to the min or max value.
+    %
+    /setendboxes { % bool => -
+	/Endboxes? exch promote
+	/invalidate self send
+    } def
+
+    /endboxes? { % - => bool
+	Endboxes?
+    } def
+
+    /setvisualstate { % state => -
+	/setvisualstate super send
+	/valid? self send {
+	    VisualState /Active eq {
+		/paint self send
+	    } {
+		gsave /setdrawable self send
+		    BackgroundColor setcolor
+		    0 0 /size self send StippleRect
+		grestore
+	    } ifelse
+	} if
+    } def
+
+    /offset { % name => x y
+	/?validate self send
+	dup {
+	    /MinEnd {
+		pop 0 SliderBottom //SliderHeight 2 div add
+	    }
+	    /MaxEnd {
+		/size self send pop
+		SliderBottom //SliderHeight 2 div add
+	    }
+	    /MinTick {
+		pop MinTickX 0
+	    }
+	    /MaxTick {
+		pop MaxTickX 0
+	    }
+	    /Default {
+		/offset super send
+	    }
+	} case
+	/DTransform self send
+    } def
+
+    % sizing and shaping
+
+    /minsize { % - => w h
+	/?validate self send
+	//SliderWidth 3 mul
+	Endboxes? {
+	    //EndboxWidth //EndboxGap add dup add add
+	} if
+	//SliderHeight
+	TickMarks 0 ne {
+	    //TickMarkHeight add
+	} if
+	TransformSize
+    } def
+
+    /preferredsize { % - => w h
+	/?validate self send
+	Max Min sub //SliderWidth add
+	//SliderWidth 3 mul max
+	Endboxes? {
+	    //EndboxWidth //EndboxGap add dup add add
+	} if
+	//SliderHeight
+	TickMarks 0 ne {
+	    //TickMarkHeight add
+	} if
+	TransformSize
+    } def
+
+
+    % ClassHSlider
+    %
+    /validate { % - => -
+	/validate super send
+	gsave /setdrawable self send
+	    TextFont setfont
+
+	    /reshaped? self send {
+		/SlotWidth /size self send pop 1 sub def
+	   } {
+		/SlotWidth
+		    Max Min sub //SliderWidth add
+		    Endboxes? {
+			//EndboxWidth //EndboxGap add dup add add
+		    } if
+		def
+	    } ifelse
+
+	    /SlotLeft 0 def
+	    /SliderBottom 0 def
+
+	    TickMarks 0 ne {
+		/SliderBottom SliderBottom //TickMarkHeight add def
+	    } if
+
+	    Endboxes? {
+		/MinEndboxLeft 0 0 xyforcepixel pop promote
+		/MaxEndboxLeft
+		    /size self send pop //EndboxWidth sub 1.25 sub
+		    0 xyforcepixel pop
+		    promote
+		/EndboxY
+		    SliderBottom 2 add promote
+		/SlotLeft
+		    //EndboxWidth //EndboxGap add promote
+		/SlotWidth
+		    SlotWidth SlotLeft dup add sub promote
+	    } if
+
+	    /SlotScale Max Min sub SlotWidth //SliderWidth 1 sub sub div promote
+	    %/SliderControlY //SliderHeight 1 sub SliderBottom add promote
+	    /SliderControlY //SliderHeight SliderBottom add 0.5 sub
+		0 exch xyforcepixel exch pop promote
+
+	    /MinTickX SlotLeft //SliderWidth 2 div 1 sub add promote
+	    /MaxTickX MinTickX SlotWidth add //SliderWidth 3 sub sub promote
+	    /TickStep
+		TickMarks SlotWidth //SliderWidth 1 sub sub
+		Max Min sub   div  mul
+		promote
+
+	    /Value Value
+		/Normalize self send
+		/CheckRange self send
+	    def
+	    Value /SetSlider self send
+
+	    %
+	    % Instance variables to recalculate drawing control points
+	    %
+	    % Added during OLScaling
+	    %
+
+	    % Fill bar to left of control
+	    /LeftSlideBottom SliderBottom //SlotRaise add promote	% square portion
+	    /LeftSlideLeft   SlotLeft 1 add promote		% square portion
+	    /LeftSlideTop	LeftSlideBottom //SlotHeight add promote
+	    /SlotMidY 0 LeftSlideBottom LeftSlideTop add 2 div xyforcepixel
+		exch pop promote
+	    /LeftSlideBottomRadius //SlotHeight 0.65 mul promote
+	    /LeftSlideTopRadius LeftSlideBottomRadius 0.5 mul promote
+	    /LeftSlideBottom LeftSlideBottom round promote
+	    /SlotRadius 0 //SlotHeight 2 div xyforcepixel exch pop promote
+	    /SlotLeftEndcapX SlotLeft SlotRadius add promote
+	    /SlotRightEndcapX SlotLeft SlotWidth add SlotRadius sub promote
+	    /SlotRight SlotLeft SlotWidth add promote
+	    /SlotBottom SliderBottom //SlotRaise add promote
+
+	    % decrease the radius by 1/2 pixel.  It works! ???
+%%	    /SlotRadius SlotRadius pixelsize exch pop 0.5 mul sub def
+
+	grestore
+    } def %validate
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% Internal methods
+%
+
+    % Track Service
+    %
+    /Trackable? true def
+
+    /TrackStartDict 10 dict def
+    TrackStartDict begin
+
+	/MotionStop [ /TrackMotion /TrackStop ] def
+	/TimerStop [ /TrackTimer /TrackStop ] def
+
+	/Ignore { % event => [] true
+	    pop nullarray true % eat
+	} def
+
+	/SliderSlot { % event => [TM TS] true
+	    //MotionStop true
+	    /SliderSlotMotion /SetMotionProc self send
+	    /SliderSlotStop /SetStopProc self send
+	    /SliderHilited? true promote
+	     3 -1 roll /SliderSlotMotion self send
+	} def
+
+	/SliderLeft { % event => [TT TS] true
+	    pop
+	    //TimerStop true
+	    /NullNotifyProc /SetStopProc self send
+	    SliderThresh SliderDelay /starttracktimer self send
+	    -1 /HandleSliderStep self send
+	} def
+
+	/SliderRight { % event => [TT TS] true
+	    pop
+	    //TimerStop true
+	    /NullNotifyProc /SetStopProc self send
+	    SliderThresh SliderDelay /starttracktimer self send
+	    1 /HandleSliderStep self send
+	} def
+
+	/MinEndbox { % event => [TS] true
+	    pop
+	    //MotionStop true
+	    /EndboxMotion /SetMotionProc self send
+	    /MinEndboxStop /SetStopProc self send
+	    gsave /setdrawable self send
+		/EndboxX self send /HiliteEndbox self send
+	    grestore
+	} def
+
+	/MaxEndbox { % event => [TS] true
+	    pop
+	    //MotionStop true
+	    /EndboxMotion /SetMotionProc self send
+	    /MaxEndboxStop /SetStopProc self send
+	    gsave /setdrawable self send
+		/EndboxX self send /HiliteEndbox self send
+	    grestore
+	} def
+
+	currentdict /MotionStop undef
+	currentdict /TimerStop undef
+
+    end % TrackStartDict
+
+    /TrackStart { % event => dependents bool
+	VisualState /Active eq {
+	  dup /LocateHit self send
+	  //TrackStartDict HitType get exec
+	} {
+	  pop false
+	} ifelse
+    } def
+
+    /SetMotionProc { % /proc => -
+	load /TrackMotion exch promote
+    } def
+
+    /SetStopProc { % /proc => -
+	load /TrackStop exch promote
+    } def
+
+    % ClassHSlider
+    %
+    % Called on an stop signal (ABORT!)
+    %
+    /TrackCancel { % event => -
+	pop							% -
+	/SliderHilited? unpromote
+        /LastSliderControlX -1 promote				% force repaint
+	/value self send					% val val
+	dup /setvalue self send					% val
+	dup /previewer self send /ExecuteNotifier self send	% -
+	/paint self send					% paint endbox
+    } def
+
+    % ClassHSlider
+    %
+    % Hit detection
+    %
+    /LocateHit { % event => - ; sets /HitType
+	/?validate self send
+	gsave /setdrawable self send
+	begin
+	    /XHit XLocation store
+	    /YHit YLocation store
+	    Name
+	end
+	grestore
+	AdjustButton eq { /Ignore } {
+	    YHit SliderBottom
+	    dup //SliderHeight add InRange? {
+		XHit SlotLeft
+		dup SlotWidth add InRange? {
+		    XHit SliderControlX
+		    dup //SliderWidth add InRange? {
+			/SliderSlot
+		    } {
+			XHit SliderControlX lt {
+			    /SliderLeft
+			} {
+			    /SliderRight
+			} ifelse
+		    } ifelse
+		} {
+		    Endboxes? {
+			YHit EndboxY
+			dup //EndboxHeight add InRange? {
+			    XHit MinEndboxLeft
+			    dup //EndboxWidth add InRange? {
+				/MinEndbox
+			    } {
+				XHit MaxEndboxLeft
+				dup //EndboxWidth add InRange? {
+				    /MaxEndbox
+				} { /Ignore } ifelse
+			    } ifelse
+			} { /Ignore } ifelse
+		    } { /Ignore } ifelse
+		} ifelse
+	    } { /Ignore } ifelse
+	} ifelse
+	/HitType exch def
+    } def	% LocateHit
+
+    /XToValue { % x => value
+	SlotLeft //SliderWidth 2 div add sub
+	SlotScale mul
+	Min add
+    } def
+
+    /InRange? { % num low high => bool
+	2 index		    % num low high num
+	gt		    % num low high>num
+	3 1 roll	    % high>num num low
+	ge		    % high>num num>=low
+	and		    % low<=num<high
+    } def
+
+    /EndboxX { % - => x
+	HitType /MinEndbox eq { MinEndboxLeft } { MaxEndboxLeft } ifelse
+    } def
+
+    % Slot
+    %
+    /SliderSlotMotion { % event => -
+	gsave /setdrawable self send			% event
+	/XLocation get					% x
+	/XToValue self send				% val
+	/CheckRange self send
+	dup /SetSlider self send
+	/Update self send
+	grestore					% val
+	/previewer self send /ExecuteNotifier self send %
+    } def
+
+    % ClassHSlider
+    %
+    % Called when the user lets up on the mouse when dragging the control
+    % (normal end of tracking - update value)
+    %
+    /SliderSlotStop { % event => -
+	/SliderHilited? unpromote			% mouse up now
+	gsave /setdrawable self send			% event
+	    exch /XLocation get				% x
+	    /XToValue self send				% val
+	    % "setvalue value" will range check and normalize the value
+	    /setvalue self send				%
+	    /value self send				% val
+	    /notifier self send
+	    /ExecuteNotifier self send			%
+	grestore					% val
+    } def
+
+    % Step
+    %
+    /TrackTimer { % event => -
+	HitType /SliderLeft eq { -1 } { 1 } ifelse
+	/HandleSliderStep self send
+	pop
+    } def
+
+    /HandleSliderStep { % step => -
+	Delta mul					% step*delta
+	dup /value self send				% step step value
+	add /setvalue self send				% step
+	gsave /setdrawable self send
+	pause
+	currentcursorlocation				% step x y
+	2 copy SlotLeft SliderBottom SlotWidth //SliderHeight % s x y x y X Y W H
+	pointinrect? {					% s x y
+	    3 -1 roll					% x y s
+	    0 lt { % LEFT				% x y
+		SliderControlX 1 sub			% x y x'
+		2 index lt {				% x y
+		    exch pop SliderControlX 2 sub exch	% x'' y
+		    setcursorlocation			% -
+		} { pop pop } ifelse			% -
+	    } { % RIGHT					% x y
+		SliderControlX //SliderWidth add 1 add	% x y x'
+		2 index ge {				% x y
+		    exch pop				% y
+		    SliderControlX //SliderWidth add 1 add exch % x'' y
+		    setcursorlocation			% -
+		} { pop pop } ifelse			% -
+	    } ifelse					% -
+	} {						% step x y
+	    pop pop pop					% -
+	} ifelse					% -
+	/value self send dup Min eq exch Max eq or {
+	    /stoptimer TrackService send
+	} if
+	grestore
+	/value self send				% val
+	/notifier self send /ExecuteNotifier self send
+    } def
+
+    % Endbox
+    %
+    /EndboxMotion { % event => -
+	gsave /setdrawable self send			% event
+	begin XLocation YLocation end			% x y
+	dup EndboxY ge					% x y bool
+	exch EndboxY //EndboxHeight add lt and		% x bool
+	exch dup EndboxX ge				% bool x bool
+	exch EndboxX //EndboxWidth add lt and		% bool bool
+	and {						% -
+	    EndboxHilited? not {
+		/EndboxX self send /HiliteEndbox self send
+	    } if
+	} {
+	    EndboxHilited? {
+		/EndboxX self send /LoliteEndbox self send
+	    } if
+	} ifelse
+	grestore
+    } def
+
+    /MinEndboxStop { % event => -
+	Min EndboxStop
+    } def
+
+    /MaxEndboxStop { % event => -
+	Max EndboxStop
+    } def
+
+    /EndboxStop { % event value => -
+	EndboxHilited? {
+	    gsave /setdrawable self send
+	    /EndboxX self send /LoliteEndbox self send
+	    /setvalue self send
+	    /value self send
+	    /notifier self send
+	    /ExecuteNotifier self send
+	    grestore
+	} { pop } ifelse
+	pop
+    } def
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% ClassHSlider Painting
+
+    /Paint {
+	/?validate self send
+	/LastSliderControlX -1 def
+	/Update self send
+	Endboxes? { /PaintEndboxes self send } if
+	TickMarks 0 ne { /PaintTickMarks self send } if
+	VisualState /Active ne {
+	    BackgroundColor setcolor 0 0 /size self send StippleRect
+	} if
+    } def
+
+    /SetSlider { % value => -
+	Min sub SlotScale div SlotLeft add
+	0 dxyforcepixel pop
+	/SliderControlX exch def
+    } def
+
+
+    % HSlider
+    %
+    % Rewritten for OLScaling
+    %
+    /Update { % - => -
+	GraphicFont setfont
+	BackgroundColor dup setcolor		% color
+	LastSliderControlX -1 eq {
+	    clippath fill	% first time - erase entire slider
+	    SliderControlX
+	    dup /PaintRightSlide self send
+	    //SliderWidth 2 div add % XXX???
+	    /PaintLeftSlide self send
+	    /PaintSliderControl self send
+	} {
+	    SliderControlX
+	    dup LastSliderControlX gt {
+		% control moved to RIGHT
+		LastSliderControlX 1 sub SliderBottom 1 add
+		SliderControlX LastSliderControlX sub 2.5 add //SliderHeight
+		rectpath clip
+		fill	% erase slider below (left of) new position
+		//SliderWidth 2 div add
+		/PaintLeftSlide self send
+
+		% at small scales, endboxes may be damaged
+		LastSliderControlX SlotLeft sub pixelsize pop le {
+		    Endboxes? {/PaintEndboxes self send} if
+		} if
+	    } {
+	    dup LastSliderControlX lt {
+		% control moved to LEFT
+		SliderControlX //SliderWidth add 2 sub SliderBottom 1 add
+		LastSliderControlX SliderControlX sub 3 add //SliderHeight
+		rectpath clip
+		fill	% erase part of control to right of new position
+		/PaintRightSlide self send
+
+		% at small scales, the endbox may be damaged
+		SlotLeft SlotWidth add //SliderWidth sub 1 add LastSliderControlX sub
+		pixelsize pop le {
+		    Endboxes? {/PaintEndboxes self send} if
+		} if
+	    } {
+		% No motion - don't update to avoid ugly flicker
+							% SliderControlX
+		pop				
+	    } ifelse
+	    } ifelse
+
+	    initclip
+	    /PaintSliderControl self send
+	} ifelse
+	/LastSliderControlX SliderControlX def
+	VisualState /Active ne {
+	    dup setcolor 0 0 /size self send StippleRect
+	} if
+	pop					%
+    } def	% Update
+
+    % HSlider -- paint area left of the control
+    %
+    % Rewritten for OLScaling
+    %
+    /PaintLeftSlide { % x => -
+
+	currentlinewidth exch					% olw
+	    0 setlinewidth
+	    ForegroundColor setcolor
+	    dup SlotMidY SlotRadius 45 90 arc			% lw x
+	    SlotLeftEndcapX SlotMidY SlotRadius 90 270 arc	% lw x
+	    dup currentpoint exch pop lineto			% lw x
+	    closepath
+	    currentpath stroke setpath fill			% lw x
+	    pop							% -
+	setlinewidth
+    } def	% PaintLeftSlide
+
+
+    % HSlider - Paint area to right of control
+    %
+    % rewritten for OLScaling
+    %
+    /PaintRightSlide { % x => -
+
+	% Erase the control
+	3D? { BG2 } { 2DBG } ifelse setcolor
+	//SliderWidth add 1 sub
+	dup SliderBottom //SlotRaise add 1 add SlotLeft SlotWidth add
+	2 index sub //SlotHeight 2 sub
+	rectpath  currentpath stroke setpath fill
+
+	% draw lower line
+	3D? {BG0} {2DFG} ifelse setcolor
+	dup SlotMidY SlotRadius 225 270 arc
+	SlotRightEndcapX SlotMidY SlotRadius -90 45 arc
+	currentpoint stroke moveto
+
+	% draw upper right endcap
+	3D? {BG3 setcolor} if
+	SlotRightEndcapX SlotMidY SlotRadius 45 90 arc
+	currentpoint stroke moveto
+
+	% draw upper line
+	dup currentpoint exch pop lineto
+	stroke
+
+	pop
+    } def	% PaintRightSlide
+
+
+    % HSlider
+    %
+    % Paints slider control
+    %
+    % OLScaling -- Font changed to GraphicFont
+    %
+    /PaintSliderControl { % - => -
+	3D? {
+	    GraphicFont setfont
+	    BG setcolor
+	      SliderControlX SliderControlY
+	      2 copy moveto
+	      //HORIZ_SLIDER_CONTROL_FILL show
+	    BG3 setcolor
+	      2 copy moveto
+	      //HORIZ_SLIDER_CONTROL_LR show
+	    BG0 setcolor
+	      moveto
+	      //HORIZ_SLIDER_CONTROL_UL show
+	    SliderHilited? {
+		BG3 setcolor
+		  SliderControlX 2.5 sub SliderControlY 1 add
+		  2 copy moveto
+		  //DIMPLE_UL show
+		BG0 setcolor
+		  moveto
+		  //DIMPLE_LR show
+	    } if
+	} {
+	      GraphicFont setfont
+
+	      SliderControlX SliderControlY
+	      2 copy moveto
+	      2DBG setcolor
+	      //HORIZ_SLIDER_CONTROL_FILL show
+
+	      moveto
+	      2DFG setcolor
+	      //HORIZ_SLIDER_CONTROL_OUTLINE show
+
+	} ifelse
+    } def	% PaintSliderControl
+
+    % ClassHSlider
+    %
+    /PaintTickMarks { % - => -
+	MinTickX TickStep MaxTickX {
+	    0 0 //TickMarkHeight /PaintLine self send
+	} for
+    } def %PaintTickMarks
+
+    % ClassHSlider
+    %
+    /PaintEndboxes { % - => -
+	MaxEndboxLeft
+	EndboxY //EndboxWidth //EndboxHeight
+	EndboxHilited?  HitType
+	MinEndboxLeft 6 copy pop /MinEndbox eq and
+	/PaintBox self send
+	/MaxEndbox eq and /PaintBox self send
+    } def %PaintEndboxes
+
+    % HGauge
+    %
+    /HiliteEndbox { % x => -
+	EndboxY //EndboxWidth //EndboxHeight
+	true /PaintBox self send
+	/EndboxHilited? true promote
+    } def
+
+    % HGauge
+    %
+    /LoliteEndbox { % x => -
+	EndboxY //EndboxWidth //EndboxHeight
+	false /PaintBox self send
+	/EndboxHilited? unpromote
+    } def
+
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% HSlider -- Demo
+%
+
+    IncludeDemos? {
+	/demo { % - => window hslider
+	    10 dict begin gsave
+
+		% Make a window with a calculated pane.
+		/pan /Calculated framebuffer /new ClassPanel send def
+		/BeginLocale pan send
+		/win pan framebuffer /new ClassBaseWindow send def
+
+		% Make a slider.
+		/slider framebuffer /new ClassHSlider send def
+
+		% The range is 0 to 100 by default.
+		% Endboxes are off by default.
+		% There are no tick marks, by default.
+		% The default slider increment and decrement delta is 1.
+		% By default, the normalizer function doesn't change the value.
+
+		% Give the slider a value
+		37 /setvalue slider send
+
+		% Set up slider target, notifier, and previewer.
+		win /settarget slider send
+
+		{ % Notifier:				% value slider
+		    % Tell target (our window) to set its footer.
+		    exch (%) sprintf			% s (v)
+		    (Slider Notify) /tnt dgettext exch  % s (SN) (v)
+		    /setfooter /sendtarget 5 -1 roll	% (SN) (v) /sf /st s
+		    send				%
+		} /setnotifier slider send
+
+		{ % Previewer:				% value slider
+		    % Tell target (our window) to set its footer.
+		    exch (%) sprintf			% s (v)
+		    (Slider Preview) /tnt dgettext exch % s (SN) (v)
+		    /setfooter /sendtarget 5 -1 roll	% (SN) (v) /sf /st s
+		    send				%
+		} /setpreviewer slider send
+
+		% Put the slider in the center of the panel.
+		/slider slider [/Center {/Center PARENT POSITION}]
+		/addclient pan send
+
+		20 40 20 40 /setgaps win send
+
+		ClassName (% Demo) /tnt dgettext sprintf
+		dup /setlabel win send
+		dup /seticonlabel win send
+		/new ClassEventMgr send
+		dup /ProcessName 4 -1 roll put
+		/place win send
+		/activate win send
+		/map win send
+		/EndLocale pan send
+
+		win slider
+	    grestore end
+	} def
+    } if
+
+    % Class Method
+    %	Check the defaults database to see whether scrollbar placement
+    %	was specified or not
+    %
+    %	-  =>  -
+    /HandleDefaults { % -  => -
+	/OpenWindows.Slider.RepeatDelay /tnt.slider.repeatDelay
+	/integer /getvalue DefaultsService send {
+	    1000 mul timeval settimeval
+	    UserProfile  /SliderThresh  3 -1 roll  put
+	} {
+	    /Slider.RepeatDelay /slider.repeatDelay
+	    /integer /getvalue DefaultsService send {
+		1000 mul timeval settimeval
+		UserProfile  /SliderThresh  3 -1 roll  put
+	    } if
+	} ifelse
+
+	/OpenWindows.Slider.StepInterval /tnt.slider.stepInterval
+	/integer /getvalue DefaultsService send {
+	    1000 mul timeval settimeval
+	    UserProfile  /SliderDelay  3 -1 roll  put
+	} {
+	    /Slider.StepInterval /slider.stepInterval
+	    /integer /getvalue DefaultsService send {
+		1000 mul timeval settimeval
+		UserProfile  /SliderDelay  3 -1 roll  put
+	    } if
+	} ifelse
+    } def
+classend def	    %% ClassHSlider
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% ClassVSlider
+%
+
+/ClassVSlider ClassHSlider []
+classbegin
+    /ObjectRotation 90 def
+
+    % ClassVSlider
+    %
+    % overridden because MaxEndboxLeft was not quite right for the vertical
+    % slider.
+    %
+    /validate {		% - => -
+	/validate super send
+	/MaxEndboxLeft MaxEndboxLeft currentlinewidth 2 div sub truncate promote
+	/SlotLeftEndcapX SlotLeftEndcapX 2 add promote
+    } def
+
+
+    % ClassVSlider
+    %
+    /offset {
+	/offset super send
+	exch /size self send pop exch sub exch
+    } def
+
+    % VSlider -- paint area below the control
+    %
+    % OLScaling -- rewritten to use postscript instead of font
+    %
+%    /PaintLeftSlide { % x => -
+%
+%	 ForegroundColor setcolor
+%	 dup SlotMidY SlotRadius 45 90 arc			 % lw x
+%	 SlotLeftEndcapX SlotMidY SlotRadius 90 270 arc		 % lw x
+%	 dup currentpoint exch pop lineto			 % lw x
+%	 closepath
+%	 currentpath stroke setpath fill			 % lw x
+%
+%	 pop							 % -
+%    } def	 % PaintLeftSlide
+
+
+    % VSlider - Paint area above control
+    %
+    % This method is overridden because the highlighting is different
+    % between the horizontal and vertical versions.
+    %
+    % OLScaling -- rewritten to use postscript instead of font
+    %
+    /PaintRightSlide { % x => -
+
+	% Erase the control
+	3D? { BG2 } { 2DBG } ifelse setcolor
+	//SliderWidth add 1 sub
+	dup SliderBottom //SlotRaise add 1 add SlotLeft SlotWidth add
+	2 index sub //SlotHeight 2 sub
+	rectpath  currentpath stroke setpath fill
+
+	% draw lower line
+	3D? {BG0} {2DFG} ifelse setcolor
+	dup SlotMidY SlotRadius 225 270 arc
+	SlotRightEndcapX SlotMidY SlotRadius -90 -45 arc
+	currentpoint stroke moveto
+
+	% draw upper right endcap
+	3D? {BG3 setcolor} if
+	SlotRightEndcapX SlotMidY SlotRadius -45 90 arc
+	currentpoint stroke moveto
+
+	% draw upper line
+	dup currentpoint exch pop lineto
+	stroke
+
+	pop
+    } def	% PaintRightSlide
+
+
+    % VSlider -- draws the slider control
+    %
+    % OLScaling -- font changed to GraphicFont
+    %
+    /PaintSliderControl { % - => -
+	SliderControlX 10 add SliderControlY
+
+	% TRANSFORMATION - Need to use ident matrix so font isn't rotated
+
+	-90 rotate
+	neg exch xyforcepixel		% transform to rotated coords
+	2 copy moveto
+	3D? {
+	    GraphicFont setfont
+	    BG setcolor //VERT_SLIDER_CONTROL_FILL show
+	    2 copy moveto
+	    BG0 setcolor //VERT_SLIDER_CONTROL_UL show
+	    moveto
+	    BG3 setcolor //VERT_SLIDER_CONTROL_LR show
+	    SliderHilited? {
+		SliderControlX 14 add SliderControlY 1 add
+		neg exch xyforcepixel		% transform to rotated coords
+		2 copy moveto
+		BG3 setcolor //DIMPLE_UL show
+		moveto
+		BG0 setcolor //DIMPLE_LR show
+	    } if
+	} {
+	      GraphicFont setfont
+
+	      2DBG setcolor
+	      //VERT_SLIDER_CONTROL_FILL show
+
+	      2DFG setcolor
+	      moveto
+	      //VERT_SLIDER_CONTROL_OUTLINE show
+	} ifelse
+
+	% UNTRANSFORMATION - back to our regularly scheduled matrix
+	90 rotate
+
+    } def	% PaintSliderControl
+
+
+    % ClassVSlider
+    %
+    % overridden to flip orientation of x
+    /PaintBox { % x y w h bool => -
+	5 -2 roll exch 4 index add neg 1 sub exch 1 sub
+	5 2 roll
+	gsave
+	-1 1 scale
+	/PaintBox super send
+	grestore
+    } def
+
+    /PaintLine { % x y dx dy => -
+	4 -1 roll 2 add neg 4 1 roll
+	gsave
+	-1 1 scale
+	/PaintLine super send
+	grestore
+    } def
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% Demo
+%
+
+    IncludeDemos? {
+	/demo { % - => window vslider
+	    10 dict begin gsave
+		% Make a window with a calculated pane.
+		/pan /Calculated framebuffer /new ClassPanel send def
+
+		% will chisel a line around the panel's border when the
+		% panel is painted
+		/ChiselBox /setborderstyle pan send
+
+		/BeginLocale pan send
+		/win pan framebuffer /new ClassBaseWindow send def
+
+		% Make a slider.
+		/slider framebuffer /new ClassVSlider send def
+
+		% Use the default slider range of 0 to 100.
+		% Yes we want endboxes (default false for no endboxes).
+		true /setendboxes slider send
+		% Tick marks every 10 units (default 0 for no tick marks).
+		10 /settickmarks slider send
+		% Increment and decrement the slider by delta of 5 (default 1).
+		5 /setdelta slider send
+		% Constrain the slider value to multiples of 5.
+		{5 div round 5 mul} /setnormalizer slider send
+
+		% Set up slider target, notifier, and previewer.
+		win /settarget slider send
+
+		{ % Notifier:				% value slider
+		    % Update the numeric field.
+		    /setvalue				% v s /sv
+		      /num /client 4 -1 roll		% v /sv /n /c s
+		      /Parent get			% v /sv /n /c p
+		      send pop				% v /sv numfield
+		    send				%
+		} dup /setnotifier slider send
+		/setpreviewer slider send
+
+		% Put the slider in the center of the panel.
+		/slider slider [/Center {/Center PARENT POSITION}]
+		/addclient pan send
+
+		% Make a numeric field.
+		/num framebuffer /new ClassNumericField send def
+		0 100 /setrange num send
+		{5 div round 5 mul} /setnormalizer num send
+		5 /setdelta num send
+
+		% Set up the numeric field target and notifier.
+		slider /settarget num send
+		{ /setvalue /sendtarget 3 -1 roll send
+		} /setnotifier num send
+
+		% Reset the slider and numeric values.
+		0 /setvalue slider send
+		0 /setvalue num send
+
+		% Stick the numeric field below the slider's minimum end.
+		/num num [
+		    /North { /MinEnd /slider POSITION 0 -3 xyadd }
+		] /addclient pan send
+
+		% Make a minimum value label.
+		/minlabel (0) framebuffer /new ClassLabel send def
+		% Stick it to the right of the slider's minimum tick mark.
+		/minlabel minlabel [
+		    /West { /MinTick /slider POSITION 6 0 xyadd }
+		] /addclient pan send
+
+		% Make a maximum value label.
+		/maxlabel (100) framebuffer /new ClassLabel send def
+		% Stick it to the right of the slider's maximum tick mark.
+		/maxlabel maxlabel [
+		    /West { /MaxTick /slider POSITION 6 0 xyadd }
+		] /addclient pan send
+
+		/minsize {
+		    /minsize super send
+		    80 20 xyadd
+		} /installmethod pan send
+
+		ClassName (% Demo) /tnt dgettext sprintf
+		dup /setlabel win send
+		dup /seticonlabel win send
+		/new ClassEventMgr send
+		dup /ProcessName 4 -1 roll put
+		/place win send
+		/activate win send
+		/map win send
+		/EndLocale pan send
+
+		win slider
+	    grestore end
+	} def
+    } if
+
+classend def
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% Clean up
+%
+
+[   /SliderWidth /SliderHeight /SlotHeight /SlotRaise
+    /EndboxWidth /EndboxHeight /EndboxGap /EndboxRaise
+    /TickMarkHeight
+    /HORIZ_SLIDER_CONTROL_UL /HORIZ_SLIDER_CONTROL_LR
+    /HORIZ_SLIDER_CONTROL_FILL
+    /HORIZ_SLIDER_UL /HORIZ_SLIDER_LL /HORIZ_SLIDER_UR /HORIZ_SLIDER_LR
+    /VERT_SLIDER_CONTROL_UL /VERT_SLIDER_CONTROL_UL
+    /VERT_SLIDER_CONTROL_FILL
+    /DIMPLE_UL /DIMPLE_LR /DIMPLE_FILL
+] { ClassHSlider exch undef } forall
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%

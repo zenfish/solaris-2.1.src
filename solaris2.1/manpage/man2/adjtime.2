@@ -1,0 +1,90 @@
+.\" @(#)adjtime.2 1.23 92/05/21 SMI; from SVr4
+'\" macro stdmacro
+.\" @(#)adjtime.2 1.23 92/05/21 SMI; from UCB 4.3
+.\" Copyright 1989 AT&T
+.\" Copyright (c) 1988 Sun Microsystems, Inc. - All Rights Reserved.
+.\"
+.\" Copyright (c) 1980 Regents of the University of California.
+.\" All rights reserved.  The Berkeley software License Agreement
+.\" specifies the terms and conditions for redistribution.
+.\"
+.nr X
+.TH adjtime 2 "29 Jul 1991"
+.SH NAME
+adjtime \- correct the time to allow synchronization of the system clock
+.SH SYNOPSIS
+.LP
+.B
+#include <sys/time.h>
+.LP
+.BI "int adjtime(const struct timeval *" "delta" ,
+.BI "struct timeval *" "olddelta" );
+.SH DESCRIPTION
+.IX "adjtime" "" "\fLadjtime\fP \(em correct the time to allow synchronization of the system clock"
+.IX "system clock" "synchronization" "" "synchronization \(em \fLadjtime\fP"
+.IX "time" "correct the time to allow synchronization of the system clock" "" "correct the time to allow synchronization of the system clock \(em \fLadjtime\fP"
+.B adjtime(\|)
+adjusts the system's notion of the current time,
+as returned by
+.BR gettimeofday (3C),
+advancing or retarding it by the amount of time specified in the
+\f4struct timeval\f1
+pointed to by
+.IR delta .
+.LP
+The adjustment is effected by speeding up (if that amount of time
+is positive) or slowing down (if that amount of time is negative)
+the system's clock by some small percentage, generally a fraction of
+one percent.
+Thus, the time is always
+a monotonically increasing function.
+A time correction from an earlier call to
+.B adjtime(\|)
+may not be finished when
+.B adjtime(\|)
+is called again.
+If
+.I olddelta
+is not a
+.SM NULL
+pointer, then the structure it points to will contain, upon successful return, the
+number of seconds and/or microseconds still to be corrected
+from the earlier call.
+If
+.I olddelta
+is a
+.SM NULL
+pointer, the corresponding information will not be returned.
+.LP
+This call may be used in time servers that synchronize the clocks
+of computers in a local area network.
+Such time servers would slow down the clocks of some machines
+and speed up the clocks of others to bring them to the average network time.
+.LP
+Only the super-user may adjust the time of day.
+.LP
+The adjustment value will be silently rounded to the resolution
+of the system clock.
+.SH "RETURN VALUES"
+A 0 return value indicates that the call succeeded.
+A \-1 return value indicates an error occurred, and in this
+case an error code is stored into the global variable
+\f4errno\f1.
+.SH ERRORS
+The following error codes may be set in
+\f4errno\f1:
+.TP 15
+\f4EFAULT\f1
+.I delta
+or
+.I olddelta
+points outside the process's allocated address space, or
+.I olddelta
+points to a region of the process' allocated address space that is not
+writable.
+.TP
+\f4EPERM\f1
+The effective user of the calling process is not super-user.
+.SH "SEE ALSO"
+.BR date (1),
+.BR gettimeofday (3C)

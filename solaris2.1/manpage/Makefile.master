@@ -1,0 +1,70 @@
+#	@(#)Makefile.master 1.40 90/01/03 SMI;
+#
+#	Master makefile with rules for building the online man pages.
+
+#INITFILES=  `ls SCCS/s.[Ll]ist.* SCCS/s.[Ii]ntro.* | sed "s@.*/s\.@@"`
+
+INS=		install
+
+FILEMODE=	444
+
+DIR=		usr/share/man 
+ROOTDIR=	$(DESTDIR)/$(DIR)
+ROOTDIRHERE=	$(ROOTDIR)/$(HERE)
+
+ROOTFILES=	$(FILES:%=$(ROOTDIRHERE)/%) 
+
+all: Makefile $(FILES) 
+
+$(FILES):
+	@-sccs get -s $@
+	
+.INIT: Makefile $(INITFILES)
+
+install: all $(ROOTFILES)
+
+#
+# The following depends on the bin/bin default of install when run as root.
+#
+# Used to be....
+# install -o bin -g bin -m 444 $(FILES) $(DESTDIR)/usr/share/man/$(HERE)
+$(ROOTFILES):
+	$(INS) -s -m $(FILEMODE) -f $(@D) $(@F)
+
+FILES:
+	-@echo FILES= $(FILES) | tr ' ' '\012' | sort -u | fmt | \
+	  sed -e 's/$$/ \\/' -e '$$s/\\//'
+
+FRC:
+
+clean:
+	rm -f $(FILES) \
+		Delete.make Insert.make  Sccs.list Delete.print Insert.print \
+		Show.list Grep.list Sp.list
+
+pclean: 
+	$(MAKE) -f Printfile clean
+
+# make extract now explicitly gets all files in $(FILES), just
+# in case an older version of a file has been extracted.
+
+extract:
+	-sccs get -s $(FILES)
+
+pextract px:
+	@ $(MAKE) -f Printfile extract
+
+check:
+	@( ls -l SCCS/p* 2> /dev/null )
+
+s show:
+	@ echo $(FILES) | tr ' ' '\012' 
+
+sp pshow showp showprint:
+	@ $(MAKE) -f Printfile showprint
+
+collate:
+	@ $(MAKE) -f Printfile collate
+
+update:
+	@ $(MAKE) -f Printfile update

@@ -1,0 +1,19 @@
+/*
+ *
+ * tt_host_utils.h
+ *
+ * Copyright (c) 1990 by Sun Microsystems, Inc.
+ *
+ * Auxilliary data-structures for the _Tt_host class
+ */
+#ifndef TT_HOST_UTILS_H
+#define TT_HOST_UTILS_H
+#include <util/tt_object.h>
+#include <util/tt_list.h>
+#include <util/tt_table.h>
+
+class _Tt_host;
+
+declare_list_of(_Tt_host)
+declare_table_of(_Tt_host)
+#endif				/* TT_HOST_UTILS_H */

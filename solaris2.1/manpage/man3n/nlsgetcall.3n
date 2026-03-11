@@ -1,0 +1,72 @@
+.\" @(#)nlsgetcall.3n 1.19 92/05/21 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.nr X
+.TH nlsgetcall 3N "3 Jul 1990"
+.SH NAME
+nlsgetcall \- get client's data passed via the listener
+.SH SYNOPSIS
+.LP
+.B
+#include <sys/tiuser.h>
+.LP
+.BI "struct t_call *nlsgetcall(int " "fildes" );
+.SH DESCRIPTION
+.IX "network listener service" "get client's data passed via the listener" "" "get client's data passed via the listener \(em \fLnlsgetcall\fP"
+.B nlsgetcall(\|)
+allows server processes started by the
+listener process to access the client's \f4t_call\f1
+structure, that is, the \f2sndcall\f1 argument of
+.BR t_connect (3N).
+.PP
+The \f4t_call\f1 structure returned by
+.B nlsgetcall(\|)
+can be released using
+.BR t_free (3N).
+.PP
+.B nlsgetcall(\|)
+returns the address of an allocated \f4t_call\f1 structure or
+\s-1NULL\s+1 if a \f4t_call\f1 structure cannot be allocated.
+If the
+.B t_alloc(\|)
+succeeds, undefined environment variables are indicated
+by a negative \f2len\f1 field in the appropriate \f4netbuf\f1 structure.  
+A \f2len\f1 field of zero in the \f4netbuf\f1 structure is valid and means
+that the original buffer in the listener's \f4t_call\f1 structure was \s-1NULL\s+1.
+.SH WARNING
+The \f2len\f1 field in the \f4netbuf\f1 structure is defined as being unsigned.
+In order to check for error returns, it should first be cast to an int.
+.PP
+The listener process limits the amount of user data (\f2udata\f1)
+and options data (\f2opt\f1) to 128 bytes each.  
+Address data \f2addr\f1 is limited to 64 bytes.
+If the original data was longer, 
+no indication of overflow is given.
+.SH "RETURN VALUES"
+A \s-1NULL\s+1 pointer is returned if a \f4t_call\f1
+structure cannot be allocated by
+.BR t_alloc(\|) .  
+\f4t_errno\f1 can be inspected for further error information.
+Undefined environment variables are indicated by a negative length
+field (\f2len\f1) in the appropriate \f4netbuf\f1 structure.
+.SH FILES
+.PD 0
+.TP 20
+.B /usr/lib/libnsl_s.a
+.TP
+.B /usr/lib/libslan.a
+.TP
+.B /usr/lib/libnls.a
+.PD
+.SH SEE ALSO
+.BR nlsadmin (1M),
+.BR getenv (3C),
+.BR t_alloc (3N),
+.BR t_connect (3N),
+.BR t_error (3N),
+.BR t_free (3N), 
+.BR t_sync (3N)
+.SH NOTES
+Server processes must call
+.BR t_sync (3N)
+before calling this routine.

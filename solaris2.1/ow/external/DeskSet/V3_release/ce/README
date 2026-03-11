@@ -1,0 +1,107 @@
+
+This is the directory that contains CE source, library and test programs.
+Everything of interest is under the SCCS directory. The files under
+SCCS are:
+
+Makefile
+--------
+%make libce.a
+	creates libce.a which can then be linked into any CE test program (or
+	any program that wants to use the CE. 
+%make ce_test
+	creates a program called ce_test which I use to test the CE API. 
+
+%make tns_mgr.so
+	makes a dynamically linkable namespace manager for the type
+	namespace.
+
+%make fns_mgr.so
+	makes a dynamically linkable namespace manager for the Files
+	namespace
+
+%make ce_db_build
+	makes the program ce_db_build that can read in an ASCII
+	CE database description file and convert it into internal
+	CE database format (XDR for now).
+	***NOTE*** Use this program to convert your old .cetables
+	file to the new format.
+	Usage: ce_db_build -from_ascii file-name
+	The program will print out a description of what it read in
+	on your terminal.
+
+ce.h
+----
+CE clients must include this file. 
+
+ce_build.c, ce_defns.x, ce_lex.c, ce_yacc.c, y.tab.h, y.output, ce_search.c
+---------------------------------------------------------------------------
+All files containing internal CE routines and definitions.
+
+ce_main.c
+---------
+The file which contains all the API routines.
+
+ce_lex.l ce_yacc.y
+------------------
+The Lex and Yacc grammar files respectively that the CE database builder uses
+to read in an ASCII database description file.
+
+fns_lookup.c and type_lookup.c
+------------------------------
+Namespace manager code for the File and Type namespaces.
+
+libce.a
+-------
+The CE library archive file that must be linked into every CE client program.
+***NOTE*** Clients must link in libce.a with -ldl to get the dynamic
+linking library. The CE API routines dynamically link in the Namespace
+managers.
+
+.cetables
+---------
+The CE database file that must be in your home directory (i.e. ~/.cetables).
+
+database        :       name_space
+                        | database name_space
+name_space
+		:	{ name ns_attrs entries }
+name
+		:	 NS_NAME = variable 
+ns_attrs
+		:       NS_ATTR = ( manager_av av_list  )
+                        |
+	                NS_ATTR = ( manager_av )
+manager_av	:	( NS_MANAGER , av_type , av_val )
+av_list
+		:	av 
+			| av_list av 
+av
+		:	( av_name , av_type , av_val )
+entries
+		:       NS_ENTRIES = ( entry_info_list )
+entry_info_list
+		:	entry_ent
+			| entry_info_list entry_ent 
+entry_ent
+		:	( av_list ) 
+av_name
+		:	variable
+av_type
+		:	variable
+variable        :
+                        Id
+av_val          :
+                        av_token
+
+The terminals are NS_NAME, NS_ATTR, NS_MANAGER, NS_ENTRIES, "{", "}", "(", ")", "," 
+"=", Id and av_token.
+
+Id can have a-z, A-Z, 0-9, _, -.
+av_token has to begin with a "<" and end with a ">" and can have any ASCII character
+(except a ">") within it. I'm working on an escape mechanism for ">".
+
+Note: NS_ATTR refers to the attributes of a *namespace*.
+
+	
+
+

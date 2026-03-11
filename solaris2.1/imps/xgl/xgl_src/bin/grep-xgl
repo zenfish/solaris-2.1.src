@@ -1,0 +1,27 @@
+#!/bin/csh -f
+#
+# @(#)grep-xgl 1.3 92/06/25 SMI
+#
+#
+# A script for searching entire XGL source hierarchy for a string
+#
+#
+if ($#argv >= 1) then
+    pushd $XGLHOME/src > /dev/null
+    echo ' '; echo 'root of search path:' `pwd`; echo ' '
+    set dirs = (`find . '(' -name SCCS -o -name SCCS- ')' -print`)
+    foreach d ($dirs)
+	set e = $d:h
+	(ls $e/*.cc $e/*.h $e/*.cpp > /tmp/grep-xgl.files) >& /dev/null
+	echo '>>>>> Directory =' $e '<<<<<'
+	set files = (`cat /tmp/grep-xgl.files`)
+	if ($#files) then
+	    gnugrep $argv[1] $files
+#	    echo ' '
+	endif
+	rm -f /tmp/grep-xgl.files
+    end
+    popd > /dev/null
+else
+    echo Syntax: grep-xgl \<target\>
+endif

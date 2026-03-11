@@ -1,0 +1,156 @@
+.\" @(#)getpriority.3b 1.21 92/05/21 SMI; from SVr4
+.\" @(#)getpriority.3b 1.21 92/05/21 SMI; from UCB 4.3
+.\" Copyright (c) 1980 Regents of the University of California.
+.\" All rights reserved.  The Berkeley software License Agreement
+.\" specifies the terms and conditions for redistribution.
+.\"
+'\" macro stdmacro
+.\" Copyright (c) 1988 Sun Microsystems, Inc. - All Rights Reserved.
+.\"
+.nr X
+.TH getpriority 3B "5 Jul 1990"
+.SH NAME
+getpriority, setpriority \- get/set scheduling priority for process, process group or user
+.SH SYNOPSIS
+.LP
+.B /usr/ucb/cc
+.RI "[ " "flag" " \|.\|.\|. ] " "file" " \|.\|.\|."
+.LP
+.nf
+.ft 3
+#include <sys/time.h>
+#include <sys/resource.h>
+.ft
+.fi
+.LP
+.BI "int getpriority(int " "which" ,
+.BI "int " "who" );
+.LP
+.BI "int setpriority(int " "which" ,
+.BI "int " "who" ,
+.BI "int " "prio" );
+.SH DESCRIPTION
+.IX "getpriority" "" "\fLgetpriority\fP \(em get scheduling priority for process, process group or user"
+.IX "setpriority" "" "\fLsetpriority\fP \(em set scheduling priority for process, process group or user"
+.IX "scheduling priority" "get/set for process, process group or user" "" "get/set for process, process group or user \fLgetpriority, setpriority\fP"
+.LP
+The scheduling priority of the process, process group,
+or user, as indicated by
+.I which
+and
+.I who
+is obtained with
+.B getpriority(\|)
+and set with
+.B setpriority(\|)
+The default priority is 0;
+lower priorities cause more favorable scheduling.
+.LP
+.I which
+is one of
+.BR \s-1PRIO_PROCESS\s0 ,
+.BR \s-1PRIO_PGRP\s0 ,
+or
+.BR \s-1PRIO_USER\s0 ,
+and
+\f2who\f1
+is interpreted relative to
+\f2which\f1
+(a process identifier for
+.BR \s-1PRIO_PROCESS\s0 ,
+process group identifier for
+.BR \s-1PRIO_PGRP\s0 ,
+and a user
+\s-1ID\s0
+for
+.BR \s-1PRIO_USER\s0 ).
+A zero value of
+\f2who\f1
+denotes the current process, process group, or user.
+.LP
+.B getpriority(\|)
+returns the highest priority (lowest numerical value)
+enjoyed by any of the specified processes.
+.B setpriority(\|)
+sets the priorities of all of the specified processes
+to the value specified by
+\f2prio\f1.
+If 
+\f2prio\f1
+is less than \-20, a value of \-20 is used;
+if it is greater than 20, a value of 20 is used.
+Only the privileged user may lower priorities.
+.SH "RETURN VALUES"
+.LP
+Since
+.B getpriority(\|)
+can legitimately return the value \-1, it is necessary
+to clear the external variable
+\f4errno\f1
+prior to the
+call, then check it afterward to determine
+if a \-1 is an error or a legitimate value.
+The
+.B setpriority(\|)
+call returns 0 if there is no error, or
+\-1 if there is.
+.SH ERRORS
+.B getpriority(\|)
+and
+.B setpriority(\|)
+may return one of the following errors:
+.TP 10
+.SB EINVAL
+\f2which\f1
+was not one of
+.BR \s-1PRIO_PROCESS\s0 ,
+.BR \s-1PRIO_PGRP\s0 ,
+or
+.BR \s-1PRIO_USER\s0 .
+.TP
+.SB ESRCH
+No process was located using the
+\f2which\f1
+and
+\f2who\f1
+values specified.
+.LP
+In addition to the errors indicated above,
+.B setpriority(\|)
+may fail with one of the following errors returned:
+.TP 10
+.SB EPERM
+A process was located, but one of the following is true:
+.RS
+.TP 3
+\(bu
+Neither its effective nor real user
+\s-1ID\s0
+matched the effective user
+\s-1ID\s0
+of the caller, and neither the effective
+nor the real user
+\s-1ID\s0
+of the process executing the
+.B setpriority(\|)
+was the privileged user.
+.TP
+\(bu
+The call to
+.B getpriority(\|)
+would have changed a process' priority to a
+value lower than its current value,
+and the effective user
+\s-1ID\s0
+of the process executing the call was
+not that of the privileged user.
+.RE
+.SH "SEE ALSO"
+.BR nice (1),
+.BR renice (1B),
+.BR fork (2)
+.SH NOTES
+It is not possible for the process executing
+.B setpriority(\|)
+to lower any other process down to its current priority,
+without requiring privileged user permissions.

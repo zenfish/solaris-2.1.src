@@ -1,0 +1,338 @@
+.\" @(#)elf_getdata.3e 1.25 92/05/21 SMI; from SVr4
+'\"!  tbl | mmdoc
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.\"#ident	"@(#)ci5-doc:req/libelf/getdata.man	1.3"
+.nr X
+.TH elf_getdata 3E "5 Jul 1990"
+.SH NAME
+elf_getdata, elf_newdata, elf_rawdata \- get section data
+.SH SYNOPSIS
+.LP
+.B cc
+.RI "[ " "flag" " \|.\|.\|. ] " "file" " \|.\|.\|."
+.B \-lelf
+.RI "[ " "library" " \|.\|.\|. ]"
+.LP
+.B
+#include <libelf.h>
+.LP
+.BI "Elf_Data *elf_getdata(Elf_Scn *" "scn" ,
+.BI "Elf_Data *" "data" );
+.LP
+.BI "Elf_Data *elf_newdata(Elf_Scn *" "scn" );
+.LP
+.BI "Elf_Data *elf_rawdata(Elf_Scn *" "scn" ,
+.BI "Elf_Data *" "data" );
+.SH DESCRIPTION
+.IX "elf_getdata" "" "\fLelf_getdata\fP \(em get section data"
+.IX "elf_newdata" "" "\fLelf_newdata\fP \(em get section data"
+.IX "elf_rawdata" "" "\fLelf_rawdata\fP \(em get section data"
+These functions access and manipulate the data
+associated with a section descriptor,
+.IR scn .
+When reading an existing file, a section will have a single
+data buffer associated with it.
+A program may build a new section in pieces, however,
+composing the new data from multiple data buffers.
+For this reason, the data for a section should be
+viewed as a list of buffers, each of which is available
+through a data descriptor.
+.P
+.B elf_getdata(\|)
+lets a program step through a section's data list.
+If the incoming data descriptor,
+.IR data ,
+is null, the function returns the first buffer associated
+with the section.
+Otherwise,
+.I data
+should be a data descriptor associated with
+.IR scn ,
+and the function gives the program access to the next
+data element for the section.
+If
+.I scn
+is null or an error occurs,
+.B elf_getdata(\|)
+returns a null pointer.
+.P
+.B elf_getdata(\|)
+translates the data from file representations into
+memory representations (see
+.BR elf32_xlatetof (3E))
+and presents objects with memory data types to the program,
+based on the file's
+.I class
+(see
+.BR elf (3E)).
+The working library version (see
+.BR elf_version (3E))
+specifies what version of the memory structures the program wishes
+.B elf_getdata(\|)
+to present.
+.P
+.B elf_newdata(\|)
+creates a new data descriptor for a section, appending
+it to any data elements already associated with the section.
+As described below, the new data descriptor appears empty,
+indicating the element holds no data.
+For convenience, the descriptor's type (\f4d_type\fP below)
+is set to
+.BR \s-1ELF_T_BYTE\s+1 ,
+and the version (\f4d_version\fP below) is set to
+the working version.
+The program is responsible for setting (or changing)
+the descriptor members as needed.
+This function implicitly sets the
+.SB ELF_F_DIRTY
+bit for the section's data (see
+.BR elf_flagdata (3E)).
+If
+.I scn
+is null or an error occurs,
+.B elf_newdata(\|)
+returns a null pointer.
+.P
+.B elf_rawdata(\|)
+differs from
+.B elf_getdata(\|)
+by returning only uninterpreted bytes, regardless of the
+section type.
+This function typically should be used only to retrieve
+a section image from a file being read, and then only
+when a program must avoid the automatic data translation
+described below.
+Moreover, a program may not close or disable (see
+.BR elf_cntl (3E))
+the file descriptor associated with
+.I elf
+before the initial raw operation,
+because
+.B elf_rawdata(\|)
+might read the data from the file to ensure it doesn't
+interfere with
+.BR elf_getdata(\|) .
+See
+.BR elf_rawfile (3E)
+for a related facility that applies to the entire file.
+When
+.B elf_getdata(\|)
+provides the right translation, its use is recommended over
+.BR elf_rawdata(\|) .
+If
+.I scn
+is null or an error occurs,
+.B elf_rawdata(\|)
+returns a null pointer.
+.P
+.br
+.ne 7
+The
+\f4Elf_Data\f1
+structure includes the following members:
+.P
+.RS .5i
+.DT
+.nf
+.ft 4
+.ta 5n +15n
+.ne 11
+	void	\(**d_buf;
+	Elf_Type	d_type;
+	size_t	d_size;
+	off_t	d_off;
+	size_t	d_align;
+	unsigned	d_version;
+.ft 1
+.fi
+.RE
+.P
+These members are available for direct manipulation
+by the program.
+Descriptions appear below.
+.P
+.IP "\f4d_buf\fP" 14
+A pointer to the data buffer resides here.
+A data element with no data has a null pointer.
+.IP "\f4d_type\fP"
+This member's value specifies the type of
+the data to which \f4d_buf\fP points.
+A section's type determines how to
+interpret the section contents, as summarized below.
+.IP "\f4d_size\fP"
+This member holds the total size, in bytes, of the
+memory occupied by the data.
+This may differ from the size as represented in the file.
+The size will be zero if no data exist.
+(See the discussion of
+.SB SHT_NOBITS
+below for more information.)
+.IP \f4d_off\fP
+This member gives the offset, within the section, at which
+the buffer resides.
+This offset is relative to the file's section, not the memory object's.
+.IP \f4d_align\fP
+This member holds the buffer's required alignment, from the beginning
+of the section.
+That is, \f4d_off\fP will be a multiple
+of this member's value.
+For example, if this member's value is four, the beginning
+of the buffer will be four-byte aligned within the section.
+Moreover, the entire section will be aligned to the maximum
+of its constituents, thus ensuring appropriate alignment
+for a buffer within the section and within the file.
+.IP "\f4d_version\fP"
+This member holds the version number of the objects in the buffer.
+When the library originally read the data from the
+object file, it used the working version
+to control the translation to memory objects.
+.SH "DATA ALIGNMENT"
+As mentioned above, data buffers within a section have
+explicit alignment constraints.
+Consequently, adjacent buffers sometimes will not abut,
+causing ``holes'' within a section.
+Programs that create output files have two ways
+of dealing with these holes.
+.P
+First, the program can use
+.B elf_fill(\|)
+to tell the library how to set the intervening bytes.
+When the library must generate gaps in the file, it uses
+the fill byte to initialize the data there.
+The library's initial fill value is zero, and
+.B elf_fill(\|)
+lets the application change that.
+.P
+Second, the application can generate its own data
+buffers to occupy the gaps, filling the gaps with
+values appropriate for the section being created.
+A program might even use different fill values for different sections.
+For example, it could set text sections' bytes to
+no-operation instructions, while filling data section holes with zero.
+Using this technique, the library finds no holes to fill,
+because the application eliminated them.
+.SH "SECTION AND MEMORY TYPES"
+.B elf_getdata(\|)
+interprets sections' data according to the
+section type, as noted in the section header available
+through
+.BR elf32_getshdr(\|) .
+The following table shows the section types and how
+the library represents them with memory data types for
+the 32-bit file class.
+Other classes would have similar tables.
+By implication, the memory data types control translation by
+.BR elf32_xlatetof (3E) .
+.P
+.ne 15
+.RS
+.nf
+.ta 20n +17n
+Section Type	\f3Elf_Type\f1	32-Bit Type
+.ft 4
+.sp .5
+SHT_DYNAMIC	ELF_T_DYN	Elf32_Dyn
+SHT_DYNSYM	ELF_T_SYM	Elf32_Sym
+SHT_HASH	ELF_T_WORD	Elf32_Word
+SHT_NOBITS	ELF_T_BYTE	unsigned char
+SHT_NOTE	ELF_T_BYTE	unsigned char
+SHT_NULL	\f2none\fP	\f2none\fP
+SHT_PROGBITS	ELF_T_BYTE	unsigned char
+SHT_REL	ELF_T_REL	Elf32_Rel
+SHT_RELA	ELF_T_RELA	Elf32_Rela
+SHT_STRTAB	ELF_T_BYTE	unsigned char
+SHT_SYMTAB	ELF_T_SYM	Elf32_Sym
+\f2other\fP	ELF_T_BYTE	unsigned char
+.ft
+.DT
+.fi
+.RE
+.P
+.B elf_rawdata(\|)
+creates a buffer with type
+.BR \s-1ELF_T_BYTE\s+1 .
+.P
+As mentioned above, the program's working version controls
+what structures the library creates for the application.
+The library similarly interprets section types according
+to the versions.
+If a section type belongs to a version newer than
+the application's working version, the library does not
+translate the section data.
+Because the application cannot know the data format in this case,
+the library presents an untranslated buffer of type
+.BR \s-1ELF_T_BYTE\s+1 ,
+just as it would for an unrecognized section type.
+.P
+A section with a special type,
+.BR \s-1SHT_NOBITS\s+1 ,
+occupies no space in an object file, even when
+the section header indicates a non-zero size.
+.B elf_getdata(\|)
+and
+.B elf_rawdata(\|)
+work on such a section, setting the
+.I data
+structure to have a null buffer pointer and
+the type indicated above.
+Although no data are present, the \f4d_size\fP
+value is set to the size from the section header.
+When a program is creating a new section of type
+.BR \s-1SHT_NOBITS\s+1 ,
+it should use
+.B elf_newdata(\|)
+to add data buffers to the section.
+These empty data buffers should have the
+\f4d_size\fP members set to the desired size
+and the \f4d_buf\fP members set to null.
+.SH EXAMPLE
+The following fragment obtains the string table that holds
+section names (ignoring error checking).
+See
+.BR elf_strptr (3E)
+for a variation of string table handling.
+.P
+.RS .5i
+.DT
+.nf
+.ft 4
+.ta 5n +5n
+.ne 9
+ehdr = elf32_getehdr(elf);
+scn = elf_getscn(elf, (size_t)ehdr\(->e_shstrndx);
+shdr = elf32_getshdr(scn);
+if (shdr\(->sh_type != SHT_STRTAB)
+{
+	/\(** not a string table \(**/
+}
+data = 0;
+if ((data = elf_getdata(scn, data)) =\^= 0 || data\(->d_size =\^= 0)
+{
+	/\(** error or no data \(**/
+}
+.ft 1
+.fi
+.RE
+.P
+The \f4e_shstrndx\fP member in an
+.SM ELF
+header
+holds the section table index of the string table.
+The program gets a section descriptor for that section,
+verifies it is a string table,
+and then retrieves the data.
+When this fragment finishes, \f4\%data\(->d_buf\fP points at the
+first byte of the string table, and \f4\%data\(->d_size\fP holds
+the string table's size in bytes.
+.SH "SEE ALSO"
+.BR elf (3E),
+.BR elf32_getehdr (3E),
+.BR elf32_getshdr (3E),
+.BR elf32_xlatetof (3E),
+.BR elf_cntl (3E),
+.BR elf_fill (3E),
+.BR elf_flagdata (3E),
+.BR elf_getscn (3E),
+.BR elf_rawfile (3E),
+.BR elf_version (3E)

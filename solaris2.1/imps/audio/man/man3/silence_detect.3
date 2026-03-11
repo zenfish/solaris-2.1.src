@@ -1,0 +1,156 @@
+.\" @(#)%M 90/09/18 1.2 SMI
+.ds Dc 9/12/90
+.TH SILENCE 3DSP "\*(Dc" ""  "AUDIO DIGITAL SIGNAL PROCESSING UTILITIES"
+.SH NAME
+silence_detect silence_create_state silence_init_state silence_destroy_state silence_reset_threshold silence_reset_min_sil_dur silence_get_min_sil_dur silence_get_threshold \- this is a set of functions which detect intervals of silence in one or more buffers of audio data.
+.SH SYNOPSIS
+.nf
+.B #include <nmw/silence.h>
+.LP
+.B int silence_detect(in_buf, end_points, size, valid, state_ptr)
+.B short \(**in_buf;
+.B END_POINTS \(***end_points;
+.B int *size;
+.B int *valid;
+.B SIL_STATE \(**state_ptr;
+.LP
+.B SIL_STATE *silence_create_state(sampling_rate, min_sil_dur)
+.B double sampling_rate;
+.B double min_silence_dur;
+.LP
+.B void silence_init_state(sampling_rate, min_sil_dur, state_ptr)
+.B double sampling_rate;
+.B SIL_STATE \(**state_ptr;
+.LP
+.B void silence_destroy_state(state_ptr)
+.B SIL_STATE \(**state_ptr;
+.LP
+.B void silence_reset_threshold(new_thr, state_ptr)
+.B double new_thr;
+.B SIL_STATE \(**state_ptr;
+.LP
+.B void silence_reset_min_sil_dur(min_sil_dur, state_ptr)
+.B double min_sil_dur;
+.B SIL_STATE \(**state_dur;
+.LP
+.B double silence_get_min_sil_dur(state_ptr)
+.B SIL_STATE \(**state_dur;
+.LP
+.B double silence_get_threshold(state_ptr)
+.B SIL_STATE \(**state_dur;
+.fi
+.SH DESCRIPTION
+.LP
+.B silence_detect(\|)
+detects silence by creating a set of thresholds based on a statistical description of the background noise from which speech or music is to be discriminated.
+In order to determine the thresholds, it finds the average absolute magnitude and the average zero crossing rate for the first 100 milliseconds of the signal.
+The key assumption is that the first 100 milliseconds consists of silence and can be used to establish the characteristics of ambient noise. 
+If the initial portion of the signal is extremely noisy and exceeds preset limits, it is assumed to consist of a detectable signal rather than silence, and the silence detection thresholds are set to worst case values.  
+The algorithm is adapted from descriptions in L. R. Rabiner and M. R. Sambur "An Algorithm for Determining the Endpoints of Isolated Utterances", \fBThe Bell System Technical Journal\fP, February 1975, pps. 297-315, and from L. R. Rabiner and R. W. Schafer "Time-Domain Methods for Speech Processing", \fBDigital Processing of Speech Signals\fB, Prentice-Hall, Englewood Cliffs, 1978, pps. 116-135.
+.LP
+.B silence_detect(\|)
+should be called with
+.IR in_buf
+containing
+.IR size
+samples of pulse code modulated
+.SM (PCM\|)
+values.
+It returns  
+.IR end_points,
+which points to an array of structures defining the silence intervals found in
+.IR in_buf.
+Each structure in the array gives the indices for the first and last sample of an interval in the struct members:
+.LP
+.nf
+.ft B
+.ta .8i 2.2i 3.4i
+	int	ep_start;	/* sample index for the start of silence */
+	int	ep_end;		/* sample index for the end of silence */
+.ft R
+.fi
+.DT
+.LP
+Upon returning,
+.IR size
+contains the number of intervals detected in the input buffer.
+.LP
+Because the classification algorithm requires some knowledge of the forwards and backwards context when making a decision, not all points in the buffer will be included in the analysis interval.
+Thus,
+.IR valid
+returns with the number of points that have been successfully classified, and information about the residue of unclassified sample values is passed via 
+.IR state_ptr
+so that it is available to be consided with the next buffer of data.
+By convention, the
+.IR size
++ 1st structure in 
+.IR end_points
+will also contain the value for
+.IR valid.
+.LP
+.B silence_init_state(\|)
+is called by
+.B silence_create_state(\|)
+in order to set the
+.SM SIL_STATE
+structure for 
+.IR sampling_rate,
+the sample rate data in Hz, and 
+.IR min_sil_dur,
+the duration in seconds of the minimum silence interval to be detected.
+The value of the minimum silence duration argument is truncated to two decimal places.
+Note that this function is intended to reinitialize an existing
+.SM SIL_STATE
+structure for new data.
+It is is not intended to be used to dynamically modify either the silence threshold or the minimum duration of silence. 
+Instead, 
+.B silence_reset_threshold(\|) 
+should be employed to adjust the the amplitude threshold in mid-stream.
+The threshold setting,
+.IR new_thr
+can be set to a value between 0.0 and 1.0,
+where higher values increase the likelihood of a signal interval being classified as silence.
+Similarly,
+.B silence_reset_min_dur(\|) 
+should be used to change the minimum silence duration constraint between buffers of a contiguous data set. 
+Current values for these two thresholds are obtained by calling
+.B silence_get_min_sil_dur(\|)
+and
+.B silence_get_threshold(\|). 
+.LP
+The last two functions,
+.B silence_create_state(\|) 
+and 
+.B silence_destroy_state(\|),
+serve to create and destroy the 
+.SM SIL_STATE
+structure which preserves state between calls.
+.SH RETURN VALUE
+.LP
+.B silence_create_state(\|) 
+returns a pointer to a new 
+.SM SIL_STATE
+struct.
+.B silence_detect(\|)
+returns with 
+.SM SILENCE_ERR_BUFFER_TOO_SMALL
+in the event that the size of
+.IR in_buf
+is too small.  This will occur when
+.IR size
+is less that the minimum duration of silence plus 20 milliseconds, or 250 milliseconds, whichever is larger.
+If
+.IR end_points
+requires additional room, and the attempt to reallocate space fails,
+.SM SILENCE_ERR_REALLOC_FAILED
+is returned.
+.LP
+.B silence_get_min_sil_dur(\|) 
+and 
+.B silence_get_threshold(\|)
+return the minimum silence duration and the amplitude threshold, respectively.
+.LP
+.SH BUGS
+.LP
+The default threshold setting is problematic in the event that the signal does not use sufficient dynamic range and the signal to noise ratio is high.
+Some kind of threshold adaptation is necessary to improve silence detection in these cases.

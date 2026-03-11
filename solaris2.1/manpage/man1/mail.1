@@ -1,0 +1,814 @@
+.\" @(#)mail.1 1.29 92/09/30 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.nr X
+.TH mail 1 "14 Sep 1992"
+.SH NAME
+mail, rmail \- read mail or send mail to users
+.SH SYNOPSIS
+.SS Sending mail
+.LP
+.B mail
+[
+.B \-tw
+] [
+.BI \-m " message_type"
+]
+.IR recipient .\|.\|.
+.LP
+.B rmail
+[
+.B \-tw
+] [
+.BI \-m " message_type"
+]
+.IR recipient .\|.\|.
+.LP
+.SS Reading mail
+.LP
+.B mail
+[
+.B \-ehpPqr
+] [
+.BI \-f " filename"
+]
+.LP
+.SS Forwarding mail
+.LP
+.B mail \-F
+.IR recipient .\|.\|.
+.LP
+.SS Debugging
+.LP
+.B mail
+[
+.BI \-x " debug_level"
+] [
+.I other_mail_options
+]
+.IR recipient .\|.\|.
+.LP
+.B mail
+[
+.B \-T
+.I mailsurr_file
+]
+.IR recipient .\|.\|.
+.SH AVAILABILITY
+.LP
+SUNWcsu
+.SH DESCRIPTION
+.IX "mail" "" "\fLmail\fP \(em read mail or send mail to users" "" PAGE START
+.LP
+A
+.I recipient\^
+is usually a user name recognized by
+.BR login (1).
+When
+.I recipients\^
+are named,
+.B mail
+assumes a message is being sent
+(except in the case of the
+.B \-F
+option).
+It reads from the standard input up to an end-of-file
+(cntrl-d) or,
+if reading from a terminal device,
+until it reads a line consisting of just a period. 
+When either of those indicators is received,
+.B mail
+adds the 
+.I letter\^
+to the
+.I mailfile
+for each
+.IR recipient .
+.LP
+A
+.I letter
+is composed of some
+.I header lines
+followed by a blank
+line followed by the
+.I message content .
+The
+.I header lines
+section of the letter consists of one or more UNIX
+postmarks:
+.sp
+.RS
+\f4From\f1 \f2sender date_and_time\f1 [\f4remote from\f1 \f2remote_system_name\f1]
+.RE
+.sp
+followed by one or more standardized message
+header lines of the form:
+.sp
+.RS
+\f2keyword-name\f4\f4:\f1 [\f2printable text\f1]
+.RE
+.sp
+where \f2keyword-name\f1 is comprised of any printable,
+non-whitespace, characters other than colon (`:').
+A \f4Content-Length:\f1 header line,
+indicating the number of bytes in the \f2message content\f1 will always
+be present unless the letter consists of only header lines with no message
+content.
+A \f4Content-Type:\f1 header line that describes the type of the
+\f2message content\f1 (such as text, binary, multipart, etc.) will also
+be present unless the letter consists of only header lines with no message
+content.
+Header lines may be continued on the following line if that line starts with
+white space.
+.SH OPTIONS
+.SS Sending mail
+.LP
+The following command-line arguments affect sending mail:
+.PD 0
+.TP 10
+.BI \-m " message_type"
+A
+.B Message-Type:
+line is added to the message header with
+the value of
+.IR message_type .
+.TP 10
+.B \-t
+A
+.B To:
+line is added to the message header
+for each of the intended recipients.
+.br
+.ne 3
+.TP 10
+.B \-w
+A letter is sent to a remote
+recipient without waiting for the
+completion of the remote transfer program.
+.PD
+.IX "dead.letter" "mail interrupted during input" "" "mail interrupted during input \(em \fLmail\fP"
+.LP
+If a letter is found to be
+undeliverable, it is returned to the
+sender with diagnostics that indicate
+the location and nature of the
+failure.
+If 
+.B mail
+is interrupted during input,
+the message is saved in the file
+.B dead.letter
+to allow editing and resending.
+.B dead.letter
+is always appended to,
+thus preserving any previous contents. 
+The initial attempt to append to (or create)
+.B dead.letter
+will be in the
+current directory.
+If this fails,
+.B dead.letter
+will be appended to (or created in) the user's
+login directory.
+If the second attempt also fails, no
+.B dead.letter
+processing will be
+done.
+.IX "rmail" "" "\fLrmail\fP \(em only permits sending of mail" 
+.LP
+.B rmail
+only permits the sending of mail;
+.BR uucp (1C)
+uses
+.B rmail
+as a security precaution.
+Any application programs that generate
+mail messages should be sure to
+invoke
+.B rmail
+rather than
+.B mail
+for message transport and/or
+delivery.
+.LP
+If the local system has the
+Basic Networking Utilities installed,
+mail may be sent to a recipient on a remote system. 
+There are numerous ways to address mail
+to recipients on remote systems
+depending on the transport mechanisms available
+to the local system.
+The two most prevalent addressing schemes are UUCP-style and
+Domain-style.
+With UUCP-style addressing,
+remote recipients are specified 
+by prefixing the recipient name with the remote system name and 
+an exclamation point, such as
+.B sysa!user.
+If \f3csh\f1 is the default shell,
+.B sysa\\!user
+should be used.
+A series of system names separated by exclamation points
+can be used to direct a letter through an extended
+network (such as
+.B sysa!sysb!sysc!user
+or
+.B sysa\\!sysb\\!sysc\\!user
+).
+With Domain-style addressing,
+remote recipients are specified by
+appending an `\f4@\f1' and domain (and
+possibly sub-domain) information to the recipient name
+(such as \f4user@sf.att.com\f1).
+(The local System Administrator should be consulted for details on which
+addressing conventions are available on the local system.)
+.LP
+.SS Reading Mail
+.LP
+The following command-line arguments affect reading mail:
+.PD 0
+.TP 12
+.B \-e
+Mail is not printed.
+An exit value of 0 is returned if the user has mail;
+otherwise, an exit value of 1 is returned.
+.TP 12
+.B \-h
+A window of headers are initially
+displayed rather than the latest
+message.  The display is followed by the
+.RB ` ? '
+prompt.
+.TP 12
+.B \-p
+All messages are printed without
+prompting for disposition.
+.TP 12
+.B \-P
+All messages are printed with
+.I all
+header lines displayed,
+rather than the default selective header line display.
+.TP 12
+.B \-q
+.B mail
+terminates after interrupts.
+Normally an interrupt causes only the
+termination of the message being printed.
+.TP 12
+.B \-r
+Messages are printed in first-in, first-out order.
+.TP 12
+.BI \-f "\0filename"
+.B mail
+uses
+.I filename\^
+(such as
+.B mbox
+)
+instead of the default
+.IR mailfile .
+.PD
+.LP
+.BR mail ,
+unless otherwise influenced by command-line arguments,
+prints a user's mail messages
+in last-in, first-out order.
+The default mode for printing messages is to display only
+those header lines of immediate interest.
+These include, but are not limited to,
+the UNIX
+.B From
+and
+.B >From
+postmarks,
+.BR From: ,
+.BR Date: ,
+.BR Subject: ,
+and
+.B Content-Length:
+header lines,
+and any recipient header lines such as
+.BR To: ,
+.BR Cc: ,
+.BR Bcc: ,
+and so forth.
+After the header lines
+.br
+.ne 5
+have been displayed,
+.B mail
+will display the contents (body) of the message only if it
+contains no unprintable characters.
+Otherwise,
+.B mail
+will issue a warning statement about the message
+having binary content and
+.B not
+display the content.
+(This may be overridden via the
+.B p
+command.  See below.)
+.br
+.ne 5
+.LP
+For each message,
+the user is prompted with a
+.BR ? ,
+and a line is read from the standard input.
+The following commands are available
+to determine the disposition of the message:
+.PD 
+.TP 20
+.B #
+Print the number of the current message.
+.TP
+.B \-
+Print previous message.
+.TP
+.RB <new-line>, + ", or " n
+Print the next message.
+.TP
+.BI ! command\^
+Escape to the shell to do
+.IR command .
+.TP
+.B a
+Print message that arrived during the
+.B mail
+session.
+.TP
+.BR d ", or " dp
+Delete the current message and print the next message.
+.TP
+.BI d " n"
+Delete message number
+.IR n .
+\0Do not go on to next message.
+.TP
+.B dq
+Delete message and quit
+.BR mail .
+.TP
+.B h
+Display a window of headers around current message.
+.TP
+.BI h " n"
+Display a window of headers around message number
+.IR n .
+.TP
+.B "h a"
+Display headers of all messages in the user's
+.IR mailfile .
+.TP
+.B "h d"
+Display headers of messages scheduled for deletion.
+.TP
+\f4m\f1 [ \f2persons\^\f1 ]
+Mail (and delete) the current message to the named
+\f2person\f1(\f2s\f1).
+.TP
+.I n
+Print message number
+.IR n .
+.TP
+.B p
+Print current message again,
+overriding any indications of binary (that is, unprintable) content.
+.TP
+.B P
+Override default brief mode and print current message again,
+displaying all header lines.
+.TP
+.BR q ", or cntrl-\s-1D\s+1"
+Put undeleted mail back in the
+.I mailfile\^
+and quit
+.BR mail .
+.TP
+\f4r\f1 [ \f2users\^\f1 ]
+Reply to the sender, and other
+.IR user(s) ,
+then delete the
+message.
+.TP
+\f4s\f1 [ \f2files\^\f1 ]
+Save message in the named
+\f2file\f1(\f2s\f1)\^
+\f1(\f4mbox\f1
+is default) and delete the message.
+.TP
+\f4u\f1 [ \f2n\f1 ]
+Undelete message number
+.I n
+(default is last read).
+.TP
+\f4w\f1 [ \f2files\^\f1 ]
+Save message contents, without any header lines,
+in the named
+.I files\^
+\f1(\f4mbox\f1
+is default) and delete the message.
+.TP
+.B x
+Put all mail back in the
+.I mailfile\^
+unchanged and exit
+.BR mail .
+.TP
+\f4y\f1 [ \f2files\^\f1 ]
+Same as save.
+.TP
+.B ?
+Print a command summary.
+.PD
+.br
+.ne 3
+.LP
+When a user logs in, the presence of mail,
+if any,
+is usually indicated.
+Also,
+notification is made if new mail arrives while using
+\f4mail\f1.
+.br
+.ne 6
+.LP
+The permissions of
+.I mailfile\^
+may be manipulated using \f4chmod\f1 in two ways to alter the function of
+\f4mail\f1.
+The other
+permissions of the file may be read-write (0666), read-only (0664),
+or neither read nor write (0660) to allow different levels of privacy.
+If changed to other than the default (mode 0660), the file will be preserved
+even when empty to perpetuate the desired permissions.
+(The administrator may override this file preservation using the
+\f4DEL_EMPTY_MAILFILE\f1 option of \f4mailcnfg\f1.)
+.LP
+The group id of the mailfile must be \f4mail\f1
+to allow new messages to
+be delivered, and the mailfile must be writable by group \f4mail\f1.
+.SS Forwarding mail
+.LP
+The following command-line argument affects FORWARDING of mail:
+.PD 0
+.TP 15
+.BI \-F "\0recipients"
+All incoming mail is forwarded to 
+.IR recipients .\^
+The mailbox must be empty.
+.PD
+.LP
+The \f4\-F\f1 option causes the \f2mailfile\f1 to contain
+a first line of:
+.sp .5
+.RS
+.B "Forward to"
+.IR recipient\^ .\|.\|.
+.RE
+.sp .5
+Thereafter, all mail sent to the owner of the
+.I mailfile\^
+will be forwarded to each
+.IR recipient .
+.LP
+An \f4Auto-Forwarded-From: ...\f1 line
+will be added to the forwarded message's header.
+This is especially useful 
+in a multi-machine environment
+to forward all a person's mail to a single machine, 
+and to keep the recipient informed if the mail
+has been forwarded.
+.LP
+Installation and removal of forwarding is done with the
+\f4\-F\f1
+invocation option.
+To forward all your mail to \f4systema!user\f1 enter:
+.sp .5
+.RS
+.B "mail -F\0systema!user"
+.sp .5
+.RE
+.LP
+To forward to more than one recipient enter:
+.sp .5
+.RS
+\f4mail \-F\0"user1,user2@att.com,systemc!systemd!user3"\f1
+.sp .5
+.RE
+.LP
+Note:  When more than one recipient is specified, the entire list
+should be enclosed in double quotes so that it may all be
+interpreted as the operand of the \f4\-F\f1 option.
+The list can be up to 1024 bytes; either commas or white space can
+be used to separate users.
+.LP
+If the first character of any forwarded-to recipient name is the pipe
+symbol (`\(bv'),
+the remainder of the line will be interpreted as a command to pipe the
+current mail message to. 
+The command, known as a \f2Personal Surrogate\f1,
+will be executed in the environment of the recipient of the
+message (that is, basename of the
+.IR mailfile ).
+For example, if the mailfile is
+.BR /var/mail/name ,
+.B name
+will be looked up in
+.B /etc/passwd
+to determine the correct user\s-1ID\s+1, group\s-1ID\s+1,
+and \f4HOME\f1 directory.
+The command's environment will be set to contain only
+\f4HOME\f1, \f4LOGNAME\f1, \f4TZ\f1, \f4PATH\f1
+(= \f4/usr/bin:\f1), and \f4SHELL\f1 (= \f4/usr/bin/sh\f1),
+and the command will be executed in the recipient's \f4HOME\f1 directory.
+If the message recipient cannot be found in
+.BR /etc/passwd ,
+the command will not be executed and a non-delivery notification with
+appropriate diagnostics will be sent to the message's originator.
+.LP
+After the pipe symbol, a string with embedded whitespace
+needs to be enclosed in escaped double quotes
+to be considered as a single argument to the command being executed.
+No shell syntax or metacharacters may be used unless the command
+specified is \f4/usr/bin/sh\f1.
+For example,
+.sp .5
+.RS
+\f4mail\0\-F\0"\(bv/bin/sh \-c \e"shell_command_line\e""\f1
+.RE
+.sp .5
+will work, but is not advised since using double quotes and
+backslashes within the shell_command_line is difficult to do correctly and
+becomes tedious \f4very\f1 quickly.
+.LP
+Certain %keywords are allowed within the piped-to command specification
+and will be textually substituted for \f2before\f1 the command line is
+executed.
+.sp
+.PD 0
+.TP
+\f4%R\f1
+Return path to the message originator.
+.TP
+\f4%c\f1
+Value of the \f4Content-Type:\f1 header line if present.
+.TP
+\f4%S\f1
+Value of the \f4Subject:\f1 header line if present.
+.PD
+.LP
+If the command being piped to exits with any non-zero value,
+\f4mail\f1 will assume that message delivery failed and will generate a
+non-delivery notification to the message's originator. It is allowable to
+forward mail to other recipients \f4and\f1 pipe it to a command,
+as in
+.sp .5
+.RS
+\f4mail \-F\0"carol,joe,\(bvmyvacationprog %R"\f1
+.RE
+.sp .5
+.LP
+Two UNIX System facilities that use the forwarding of
+messages to commands are
+.BR notify (\|),
+which causes asynchronous notification of new mail,
+and
+.BR vacation (1),
+which provides an auto-answer capability for messages when the recipient
+will be unavailable for an extended period of time.
+.LP
+To remove forwarding enter:
+.sp .5
+.RS
+\f4mail \-F\0"\^"\f1
+.RE
+.sp .5
+.LP
+The pair of double quotes is mandatory to set a NULL argument for
+the \-F option.
+.LP
+In order for forwarding to work properly the
+.I mailfile\^
+should have \f4mail\f1 as group ID,
+and the group permission should be read-write.
+.LP
+\f4mail\f1 will exit with a return code of \f40\f1 if forwarding was
+successfully installed or removed.
+.SS Debugging
+.LP
+The following command-line arguments cause \f4mail\f1 to provide
+debugging information:
+.sp
+.PD 0
+.TP 15
+.BI \-T "\0mailsurr_file"
+.B mail
+displays how it will parse and interpret
+the \f4mailsurr\f1 file.
+.TP
+.BI \-x " debug_level"
+.B mail
+creates a trace file containing debugging information.
+.PD
+.sp
+.LP
+The \f4\-T\f1 option requires an argument that will be taken as the
+pathname of a test \f4mailsurr\f1 file.
+If NULL (as in \f4\-T ""\f1),
+the system \f4mailsurr\f1 file will be used.
+To use, type '\f4mail\f1 \f4\-T\f1 \f2test_file\0recipient\f1' and some trivial
+message (like "testing"), 
+followed by a line with either just a dot (`.') or a cntrl-D.
+The result of using the \f4\-T\f1 option will be displayed
+on standard output and
+show the inputs and resulting transformations as \f4mailsurr\f1 is
+processed by the \f4mail\f1 command for the indicated recipient.
+Mail messages will never actually be sent or delivered when
+the \f4\-T\f1 option is used.
+.LP
+The  \f4\-x\f1 option causes \f4mail\f1 to create a file named
+\f4/tmp/MLDBG\f2process_id\f1 that contains debugging information
+relating to how \f4mail\f1 processed the current message.
+The absolute value of \f2debug_level\f1 controls the verboseness
+of the debug information.
+Zero implies no debugging. 
+If \f2debug_level\f1 is greater than zero,
+the debug file will be retained \f4only\f1 if \f4mail\f1 encountered some
+problem while processing the message.
+If \f2debug_level\f1 is less than zero the debug file will always be retained.
+The \f2debug_level\f1 specified via \f4\-x\f1 overrides any specification
+of \f4DEBUG\f1 in \f4/etc/mail/mailcnfg\f1.
+The information provided by the \f4\-x\f1 option is esoteric and is
+probably only useful to System Administrators.
+The output produced by the \f4\-x\f1 option is a superset
+of that provided by the \f4\-T\f1 option.
+.SS Delivery Notification
+Several forms of notification are available for mail by
+including one of the following lines in the message header.
+.LP
+\f4Transport-Options:\f1 [ \f4/\f2options\f1 ]
+.sp
+\f4Default-Options:\f1 [ \f4/\f2options\f1 ]
+.sp
+\f4>To:\f1 \f2recipient\f1 [ \f4/\f2options\f1 ]
+.LP
+Where the ``/\f2options\f1'' may be one or more of the following:
+.TP 15
+\f4/delivery\f1
+Inform the sender that the message was successfully delivered to the
+\f2recipient\f1's mailbox.
+.TP
+\f4/nodelivery\f1
+Do not inform the sender of successful deliveries.
+.TP
+\f4/ignore\f1
+Do not inform the sender of \f4un\f1successful deliveries.
+.TP
+\f4/return\f1
+Inform the sender if mail delivery fails.
+Return the failed message to the sender.
+.TP
+\f4/report\f1
+Same as \f4/return\f1 except that 
+the original message is not returned.
+.LP
+The default is \f4/nodelivery/return\f1.
+If contradictory options are used, the first will
+be recognized and later, conflicting, terms will be ignored.
+.SH ENVIRONMENT
+.LP
+If any of the 
+.SB LC_* 
+variables (
+.SB "LC_CTYPE, LC_MESSAGES, LC_TIME, LC_COLLATE, LC_NUMERIC," 
+and 
+.SB LC_MONETARY
+) (see 
+.BR environ (5))
+are not set in the environment, the operational behavior of
+.B mail
+for each corresponding locale category is determined by 
+the value of the 
+.SB LANG
+environment variable.  If
+.SB LC_ALL
+is set, its contents are used to override both the 
+.SB LANG
+and the other
+.SB LC_* 
+variables.  If none of the
+above variables is set in the environment, the "C"  (U.S. style)
+locale determines how
+.B mail
+behaves.
+.TP
+.SB LC_CTYPE
+Determines how 
+.B mail
+handles characters. When 
+.SB LC_CTYPE
+is set to a valid value, 
+.B mail
+can display and handle text and
+filenames containing valid characters for that locale.  
+.B mail 
+can display and handle Extended Unix Code (EUC) characters where any individual 
+character can be 1, 2, or 3 bytes wide. 
+.B mail
+can also handle 
+EUC characters of 1, 2, or more column widths. In the 
+"C" locale, only characters from ISO 8859-1 are valid.
+.SH FILES
+.PD 0
+.TP 20
+.B dead.letter
+unmailable text
+.TP
+.B /etc/passwd
+to identify sender and locate recipients
+.TP
+.B /etc/mail/mailsurr
+routing / name translation information 
+.TP
+.B /etc/mail/mailcnfg
+initialization information
+.TP
+.SM
+.B $HOME\*S/mbox
+saved mail
+.TP
+.SM
+.B $MAIL\*S
+variable containing path name of
+.I mailfile\^
+.TP
+.BR /tmp/ma \(**
+temporary file
+.TP
+.BR /tmp/MLDBG \(**
+debug trace file
+.TP
+\f4/var/mail/\f1\(**\f4.lock\f1
+lock for mail directory
+.TP
+.B /var/mail/:saved
+directory for holding temp files to prevent loss
+of data in the event of a system crash
+.TP
+.BI /var/mail/ user
+incoming mail for
+.IR user ;
+that is, the
+.I mailfile\^
+.PD
+.SH SEE ALSO
+.BR chmod (1),
+.BR login (1),
+.BR mailx (1),
+.\".BR notify (1),
+.BR vacation (1),
+.BR write (1),
+.\".BR mail_pipe (1M),
+.\".BR mailcnfg (4),
+.\".BR mailsurr (4),
+.BR environ (5)
+.LP
+.TZ OSUG
+.SH NOTES
+The "Forward to recipient" feature may result in a loop.
+Local loops (messages sent to \f4usera\f1, which are forwarded to
+\f4userb\f1, which are forwarded to \f4usera\f1) will be detected
+immediately. Remote loops (mail sent to \f4sys1!usera\f1 which is forwarded
+to \f4sys2!userb\f1, which is forwarded to \f4sys1!usera\f1) will also be
+detected, but only after the message has exceeded the built-in hop count
+limit of 20. 
+Both cases of forwarding loops will result in a non-delivery
+notification being sent to the message originator.
+.LP
+As a security precaution, the equivalent of a \f4chmod s+g\f1 is performed on 
+the \f2mailfile\f1 whenever forwarding is activated via the \f4\-F\f1
+option,
+and a \f4chmod s\(mig\f1 is done when forwarding is removed via the
+\f4\-F\f1 option.
+If the set\s-1GID\s+1 mode bit is not set when \f4mail\f1
+attempts to forward an incoming message to a command,
+the operation will fail and a non-delivery report with appropriate
+diagnostics will be sent to the message's originator.
+.LP
+The interpretation and resulting action taken because of the
+header lines described in the Delivery Notifications section
+above will only occur if this version of \f4mail\f1 is installed
+on the system where the delivery (or failure) happens.
+Earlier versions of \f4mail\f1 may not support any types
+of delivery notification.
+.LP
+Conditions sometimes result
+in a failure to remove a lock file.
+.LP
+After an interrupt, the next message may not be printed;
+printing may be forced by typing a
+\f4p\f1.
+.\".Ee
+.IX "mail" "" "\fLmail\fP \(em read mail or send mail to users" "" PAGE END

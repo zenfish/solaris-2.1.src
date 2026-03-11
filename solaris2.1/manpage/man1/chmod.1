@@ -1,0 +1,434 @@
+.\" @(#)chmod.1 1.29 92/10/06 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.nr X
+.TH chmod 1 "26 Sep 1992"
+.\" @(#)chmod.1 1.29 92/10/06 SMI; 
+.SH NAME
+chmod \- change the permissions mode of a file
+.SH SYNOPSIS
+.B chmod
+[
+.B \-fR
+]
+.IR "mode filename" .\|.\|.
+.br
+.BR "chmod " [ ugoa
+.RB ]{ "\| + " "|\| " - " |\| " =
+\|}[
+.BR rwxlsStTugo ]
+.IR filename .\|.\|.
+.SH AVAILABILITY
+.LP
+SUNWcsu
+.SH DESCRIPTION
+.IX "chmod" "" "\fLchmod\fP \(em change the permissions mode of a file"
+.IX "files" "change the permissions mode of a file" "" "change the permissions mode of a file \(em \fLchmod\fP"
+.LP
+.B chmod
+changes or assigns the mode of a file.
+The mode of a file specifies its permissions
+and other attributes.
+The mode may be absolute or symbolic.
+.LP
+An absolute
+.I mode
+is specified using octal numbers:
+.LP
+.RS
+.BI chmod " nnnn filename"
+.RB ".\|.\|."
+.RE
+.LP
+where
+.I n
+is a number from 0 to 7.
+An absolute mode is constructed
+from the \s-1OR\s+1 of any of the following modes:
+.LP
+.PD 0
+.RS
+.TP 10
+4000
+Set user
+.SM ID
+on execution.
+.TP 10
+20\f2#\f10
+Set group
+.SM ID
+on execution if
+.I #
+is
+.BR 7 ,
+.BR 5 ,
+.BR 3 ,
+or
+.BR 1 .
+.IP
+Enable mandatory locking if
+.I #
+is
+.BR 6 ,
+.BR 4 ,
+.BR 2 ,
+or
+.BR 0 .
+.IP
+This bit is ignored if the file is a directory;
+it may be set or cleared only using the symbolic mode.
+.TP 10
+1000
+Turn on sticky bit (see
+.BR chmod (2)).
+.TP 10
+0400
+Allow read by owner.
+.TP 10
+0200
+Allow write by owner.
+.TP 10
+0100
+Allow execute (search in directory) by owner.
+.TP 10
+0070
+Allow read, write, and execute (search) by group.
+.TP 10
+0007
+Allow read, write, and execute (search) by others.
+.RE
+.PD
+.LP
+A symbolic
+.I mode
+is specified in
+the following format:
+.LP
+.RS
+.B chmod
+[
+.I who
+]
+.I " operator "
+[
+.I permission(s)
+]
+.IR filename .\|.\|.
+.RE
+.LP
+.I who
+is zero or more of the characters
+.BR u ,
+.BR g ,
+.BR o ,
+and
+.B a
+specifying whose permissions
+are to be changed or assigned:
+.LP
+.RS
+.PD 0
+.TP 10
+.B u
+user's permissions
+.TP 10
+.B g
+group's permissions
+.TP 10
+.B o
+others' permissions
+.TP 10
+.B a
+all permissions (user, group, and other)
+.PD
+.RE
+.LP
+If
+.I who\^
+is omitted, it defaults to
+.BR a ,
+but the setting of the file creation mask (see
+.B umask
+in 
+.BR sh (1)
+or 
+.BR csh (1)
+for more information) is taken into account.  When
+.I who
+is omitted,
+.B chmod
+will not override the restrictions of your user mask.
+.LP
+.I operator
+is one of
+.BR \(pl ,
+.BR \(mi ,
+or
+.BR \(eq ,
+signifying how permissions are to be changed:
+.LP
+.RS
+.PD 0
+.TP 10
+.B +
+Add permissions.
+.TP 10
+.B \-
+Take away permissions.
+.TP 10
+.B =
+Assign permissions absolutely.
+.PD
+.RE
+.LP
+Unlike other symbolic operations,
+.B =
+has an absolute effect in that it
+resets all other bits.
+Omitting
+.IR permission (s)
+is useful only with
+.B =
+to take away
+all permissions.
+.LP
+.IR permission (s)
+is any compatible combination of the following letters:
+.LP
+.RS
+.PD 0
+.TP 10
+.B r
+read permission
+.TP 10
+.B w
+write permission
+.TP 10
+.B x
+execute permission
+.TP 10
+.B l
+mandatory locking
+.TP 10
+.B s
+user or group set-\s-1ID\s+1
+.TP
+.B S
+undefined bit-state (the set-user-\s-1ID\s+1 bit is on
+and the user execution bit is off)
+.TP 10
+.B t
+sticky bit
+.TP
+.B T
+the 1000 bit is turned on, and execution is off (undefined bit-state)
+.TP 10
+.BR u , g , o
+indicate that
+.I permission
+is to be taken from
+the current user, group or other mode respectively.
+.PD
+.RE
+.LP
+Permissions to a file may vary depending
+on your user identification
+number (\s-1UID\s0) or group identification number (\s-1GID\s0).
+Permissions are described in three sequences each having
+three characters:
+.LP
+.RS
+.nf
+.ta 8n +9n
+User	Group	Other
+.ft 3
+rwx	rwx	rwx
+.DT
+.fi
+.RE
+.LP
+This example (user, group, and others
+all have permission to read, write, and execute
+a given file) demonstrates two categories for granting permissions:
+the access class and the permissions themselves.
+.LP
+Multiple symbolic modes separated by commas may be given, though
+no spaces may intervene between these modes.
+Operations are performed in the order given.
+Multiple symbolic letters following a single operator cause the 
+corresponding operations to be performed simultaneously.
+.LP
+The letter
+.B s
+is only meaningful
+with
+.B u
+or
+.BR g ,
+and
+.B t
+only works
+with
+.BR u .
+.br
+.ne 10
+.LP
+Mandatory file and record locking
+.RB (\^ l\^ )
+refers to a file's
+ability to have its reading or writing permissions locked
+while a program is accessing that file.
+It is not possible to
+permit group execution and enable a file to be locked on
+execution at the same time.
+In addition, it is not possible to turn on
+the set-group-\s-1ID\s+1 bit
+and enable a file to be locked on execution at the same time.
+The following examples, therefore, are invalid and
+elicit error messages:
+.LP
+.RS
+.nf
+.BI "chmod g+x,+l" "\0filename"
+.BI "chmod g+s,+l" "\0filename"
+.fi
+.RE
+.br
+.ne 8
+.LP
+Only the owner of a file or directory (or the super-user)
+may change that file's or directory's mode.
+Only the super-user may set the sticky bit on a
+non-directory file.
+If you are not super-user,
+.B chmod
+will mask
+the sticky-bit but will not return an error.
+In order to turn on a file's set-group-\s-1ID\s+1 bit,
+your own group \s-1ID\s+1 must
+correspond to the file's and group execution must be set.
+.br
+.ne 5
+.SH OPTIONS
+.TP
+.B \-f
+Force.
+.B chmod
+will not complain if it fails to change the mode of a file.
+.TP
+.B \-R
+Recursively descend through directory arguments, setting
+the mode for each file as described above.
+When symbolic links are encountered, the mode of the
+target file is changed, but no recursion takes place.
+.SH EXAMPLES
+.LP
+Deny execute permission to everyone:
+.LP
+.RS
+.BI "example% chmod a\-x" "\0filename"
+.RE
+.LP
+Allow read permission to everyone:
+.LP
+.RS
+.BI "example% chmod 444" "\0filename"
+.RE
+.LP
+Make a file readable and writable by the group and others:
+.LP
+.RS
+.nf
+.BI "example% chmod go+rw" "\0filename"
+.BI "example% chmod 066" "\0filename"
+.fi
+.RE
+.LP
+Cause a file to be locked during access:
+.LP
+.RS
+.BI "example% chmod +l" "\0filename"
+.RE
+.LP
+Allow everyone to read, write, and execute the file
+and turn on the set group-ID.
+.LP
+.RS
+.nf
+.BI "example% chmod =rwx,g+s" "\0filename"
+.BI "example% chmod 2777" "\0filename"
+.fi
+.RE
+.LP
+Absolute changes don't work for the
+set-group-\s-1ID\s0 bit of a directory.
+You must use
+.B g+s
+or
+.BR g-s .
+.SH ENVIRONMENT
+.LP
+If any of the 
+.SB LC_* 
+variables (
+.SB "LC_CTYPE, LC_MESSAGES, LC_TIME, LC_COLLATE, LC_NUMERIC," 
+and 
+.SB LC_MONETARY
+) (see 
+.BR environ (5))
+are not set in the environment, the operational behavior of
+.B chmod
+for each corresponding locale category is determined by 
+the value of the 
+.SB LANG
+environment variable.  If
+.SB LC_ALL
+is set, its contents are used to override both the 
+.SB LANG
+and the other
+.SB LC_* 
+variables.  If none of the
+above variables is set in the environment, the "C"  (U.S. style)
+locale determines how
+.B chmod
+behaves.
+.br
+.ne 8
+.TP
+.SB LC_CTYPE
+Determines how 
+.B chmod
+handles characters. When 
+.SB LC_CTYPE
+is set to a valid value, 
+.B chmod
+can display and handle text and
+filenames containing valid characters for that locale.  
+.B chmod 
+can display and handle Extended Unix Code (EUC) characters where any individual 
+character can be 1, 2, or 3 bytes wide. 
+.B chmod
+can also handle 
+EUC characters of 1, 2, or more column widths. In the 
+"C" locale, only characters from ISO 8859-1 are valid.
+.br
+.ne 5
+.TP
+.SB LC_MESSAGES
+Determines how diagnostic and informative messages
+are presented. This includes the language and style of the messages,
+and the correct form of affirmative and negative responses.  In
+the "C" locale, the messages are presented in the default form
+found in the program itself (in most cases, U.S. English).
+.SH "SEE ALSO"
+.BR ls (1),
+.BR chmod (2),
+.BR environ (5)
+.SH "NOTES"
+.B chmod
+permits you to produce useless 
+modes so long as they are not illegal (for instance,
+making a text file executable).
+.B chmod
+does not check the file type to see if mandatory locking
+is meaningful.

@@ -1,0 +1,192 @@
+.\" @(#)crypt.3x 1.21 92/05/21 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.nr X
+.TH crypt 3X "3 Jul 1990"
+.SH NAME
+crypt \- password and file encryption functions
+.SH SYNOPSIS
+.LP
+.B cc
+.RI "[ " "flag" " \|.\|.\|. ] " "file" " \|.\|.\|."
+.B \-lcrypt
+.RI "[ " "library" " \|.\|.\|. ]"
+.LP
+.B
+#include <crypt.h>
+.LP
+.BI "char *crypt(const char *" "key" ,
+.BI "const char *" "salt" );
+.LP
+.BI "void setkey(const char *" "key" );
+.LP
+.BI "void encrypt(char *" "block" ,
+.BI "int " "flag" );
+.LP
+.BI "char *des_crypt(const char *" "key" ,
+.BI "const char *" "salt" );
+.LP
+.BI "void des_setkey(const char *" "key" );
+.LP
+.BI "void des_encrypt(char *" "block" ,
+.BI "int " "flag" );
+.LP
+.BI "int run_setkey(int *" "p" ,
+.BI "const char *" "key" );
+.LP
+.BI "int run_crypt(long " "offset" ,
+.BI "char *" "buffer" ,
+.BI "unsigned int " "count" ,
+.if n .ti +5n
+.BI "int *" "p" );
+.LP
+.BI "int crypt_close(int *" "p" );
+.SH DESCRIPTION
+.IX "crypt" "" "\fLcrypt\fP \(em password and file encryption functions"
+.IX "encryption functions" "password and file" "" "password and file \(em \fLcrypt\fP"
+.IX "password encryption functions" "crypt" "" "\(em \fLcrypt\fP"
+.IX "file encryption functions" "crypt" "" "\(em \fLcrypt\fP"
+.B des_crypt(\|)
+is the password encryption function.
+It is based on a one-way hashing encryption algorithm
+with variations intended (among other things) to frustrate
+use of hardware implementations of a key search.
+.PP
+.I key\^
+is a user's typed password.
+.I salt\^
+is a two-character string chosen from the
+set [\f4a-zA-Z0-9.\/\f1];
+this
+string is used to perturb the hashing algorithm in one of 4096
+different ways, after which the password is used as the key to
+encrypt repeatedly a constant string.
+The returned value points to the encrypted password.
+The first two characters are the salt itself.
+.PP
+The
+.B des_setkey(\|)
+and
+.B des_encrypt(\|)
+entries provide (rather primitive) access to the actual
+hashing algorithm.
+The argument of
+.B des_setkey(\|)
+is a character array of length 64 containing only the characters
+with numerical value 0 and 1.
+If this string is divided into groups of 8,
+the low-order bit in each group is ignored,
+thereby creating a 56-bit key that is set into the machine.
+This key is the key that will be used
+with the hashing algorithm to encrypt the string
+.I block\^
+with the function
+.BR des_encrypt(\|) .
+.PP
+The argument to the
+.BR des_encrypt(\|)
+entry is a character array of length 64 containing only the characters with
+numerical value 0 and 1.
+The argument array is modified in place to a similar array
+representing the bits of the argument after having been
+subjected to the hashing algorithm using the key set by
+.BR des_setkey(\|) .
+If 
+.IR flag
+is zero, the argument is encrypted; if non-zero, it is decrypted.
+.PP
+Note that decryption is not provided in the international version
+of
+.BR crypt(\|) .
+The international version is part of the
+C Development Set, and the domestic version is part of
+the Security Administration Utilities.  If decryption is attempted with
+the international version of
+.BR des_encrypt(\|) ,
+an error message is printed.
+.PP
+.BR crypt(\|) ,
+.BR setkey(\|) ,
+and
+.B encrypt(\|)
+are front-end routines that invoke
+.BR des_crypt(\|) ,
+.BR des_setkey(\|) ,
+and
+.B des_encrypt(\|)
+respectively.
+.PP
+The routines
+.B run_setkey(\|)
+and
+.B run_crypt(\|)
+are designed for use by applications that need cryptographic capabilities
+(such as
+.BR ed (1)
+and 
+.BR vi (1)).
+.\"that must be compatible with the
+.\".BR crypt (1)
+.\"user-level utility.
+.B run_setkey(\|)
+establishes a two-way pipe connection with the
+.B crypt
+utility, using \f2key\f1 as the password argument.
+.B run_crypt(\|)
+takes a block of characters and transforms the cleartext or
+ciphertext into their ciphertext or cleartext using the
+.B crypt
+utility.  
+\f2offset\f1 is the relative byte position from the beginning
+of the file that the block of text provided in \f2block\f1 is coming from.
+\f2count\f1 is the number of characters in \f2block\f1, and \f2connection\f1 
+is an array containing indices to a table of input and output file streams.  
+When encryption is finished,
+.B crypt_close(\|)
+is used to terminate the connection with the
+.B crypt
+utility.
+.PP
+.B run_setkey(\|)
+returns \-1 if a connection with the
+.B crypt
+utility cannot be established.
+This result will occur in international versions of the
+.SM UNIX 
+system in which the
+.B crypt
+utility is not available. 
+If a null key is
+passed to
+.BR run_setkey(\|) , 
+0 is returned.  Otherwise, 1 is returned.
+.B run_crypt(\|)
+returns \-1 if it cannot write output or read input from
+the pipe attached to
+.BR crypt(\|) .  
+Otherwise it returns 0.
+.PP
+The program must be linked with the object file access routine library
+\f4libcrypt.a\f1.
+.SH "RETURN VALUES"
+In the international version of
+.BR crypt (3X),
+a flag argument of 1 to
+.B encrypt(\|)
+or
+.B des_encrypt(\|)
+is not accepted, and \f4errno\fP is set to
+.SB ENOSYS
+to indicate that the functionality is not available.
+.SH SEE ALSO
+.\".BR crypt (1),
+.BR login (1),
+.BR passwd (1),
+.BR getpass (3C),
+.BR passwd (4)
+.SH NOTES
+The return value in
+.B crypt(\|)
+points to static data that are overwritten by each call.  
+.\"	@(#)crypt.3x	6.2 of 10/20/83
+.\".Ee

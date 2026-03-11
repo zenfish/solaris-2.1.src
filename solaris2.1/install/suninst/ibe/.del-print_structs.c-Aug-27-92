@@ -1,0 +1,320 @@
+/*      Copyright (c) 1991 Sun Microsystems, Inc.  All Rights Reserved.
+        Sun considers its source code as an unpublished, proprietary
+        trade secret, and it is available only under strict license
+        provisions.  This copyright notice is placed here only to protect
+        Sun in the event the source is deemed a published work.  Dissassembly,
+        decompilation, or other means of reducing the object code to human
+        readable form is prohibited by the license agreement under which
+        this code is provided to the user or company in possession of this
+        copy.
+
+        RESTRICTED RIGHTS LEGEND: Use, duplication, or disclosure by the 
+        Government is subject to restrictions as set forth in subparagraph 
+        (c)(1)(ii) of the Rights in Technical Data and Computer Software 
+        clause at DFARS 52.227-7013 and in similar clauses in the FAR and 
+        NASA FAR Supplement.
+ */
+
+#ident	"@(#).del-print_structs.c-Aug-27-92 1.25 92/03/01 SMI"
+
+#include "ibe.h"
+#include "action_req_defs.h"
+
+#define DFILE	"install_debug"
+
+FILE		*debug_file = stderr;
+
+void
+print_lop_struct(LOP *lop)
+{
+	if (lop->data == (char *)NULL) {
+		return;
+	}
+	fprintf(debug_file,"lop ===>\n");
+	if (lop->system_name == (char *)NULL) {
+		fprintf(debug_file,"    system name = Localhost\n");
+	} else {
+		fprintf(debug_file,"    system name = %s\n", lop->system_name);
+	}
+	fprintf(debug_file,"    type = %s\n", lop->type);
+	fprintf(debug_file,"    dev_or_dir = %s\n", lop->dev_or_dir);
+	fprintf(debug_file,"end of lop\n\n");
+}
+
+void
+print_lop_structs(LOP *lop)
+{
+LOP	*tmp;
+
+	tmp = lop;
+	while (tmp != (LOP *)NULL) {
+		print_lop_struct(tmp);
+		Next(tmp);
+	}
+}
+
+void
+print_arch_info(ARCH_INFO a)
+{
+ARCHES *cur_arch;
+
+	fprintf(debug_file, "arch ===>\n");
+	fprintf(debug_file,"    arch_type = %d\n",a.arch_type);
+	for (cur_arch = a.arch_ids; cur_arch != NULL; Next(cur_arch)) {
+		fprintf(debug_file,"    arch = %s\n", cur_arch->arch);
+	}
+	fprintf(debug_file,"end of arch\n\n");
+}
+
+void
+print_locale_info(LOCALE_INFO a)
+{
+LOCALES *cur_locale;
+
+	fprintf(debug_file,"locale ===>\n");
+	fprintf(debug_file,"    locale_type = %d\n",a.locale_type);
+	for (cur_locale= a.locale_ids;cur_locale!=NULL;Next(cur_locale)) {
+		fprintf(debug_file,"    locale = %s\n", cur_locale->locale);
+	}
+	fprintf(debug_file,"end of locale\n\n");
+}
+
+void
+print_pkg_def (PACKAGE_DEF pkg)
+{
+
+	fprintf(debug_file,"package definition ===>\n");
+	fprintf(debug_file,"    name = %s\n", pkg.name);
+	fprintf(debug_file,"    id = %s\n", pkg.id);
+	fprintf(debug_file,"    version = %s\n", pkg.version);
+	fprintf(debug_file,"    dir = %s\n", pkg.pkg_dir);
+	fprintf(debug_file,"    type = %d\n", pkg.pkg_type);
+	fprintf(debug_file,"    size = %d\n", pkg.pkg_size);
+	fprintf(debug_file,"    status = %d\n", pkg.status);
+	if (pkg.def_basedir) {
+		fprintf(debug_file,"    basedir = %s\n", pkg.def_basedir);
+	}
+	if (pkg.response_file) {
+		fprintf(debug_file,"    response = %s\n", pkg.response_file);
+	}
+	print_lop_struct(pkg.lop_info);
+	print_arch_info(pkg.arch);
+	print_locale_info(pkg.locale);
+	fprintf(debug_file,"end package definition\n\n");
+}
+
+void
+print_pkg_structs(PACKAGE_DEF *pkg)
+{
+PACKAGE_DEF	*tmp;
+
+	tmp = pkg;
+	while (tmp != (PACKAGE_DEF *)NULL) {
+		print_pkg_def(*tmp);
+		Next(tmp);
+	}
+
+}
+
+void
+print_req_props (REQ_PROPS props)
+{
+	fprintf(debug_file,"request properties ===>\n");
+	if (props.client_usr_bdir != (char *)NULL) {
+		fprintf(debug_file,"    client_usr basedir = %s\n", props.client_usr_bdir);
+	} else {
+		fprintf(debug_file,"    client_usr basedir = %s\n", ICE_ADM_DEFAULT);
+	}
+	if (props.client_kvm_bdir != (char *)NULL) {
+		fprintf(debug_file,"    client_kvm basedir = %s\n", props.client_kvm_bdir);
+	} else {
+		fprintf(debug_file,"    client_kvm basedir = %s\n", ICE_ADM_DEFAULT);
+	}
+	if (props.appl_bdir != (char *)NULL) {
+		fprintf(debug_file,"    application basedir = %s\n", props.appl_bdir);
+	} else {
+		fprintf(debug_file,"    application basedir = %s\n", ICE_ADM_DEFAULT);
+	}
+	if (props.openwin_bdir != (char *)NULL) {
+		fprintf(debug_file,"    openwin basedir = %s\n", props.openwin_bdir);
+	} else {
+		fprintf(debug_file,"    openwin basedir = %s\n", ICE_ADM_DEFAULT);
+	}
+	fprintf(debug_file,"    mail type =%d\n", props.mail_info.mail_type);
+	fprintf(debug_file,"    mail list =%s\n", props.mail_info.list_of_users);
+	print_arch_info(props.arch);
+	print_locale_info(props.locale);
+	fprintf(debug_file,"end request properties\n\n");
+}
+
+void
+print_prod_def (PRODUCT_DEF * prod)
+{
+	fprintf(debug_file,"product definition ===>\n");
+	fprintf(debug_file,"    name = %s\n", prod->name);
+	fprintf(debug_file,"    id = %s\n", prod->id);
+	fprintf(debug_file,"    version = %s\n", prod->version);
+	
+	if (prod->packages != NULL) {
+		fprintf(debug_file,"     first pkg name = %s\n", prod->packages->name);
+	}
+	fprintf(debug_file,"end product definition\n\n");
+	
+}
+
+void
+print_prod_n_pkg_def(PRODUCT_DEF prod)
+{
+PRODUCT_DEF	*tmp;
+
+	tmp = &prod;
+	while (tmp != (PRODUCT_DEF *)NULL) {
+		fprintf(debug_file,"product definition ===>\n");
+		fprintf(debug_file,"    name = %s\n", tmp->name);
+		fprintf(debug_file,"    id = %s\n", tmp->id);
+		fprintf(debug_file,"    version = %s\n", tmp->version);
+		print_pkg_structs(tmp->packages);	
+		fprintf(debug_file,"end product definition\n\n");
+		Next(tmp);
+	}
+}
+
+void
+print_admin_files (ADMIN_FILES a)
+{
+	fprintf(debug_file,"admin files ===>\n");
+	fprintf(debug_file,"    appl(file) = %s\n", a.appl.adm_file);
+	fprintf(debug_file,"    usr(file) = %s\n", a.usr.adm_file);
+	fprintf(debug_file,"    kvm(file) = %s\n", a.kvm.adm_file);
+	fprintf(debug_file,"    root(file) = %s\n", a.root.adm_file);
+	fprintf(debug_file,"    client_root(file) = %s\n", a.client_root.adm_file);
+	fprintf(debug_file,"    client_usr(file) = %s\n", a.client_usr.adm_file);
+	fprintf(debug_file,"    client_kvm(file) = %s\n", a.client_kvm.adm_file);
+	fprintf(debug_file,"    openwin(file) = %s\n", a.openwin.adm_file);
+
+	fprintf(debug_file,"    appl(bdir) = %s\n", a.appl.adm_bdir);
+	fprintf(debug_file,"    usr(bdir) = %s\n", a.usr.adm_bdir);
+	fprintf(debug_file,"    kvm(bdir) = %s\n", a.kvm.adm_bdir);
+	fprintf(debug_file,"    root(bdir) = %s\n", a.root.adm_bdir);
+	fprintf(debug_file,"    client_root(bdir) = %s\n", a.client_root.adm_bdir);
+	fprintf(debug_file,"    client_usr(bdir) = %s\n", a.client_usr.adm_bdir);
+	fprintf(debug_file,"    client_kvm(bdir) = %s\n", a.client_kvm.adm_bdir);
+	fprintf(debug_file,"    openwin(bdir) = %s\n", a.openwin.adm_bdir);
+	fprintf(debug_file,"end admin files \n\n");
+}
+
+void
+print_install_flag(u_int install_flag)
+{
+	fprintf(debug_file,"Install flag===>\n");
+	if (BITS_SET(install_flag,RUN_LEVEL_QUIT)) {
+		fprintf(debug_file,"    Runlevel = Quit\n");
+	} else if (BITS_SET(install_flag,RUN_LEVEL_NOCHECK)) {
+		fprintf(debug_file,"    Runlevel = Don't check\n");
+	} else {
+		fprintf(debug_file,"    Runlevel = Ask\n");
+	}
+	if (BITS_SET(install_flag,CONFLICT_QUIT)) {
+		fprintf(debug_file,"    Conflict = Quit\n");
+	} else if (BITS_SET(install_flag,CONFLICT_NOCHANGE)) {
+		fprintf(debug_file,"    Conflict = No change\n");
+	} else if (BITS_SET(install_flag,CONFLICT_NOCHECK)) {
+		fprintf(debug_file,"    Conflict = Don't check\n");
+	} else {
+		fprintf(debug_file,"    Conflict = Ask\n");
+	}
+	if (BITS_SET(install_flag,SETUID_QUIT)) {
+		fprintf(debug_file,"    Setuid = Quit\n");
+	} else if (BITS_SET(install_flag,SETUID_NOCHANGE)) {
+		fprintf(debug_file,"    Setuid = No change\n");
+	} else if (BITS_SET(install_flag,SETUID_NOCHECK)) {
+		fprintf(debug_file,"    Setuid = Don't check\n");
+	} else {
+		fprintf(debug_file,"    Setuid = Ask\n");
+	}
+	if (BITS_SET(install_flag,ACTION_QUIT)) {
+		fprintf(debug_file,"    Action = Quit\n");
+	} else if (BITS_SET(install_flag,ACTION_NOCHECK)) {
+		fprintf(debug_file,"    Action = Don't check\n");
+	} else {
+		fprintf(debug_file,"    Action = Ask\n");
+	}
+	if (BITS_SET(install_flag,PARTIAL_QUIT)) {
+		fprintf(debug_file,"    Partial = Quit\n");
+	} else if (BITS_SET(install_flag,PARTIAL_NOCHECK)) {
+		fprintf(debug_file,"    Partial = Don't check\n");
+	} else {
+		fprintf(debug_file,"    Partial = Ask\n");
+	}
+	if (BITS_SET(install_flag,SPACE_QUIT)) {
+		fprintf(debug_file,"    Space = Quit\n");
+	} else if (BITS_SET(install_flag,SPACE_NOCHECK)) {
+		fprintf(debug_file,"    Space = Don't check\n");
+	} else {
+		fprintf(debug_file,"    Space = Ask\n");
+	}
+	if (BITS_SET(install_flag,INSTANCE_QUIT)) {
+		fprintf(debug_file,"    Instance = Quit\n");
+	} else if (BITS_SET(install_flag,INSTANCE_UNIQUE)) {
+		fprintf(debug_file,"    Instance = Unique\n");
+	} else if (BITS_SET(install_flag,INSTANCE_NOCHECK)) {
+		fprintf(debug_file,"    Instance = Don't check\n");
+	} else {
+		fprintf(debug_file,"    Instance = Ask\n");
+	}
+	if (BITS_SET(install_flag,DEPEND_QUIT)) {
+		fprintf(debug_file,"    Depend = Quit\n");
+	} else if (BITS_SET(install_flag,DEPEND_NOCHECK)) {
+		fprintf(debug_file,"    Depend = Don't check\n");
+	} else {
+		fprintf(debug_file,"    Depend = Ask\n");
+	}
+	if (BITS_SET(install_flag,INTERACTIVE)) {
+		fprintf(debug_file,"    Interactive = Yes\n");
+	} else {
+		fprintf(debug_file,"    Interactive = No\n");
+	}
+	if (BITS_SET(install_flag,MULTI_PROD)) {
+		fprintf(debug_file,"    Multi-prod = Yes\n");
+	} else {
+		fprintf(debug_file,"    Multi-prod = No\n");
+	}
+	if (BITS_SET(install_flag,INITIAL_INSTALL)) {
+		fprintf(debug_file,"    Initial install = Yes\n");
+	} else {
+		fprintf(debug_file,"    Initial install = No\n");
+	}
+	if (BITS_SET(install_flag,SYS_IS_SERVER)) {
+		fprintf(debug_file,"    System = Server\n");
+	} else if (BITS_SET(install_flag,SYS_IS_STAND)) {
+		fprintf(debug_file,"    System = Standalone\n");
+	} else if (BITS_SET(install_flag,SYS_IS_DATALESS)) {
+		fprintf(debug_file,"    System = Dataless\n");
+	} else {
+		fprintf(debug_file,"    System = ?????\n");
+	}
+	fprintf(debug_file,"End install flag\n\n");
+}
+
+void
+print_adm_file_names(ADMIN_FILES *admin_files)
+{
+	print_admin_files(*admin_files);
+}
+
+void
+open_debug_file()
+{
+char	filename[4000];
+
+	sprintf(filename,"%s_%s",status_file_name,DFILE);
+	if ((debug_file=fopen(filename,"w")) == (FILE *)NULL) {
+		fprintf(stderr,"Could not open debug file");
+		debug_file = stderr;
+	}
+        /* 
+	 * We want our writes to be O_SYNC
+	 */ 
+	 setbuf(debug_file,(char *)NULL); 
+}
+

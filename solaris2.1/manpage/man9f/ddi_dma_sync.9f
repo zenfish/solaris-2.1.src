@@ -1,0 +1,191 @@
+.\" @(#)ddi_dma_sync.9f1.27 92/05/29 SMI; from 5.0/Zeus
+.TH ddi_dma_sync 9F "15 Mar 1992"
+.SH NAME
+ddi_dma_sync \- synchronize CPU and I/O views of memory
+.SH SYNOPSIS
+.LP
+.nf
+.ft 3
+#include <sys/conf.h>
+.br
+#include <sys/ddi.h>
+.br
+#include <sys/sunddi.h>
+.sp .5v
+.BI "int\0ddi_dma_sync(ddi_dma_handle_t " handle ", off_t " offset ",\c
+.BI " u_int " length ", u_int " type );
+.ft 1
+.fi
+.LP
+.SH ARGUMENTS
+.TP 15
+.I handle
+The
+.I handle
+filled in by a call to
+.BR ddi_dma_setup (9F).
+.TP 15
+.I offset
+The offset into the object described by the
+.IR handle .
+.TP 15
+.I length
+The length, in bytes, of the area to synchronize.
+When
+.I length
+is zero, the entire range starting
+from
+.B offset
+to the end of the object has the
+requested operation applied to it.
+.TP 15
+.I type
+Indicates the caller's desire about what view of the memory
+object to synchronize.
+The possible values are
+.BR \s-1DDI_DMA_SYNC_FORDEV\s0 ,
+.SB DDI_DMA_SYNC_FORCPU
+and
+.BR \s-1DDI_DMA_SYNC_FORKERNEL\s0 .
+.SH "INTERFACE LEVEL"
+.LP
+SPARC architecture specific (SPARC DDI).
+.SH DESCRIPTION
+.LP
+.B ddi_dma_sync(\|)
+is used to selectively synchronize either a
+.SM DMA
+device's or a
+.SM CPU's
+view of a memory object that has been mapped for
+.SM "I/O."
+This may involve
+operations such as flushes of
+.SM CPU
+or
+.SM "I/O"
+caches, as well as other
+more complex operations such as stalling until hardware write buffers
+have drained.
+.LP
+This function need only be called under certain circumstances.
+When a memory object is mapped for
+.SM DMA\s0 ,
+you may assume that an implicit
+.B ddi_dma_sync(\|)
+is done for you when you call
+.BR ddi_dma_setup(\|) .
+When a memory object is unmapped via
+a call to
+.BR ddi_dma_free (9F),
+you may assume that an implicit
+.B ddi_dma_sync(\|)
+is done for you. However, at any time between mapping
+a memory object for
+.SM DMA
+and unmapping it after
+.SM DMA
+completes,
+if the memory object has been modified by either the
+.SM DMA
+device or a
+.SM CPU
+and you wish to ensure that the change
+is noticed by the party that
+.I didn't
+do the modifying, a call to
+.B ddi_dma_sync(\|)
+is required. This is true
+.I independent
+of any attributes of the memory object including, but not limited to,
+whether or not the memory was allocated for non-streaming mode
+.SM "I/O"
+(see
+.BR ddi_iopb_alloc (9F))
+or whether or not the memory was mapped for
+.SM DMA
+in non-streaming mode (see
+.BR ddi_dma_req (9S)).
+.LP
+This cannot be stated too strongly. If a consistent view of
+the memory object must be ensured between the time you map the
+object for
+.SM DMA
+and the time you free such a mapping, you
+.B must
+call
+.B ddi_dma_sync(\|)
+to ensure that either a
+.SM CPU
+or a
+.SM DMA
+device has such a consistent view.
+.LP
+What to set
+.I type
+to depends on the view you are trying to ensure consistency
+for. If the memory object is modified by a
+.SM CPU\s0 ,
+and the object is going to be
+.I read
+by the
+.SM DMA
+engine of your device, you use
+.BR \s-1DDI_DMA_SYNC_FORDEV\s0 .
+This ensures that your device's
+.SM DMA
+engine sees any changes
+that a
+.SM CPU
+has made to the memory object. If the
+.SM DMA
+engine for your device has
+.I written
+to the memory object, and you are going to
+.I read
+(with a
+.SM CPU\s0 )
+the object (using an extant virtual address mapping
+that you have to the memory object), you use
+.BR \s-1DDI_DMA_SYNC_FORCPU\s0 .
+This ensures that a
+.SM CPU's
+view of the memory object
+includes any changes made to the object by your device's
+.SM DMA
+engine.
+If your are only interested in the kernel's view (kernel-space
+part of the
+.SM CPU's
+view) you may use
+.BR \s-1DDI_DMA_SYNC_FORKERNEL\s0 .
+This gives a
+.I hint
+to the system\(emthat is, if it is more economical to synchronize
+the kernel's view only, then do so; otherwise, synchronize for
+.SM CPU\s0.
+.SH "RETURN VALUES"
+.LP
+.B ddi_dma_sync(\|)
+returns:
+.LP
+.RS
+.TP 15
+.SB DDI_SUCCESS
+Caches are successfully flushed.
+.TP 15
+.SB DDI_FAILURE
+The address range to be flushed is out of the address range
+established by 
+.BR ddi_dma_setup (9F).
+.RE
+.SH "CONTEXT"
+.LP
+.B ddi_dma_sync(\|)
+can be called from user or interrupt context.
+.SH "SEE ALSO"
+.BR ddi_dma_free (9F),
+.BR ddi_dma_setup (9F),
+.BR ddi_iopb_alloc (9F)
+.LP
+.TZ DRIVER

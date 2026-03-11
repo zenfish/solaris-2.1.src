@@ -1,0 +1,108 @@
+% Copyright (c) 1989, Sun Microsystems, Inc.  RESTRICTED RIGHTS LEGEND:
+% Use, duplication, or disclosure by the Government is subject to
+% restrictions as set forth in subparagraph (c)(1)(ii) of the Rights in
+% Technical Data and Computer Software clause at DFARS 52.227-7013 and
+% in similar clauses in the FAR and NASA FAR Supplement.
+%      @(#) component.ps 1.4 92/08/12
+%
+%   Component.ps	ClassComponent
+
+
+% ---------------------------------------------------------------------------
+%
+%   A component is a library which may act as a stand-alone service.
+%   A single instance of the library code may be able to support multiple
+%   clients; or each client may require a unique instance (the former is
+%   preffered.)
+%
+/ClassComponent ClassCollection
+nulldict
+classbegin
+    %-%	    Class Variables and Defaults
+
+    %	Should the first access automatically spawn a handler daemon if
+    %	none is present?
+    %
+    /AutoSpawn?	    	false   	    def
+
+
+    % private
+    %	How long should we wait for a spawned daemon to make the connection?
+    %
+    /SpawnDelay	    	[ 0 150000 ]	    def
+
+
+    % private
+    %	What process is waiting for the spawn to complete?
+    %
+    /SpawningProcess	nullprocess 	    def
+
+    
+    %	The system (unix) command to start the daemon.
+    %
+    %	The daemon will recieve a string containing the service name 
+    %	The daemon is expected to open a new connection to the server,
+    %	initialize the wire connection to the service, and wake up the
+    %	spawning process.
+    %
+    /DaemonCommand  ()	def
+
+
+    %-%	    Class Methods
+    
+    % SubClasser
+    % 	Spawn a daemon to execute the `c' code.
+    %
+    % 	-  =>  -
+    /SpawnDaemon {  %	-  =>  -
+	%   Spawn a watchdog process to wake us back up if the
+	/SpawningProcess currentprocess store
+	
+	currentprocess {       	    	    	    %  process
+	    SpawnDelay sleep			    %  process
+	    continueprocess			    %  -
+	    clear				    %  -
+	} fork exch pop	    	    	    	    %  process'
+	
+	DaemonCommand runprogram    	    	    %  process'
+
+	%   Kill the watchdog process
+	killprocess				    %  process'
+
+	/SpawningProcess nullprocess store
+    } def
+
+
+    % private
+    % 	Connect the daemon to the service.  This should be executed
+    %	in the context of the daemon connection.  (See ClassWireClient
+    %	requirements.)
+    %
+    %	-  =>  -
+    /ConnectDaemon {	%   -  =>  -
+	/wire_initialize self send
+	SpawningProcess continueprocess
+    } def
+
+
+    % SubClass Responsibility
+    % 	If there is a global provider of client-side functionality for this
+    %	component; what is the name of the service?  Subclasses should
+    %	override this with a class variable.
+    %
+    %	-  =>  name
+    /ServiceName {  %	-  =>  name
+	/ServiceName SubClassResponsibility
+    } def
+
+
+    % public
+    % 	Register as a global provider
+    %
+    %	-  =>  -
+    /registerservice {	%   -  =>  -
+	/ServiceName self send
+	self /addclient ServiceRegistry send
+    } def
+    
+classend def    	    %-%	ClassComponent

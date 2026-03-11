@@ -1,0 +1,145 @@
+.\" @(#)t_rcvudata.3n 1.21 92/05/21 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.nr X
+.TH t_rcvudata 3N "3 Jul 1990"
+.SH NAME
+t_rcvudata \- receive a data unit
+.SH SYNOPSIS
+.LP
+.B cc
+.RI "[ " "flag" " \|.\|.\|. ] " "file" " \|.\|.\|."
+.B \-lnsl
+.RI "[ " "library" " \|.\|.\|. ]"
+.LP
+.B
+#include <tiuser.h>
+.LP
+.BI "int t_rcvudata(int " "fildes" ,
+.BI "struct t_unitdata *" "unitdata" ,
+.BI "int *" "flags" );
+.SH DESCRIPTION
+.IX "t_rcvudata" "" "\fLt_rcvudata\fP \(em receive a data unit"
+.IX "transport functions" "receive a data unit" "" "receive a data unit \(em \fLt_rcvudata\fP"
+.IX "communications" "receive a data unit" "" "receive a data unit \(em \fLt_rcvudata\fP"
+This function is used in connectionless mode
+to receive a data unit from another transport user.
+\f2fildes\fP
+identifies the local transport endpoint through which data will be
+received,
+\f2unitdata\fP
+holds information associated with the received data unit, and
+\f2flags\fP
+is set on return to indicate that the complete data unit was not
+received.
+\f2unitdata\fP
+points to a \f4t_unitdata\f1 structure containing the following members:
+.PP
+.nf
+.ft 4
+	struct netbuf	addr;
+	struct netbuf	opt;
+	struct netbuf	udata;
+.ft 1
+.fi
+.PP
+The
+.B maxlen
+(see \f4netbuf\f1 in
+.BR intro (3))
+field of
+\f4addr\fP,
+\f4opt\fP,
+and
+\f4udata\fP
+must be set before issuing this function to indicate the maximum
+size of the buffer for each.
+.PP
+On return from this call,
+\f4addr\fP
+specifies the protocol address of the sending user,
+\f4opt\fP
+identifies protocol-specific options that were
+associated with this data unit, and
+\f4udata\fP
+specifies the user data that was received.
+.PP
+By default,
+.B t_rcvudata(\|)
+operates in synchronous mode and will
+wait for a data unit to arrive if none is currently available.
+However, if
+.SB O_NDELAY
+or
+.SB O_NONBLOCK
+is set (using
+.B t_open(\|)
+or
+.BR fcntl(\|) ),
+.B t_rcvudata(\|)
+will execute in asynchronous mode and will fail
+if no data units are available.
+.PP
+If the buffer defined in the
+\f4udata\fP
+field of
+\f2unitdata\fP
+is not large enough to hold the current data unit,
+the buffer will be filled and
+.SB T_MORE
+will be set in
+\f2flags\fP
+on return to indicate that another
+.B t_rcvudata(\|)
+should be issued to retrieve the rest of the data unit.
+Subsequent
+.B t_rcvudata(\|)
+call(s) will return zero for the length of the address and options
+until the full data unit has been received.
+.SH "RETURN VALUES"
+.B t_rcvudata(\|)
+returns 0 on successful completion.
+On failure
+.B t_rcvudata(\|)
+returns \-1, \f4t_errno\f1 is set to indicate the error,
+and possibly \f4errno\f1 is set.
+.SH ERRORS
+.PP
+On failure, \f4t_errno\f1 will be set to one of the following:
+.TP 20
+.SB TBADF
+The specified file descriptor does not refer to a transport endpoint.
+.TP
+.SB TBUFOVFLW
+The number of bytes allocated for the incoming protocol address or
+options is greater than zero but not sufficient to store the information.
+The unit data information to be returned in \f2unitdata\fP
+will be discarded.
+.TP
+.SB TLOOK
+An asynchronous event has occurred on this transport endpoint and requires
+immediate attention.
+.br
+.ne 5
+.TP
+.SB TNODATA
+.SB O_NDELAY
+or
+.SB O_NONBLOCK
+was set, but
+no data units are currently available from the transport provider.
+.TP
+.SB TNOTSUPPORT
+This function is not supported by the underlying transport
+provider.
+.TP
+.SB TSYSERR
+A system error has occurred during execution of this function,
+\f4errno\fP will be set to the specific error.
+.SH SEE ALSO
+.BR intro (3),
+.BR t_rcvuderr (3N),
+.BR t_sndudata (3N)
+.LP
+.TZ NETP
+.\".Ee

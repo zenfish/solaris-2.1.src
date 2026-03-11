@@ -1,0 +1,287 @@
+#
+#  @(#)Makefile.deskset	1.4 6/19/91
+#
+#  Copyright (c) 1988-1991 Sun Microsystems, Inc.
+#  All Rights Reserved.
+#
+
+#----- Different Target System Flags -----------------------------------
+
+# Set TARG_SYS based on TARGET_SYS, defaulting it to SUNOS.
+# Base all macros that need to change based on the target OS on
+# TARG_SYS. As a result of this setup:
+# setenv TARGET_SYS SUNOS => build for 4.1.1
+# setenv TARGET_SYS SVR4 => build for 5.0
+# unsetenv TARGET_SYS => build for 4.1.1
+
+_TARG_SYS=      SUNOS
+SUNOS_TARG_SYS= SUNOS
+SVR4_TARG_SYS=  SVR4
+TARG_SYS=       $($(TARGET_SYS)_TARG_SYS)
+
+# default flag indicating SVR4 (and SYSV) or SUNOS build
+ 
+SUNOS_TARG_FLAG         = -DSUNOS
+SVR4_TARG_FLAG          = -DSVR4 -DSYSV
+TARG_FLAG               = $($(TARG_SYS)_TARG_FLAG)
+
+# Sparc Compiler build environment.
+
+SUNOS_COMPILER_DIR=     /usr/local/lang/SC1.0
+SVR4_COMPILER_DIR=      /usr/ccs/bin
+COMPILER_DIR=           $($(TARG_SYS)_COMPILER_DIR)
+
+# SVR4 has only acc but calls it cc.
+ 
+CC=             $(COMPILER_DIR)/cc
+SUNOS_ACC=      $(COMPILER_DIR)/acc
+SVR4_ACC=       $(COMPILER_DIR)/cc
+ACC=            $($(TARG_SYS)_ACC)
+
+# I don't yet know the canonical place to find C++ in SVR4: RFM 5/8
+# for the time being assume dirtball:/lab/strlangs is mounted on /opt/strlangs
+# note that the COMPILER_DIR scheme assumed all compilers in the same
+# directory, which is false at least for now on SVR4.
+ 
+SUNOS_CCC=      $(COMPILER_DIR)/CC
+SVR4_CCC=       /opt/strlangs/CC/SUN4-ZEUS/CC
+CCC=            $($(TARG_SYS)_CCC)
+
+# need -lsocket and -lelf on SVR4 machines
+
+SUNOS_LIB_SOCKET=
+SVR4_LIB_SOCKET = -lsocket -lelf
+LIB_SOCKET      = $($(TARG_SYS)_LIB_SOCKET)
+ 
+# need -lnsl on SVR4 machines
+
+SUNOS_LIB_NSL=
+SVR4_LIB_NSL    = -lnsl
+LIB_NSL = $($(TARG_SYS)_LIB_NSL)
+
+#----- derived src variables -------------------------------------------
+
+# assumes the tool's Makefile will possibly define :
+#
+#   BIN		: files to install in bin directory
+#   CFILES	: c files needed to make bin
+#   GPROF	: gprof.list file created for profiling (default gprof.list)
+#   HFILES	: h files needed to make bin
+#   ICONS	: icon files needed
+#   INFO	: info (help) files
+#   LIB		: library to make
+#   MAN		: man pages
+#   OTHER	: other files (not installed)
+#   SHARE	: additional files needed by program (installed)
+#   SHARE_PERM	: permission for installed SHARE files (default 644)
+
+OFILES 		= $(CFILES:%.c=%.o)
+RFILES 		= $(CFILES:%.c=%.r)
+ROBJ1		= $(BIN).R
+ROBJ2 		= $(BIN).R+
+PGFILES 	= $(CFILES:%.c=%.pg)
+GFILES 		= $(CFILES:%.c=%.g)
+PGBIN		= $(BIN).PG
+GBIN		= $(BIN).G
+BFILES 		= $(CFILES:%.c=%)
+SRC_ALL		= $(CFILES) $(HFILES) $(ICONS) $(INFO) $(MAN) $(OTHER) $(SHARE)
+
+# This is done to make sure certain variables will have a value.  Certain
+# rules will complain unless the variable is defined (e.g. install_share).
+
+DEF_GPROF	= `if [ "A" = "A$(GPROF)" ]; then echo gprof.list;\
+			else echo $(GPROF); fi`
+DEF_INFO	= `if [ "A" = "A$(INFO)" ]; then echo null;\
+			else echo $(INFO); fi`
+DEF_MAN		= `if [ "A" = "A$(MAN)" ]; then echo null;\
+			else echo $(MAN); fi`
+DEF_SHARE	= `if [ "A" = "A$(SHARE)" ]; then echo null;\
+			else echo $(SHARE); fi`
+DEF_SHARE_PERM	= `if [ "A" = "A$(SHARE_PERM)" ]; then echo 644;\
+			else echo $(SHARE_PERM); fi`
+
+# XXX need to set these up with defaults
+DEF_DS_GPROF_LIST= ../../ds_gprof_list
+DEF_PACMAN	= ../../pacman ../../pacman.cmd
+DEF_REORDER	= ../../reorder
+DEF_DS_REORDER	= ../../ds_reorder
+
+#----- include & library variables used to compile OW programs ---------
+
+INC_OW		= -I$(OPENWINHOME)/include
+INC_DS		= -I../libdeskset
+INC_CE		= -I../ce
+
+LIB_OW		= -L$(OPENWINHOME)/lib ${COMMON_LIBS} -lce
+LIB_DL		= -ldl
+LIB_DS		= ../libdeskset -ldeskset
+LIB_CE		= ../ce -lce
+
+#----- destination variables used to install the program ---------------
+
+DST_DIR		= /export/scuzzy/ow
+DST_BIN		= $(DST_DIR)/bin
+DST_INFO	= $(DST_DIR)/lib/help
+DST_LIB		= $(DST_DIR)/lib
+DST_MAN		= $(DST_DIR)/man/man1
+DST_SHARE	= $(DST_DIR)/share/xnews/client/$(BIN)
+
+#----- flags used by compile and link macros ---------------------------
+
+# Note: CFLAGS should be used by the user to modify compile parms.  
+# If the user does not set CFLAGS, it will default to -O.
+
+CPPFLAGS 	= $(TARG_FLAG) -I. $(INC_DS) $(INC_OW)
+LDFLAGS 	= $(LIB_OW) $(LIB_DL)
+
+#----- targets ---------------------------------------------------------
+
+all : $(BIN)
+
+$(BIN) : $(HFILES) $(ICONS) $(OFILES)
+	$(ACC) $(CFLAGS) $(CPPFLAGS) -o $@ $(OFILES) $(LDFLAGS)
+	@echo
+
+gprof : $(PGBIN)
+
+g : $(GBIN)
+
+# Have to use cc compiler, not acc for static builds (5/21/91)
+$(PGBIN) : $(HFILES) $(ICONS) $(PGFILES) ../ce/ce_stub.o
+	@for i in $(BFILES); do \
+	  if [ -f $$i.o ]; then mv $$i.o $$i.o.tmp; fi ;\
+	  mv $$i.pg $$i.o ;\
+        done
+	$(CC) -pg $(CFLAGS) -o $@ $(OFILES) ../ce/ce_stub.o -Bstatic $(LIB_OW)
+	@for i in $(BFILES); do \
+	  mv $$i.o $$i.pg ;\
+	  if [ -f $$i.o.tmp ]; then mv $$i.o.tmp $$i.o; fi \
+	done
+	@echo
+
+$(GBIN) : $(HFILES) $(ICONS) $(GFILES)
+	@for i in $(BFILES); do \
+	  if [ -f $$i.o ]; then mv $$i.o $$i.o.tmp; fi ;\
+	  mv $$i.g $$i.o ;\
+        done
+	$(ACC) -g $(CFLAGS) -o $@ $(OFILES) $(LDFLAGS)
+	@for i in $(BFILES); do \
+	  mv $$i.o $$i.g ;\
+	  if [ -f $$i.o.tmp ]; then mv $$i.o.tmp $$i.o; fi \
+	done
+	@echo
+
+../ce/ce_stub.o : 
+	cd ../ce; make ce_stub
+
+gprof-list : $(DEF_DS_GPROF_LIST)
+	chmod 555 $(DEF_DS_GPROF_LIST)
+	$(DEF_DS_GPROF_LIST) $(PGBIN) gmon.out
+
+reorder : $(GPROF) $(ROBJ2)
+	ld -Bdynamic -dc -dp -e start -X -o $(BIN).RORD \
+		$(COMPILER_DIR)/crt0.o $(BIN).R+ $(LDFLAGS) -lc -lrpcsvc -lm
+	@echo
+
+$(ROBJ1) : $(RFILES)
+	@for i in $(BFILES); do \
+	  if [ -f $$i.o ]; then mv $$i.o $$i.o.tmp; fi ;\
+	  mv $$i.r $$i.o ;\
+        done
+	ld -L/usr/lib -r -o $@ $(OFILES)
+	@for i in $(BFILES); do \
+	  mv $$i.o $$i.r ;\
+	  if [ -f $$i.o.tmp ]; then mv $$i.o.tmp $$i.o; fi \
+	done
+
+$(ROBJ2) : $(DEF_REORDER) $(DEF_PACMAN) $(DEF_DS_REORDER) $(ROBJ1)
+	chmod 555 $(DEF_DS_REORDER) $(DEF_REORDER) $(DEF_PACMAN) 
+	 $(DEF_DS_REORDER) $(BIN)
+
+
+.SUFFIXES: .r .pg .g
+
+# redefine to compile object files with $(ACC)
+#COMPILE.c	= $(ACC) $(CFLAGS) $(CPPFLAGS) -target $(TARGET_ARCH:-%=%) -c
+
+# Have to use cc compiler, not acc for reordering (5/21/91)
+.c.r :
+	@if [ -f $*.o ]; then mv $*.o $*.o.tmp; fi
+	$(CC) -c -O2 -Qoption as -r22off $(CFLAGS) $(CPPFLAGS) $<
+	@mv $*.o $*.r
+	@if [ -f $*.o.tmp ]; then mv $*.o.tmp $*.o; fi
+
+.c.pg :
+	@if [ -f $*.o ]; then mv $*.o $*.o.tmp; fi
+	$(ACC) -c -pg $(CFLAGS) $(CPPFLAGS) $<
+	@mv $*.o $*.pg
+	@if [ -f $*.o.tmp ]; then mv $*.o.tmp $*.o; fi
+
+.c.g :
+	@if [ -f $*.o ]; then mv $*.o $*.o.tmp; fi
+	$(ACC) -c -g $(CFLAGS) $(CPPFLAGS) $<
+	@mv $*.o $*.g
+	@if [ -f $*.o.tmp ]; then mv $*.o.tmp $*.o; fi
+
+install: install_bin install_info install_lib install_man install_share
+
+install_bin : $(BIN)
+	@if [ ! -d $(DST_BIN) ] ; then \
+		echo install -d -m 755 $(DST_BIN) ;\
+		install -d -m 755 $(DST_BIN) ;\
+	fi
+	install -m 755 $(BIN) $(DST_BIN)
+	@echo
+
+install_lib : $(LIB)
+	@if [ "A" != "A$(LIB)" ] ; then \
+		install -d -m 755 $(DST_LIB) \
+		install -m 644 $(LIB) $(DST_LIB) \
+		@echo ;\
+	fi
+
+install_info : $(INFO)
+	@if [ "A" != "A$(INFO)" ] ; then \
+		if [ ! -d $(DST_INFO) ] ; then \
+			echo install -d -m 755 $(DST_INFO) ;\
+			install -d -m 755 $(DST_INFO) ;\
+		fi ;\
+		for i in $(DEF_INFO) ; do \
+			echo install -m 755 $$i $(DST_INFO) ;\
+			install -m 644 $$i $(DST_INFO) ;\
+		done ;\
+		echo ;\
+	fi
+
+install_man : $(MAN)
+	@if [ "A" != "A$(MAN)" ] ; then \
+		if [ ! -d $(DST_MAN) ] ; then \
+			echo install -d -m 755 $(DST_MAN) ;\
+			install -d -m 755 $(DST_MAN) ;\
+		fi ;\
+		for i in $(DEF_MAN) ; do \
+			echo install -m 644 $$i $(DST_MAN) ;\
+			install -m 644 $$i $(DST_MAN) ;\
+		done ;\
+		echo ;\
+	fi
+
+install_share : $(SHARE)
+	@if [ "A" != "A$(SHARE)" ] ; then \
+		if [ ! -d $(DST_SHARE) ] ; then \
+			echo install -d -m 755 $(DST_SHARE) ;\
+			install -d -m 755 $(DST_SHARE) ;\
+		fi ;\
+		for i in $(DEF_SHARE) ; do \
+			echo install -m $(DEF_SHARE_PERM) $$i $(DST_SHARE) ;\
+			install -m $(DEF_SHARE_PERM) $$i $(DST_SHARE) ;\
+		done ;\
+		echo ;\
+	fi
+
+clean : 
+	rm -f $(OFILES) $(BIN) 
+	rm -f $(RFILES) $(ROBJ1) $(ROBJ2) $(BIN).RORD
+	rm -f $(PGFILES) $(PGBIN)
+	rm -f $(GFILES) $(GBIN)
+	sccs clean

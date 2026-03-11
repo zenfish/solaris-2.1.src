@@ -1,0 +1,115 @@
+/**/########################################################################
+/**/# Imakefile for the olgx library, release 1.0.1, patch 2
+/*
+ *  DESTDIR is the base of X11 installation.
+ *  XBINDIR is the location of X11 binaries installed.
+ *  MKDIRHIER is a script needed for installing files.  The config files
+ *      define it as mkdirhier.sh, but it gets installed as mkdirhier.
+ *      So, can either change the name of it in $(XBINDIR), or override it
+ *      in the Imakefile below or the site.def file.
+ *  DEPEND is the makedepend program supplied with X11 source.
+ *  XVDESTDIR is base location of XView and olgx installation.
+ *  HEADER_DEST is location of XView and olgx include files.
+ *  LIBRARY_DEST is location of XView and olgx libraries.
+ *  LINT_LIBRARY_DEST is location of XView and olgx lint libraries.
+ */
+             DESTDIR = /home/X
+             XBINDIR = $(DESTDIR)/usr/bin/X11
+           MKDIRHIER = BourneShell $(XBINDIR)/mkdirhier
+              DEPEND = $(XBINDIR)/makedepend
+
+           XVDESTDIR = /home/xview
+         HEADER_DEST = $(XVDESTDIR)/usr/include
+        LIBRARY_DEST = $(XVDESTDIR)/usr/lib
+   LINT_LIBRARY_DEST = $(LIBRARY_DEST)/lint
+
+                  CC = LibraryCcCmd
+           CCOPTIONS = LibraryCCOptions
+         STD_DEFINES = LibraryDefines
+         CDEBUGFLAGS = LibraryCDebugFlags
+
+            INCLUDES = -I. -I$(HEADER_DEST) -I$(TOP)
+        INSTALLFLAGS = $(INSTINCFLAGS)
+            LINTLIBS = $(LINTXLIB)
+
+WORLDOPTS =
+
+HDRSPUBLIC = olgx.h
+
+HDRSPRIVATE = busy.h grey.h olgx_impl.h
+
+HEADERS = ${HDRSPUBLIC} ${HDRSPRIVATE}
+
+DIRS_TO_CREATE = $(HEADER_DEST)/olgx $(LIBRARY_DEST) $(LINT_LIBRARY_DEST) 
+
+SRCS = ol_button.c ol_draw.c ol_init.c ol_misc.c ol_sb.c ol_slider.c
+
+OBJS = ol_button.o ol_draw.o ol_init.o ol_misc.o ol_sb.o ol_slider.o 
+
+all:: 
+
+/**/# link olgx_private to current directory since these files are only needed
+/**/# to build olgx and olgx is one flat set of files.
+install::
+	-@if [ ! -d $(CURRENT_DIR)/olgx_private ]; then \
+	  echo "linking $(CURRENT_DIR)/olgx_private to $(CURRENT_DIR)"; \
+	  $(LN) $(CURRENT_DIR) $(CURRENT_DIR)/olgx_private; \
+	fi
+
+MakeDirectories(includes,$(HEADER_DEST)/olgx)
+InstallMultipleDest(includes,$(HDRSPUBLIC),$(HEADER_DEST)/olgx)
+
+#if DebugLibOlgx && ProfileLibOlgx
+DebuggedAndProfiledLibraryObjectRule()
+#else
+# if DebugLibOlgx
+DebuggedLibraryObjectRule()
+# else
+#  if ProfileLibOlgx
+ProfiledLibraryObjectRule()
+#  else
+NormalLibraryObjectRule()
+#  endif
+# endif
+#endif
+
+MakeDirectories(install, $(DIRS_TO_CREATE))
+
+NormalLibraryTarget(olgx,$(OBJS))
+LintLibraryTarget(olgx,$(SRCS))
+InstallLibrary(olgx,$(LIBRARY_DEST))
+InstallLintLibrary(olgx,$(LINT_LIBRARY_DEST))
+
+#if ProfileLibOlgx
+ProfiledLibraryTarget(olgx,$(OBJS))
+InstallLibrary(olgx_p,$(LIBRARY_DEST))
+#endif
+
+#if DebugLibOlgx
+DebuggedLibraryTarget(olgx,$(OBJS))
+#endif
+
+DependTarget()
+
+NormalLintTarget($(SRCS))
+
+clean::
+	$(RM) $(CURRENT_DIR)/olgx_private
+
+World::
+	@echo ""
+	@echo "Building Release 1.0.1 of the olgx library"
+	@echo ""
+	@date
+	@echo ""
+	$(MAKE) Makefile
+	$(MAKE) clean
+	$(MAKE) includes
+	$(MAKE) depend
+	$(MAKE) $(WORLDOPTS)
+	@echo ""
+	@date
+	@echo ""
+	@echo "Build of Release 1.0.1 of the olgx library complete."
+	@echo "Next step, make install."
+	@echo ""

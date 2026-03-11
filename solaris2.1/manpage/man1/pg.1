@@ -1,0 +1,447 @@
+.\" @(#)pg.1 1.27 92/09/18 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.nr X
+.TH pg 1 "14 Sep 1992"
+.SH NAME
+pg \- files perusal filter for CRTs
+.SH SYNOPSIS
+.B pg
+[
+.I \-number
+] [
+.B \-p
+.I string
+] [
+.B \-cefnrs
+] [
+.BI + linenumber
+]
+.if n .ti +5n
+[
+.BI +/ pattern /
+] [
+.IR "filename " .\|.\|.
+]
+.SH AVAILABILITY
+.LP
+SUNWcsu
+.SH DESCRIPTION
+.IX "pg command" "" "\fLpg\fP \(em files perusal filter for CRTs"
+.IX "file" "files perusal filter for CRTs" "" "files perusal filter for CRTs \(em \fLpg\fP"
+.LP
+The
+\f3pg\fP
+command is a filter that allows the examination
+of
+.I filenames
+one screenful
+at a time on a \s-1CRT\s+1.
+If no
+.I filename
+is specified or if it encounters the file name
+\f3\-\fP,
+\f3pg\fP reads from standard input.
+Each screenful is followed by a prompt.
+If the user types a RETURN, another page is displayed;
+other possibilities are listed below.
+.LP
+This command is different from previous paginators
+in that it allows you to back up
+and review something that has already passed.
+The method for doing this is explained below.
+.LP
+To determine terminal attributes,
+\f3pg\fP
+scans the
+.BR terminfo (4)
+data base for the terminal type specified by the
+environment variable
+\f3TERM\f1.
+If
+\f3TERM\f1
+is not defined,
+the terminal type
+\f3dumb\f1
+is assumed.
+.SH OPTIONS
+.TP 10
+.I \-number
+An integer specifying the size (in lines)
+of the window that
+\f3pg\fP
+is to use instead of the default.
+(On a terminal containing 24 lines, the default window size is 23).
+.TP
+.BI \-p " string"
+.B pg
+uses
+.I string
+as the prompt.
+If the prompt string contains a \f3%d\fP, the first occurrence
+of \f3%d\fP' in the prompt will be replaced
+by the current page number when the prompt is issued.
+The default prompt string is
+\f1``\f3:\f1''.
+.TP
+.B \-c
+Home the cursor and clear the screen before displaying each page.
+This option is ignored if
+\f3clear_screen\f1
+is not defined for this terminal type in the
+.BR terminfo (4)
+data base.
+.TP
+.B \-e
+.B pg
+does
+.I not
+pause at the end of each file.
+.TP
+.B \-f
+Normally,
+\f3pg\fP
+splits lines longer than the screen width,
+but some sequences of characters
+in the text being displayed
+(for instance, escape sequences for underlining)
+generate undesirable results.
+The
+.B \-f
+option inhibits
+\f3pg\fP
+from splitting lines.
+.TP
+.B \-n
+Normally, commands must be terminated by a
+.RI < newline >
+character.
+This option causes an automatic end of command as soon as a command
+letter is entered.
+.TP
+.B \-r
+Restricted mode.
+The shell escape is disallowed.
+\f3pg\fP
+prints an error message but does not exit.
+.TP
+.B \-s
+.B pg
+prints all messages and prompts in the standard output
+mode (usually inverse video).
+.TP
+.BI + linenumber
+Start up at
+.IR linenumber .
+.TP
+.BI +/ pattern /
+Start up at the first line containing
+the regular expression pattern.
+.SH USAGE
+.SS Commands
+.LP
+The responses that may be typed when
+\f3pg\fP
+pauses can be divided
+into three categories: those causing further perusal, those that
+search, and those that modify the perusal environment.
+.LP
+Commands that cause further perusal normally take a preceding
+.IR address ,
+an optionally signed number indicating the point from which
+further text should be displayed.
+This
+.I address
+is interpreted in either pages or lines depending
+on the command.
+A signed
+.I address
+specifies a point relative to the current page
+or line, and an unsigned
+.I address
+specifies an address relative
+to the beginning of the file.
+Each command has a default address that is used if none is provided.
+.LP
+The perusal commands and their defaults are as follows:
+.TP
+.RI (+1)< newline "> or <" blank >
+This causes one page to be displayed.
+The address is specified in pages.
+.TP
+\f1(+1) \f3l\f1
+With a relative address
+this causes
+\f3pg\fP
+to simulate scrolling the screen, forward or backward,
+the number of lines specified.
+With an absolute address
+this command prints a screenful
+beginning at the specified line.
+.TP
+\f1(+1) \f3d\f1 or \f3^D\f1
+Simulates scrolling half a screen forward or backward.
+.TP
+\f2i\f3f\f1
+Skip
+.I i
+screens of text.
+.TP
+\f2i\f3z\f1
+Same as <\f2newline\f1> except that
+.IR i ,
+if present, becomes the new default number of lines per screenful.
+.LP
+The following perusal commands take no
+.IR address .
+.TP
+\f3\&.\f1 or \f3^L\f1
+Typing a single period causes the current page of text
+to be redisplayed.
+.TP
+\f3$\f1
+Displays the last windowful in the file.
+Use with caution when the input is a pipe.
+.LP
+The following commands are available for searching for text patterns
+in the text.
+The regular expressions described in
+.BR ed (1)
+are available.
+They must always be terminated by a
+.RI < newline >,
+even if the
+.I \-n
+option is specified.
+.TP
+\f2i\f3/\f2pattern\f3/\f1
+Search forward for the
+.IR i th
+(default
+.IR i =1)
+occurrence
+of
+.IR pattern .
+Searching begins immediately after the current page and continues to the
+end of the current file, without wrap-around.
+.LP
+\f2i\f3^\f2pattern\f3^\f1
+.PD 0
+.TP
+\f2i\f3?\f2pattern\f3?\f1
+Search backwards for the
+.IR i th
+(default
+.IR i =1)
+occurrence of
+.IR pattern .
+Searching begins immediately before the current page
+and continues to the beginning of the current file, without
+wrap-around.
+The ^ notation is useful for Adds 100 terminals which will not properly
+handle the ?.
+.PD
+.br
+.ne 5
+.LP
+After searching,
+\f3pg\fP
+will normally display the line found at the top of the screen.
+This can be modified by appending
+\f3m\f1
+or
+\f3b\f1
+to the search
+command to leave the line found in the middle or at the bottom of
+the window from now on.
+The suffix
+\f3t\f1
+can be used to restore the original situation.
+.LP
+The user of
+\f3pg\fP
+can modify the environment of perusal with the
+following commands:
+.TP
+\f2i\f3n\f1
+Begin perusing the
+.IR i th
+next file in the command line.
+The
+.I i
+is an unsigned number, default value is 1.
+.TP
+\f2i\f3p\f1
+Begin perusing the
+.IR i th
+previous file in the command line.
+.I i
+is an unsigned number, default is 1.
+.TP
+\f2i\f3w\f1
+Display another window of text.
+If
+.I i
+is present, set the window size to
+.IR i .
+.TP
+\f3s \f2filename\f1
+Save the input in the named file.
+Only the current file being perused is saved.
+The white space between the
+\f3s\f1
+and
+.I filename
+is optional.
+This command must always be terminated by a
+.RI < newline >,
+even if the
+.I \-n
+option is specified.
+.TP
+\f3h\f1
+Help by displaying an abbreviated summary of available commands.
+.TP
+\f3q\f1 or \f3Q\f1
+Quit
+\f3pg\fP.
+.TP
+\f3!\f2command\f1
+.I Command
+is passed to the shell, whose name is
+taken from the
+\f3SHELL\f1
+environment variable.
+If this is not available, the default shell is used.
+This command must always be terminated by a
+.RI < newline >,
+even if the
+.I \-n
+option is specified.
+.LP
+At any time when output is being sent to the terminal, the user can hit
+the quit key (normally \s-1CTRL\s+1-\\) or the interrupt (break) key.
+This causes
+\f3pg\fP
+to stop sending output, and display the prompt.
+The user may then enter one of the above commands in the normal manner.
+Unfortunately, some output is lost when this is done, because
+any characters waiting in the terminal's output queue are flushed
+when the quit signal occurs.
+.LP
+If the standard output is not a terminal, then
+\f3pg\fP
+acts just like
+.BR cat (1),
+except that a header is printed before each file (if there is
+more than one).
+.SH EXAMPLES
+.LP
+The following command line uses
+.B pg
+to read the system news:
+.LP
+.RS
+\f4example% news | pg \-p "(Page %d):"\f1
+.RE
+.SH ENVIRONMENT
+.LP
+If any of the 
+.SB LC_* 
+variables (
+.SB "LC_CTYPE, LC_MESSAGES, LC_TIME, LC_COLLATE, LC_NUMERIC," 
+and 
+.SB LC_MONETARY
+) (see 
+.BR environ (5))
+are not set in the environment, the operational behavior of
+.B pg
+for each corresponding locale category is determined by 
+the value of the 
+.SB LANG
+environment variable.  If
+.SB LC_ALL
+is set, its contents are used to override both the 
+.SB LANG
+and the other
+.SB LC_* 
+variables.  If none of the
+above variables is set in the environment, the "C"  (U.S. style)
+locale determines how
+.B pg
+behaves.
+.br
+.ne 8
+.TP
+.SB LC_CTYPE
+Determines how 
+.B pg
+handles characters. When 
+.SB LC_CTYPE
+is set to a valid value, 
+.B pg
+can display and handle text and
+filenames containing valid characters for that locale.  
+.B pg 
+can display and handle Extended Unix Code (EUC) characters
+where any individual character
+can be 1, 2, or 3 bytes wide. 
+.B pg
+can also handle 
+EUC characters of 1, 2, or more column widths. In the 
+"C" locale, only characters from ISO 8859-1 are valid.
+.TP
+.SB LC_MESSAGES
+Determines how diagnostic and informative messages
+are presented. This includes the language and style of the messages,
+and the correct form of affirmative and negative responses.  In
+the "C" locale, the messages are presented in the default form
+found in the program itself (in most cases, U.S. English).
+.SH FILES
+.PD 0
+.TP 25
+.B /tmp/pg*
+temporary file when input is from a pipe
+.TP
+.B /usr/share/lib/terminfo/?/\(**
+terminal information database
+.PD
+.SH SEE ALSO
+.BR ed (1),
+.BR grep (1),
+.BR more (1),
+.BR terminfo (4),
+.BR environ (5)
+.SH NOTES
+While waiting for terminal input,
+\f3pg\fP
+responds to
+\s-1BREAK\s+1,
+\s-1CTRL-C\s+1,
+and
+\s-1CTRL\s+1-\\
+by terminating execution.
+Between prompts, however, these signals interrupt
+\f3pg\fP's
+current task and place the user in prompt mode.
+These should be used with caution when input is being read from
+a pipe, since an interrupt is likely to terminate the other
+commands in the pipeline.
+.LP
+The terminal
+\f3/\f1,
+\f3^\f1,
+or
+\f3?\f1
+may be omitted
+from the searching commands.
+.LP
+If terminal tabs are not set every eight positions,
+undesirable results may occur.
+.LP
+When using
+\f3pg\fP
+as a filter with another command that changes the terminal I/O options,
+terminal settings may not be restored correctly.
+.\"	@(#)pg.1	6.4 of 9/2/83
+.\"	.Ee

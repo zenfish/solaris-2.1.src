@@ -1,0 +1,154 @@
+.\" @(#)disks.1m 1.12 92/09/14 SMI; new for 5.0
+.\" Copyright 1991 SMI
+.TH disks 1M "14 Sep 1992"
+.SH NAME
+disks \- adds /dev entries for hard disks attached to the system
+.SH SYNOPSIS
+.B /usr/sbin/disks
+[
+.BI \-r " rootdir"
+]
+.SH AVAILABILITY
+.LP
+SUNWcsu
+.SH DESCRIPTION
+.IX "disks" "" "\fLdisks\fP \(em adds /dev entries for hard disks attached to the system"
+.LP
+.B disks
+creates symbolic links in the 
+.B /dev/dsk
+and 
+.B /dev/rdsk
+directories
+pointing to the actual disk device nodes under the 
+.B /devices
+directory tree.
+It performs the following steps:
+.TP 4
+1.
+.B disks
+searches the kernel devinfo structure to see what hard disks are
+attached to the system.  It notes the
+.B /devices
+pathnames for the partitions on the drive
+and determines the physical component of the corresponding
+.B /dev/dsk
+or
+.B /dev/rdsk
+name.
+.TP 4
+2.
+The 
+.B /dev/dsk
+and 
+.B /dev/rdsk
+directories are checked for disk partition entries \- that is,
+symbolic links with names of the form
+.BI c N\c
+.BI [t N ]\c
+.BI d N\c
+.BI s N\c
+,
+where
+.I N
+represents a decimal number.
+.BI c N
+is the logical controller number, an
+arbitrary number assigned by this program to designate a particular
+disk controller.
+The first controller found  on the first occasion this program is run
+on a system, is assigned number 0.
+.BI t N
+is the bus-address number of a subsidiary controller
+attached to a peripheral bus such as SCSI or IPI
+(the 
+.B target
+number for SCSI, and the 
+.B facility
+number for IPI controllers).
+.BI d N
+is the number of the disk attached to the controller,
+and
+.BI s N
+is the partition, or
+.IR slice ,
+number of the entry.
+.TP
+3.
+If only some of the disk partition entries are found in
+.B /dev/dsk
+for a disk that has been found under the
+.B /devices
+directory tree, 
+.B disks
+creates the missing symbolic links.
+If none of the partition entries for a particular disk are found in
+.B /dev/dsk,
+.B disks
+checks to see if any entries exist for other disks attached to the
+same controller, and if so, creates new entries using the same
+controller number as used for other disks on the same controller.
+If no other
+.B /dev/dsk
+entries are found for partitions of disks belonging to the same
+physical controller as the current disk,
+.B disks
+assigns the lowest-unused
+controller number and creates entries for the disk partitions using this
+newly-assigned controller number.
+.PP
+.B disks
+is called each time the system is reconfiguration-booted.
+.B disks
+can only be run after
+.BR drvconfig (1M)
+is run, since
+.BR drvconfig (1M)
+builds the kernel data structures and the
+.B /devices
+tree.
+.SH OPTIONS
+.TP 12
+.BI \-r " rootdir"
+Cause
+.B disks
+to presume that the 
+.BR /dev/dsk , 
+.B /dev/rdsk
+and
+.B /devices
+directory trees are found under 
+.IR rootdir ,
+not directly under
+.BR / .
+.SH ERRORS
+.LP
+If 
+.B disks
+finds entries of a particular logical
+controller linked to different physical controllers,
+it prints an error message and exits without making any changes to
+the 
+.B /dev
+directory,
+since it cannot determine which of the two alternative logical-to-physical mappings is correct.
+The links should be manually corrected or removed
+before another reconfiguration-boot is performed.
+.br
+.ne 5
+.SH FILES
+.PD 0
+.TP 20
+.B /dev/dsk/\(**
+entries for the hard disk for general use
+.TP
+.B /dev/rdsk/\(**
+.TP
+.B /devices/\(**
+device nodes
+.PD
+.SH SEE ALSO
+.BR devlinks (1M),
+.BR drvconfig (1M),
+.BR ports (1M),
+.BR tapes (1M)

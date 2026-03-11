@@ -1,0 +1,232 @@
+#
+# Copyright (c) 1991 by Sun Microsystems, Inc.
+#
+
+#ident	"@(#)Makefile.sun4d	1.45	92/11/02 SMI"
+
+#
+#	This makefile contains the common definitions for the sun4d unix
+#	and all sun4d implementation architecturedependent modules.
+#
+
+#
+#	Machine type (implementation architecture):
+#
+PLATFORM	 = sun4d
+
+#
+# Need this for *.il files -- probably a way to get cc to do this...
+# (for cross builds, override this to /crossroot/usr/ccs/lib/cpp)
+CPP		= /usr/ccs/lib/cpp
+
+#
+#	Everybody needs to know how to build modstubs.o and to locate unix.o
+#
+OBJS_DIR	 = .
+UNIX_DIR	 = $(UTSBASE)/$(PLATFORM)/unix
+MODSTUBS_DIR	 = $(UNIX_DIR)
+DSF_DIR		 = $(UTSBASE)/$(PLATFORM)/genassym
+LINTS_DIR	 = $(OBJS_DIR)
+LINT_LIB_DIR	 = $(UTSBASE)/$(PLATFORM)/lint-libs
+
+UNIX_O		 = $(UNIX_DIR)/unix.o
+MODSTUBS_O	 = $(MODSTUBS_DIR)/modstubs.o
+LINT_LIB	 = $(LINT_LIB_DIR)/llib-lunix.ln
+
+#
+#	Define the base directory for installation.
+#
+#	This is setup with the assumption that $(ROOT) will come to
+#	mean the location where machine independent stuff is installed
+#	(typically /proto). The machine dependent modules should be
+#	`installed' elsewhere (in this case, $(ROOT)/sun4d, aka /proto/sun4d).
+#	Note that this is only the location for the build to place these
+#	components. The packages will relocate these components as though
+#	anchored in the root.
+#
+BASE_INS_DIR	= $(ROOT)/$(PLATFORM)
+
+#
+#	Include the makefiles which define build rule templates, the
+#	collection of files per module, and a few specific flags. Note
+#	that order is significant, just as with an include path. The
+#	first build rule template which matches the files name will be
+#	used. By including these in order from most machine dependent
+#	to most machine independent, we allow a machine dependent file
+#	to be used in preference over a machine independent version
+#	(Such as a machine specific optimization, which preserves the
+#	interfaces.)
+#
+include $(UTSBASE)/$(PLATFORM)/Makefile.files
+include $(UTSBASE)/srmmu/Makefile.files
+include $(UTSBASE)/sparc/Makefile.files
+include $(UTSBASE)/sun/Makefile.files
+include $(UTSBASE)/common/Makefile.files
+
+#
+#	Include machine independent rules. Note that this does not imply
+#	that the resulting module from rules in Makefile.uts is	machine
+#	independent. Only that the build rules are machine independent.
+#
+include $(UTSBASE)/Makefile.uts
+
+#
+#	The following must be defined for all implementations:
+#
+#	MAPFILE:	ld mapfile for the build of /kernel/unix.
+#	MODSTUBS:	Module stubs source file.
+#	GENASSYM_SRC:	genassym.c
+#
+MAPFILE		 = $(UTSBASE)/$(PLATFORM)/conf/Mapfile
+MODSTUBS	 = $(UTSBASE)/sparc/ml/modstubs.s
+GENASSYM_SRC	 = $(UTSBASE)/$(PLATFORM)/ml/genassym.c
+
+#
+#	Define the actual specific platforms
+#
+MACHINE_DEFS	 = -D$(PLATFORM) -D_MACHDEP -DSRMMU -DMP
+
+#
+#	Set the default maxusers (MAXUSERS)
+#
+param.o		:= MACHINE_DEFS	 += -DMAXUSERS=32
+
+#
+#	Model specific options
+#
+# "make BVER=0x00" gets you the *other* kernel
+#
+BVER		= 0x04
+MODEL_DEFS	= -DBOARD_VERSION=${BVER}
+MODEL_OBJS	= xdbus.il xdb_outline.o intr_misc.o proc_init.o \
+		  overflow.o underflow.o locore.o mmu_asi.o kprof.o
+
+$(MODEL_OBJS:%=$(OBJS_DIR)/%) $(MODEL_OBJS:%.o=$(LINTS_DIR)/%.ln) \
+	:= MACHINE_DEFS += $(MODEL_DEFS)
+
+#
+#	Viking bug workaround options
+#
+# "make VIKING_DEFS=" gets you a kernel without workarounds
+#
+# any file that depends on one or more of the Viking bug workarounds
+# should be in VIKING_OBJS
+#
+VIKING_DEFS	= -DVIKING_BUG_12 -DVIKING_BUG_16 -DVIKING_BUG_18
+VIKING_OBJS	= crt.o kprof.o overflow.o underflow.o locore.o \
+			machdep.o hat_srmmu.o
+
+$(VIKING_OBJS:%=$(OBJS_DIR)/%) $(VIKING_OBJS:%.o=$(LINTS_DIR)/%.ln) \
+	:= MACHINE_DEFS += $(VIKING_DEFS)
+
+#
+#	Debugging level
+#
+#	Special knowledge of which special debugging options effect which
+#	file is used to optimize the build if these flags are changed.
+#
+#	XXX: The above could possibly be done for more flags and files, but
+#	     is left as an experiment to the interested reader. Be forewarned,
+#	     that excessive use could lead to maintenance difficulties.
+#
+#	Note: kslice can be enabled for the sun4d, but is disabled by default
+#	      in all cases.
+#
+DEBUG_DEFS	=
+$(NOT_RELEASE_BUILD)DEBUG_DEFS	+= -DDEBUG
+
+$(NOT_RELEASE_BUILD)trap.o	:=	DEBUG_DEFS	+= -DTRAPDEBUG
+$(NOT_RELEASE_BUILD)syscall.o	:=	DEBUG_DEFS	+= -DSYSCALLTRACE
+#$(NOT_RELEASE_BUILD)locore.o	:=	DEBUG_DEFS	+= -DTRAPTRACE
+$(NOT_RELEASE_BUILD)clock.o	:=	DEBUG_DEFS	+= -DKSLICE=0
+
+#
+#	Build `options'. These are mostly historical and the need for these
+#	is largely removed by the module technology. However, the static
+#	build will continue to require these.
+#
+OPTION_DEFS	 = -DSYSACCT -DC2_AUDIT -DQUOTA
+
+#
+#	Collect the preprocessor definitions to be associated with *all*
+#	files.
+#
+ALL_DEFS	 = $(MACHINE_DEFS) $(DEBUG_DEFS) $(OPTION_DEFS)
+GENASSYM_DEFS	 = $(MACHINE_DEFS) $(OPTION_DEFS)
+
+#
+# ----- TRANSITIONAL SECTION --------------------------------------------------
+#
+
+#
+#	Not everything which *should* be a module is a module yet. The
+#	following is a list of such objects which are currently part of
+#	the base kernel but should soon become kmods.
+#
+#	XXX: $(KMACCT_OBJS) is neither in the MT kernel nor was it ever
+#	     made into a module. If it is made MT safe before being made
+#	     into a module, it should be added to this list. It was in
+#	     this list pre ON-4.0.
+#
+#
+NOT_YET_KMODS	 = $(AUTOCONF_OBJS) $(OLDPTY_OBJS) $(PTY_OBJS) $(MOD_OBJS)
+
+#
+# ----- END OF TRANSITIONAL SECTION -------------------------------------------
+#
+
+#
+#	The kernels modules which are "implementation architecture"
+#	specific for this machine are enumerated below. Note that most
+#	of these modules must exist (in one form or another) for each
+#	architecture.
+#
+#	Common Drivers (usually pseudo drivers) (/kernel/drv):
+#
+DRV_KMODS	+= log profile wc
+
+#
+#	Machine Specific Driver Modules (/kernel/drv):
+#
+#	XXX: How many of these are really machine specific?
+#
+DRV_KMODS	+= cgeight cgsix cgthree
+DRV_KMODS	+= bpp dma lebuffer mm
+DRV_KMODS	+= openeepr rootnex
+DRV_KMODS	+= sbus sbusmem zs zsh
+
+# sun4d specific
+DRV_KMODS	+= bootbus
+DRV_KMODS	+= cpu
+#DRV_KMODS       += simdisk
+
+#
+#	Exec Class Modules (/kernel/exec):
+#
+EXEC_KMODS	+= aoutexec
+
+#
+#	Scheduling Class Modules (/kernel/sched):
+#
+SCHED_KMODS	+=
+
+#
+#	File System Modules (/kernel/fs):
+#
+FS_KMODS	+= procfs rfs
+
+#
+#	Streams Modules (/kernel/strmod):
+#
+STRMOD_KMODS	+= kb
+
+#
+#	'System' Modules (/kernel/sys):
+#
+SYS_KMODS	+=
+
+#
+#	'Misc' Modules (/kernel/misc):
+#
+MISC_KMODS	+= bcopy
+MISC_KMODS	+= 

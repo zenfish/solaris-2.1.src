@@ -1,0 +1,118 @@
+.\" @(#)mprotect.2 1.17 92/05/21 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+'\" ident	"@(#)svid_rt:rt_os/mprotect	1.2"
+.\" @(#)mprotect 1.4 88/09/26 SMI;
+'\" macro stdmacro
+.\" Sun's mprotect.2
+.nr X
+.TH mprotect 2 "12 Aug 1990"
+.SH NAME
+mprotect \- set protection of memory mapping
+.SH SYNOPSIS
+.LP
+.nf
+.ft 3
+#include <sys/types.h>
+#include <sys/mman.h>
+.ft
+.fi
+.LP
+.BI "int mprotect(caddr_t " "addr" ,
+.BI "size_t " "len" ,
+.BI "int " "prot" );
+.SH DESCRIPTION
+.IX "mprotect" "" "\fLmprotect\fP \(em set protection of memory mapping"
+.IX "memory mapping" "set protection" "" "set protection \(em \fLmprotect\fP"
+The function
+.B mprotect(\|)
+changes the access protections on the mappings specified
+by the range
+[\f2addr, addr + len\f1\^)
+to be that specified by
+.IR prot .
+Legitimate values for
+\f2prot\f1
+are the same as those permitted for
+\f4mmap\f1 and are defined in
+\f4<sys/mman.h>\f1 as:
+.sp .5
+.RS
+.ta 25n 30n
+.nf
+.ft 4
+PROT_READ	/* page can be read */
+PROT_WRITE	/* page can be written */
+PROT_EXEC	/* page can be executed */
+PROT_NONE	/* page can not be accessed */
+.ft 1
+.fi
+.RE
+.SH "RETURN VALUES"
+Upon successful completion, the function
+.B mprotect(\|)
+returns a 
+value of \f40\f1; otherwise, it returns a value of \f4\-1\f1 
+and sets \f4errno\f1 to indicate an error.
+.SH ERRORS
+Under the following conditions, the function
+.B mprotect(\|)
+fails and sets \f4errno\f1 to:
+.TP .75i
+\f4EACCES\f1
+\f2prot\f1
+specifies a protection that violates the access permission
+the process has to the underlying memory object.
+.TP
+\f4EAGAIN\f1
+the address range
+[\f2addr, addr + len\f1)
+includes
+one or more pages that have been locked in memory and
+that were mapped
+.SM \f4MAP_PRIVATE\f1;
+.I prot
+includes
+.SM \f4PROT_WRITE\f1;
+and the system has insufficient resources
+to reserve memory for the private pages that may be
+created.
+These private pages may be created by
+store operations into the
+now-writable address range.
+.TP
+\f4EINVAL\f1
+\f2addr\f1
+is not a multiple of the page size as returned by
+\f4\%sysconf\f1.
+.TP
+\f4EINVAL\f1
+the
+\f2len\f1
+argument has a value less than or equal to \f40\f1.
+.TP
+\f4ENOMEM\f1
+addresses in the range
+[\f2addr, addr + len\f1)
+are invalid for the address space of a process,
+or specify one or more pages which are not mapped.
+.P
+When
+.B mprotect(\|)
+fails for reasons other than
+\f4EINVAL\f1,
+the protections on some of the pages in the range
+[\f2addr, addr + len\f1)
+may have been changed.
+If the error occurs
+on some page at \f2addr2\f1,
+then the protections of
+all whole pages in the range
+[\f2addr, addr2\f1\^]
+will have been modified.
+.SH SEE ALSO
+.BR mmap (2),
+.BR plock (2),
+.BR mlock (3C),
+.BR mlockall (3C),
+.BR sysconf (3C)

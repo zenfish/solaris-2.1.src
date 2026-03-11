@@ -1,0 +1,121 @@
+.\" @(#)ports.1m 1.9 92/09/14 SMI; new for 5.0
+.\" Copyright 1991 SMI
+.TH ports 1M "14 Sep 1992"
+.SH NAME
+ports \- create /dev entries and inittab entries for serial lines
+.SH SYNOPSIS
+.B /usr/sbin/ports
+[
+.BI \-r " rootdir"
+]
+.SH AVAILABILITY
+.LP
+SUNWcsu
+.SH DESCRIPTION
+.IX "ports" "create /dev entries and inittab entries for serial lines" "" "create /dev entries and inittab entries for serial lines \(em \fLports\fP"
+.LP
+The
+.B ports
+command creates symbolic links from
+.B /dev/term
+and
+.B /dev/cua
+to the serial-port character device files in
+.B /devices
+and adds new entries in
+.B /sbin/inittab
+for non-system ports found.
+System-board ports are given alphabetic names
+.RB ( a ,
+.BR b ,
+and on certain systems
+.B c
+and
+.BR d )
+while other ports are named numerically.
+.PP
+.B ports
+searches the in-kernel
+.BR devinfo -node
+tree to find the serial devices attached to the system.
+It also checks
+.B /dev/term
+and
+.B /dev/cua
+to see what symbolic links to serial devices already exist.
+.B ports
+then does the following:
+.TP 4
+1.
+Assigns new numbers (or letters for system-board ports) to ports that
+are attached to the system but do not have
+.B /dev/term
+and
+.B /dev/cua
+entries.
+The numbers or letters assigned are the
+lowest-unused numbers or letters.
+.TP
+2.
+Removes dangling links:
+links from
+.B /dev/term
+and
+.B /dev/cua
+pointing to no-longer-existing ports.
+.TP
+3.
+Creates new
+.B /dev/term
+and
+.B /dev/cua
+links for new serial devices.
+.TP
+4.
+Invokes
+.BR sacadm (1M)
+to make new port monitor entries for the new devices.
+This is not done automatically for on-board ports;
+on workstations
+these ports are often not used for dial-in sessions,
+so a port-monitor for one of these ports must be created explicitly.
+.PP
+If the configuration has not changed,
+.B ports 
+exits without doing anything.
+.SH OPTIONS
+.TP 12
+.BI \-r " rootdir"
+Cause
+.B ports
+to presume that the
+.BR /dev/term ,
+.BR /dev/cua ,
+and
+.B /devices
+directories are found under
+.IR rootdir ,
+not directly under
+.BR / .
+If this argument is specified,
+.BR sacadm (1M)
+is not invoked, since it would update terminal
+administration files under
+.B /etc
+without regard to the
+.IR rootdir .
+.SH FILES
+.PD 0
+.TP 20
+.BI /dev/term/ n
+.TP
+.BI /dev/cua/ n
+.TP
+.B /etc/saf/*
+.PD
+.SH SEE ALSO
+.BR devlinks (1M),
+.BR disks (1M),
+.BR pmadm (1M),
+.BR sacadm (1M),
+.BR tapes (1M)

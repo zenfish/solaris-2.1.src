@@ -1,0 +1,439 @@
+.\" @(#)sar.1 1.24 92/07/17 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.nr X
+.TH sar 1 "1 Oct 1991"
+.SH NAME
+sar \- system activity reporter
+.SH SYNOPSIS
+.B sar
+[
+.B \-ubdycwaqvmpgrkxDSAC
+]
+[
+.BI \-o " filename"
+]
+.I t
+[ 
+.I n
+]
+.LP
+.B sar
+[
+.B \-ubdycwaqvmpgrkxDSAC
+]
+[
+.BI \-s " time"
+]
+[
+.BI \-e " time"
+]
+.if n .ti +5n
+[
+.BI \-i " sec"
+]
+[
+.BI \-f " filename"
+]
+.SH DESCRIPTION
+.IX "sar" "" "\fLsar\fP \(em system activity reporter"
+.IX "system activity" "reporter" "" "reporter \(em \fLsar\fP"
+In the first instance
+.B sar
+samples cumulative activity counters in the operating system at
+.I n
+intervals of
+.I t
+seconds, where 
+.I t
+should be 5 or greater.
+If 
+.I t
+is specified with more than one option,
+all headers are printed together and the output may be difficult to read.
+(If the sampling interval is less than 5, the activity of
+.B sar
+itself may effect the sample.)
+If the
+.B \-o
+option is specified, it saves
+the samples in
+.I file
+in binary format.
+The default value of
+.I n
+is 1.
+.LP
+In the second instance no sampling interval is specified.
+.B sar
+extracts data from a previously recorded
+.IR file ,
+either the one specified by the
+.B \-f
+option or, by default,
+the standard system activity daily data file
+.BI /var/adm/sa/sa dd
+for the current day
+.IR dd .
+The starting and ending times of the report
+can be bounded using the
+.B \-s
+and
+.B \-e
+arguments with
+.I time 
+specified in the form
+.IR hh [: mm [: ss ]].
+The
+.B \-i
+option selects records at
+.I sec
+second intervals.
+Otherwise, all intervals found in the data file are reported.
+.SH OPTIONS
+The following options modify the subsets of information reported by
+.BR sar .
+.TP
+.B \-u
+Report
+.SM CPU
+utilization (the default):
+.br
+%usr, %sys, %wio, %idle \- portion of time running in user mode,
+running in system mode, idle with some process waiting for block 
+.SM I/O,
+and otherwise idle.  When used with 
+.BR \-D ,
+%sys is split into
+percent of time servicing requests from remote machines 
+(%sys remote) and all other system time (%sys local).
+.\"If you are using a 3B2 Computer with a co-processor
+.\"the CPU utilization (default) report will contain the following
+.\"fields:
+.\".br
+.\"%usr, %sys, %idle, scall/s \- where scalls/s is the number of
+.\"system calls, of all types, encountered on the co-processor per second.
+.TP
+.B \-b
+Report buffer activity:
+.br
+bread/s, bwrit/s \- transfers per second of data between system buffers
+and disk or other block devices;
+.br
+lread/s, lwrit/s \- accesses of system buffers;
+.br
+%rcache, %wcache \- cache hit ratios, that is, (1\-bread/lread) as a percentage;
+.br
+pread/s, pwrit/s \- transfers using raw (physical) device mechanism.
+When used with 
+.BR \-D ,
+buffer caching is reported for
+locally-mounted remote resources.
+.TP
+.B \-d
+Report activity for each block device (for example, disk or tape drive) with
+the exception of
+.SM XDC
+disks and tape drives.
+When data is displayed, the device specification
+.I dsk-
+is generally used to represent a disk drive.
+The device specification used to represent a tape drive is machine
+dependent.
+The activity data reported is:
+.br
+%busy, avque \- portion of time device was busy servicing a transfer request,
+average number of requests outstanding during that time;
+.br
+read/s, write/s, blks/s \- number of read/write transfers from or to device,
+number of bytes transferred in 512-byte units;
+.br
+avseek \- number of milliseconds per average seek.
+.br
+.ne 5
+.TP
+.B \-y
+Report TTY device activity:
+.br
+rawch/s, canch/s, outch/s \- input character rate,
+input character rate processed by canon,
+output character rate;
+.br
+rcvin/s, xmtin/s, mdmin/s \- receive, transmit and modem interrupt rates.
+.br
+.ne 7
+.TP
+.B \-c
+Report system calls:
+.br
+scall/s \- system calls of all types;
+.br
+sread/s, swrit/s, fork/s, exec/s \- specific system calls;
+.br
+rchar/s, wchar/s \- characters transferred by read and write
+system calls.  When used with 
+.BR \-D ,
+the system calls are split
+into incoming, outgoing, and strictly local calls.
+No incoming or outgoing
+.BR fork (2)
+and
+.BR exec (2)
+calls are reported.
+.TP
+.B \-w
+Report system swapping and switching activity:
+.br
+swpin/s, swpot/s, bswin/s, bswot/s \- number of transfers
+and number of 512-byte units transferred for swapins
+and swapouts
+(including initial loading of some programs);
+.br
+pswch/s \- process switches.
+.TP
+.B \-a
+Report use of file access system routines:
+.br
+iget/s, namei/s, dirblk/s.
+.TP
+.B \-q
+Report average queue length while occupied, and % of time occupied:
+.br
+runq-sz, %runocc \- run queue of processes in memory and runnable;
+.br
+swpq-sz, %swpocc \- these are no longer reported by sar.
+.TP
+.B \-v
+Report status of process, i-node, file tables:
+.br
+proc-sz, inod-sz, file-sz, lock-sz \- entries/size
+for each table, evaluated once at sampling point;
+.br
+ov \- overflows that occur between sampling points for each table.
+.TP
+.B \-m
+Report message and semaphore activities:
+.br
+msg/s, sema/s \- primitives per second.
+.TP
+.B \-p
+Report paging activities:
+.br
+atch/s \- page faults per second that are satisfied
+by reclaiming a page currently in memory (attaches per
+second);
+.br
+pgin/s \- page-in requests per second;
+.br
+ppgin/s \- pages paged-in per second;
+.br
+pflt/s \- page faults from protection errors per second
+(illegal access to page) or
+"copy-on-writes";
+.br
+vflt/s \- address translation page faults per second (valid page not in
+memory);
+.br
+slock/s \- faults per second caused by software lock 
+requests requiring physical I/O.
+.br
+.ne 10
+.TP
+.B \-g
+Report paging activities:
+.br
+pgout/s \- page-out requests per second;
+.br
+ppgout/s \- pages paged-out per second;
+.br
+pgfree/s \- pages per second placed on the free list by
+the page stealing daemon;
+.br
+pgscan/s \- pages per second scanned by the page stealing
+daemon.
+.br
+%ufs_ipf \- the percentage of UFS inodes taken off the freelist by iget which
+had reusable pages associated with them.
+These pages are flushed and cannot
+be reclaimed by processes.
+Thus this is the percentage of igets with page flushes.
+.br
+.ne 3
+.TP
+.B \-r
+Report unused memory pages and disk blocks:
+.br
+freemem \- average pages available to user processes;
+.br
+freeswap \- disk blocks available for page swapping.
+.TP
+.B \-k
+Report kernel memory allocation (\s-1KMA\s0) activities:
+.br
+sml_mem, alloc, fail \-
+information about the memory 
+pool reserving and allocating space for small requests:
+the amount of memory in bytes 
+.SM KMA
+has for the
+small pool, the number of bytes allocated
+to satisfy requests for small amounts of memory, and
+the number of requests for small amounts of memory
+that were not satisfied (failed);
+.br
+lg_mem, alloc, fail \-
+information for the large 
+memory pool (analogous to the information for the small
+memory pool);
+.br
+ovsz_alloc, fail \-
+the amount of memory allocated
+for oversize requests and the number of 
+oversize requests which could not be satisfied
+(because oversized memory is allocated dynamically, there
+is not a pool).
+.TP
+.B \-x
+Report remote file sharing (\s-1RFS\s0) operations:
+.br
+open/s, create/s, lookup/s, readdir/s, getpage/s, putpage/s, other/s \-
+The number of open, create, lookup, readdir, getpage, putpage, and other
+operations made per second by clients (incoming) and by the server
+(outgoing).
+.TP
+.B \-D
+Report remote file sharing (RFS) activity:
+.br
+When used in combination with 
+.BR \-u , 
+.BR \-b ,
+or 
+.BR \-c ,
+it causes 
+.B sar
+to produce the remote file sharing version
+of the corresponding report.  
+.B \-Du
+is assumed when only 
+.B \-D
+is specified.
+.TP
+.B \-S
+Report server and request queue status:
+.br
+serv/lo-hi \- average number of 
+.SM RFS
+servers on the system
+(lo and hi are the minimum and maximum number of servers respectively.)
+.br
+request %busy \- percent of time receive descriptors are on the request queue 
+.br
+request avg lgth \- average number of receive descriptors waiting for service
+when queue is occupied 
+.br
+server %avail \- percent of time there are idle servers 
+.br
+server avg avail \- average number of idle servers when idle ones exist
+.TP
+.B \-A
+Report all data.
+Equivalent to
+.BR \-udqbwcayvmpgrkxSDC .
+.br
+.ne 11
+.TP
+.B \-C
+Report 
+.SM RFS
+data caching overhead:
+.br
+snd-inv/s \- number of invalidation messages per second
+sent by your machine as a server.
+.br
+snd-msg/s \- total outgoing
+.SM RFS
+messages sent per second.
+.br
+rcv-inv/s \- number of invalidation messages received from the remote server.
+.br
+rcv-msg/s \- total number of incoming
+.SM RFS
+messages received per second.
+.br
+dis-bread/s \- number of read messages that
+would be eligible for caching if caching had not been turned off
+because of an invalidation message.
+(Indicates the penalty incurred because of the invalidation message.)
+.br
+blk-inv/s \- number of pages removed from the client cache in response to
+cache invalidation messages.
+.TP 12
+.BI \-o " filename"
+Save samples in file,
+.IR filename ,
+in binary format.
+.TP
+.BI \-s " time"
+Select data later than
+.I time
+in the form
+.IR hh [: mm ].
+Default is 08:00.
+.TP
+.BI \-e " time"
+Select data up to
+.IR time .
+Default is 18:00.
+.TP
+.BI \-i " sec"
+Select data at intervals as
+close as possible to
+.I sec
+seconds.
+.TP
+.BI \-f " filename"
+Use
+.I filename
+as the data source for
+.BR sar .
+Default is the current
+daily data file
+.BR /usr/adm/sa/sa\f2dd\f1 .
+.br
+.ne 10
+.SH EXAMPLES
+.LP
+To see today's
+.SM CPU
+activity so far:
+.LP
+.RS
+.B example% sar
+.RE
+.LP
+To watch
+.SM CPU
+activity evolve for 10 minutes and save data:
+.LP
+.RS
+.B example% sar \|\-o temp 60 10
+.RE
+.LP
+To later review disk and tape activity from that period:
+.LP
+.RS
+.B example% sar \|\-d \|\-f temp
+.RE
+.SH FILES
+.TP 20
+.BI /var/adm/sa/sa dd
+daily data file, where
+.I dd
+are digits representing the day of the month
+.SH SEE ALSO
+.BR sag (1),
+.BR sar (1M)
+.LP
+.TZ ASPA
+.\"	@(#)sar.1	6.3 of 1/4/84
+.\"	.Ee

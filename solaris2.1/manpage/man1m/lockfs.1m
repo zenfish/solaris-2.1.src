@@ -1,0 +1,209 @@
+.\" @(#)lockfs.1m 1.7 92/05/29 SMI; 
+.\" Copyright 1992 Sun Microsystems, Inc.
+.TH lockfs 1M "17 Mar 1992"
+.SH NAME
+lockfs \- change or report file system locks
+.SH SYNOPSIS
+.B /usr/sbin/lockfs
+[
+.B \-dhnuw
+]
+[
+.B \-c
+.I string
+]
+[
+.B \-a
+]
+.if n .ti +5n
+[
+.I "file-system"
+.B \|.\|.\|.
+]
+.SH DESCRIPTION
+.IX  "lockfs command"  ""  "\fLlockfs\fP \(em lock file system"
+.LP
+.B lockfs
+is used to change and report the status of file system locks.   
+.B lockfs
+reports the lock status and unlocks the file systems 
+that were improperly left locked by an application such as
+.BR ufsdump (1M).
+This could occur if 
+.BR ufsdump (1M)
+is killed using 
+.BR kill (1).
+.LP
+Using 
+.B lockfs
+to lock a file system is discouraged because this requires extensive
+knowledge of SunOS internals to be used effectively and correctly.
+.LP
+.I "file-system"
+is a list of pathnames separated by white space.  If
+.I "file-system"
+is not specified, and 
+.B \-a
+is specified, 
+.B lockfs
+is run on all mounted, ufs type file systems.
+.LP
+When invoked with no arguments,
+.B lockfs
+lists the ufs file systems that are locked.
+.SH OPTIONS
+.LP
+You must be super-user to use any of the following options, with the exception
+of the 
+.B \-a
+option.
+.TP
+.B \-a
+Apply command to all mounted, ufs type file systems.
+.I "file-system" 
+is ignored when 
+.B \-a 
+is specified.
+.TP
+.B \-d
+delete-lock (dlock) the specified 
+.IR file-system .
+dlock suspends access that could remove directory entries. 
+.TP
+.B \-h
+Hard-lock (hlock) the specified 
+.IR file-system .
+hlock returns an error on every access to the
+locked file system, and cannot be unlocked. 
+hlocked file systems can be unmounted.
+.TP
+.B \-n
+Name-lock (nlock) the specified 
+.IR file-system .
+nlock suspends accesses that could change or remove
+existing directories entries. 
+.TP
+.B \-u
+Unlock (ulock) the specified 
+.IR file-system .
+ulock awakens suspended accesses.
+.LP
+.TP
+.B \-w
+Write-lock (wlock) the specified 
+.IR file-system .
+wlock suspends writes that would modify the file system.
+Access times are not kept while a file system
+is write-locked. 
+.TP
+.BI \-c " string"
+Accept a string that is passed as the comment field. 
+The 
+.B \-c
+only takes affect when the lock is being set using either the 
+.BR d ,
+.BR h ,
+.BR n ,
+.BR u ,
+or 
+.B w
+options.
+.SH EXAMPLES
+.LP
+In the following examples,
+.I filesystem
+is the pathname of the mounted-on
+directory (mount point).
+.B Locktype
+is one of ``\f2write\fP,'' ``\f2name\fP,'' ``\f2delete\fP,''
+``\f2hard\fP,'' or ``\f2unlock\fP.''
+When enclosed in parenthesis, the lock is being set.
+.B Comment
+is a string set by the process that last issued a
+lock command.
+.br
+.ne 8
+.LP
+The following example shows the
+.B lockfs
+output when only the 
+.B \-a 
+option is specified. 
+.LP
+.in +0.3i
+.ft 3
+.nf
+example# \ /usr/sbin/lockfs \-a
+Filesystem     Locktype     Comment
+/                       unlock
+/var                 unlock
+example#
+.fi
+.in -0.3i
+.ft 1
+.LP
+The following example shows the
+.B lockfs
+output when the 
+.B \-w
+option is used to write lock the
+.B /var
+file system and
+the comment string is set using the 
+.B \-c
+option.  The 
+.B \-a 
+option is then specified on a separate command line.
+.LP
+.in +0.2i
+.ft 3
+.nf
+\f3example# \ /usr/sbin/lockfs \-w \-c "lockfs: write lock example" /var
+\f3example# \ /usr/sbin/lockfs \-a
+Filesystem     Locktype     Comment
+/                       unlock
+/var                 write             lockfs: write lock example
+\f3example#\f1
+.fi
+.in -0.2i
+.ft 1
+.LP
+The following example shows the
+.B lockfs
+output when the 
+.B \-u
+option is used to unlock the 
+.B /var
+file system and the comment string is set using the 
+.B \-c
+option. 
+.LP
+.in +0.2i
+.ft 3
+.nf
+\f3example# \ /usr/sbin/lockfs \-uc "lockfs: unlock example" /var
+\f3example# \ /usr/sbin/lockfs /var
+Filesystem     Locktype     Comment
+/var                 unlock         lockfs: unlock example
+\f3example#\f1
+.fi
+.in -0.2i
+.ft 1
+.SH "SEE ALSO"
+.BR kill (1),
+.BR ufsdump (1M),
+.BR fs_ufs (4)
+.LP
+.TZ RSAG
+.SH DIAGNOSTICS
+.TP
+.IB "file system" ": Not owner"
+You must be root to use this command.
+.TP
+.IB "file system" " :Deadlock condition detected/avoided"
+A file is enabled for accounting or swapping, on 
+.IR "file system" .
+.TP
+.IB "file system" ": Device busy"
+Another process is setting the lock on 
+.IR "file system" .

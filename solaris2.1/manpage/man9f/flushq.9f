@@ -1,0 +1,136 @@
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.nr X
+.TH flushq 9F "11 Apr 1991"
+.SH NAME
+flushq \- remove messages from a queue
+.SH SYNOPSIS
+.nf
+.na
+.ft 3
+#include <sys/stream.h>
+.ft 1
+.sp 0.5
+.BI "void flushq(queue_t *" q ", int " flag ");"
+.ad
+.fi
+.SH ARGUMENTS
+.TP
+.I "q"
+Pointer to the queue to be flushed.
+.TP
+.I "flag"
+Valid 
+.I "flag"
+values are:
+.LP
+.RS 18
+.TP 18
+.B "FLUSHDATA"
+Flush only data messages (types 
+.B "M_DATA, M_DELAY, M_PROTO, "
+and 
+.B "M_PCPROTO" ).
+.TP 18
+.B "FLUSHALL"
+Flush all messages.
+.RE
+.SH "INTERFACE LEVEL"
+.LP
+Architecture independent level 1 (DDI/DKI).
+.SH DESCRIPTION
+.IX "STREAMS messages" "remove from queue" "" "remove form queue \(em \fLflushq\fP"
+.BR "flushq" (\|)
+frees messages and their associated data structures by calling
+.BR freemsg (9F).
+If the queue's count falls below the low water mark and 
+.B "QWANTW"
+is set, the nearest upstream service procedure is enabled.
+.SH "CONTEXT"
+.LP
+.BR "flushq" (\|)
+can be called from user or interrupt context.
+.SH EXAMPLE
+This example depicts the canonical flushing code for
+STREAMS modules.  The module has a write service procedure
+and potentially has messages on the queue.  If it receives
+an 
+.B "M_FLUSH"
+message, and if the 
+.B "FLUSHR"
+bit is on in the
+first byte of the message (line 10),
+then the read queue is flushed (line 11).
+If the 
+.B "FLUSHW"
+bit is on (line 12), then the 
+write queue is flushed (line 13).
+Then the message is passed along to the next entity in the
+stream (line 14).  See the example for 
+.BR qreply (9F)
+for the canonical
+flushing code for drivers.
+.LP
+.if t .ig IG
+.nf
+.ft 3
+ 1  /*
+ 2   * Module write-side put procedure.
+ 3   */
+ 4  xxxwput(q, mp)
+ 5      queue_t *q;
+ 6      mblk_t *mp;
+ 7  {
+ 8	switch(mp->b_datap->db_type) {
+ 9	   case M_FLUSH:
+.br
+.ne 10
+10		if (*mp->b_rptr & FLUSHR)
+11			flushq(RD(q), FLUSHALL);
+12		if (*mp->b_rptr & FLUSHW)
+13			flushq(q, FLUSHALL);
+14		putnext(q, mp);
+15		break;
+		. . .
+16	}
+17  }
+.fi
+.ft
+.IG
+.if n .ig IG
+.nf
+.ft 3
+ 1  /*
+ 2   * Module write-side put procedure.
+ 3   */
+ 4  xxxwput(q, mp)
+ 5      queue_t *q;
+ 6      mblk_t *mp;
+ 7  {
+ 8	switch(mp->b_datap->db_type) {
+ 9	   case M_FLUSH:
+.br
+.ne 10
+10		if (*mp->b_rptr & FLUSHR)
+11			flushq(RD(q), FLUSHALL);
+12		if (*mp->b_rptr & FLUSHW)
+13			flushq(q, FLUSHALL);
+14		putnext(q, mp);
+15		break;
+		. . .
+16	}
+17  }
+.fi
+.ft
+.IG
+.\".LP
+.\".FG "flushq \- flush messages from a queue"
+.SH SEE ALSO
+.BR flushband (9F),
+.BR freemsg (9F),
+.BR putq (9F),
+.BR qreply (9F)
+.LP
+.TZ DRIVER
+.br
+.TZ STREAMS

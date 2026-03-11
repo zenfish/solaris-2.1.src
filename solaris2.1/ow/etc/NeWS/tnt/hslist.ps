@@ -1,0 +1,291 @@
+% Copyright (c) 1990, Sun Microsystems, Inc.  RESTRICTED RIGHTS LEGEND:
+% Use, duplication, or disclosure by the Government is subject to
+% restrictions as set forth in subparagraph (c)(1)(ii) of the Rights in
+% Technical Data and Computer Software clause at DFARS 52.227-7013 and
+% in similar clauses in the FAR and NASA FAR Supplement.
+%
+%      @(#) hslist.ps 1.16 92/08/26
+%
+
+
+% Creators of HSLists (Hierarchical Scrolling Lists) must put together
+% 3 objects: an instance of ClassHSLLevelBox, an instance of ClassScrollList
+% and a regular scrollbar.
+% The ScrollList and the scrollbar should be linked with /settarget,
+% /setnotifiers, etc... But the HSLLevelBox is quite independant and its
+% behavior should be synchronized with the scrolling list
+% by someone else (often the ScrollList container bag) who implements
+% the Tree, or Graph, or whatever is being browsed by the ScrollList.
+% Also defined here are TypedItems, which can be used to generate display
+% items adorned with a glyph.
+
+
+
+
+%%%%%%%%%%%%%%%%%%%%% ClassHSLLevelBox %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%
+% ClassHSLLevelBox implements an object which given a DispItem list and
+% a 'level' provides the upper part of an OpenLook HierarchicalScrollingList
+/ClassHSLLevelBox [ClassBag ClassControl] []
+classbegin
+
+    % cache a few dimensions we will need often
+    /BulletFont /Symbol findfont 14 scalefont def
+    /Bullet (\267 ) def
+    /BulletHeight {
+	/BulletHeight BulletFont fontheight /promote self send
+	BulletHeight
+    } def
+    /BulletWidth {
+	/BulletWidth
+	    gsave BulletFont setfont Bullet stringwidth pop grestore
+	    /promote self send
+	BulletWidth
+    } def
+
+    /minsize ClassVScrollbar send
+    /SBarHeight exch def
+    /SBarWidth exch def
+
+    /NodeList [] def		% a DIlist whose Level(th) entry is CurNode.
+    /CurNode () def		% NodeList's Level'th entry
+    /Level 0 def		% the current level
+    /ScrollbarPlacement /East def
+    /XOffset 0 def
+
+    /NewInit {	% - => -
+	/NewInit super send
+
+	% create the scrollbar's menu
+	gsave	% REMIND: work around ClassMenu bug: sets the font to OLGlyph
+	/SBMenu /Grid framebuffer /new ClassMenu send def
+	grestore %REMIND: See above
+	self /settarget SBMenu send	% REMIND: notify target directly
+	/LevelNotify /setnotifier SBMenu send
+
+	% create the scrollbar (SBar)
+	/SBar framebuffer /new ClassVScrollbar send def
+	SBMenu /setmenu SBar send
+	self /settarget SBar send
+	/LevelNotify /setnotifier SBar send
+	/SBar SBar /addclient self send
+	/ScrollbarPlacement /DefaultPlacement SBar send def
+
+	% Work around for a menu bug where the menu's target gets reset to the
+	% scrollbar when it is mapped; it should remain set to the LevelBox.
+	/LevelNotify {
+	    /LevelNotify Parent send
+	} /installmethod SBar send
+    } def
+
+    % given a DIlist and a level, update the three components of a NodeArea:
+    % self (which display the current node name and level), SBar and SBMenu
+    /setvalue { % DIlist level => -
+	/NodeList 3 -1 roll def
+	NodeList
+	[ exch { [ exch ] } forall ]  % this is needed for menus to handle DIs
+	/setitemlist SBMenu send
+	/setlevel self send
+    } def
+
+    /value { % - => DIlist level
+	NodeList Level
+    } def
+
+    % It is also possible to set the Level independently from the itemlist
+    /setlevel { % level => -
+	/Level exch def
+	/CurNode NodeList Level get def
+	Level /setvalue SBar send
+	Level /setdefault SBMenu send
+
+	% We take advantage of the fact that the SBar will never be 'dragged'
+	% to let the length got from 0 to NodeList length (i.e. it
+	% will never return NodeList length)
+	Level 1 NodeList length /setparameters SBar send
+    } def
+
+    /level { % - => level
+	Level
+    } def
+
+    % we get this from either the SBMenu or the SBar
+    /LevelNotify { % value sbar-or-sbmenu => -
+	pop
+	Target null ne {
+	    /notifier self send ExecuteNotifier
+	} if
+    } def
+
+    /validate {
+	/validate super send
+	TextFont setfont
+	CurNode DisplayItemSize
+	/ItemHeight exch def
+	/ItemWidth exch def
+	/layout self send
+    } def
+
+    /minsize { % - => w h
+	% make sure we have current Item sizes
+	/?validate self send
+	ItemWidth BulletWidth Level mul max SBarWidth add
+	ItemHeight BulletHeight add SBarHeight max
+	TransformSize
+    } def
+
+    /Layout {
+	ScrollbarPlacement /West eq
+	{
+	    /XOffset SBarWidth 3 add def
+	    0
+	} {
+	    /XOffset 0 def
+	    /size self send pop SBarWidth sub
+	} ifelse
+	0 SBarWidth SBarHeight /reshape SBar send
+    } def
+
+    /Paint { % - => -
+	/Paint super send
+	ForegroundColor setcolor
+	TextFont setfont
+	XOffset 0 moveto CurNode DisplayItemPaint
+	XOffset ItemHeight BulletFont fontdescent add moveto
+	BulletFont setfont
+	Level { Bullet show } repeat
+    } def
+
+    /setscrollbarplacement { % /West | /East => -
+	/invalidate self send
+	/ScrollbarPlacement exch def
+    } def
+
+    /scrollbarplacement { % - => /West | /East
+	ScrollbarPlacement
+    } def
+
+    /destroy {
+	/SBar /unpromote self send
+	/destroy super send
+    } def
+classend def
+
+
+
+
+
+
+%%%%%%%%%%%%%%%%%%%%% ClassTypedItem %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%
+% An instance of ClassTypedItem is used as a proxy for Display Items which
+% need a little more smarts than regular DisplayItems. Example: you have
+% several types of items (e.g. Directories, Symlinks and Files), and you
+% would like to have them rendered in a menu or a scrolllist preceded by
+% a `type' symbol (E.g. a FolderIcon, an Arrow, Nothing). Rather than having
+% to build the special rendering in each DisplayItem you put in the menu, you
+% could create 3 instances of ClassTypedItem (each one created with the
+% desired displayitem 'type' symbol). Then, send each of the actual menu
+% items to the desired type's TypedItem using /maketypeddispitem. This
+% method return a new displayitem which contains the old one, and which
+% uses the TypedItem instance to render the item's type and then the item
+% itself when needed by the menu.
+% NOTE: a processed DisplayItem is an executable array with the TypedItem
+% instance used to display it at index 0.
+
+/ClassTypedItem ClassDrawable []
+classbegin
+
+    % When creating a new TypedItem, pass a regular DisplayItem which will
+    % be displayed to the left of the 'real' display items you will process
+    % with /maketypeddispitem
+    /NewInit { % TypeDispItem => -
+	/NewInit super send
+	/TypeDI exch def
+
+	% precompute a few things regarding the TypeDI
+	TypeDI DisplayItemSize
+	/TypeDIHeight exch def
+	/TypeDIWidth exch def
+	/TypeDIPaint TypeDI DisplayItemInlinePaint def
+    } def
+
+    /paint {
+	TypeDIPaint
+	TypeDIWidth 0 rmoveto
+	DIData DisplayItemPaint
+    } def
+
+    /size {
+	DIData DisplayItemSize			% w h
+	TypeDIHeight max			% w h'
+	exch TypeDIWidth add exch		% w' h'
+    } def
+
+    % this method takes a regular display item and generates
+    % a new display item which will  automatically invokes 'self'
+    % to render it
+    /maketypeddispitem { %  displayitem => smartitemdata
+	self exch			% `self' DI
+	/DIData exch			% `self' /DIData DI
+	/put cvx			% `self' /DIData DI put
+	self				% `self' /DIData DI put `self'
+	/send cvx			% `self' /DIData DI put `self' send
+	6 array astore cvx
+    } def
+
+IncludeDemos? {
+    /demo {
+	20 dict begin
+	    /can framebuffer /new  ClassCanvas send def
+	    /BeginLocale can send
+	    /minsize { 200 100 } /promote can send
+	    /Paint {
+		ForegroundColor FillCanvas
+		clippath pathbbox 5 div exch 10 div exch scale pop pop
+		/LucidaSans findfont setfont
+		.7 setgray
+		BeginLocale
+		5 2 moveto (TypedItems) /tnt dgettext CenterShow
+		EndLocale
+	    } /promote can send
+	    /win can framebuffer /new ClassBaseWindow send def
+
+	    /Red 1 0 0 rgbcolor def
+	    /Blue 0 0 1 rgbcolor def
+	    /Bold /Helvetica-Bold findfont 12 scalefont def
+	    /Fixed12 /Courier findfont 12 scalefont def
+
+	    /FileTypedItem [ (  ) Fixed12 ] /new ClassTypedItem send def
+	    /DirTypedItem [ (\267 ) Fixed12 Red ] /new ClassTypedItem send def
+
+	    true /setmenuable can send
+
+	    /Grid framebuffer /new ClassMenu send
+	    [
+		[ [ [(bin) Bold] /maketypeddispitem DirTypedItem send ] ]
+		[ [ (boot) /maketypeddispitem FileTypedItem send ] ]
+		[ [ (etc) /maketypeddispitem DirTypedItem send ] ]
+		[ [ [(home) Bold ] /maketypeddispitem DirTypedItem send ] ]
+		[ [ (vmunix) /maketypeddispitem FileTypedItem send ] ]
+	    ] /setitemlist 2 index send
+	    /setmenu can send
+
+	    ClassName (% Demo) /tnt dgettext sprintf
+	    /EndLocale can send
+
+	    dup /setlabel win send
+	    dup /seticonlabel win send
+	    /new ClassEventMgr send
+	    dup /ProcessName 4 -1 roll put
+	    /activate win send
+	    /place win send
+	    /map win send
+
+	    win DirTypedItem
+	end
+    } def
+} if	% end of IncudeDemo?
+
+classend def		%-% ClassTypedItem
+

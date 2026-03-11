@@ -1,0 +1,445 @@
+#!/usr/rmtc/misc/bin/perl
+
+#
+# Rote Constants
+#
+$meg = 1024 * 1024;
+
+#
+# File System Relative Stuff (Default Values)
+#
+$fs_frag = 1024;
+$fs_blk = 8192;
+
+#
+# Return Megabytes from bytes
+#
+sub b2mb {
+    local($bytes) = @_;
+    return $bytes / $meg;
+}
+
+#
+# How Many Blocks of a given size
+#
+sub howmany {
+	local($num,$blk) = @_;
+	return int(($num+($blk-1))/$blk);
+}
+
+#
+# Round Up
+#
+sub blkrnd {
+    local($num, $blk) = @_;
+    return (&howmany($num, $blk) * $blk);
+}
+
+
+sub dir2prt {
+	local($dirname, $field_len) = @_;
+	if ($dirname ne "/") {
+	    $dirname = substr($dirname,0,length($dirname)-1);
+	}
+	if ($field_len >= length($dirname)) {
+	    $dirname = $dirname . " " x ($field_len - length($dirname));
+	}
+	return $dirname;
+}
+
+#
+# Keep track of bytes used by each directory
+#
+sub doadir {
+    local($pathname) = @_;
+    local($path, @path_comp, $comp_name, $comp_len, $isdir);
+    @path_comp = split(m|/|, $pathname);
+    $isdir = substr($pathname,-1) eq "/" ? 1 : 0;
+    return if ($isdir && defined $path_tab{$pathname});
+    print "  XXX: Called with <$pathname>\n" if ($debug && $verbose);
+    while ($#path_comp > $[) {
+	$comp_name = pop(@path_comp);
+	$comp_len = length($comp_name);
+	$path = (join("/", @path_comp) . "/");
+	if (defined $path_tab{$path}) {
+	    print "    YYY: Add $comp_len to <$path> for <$comp_name>\n" if ($debug && $verbose);
+	    $path_tab{$path} = &blkrnd(($path_tab{$path} + $comp_len + 8), 4);
+	    if ($isdir && ! defined $path_tab{$pathname}) {
+		print "      ZZZ: Set '.' & '..' for <$pathname>\n" if ($debug eq "Z");
+		$path_tab{$pathname} += 24;	# Count '.' & '..'
+	    }
+	    last;
+	}
+	if (! defined $path_tab{$path}) {
+	    print "      AAA: Set '.' & '..' for <$path>\n" if ($debug eq "Z");
+	    $path_tab{$path} += 24;	# Count '.' & '..'
+	}
+	print "    BBB: Add $comp_len to <$path> for <$comp_name>\n" if ($debug && $verbose);
+	$path_tab{$path} = &blkrnd(($path_tab{$path} + $comp_len + 8), 4);
+    }
+    if ($isdir && ! defined $path_tab{$pathname}) {
+	print "      CCC: Set '.' & '..' for <$pathname>\n" if ($debug eq "Z");
+	$path_tab{$pathname} += 24;	# Count '.' & '..'
+    }
+}
+
+#
+# Collect stats for each directory
+#
+sub statent {
+	local($file,$bytes) = @_;
+	local($frags);
+	if ($bytes < $direct) {
+	    $frags = &blkrnd($bytes, $fs_frag);
+	} elsif ($bytes < $sindir) {
+	    $frags = &blkrnd($bytes, $fs_blk);
+	    $frags += $fs_blk;
+#	    print STDERR "$file: Sindir \$bytes=$bytes, \$frags=$frags\n";
+	} elsif ($bytes < $dindir) {
+	    $frags = &blkrnd($bytes, $fs_blk);
+	    $dindir_blks = (((&howmany(($frags - $sindir), $fs_blk) / $fs_nindir) * $fs_blk) + $se_blks);
+	    $frags += $dindir_blks;
+	    print STDERR "$file: Dindir_Blks=$dindir_blks(" .  &howmany($dindir_blks,$fs_blk) . ")!\n";
+	} elsif ($bytes < $tindir) {
+	    $frags = &blkrnd($bytes, $fs_blk);
+	    $tindir_blks = (((&howmany(($frags - $dindir), $fs_blk) / $fs_nindir / $fs_nindir) * $fs_blk) + $se_blks);
+	    $frags += $tindir_blks;
+	    print STDERR "$file: Tindir_Blks=$tindir_blks(" .  &howmany($tindir_blks,$fs_blk) . ")!\n";
+	}
+	if (substr($file,0,1) ne "/") {
+	    $file = $basedir . $file;
+	}
+	if ($verify) {
+	    if (! defined $installed{$file}) {
+		$notinstalled{$file} = 1;
+		$bytes_nins += $bytes;
+	    } else {
+		substr($installed{$file},0,0) = "*";
+	    }
+	}
+	foreach $inter (reverse sort keys %inter_dirs) {
+	    if ($inter eq substr($file,0,$inter_dirs{$inter})) {
+		$pkdbs{$inter} += $bytes;
+		$pkdfs{$inter} += $frags;
+		last;
+	    }
+	}
+
+	do doadir($file);
+
+	$pkg_byte += $bytes;
+	$pkg_frag += $frags;
+}
+
+#
+# Global Interesting directories
+#
+
+sub set_gt_inter_dirs {
+    %gt_pkdbs =();
+    %gt_pkdfs =();
+    %gt_inter_dirs = %def_inter_dirs;
+}
+
+#
+# Interesting directories
+#
+
+sub set_inter_dirs {
+    %pkdbs = ();
+    %pkdfs = ();
+    %inter_dirs = %def_inter_dirs;
+}
+
+#
+# Counters
+#
+$packages = 0;
+$gt_byte = 0;
+$gt_frag = 0;
+$gt_mega = 0;
+
+#
+# Interesting Directory Default List
+#
+%def_inter_dirs = (
+    ("/", 1 ),
+    ("/etc/", 5 ),
+    ("/export/", 8 ),
+    ("/opt/", 5 ),
+    ("/usr/", 5 ),
+    ("/usr/openwin/", 13),
+    ("/var/", 5 ),
+);
+
+#
+# Global Flags And Switches
+#
+$debug = 0;
+$verify = 0;
+$verbose = 0;
+$tocfile = "/tmp/tocfile";
+$database = "";
+
+#
+# main()
+#
+
+die "Usage: $0 <package director(y/ies)>\n" if $#ARGV < $[;
+
+#
+# Handle Options
+#
+$error = 0;
+while (($_ = $ARGV[0]) && ! $error) {
+    last if /^[^-]/;
+    last if /^--$/;
+    $fs_frag = $1, shift, next if /^-F(.*)/;
+    $fs_blk = $1, shift, next if /^-B(.*)/;
+    $debug = $1, shift, next if /^-D(.*)/;
+    $database = $1, shift, next if /^-d(.*)/;
+    $tocfile = $1, shift, next if /^-t(.*)/;
+    $verify++, shift, next if /^-V/;
+    $verbose++, shift, next if /^-v/;
+    $badopt = $1, $error++, last if /^-(.*)/;
+}
+
+if ($error) {
+    die "$0: illegal option '$badopt'\n";
+}
+
+#
+# Determine the file system limits
+#
+$long_size = 4;
+$fs_nindir = $fs_blk / $long_size;
+$direct = (12 * $fs_blk);
+$sindir = $direct + ($fs_nindir * $fs_blk);
+$se_blks = $fs_blk;
+$dindir = $sindir + ($fs_nindir * $fs_nindir * $fs_blk);
+$de_blks = $se_blks + $fs_blk + ($fs_nindir * $fs_blk);
+$tindir = $dindir + ($fs_nindir * $fs_nindir * $fs_nindir * $fs_blk);
+
+# print STDERR "\$direct=$direct\n";
+# print STDERR "\$sindir=$sindir\n";
+# print STDERR "\$se_blks=$se_blks\n";
+# print STDERR "\$dindir=$dindir\n";
+# print STDERR "\$de_blks=$de_blks\n";
+# print STDERR "\$tindir=$tindir\n";
+
+do set_gt_inter_dirs();
+
+open(TOC,">$tocfile") || die qq/Unable to open "tocfile"\n/;
+
+#
+# This next section should be enabled by an option, but for now ...
+#
+
+if ($verify) {
+    open(CLDB,"<$database") || die qq/Unable to open "user.cluster.db"\n/;
+    while(<CLDB>) {
+	@Fld = split(" ", $_, 2);
+	$installed{$Fld[0]} = $Fld[1] + 0;
+    }
+    close(CLDB);
+}
+
+$num_ent = 0;
+
+while ($ARGV = shift) {
+    $basename_idx = split(m;/;, $ARGV) - 1;
+    $pkgname = $_[$basename_idx];
+    do {
+	print STDERR "Skipped: $pkgname\n";
+	next;
+    } if ($pkgname eq "SUNWcdrom");
+    do {
+	warn "<$ARGV> is not a directory\n";
+	next;
+    } if ! -d $ARGV;
+    ($pkgdir, $pkgsuf) = split(/\./, $pkgname, 2);
+    print STDERR "Processing: $pkgname\n";
+    $map = $ARGV . "/pkgmap";
+    $info = $ARGV . "/pkginfo";
+    do { warn qq/No such file "$map"\n/; next; } if ! -f $map;
+    do { warn qq/No such file "$info"\n/; next; } if ! -f $info;
+    open(MAP,$map) || do { warn qq/Unable to open "$map"\n/; next; };
+    open(INFO,$info) || do { warn qq/Unable to open "$info"\n/; next; };
+    undef $pkg;
+    undef $name;
+    undef $vendor;
+    undef $version;
+    undef $prodname;
+    undef $prodvers;
+    undef $sunw_pkgtype;
+    undef $arch;
+    undef $desc;
+    undef $basedir;
+    undef $basesave;
+    undef $category;
+    %path_tab = ();
+    $packages++;
+    while(<INFO>) {
+	$pkg = $_, next if /^PKG=/;
+	$name = $_, next if /^NAME=/;
+	$vendor = $_, next if /^VENDOR=/;
+	$version = $_, next if /^VERSION=/;
+	$prodname = $_, next if /^PRODNAME=/;
+	$prodvers = $_, next if /^PRODVERS=/;
+	$sunw_pkgtype = $_, next if /^SUNW_PKGTYPE=/;
+	$arch = $_, next if /^ARCH=/;
+	$desc = $_, next if /^DESC=/;
+	chop, $basedir = $_, next if s/^BASEDIR=//;
+	$category = $_, next if /^CATEGORY=/;
+    }
+    close(INFO);
+
+    if (!defined($sunw_pkgtype)) {
+	$sunw_pkgtype = "SUNW_PKGTYPE=usr\n";
+	print STDERR qq/$ARGV: Package Type (SUNW_PKGTYPE) was not set, set to "usr"\n/;
+    }
+
+    print TOC $pkg;
+    print TOC "PKGDIR=$pkgname\n";
+    print TOC $name;
+    print TOC $vendor;
+    print TOC $version;
+    print TOC $prodname;
+    print TOC $prodvers;
+    print TOC $sunw_pkgtype;
+    print TOC $arch;
+    print TOC $desc;
+    print TOC "BASEDIR=$basedir\n";
+    print TOC $category;
+
+    $basesave = $basedir;
+
+    do set_inter_dirs();
+
+    $basedir = $basedir . (substr($basedir,-1) ne "/" ? "/" : "");
+
+    do doadir($basedir);
+
+    if (!defined($inter_dirs{$basedir})) {
+	$inter_dirs{$basedir} = length($basedir);
+    }
+
+    $pkg_byte = 0;
+    $pkg_frag = 0;
+    while (<MAP>) {
+	@Fld = split;
+	if ($Fld[1] =~ /^[bcdfipslx]$/) {
+	    $num_ent++;
+	}
+	if ($Fld[1] =~ /^f$/ ) {		# Regular Files
+	    do statent($Fld[3], $Fld[7]);
+	} elsif ($Fld[1] =~ /^[cbp]$/ ) {	# Char/Block/Pipe Special Files
+	    do statent($Fld[3], 0);
+	} elsif ($Fld[1] =~ /^l$/ ) {		# Hard links
+	    ($from,$to) = split(/=/, $Fld[3]);
+	    do statent($from, 0);
+	} elsif ($Fld[1] =~ /^s$/ ) {		# Symbolic Links
+	    ($from,$to) = split(/=/, $Fld[3]);
+	    do statent($from, length($to));
+	} elsif ($Fld[1] =~ /^[dx]$/ ) {	# Directories
+	    if (substr($Fld[3],0,1) ne "/") {
+		$dirpath = $basedir . $Fld[3];
+	    } else {
+		$dirpath = $Fld[3];
+	    }
+	    $dirpath = $dirpath . (substr($dirpath,-1) ne "/" ? "/" : "");
+	    do statent($dirpath, 0);
+	} elsif ($Fld[1] =~ /^i$/ ) {		# Packaging Files
+	    if ($Fld[2] eq 'pkginfo') {
+		do statent("/var/sadm/pkg/$pkgdir/$Fld[2]", $Fld[3]);
+	    } elsif ($Fld[2] eq 'depend' ||
+		     $Fld[2] eq 'postinstall' ||
+		     $Fld[2] eq 'postremove' ||
+		     $Fld[2] eq 'copyright') {
+		do statent("/var/sadm/pkg/$pkgdir/install/$Fld[2]", $Fld[3]);
+	    } else {
+		    print STDERR "$0: 'i' type file=$Fld[2]\n";
+	    }
+	}
+    }
+    do statent("/var/sadm/pkg/$pkgdir/save/", 0);
+    do statent("/var/sadm/install/", 0);
+    do statent("/var/sadm/install/contents",((lstat MAP)[7]));
+
+    foreach $i (sort keys %path_tab) {
+	do statent($i, $path_tab{$i});
+    }
+    $pm = &b2mb($pkg_frag);
+    $gt_byte += $pkg_byte;
+    $gt_frag += $pkg_frag;
+    $gt_mega += $pm;
+    foreach $inter (keys %inter_dirs) {
+	$gt_pkdbs{$inter} += $pkdbs{$inter};
+	$gt_pkdfs{$inter} += $pkdfs{$inter};
+    }
+    printf "%-27.27s(%6d)        %14ld%14ld%7.2f\n", $pkgname, $., $pkg_byte, $pkg_frag, $pm;
+    print  qq/    BASEDIR="$basesave"\n/;
+    close(MAP);
+    foreach $i (sort keys %pkdbs) {
+	printf "        %-35.35s%14ld%14ld%7.2f\n", &dir2prt($i,35), $pkdbs{$i},$pkdfs{$i}, &b2mb($pkdfs{$i});
+    }
+    if ($verbose) {
+	print "\n";
+	foreach $i (sort keys %path_tab) {
+	    printf "        %-35.35s%14ld%14ld%7.2f\n", &dir2prt($i,35), $path_tab{$i}, ($rdb = &blkrnd($path_tab{$i},$fs_frag)), &b2mb($rdb);
+	}
+    }
+    print "\n\n";
+
+    #
+    # Put the sizes out to the tocfile.
+    #
+    print TOC "ROOTSIZE= ", ($pkdfs{"/"} + $pkdfs{"/etc/"} + 0), "\n";
+    print TOC "VARSIZE= ", ($pkdfs{"/var/"} + 0), "\n";
+    print TOC "OPTSIZE= ", ($pkdfs{"/opt/"} + 0), "\n";
+    print TOC "EXPORTSIZE= ", ($pkdfs{"/export/"} + 0), "\n";
+    print TOC "USRSIZE= ", ($pkdfs{"/usr/"} + 0), "\n";
+    print TOC "USROWNSIZE= ", ($pkdfs{"/usr/openwin/"} + 0), "\n";
+}
+close(TOC);
+
+print "\nTotal Packages Processed: $packages (entries = $num_ent)\n";
+
+print "\nGlobal Totals:\n";
+print qq/Raw Bytes     = $gt_byte\n/;
+print qq/Rounded Bytes = $gt_frag\n/;
+printf qq/Megabytes     = %7.2f\n/, $gt_mega;
+
+print "\nPer Directory Global Totals:\n";
+foreach $i (sort keys %gt_pkdbs) {
+    printf "%-35.35s%14ld%14ld%7.2f\n", &dir2prt($i,35), $gt_pkdbs{$i}, $gt_pkdfs{$i}, &b2mb($gt_pkdfs{$i});
+}
+
+if ($verify) {
+    print STDERR '*' x 72, "\n";
+    print STDERR qq/Files Created After Install:\n/;
+    print STDERR '*' x 72, "\n";
+    foreach $entry (sort keys %installed) {
+	if (substr($installed{$entry},0,1) ne "*") {
+	    if ($entry !~ m;^/(dev|proc); && ! $verbose) { # /dev* && /proc
+		print STDERR qq/"$entry"\n/;
+		$bytes_ninc += substr($installed{$entry},1);
+	    }
+	}
+    }
+    print STDERR '*' x 72, "\n";
+    print STDERR qq/Files Not Installed:\n/;
+    print STDERR '*' x 72, "\n";
+    foreach $entry (sort keys %notinstalled) {
+	print STDERR qq/"$entry"\n/;
+    }
+    print "\n";
+    print "NInc (Raw)       = $bytes_ninc\n";
+    print "NInc (Rounded)   = ", &blkrnd($bytes_ninc, $fs_frag), "\n";
+    printf "NInc (Megabytes) = %7.2f\n", &b2mb(&blkrnd($bytes_ninc, $fs_frag));
+    print "\n";
+    print "NIns (Raw)       = $bytes_nins\n";
+    print "NIns (Rounded)   = ", &blkrnd($bytes_nins, $fs_frag), "\n";
+    printf "NIns (Megabytes) = %7.2f\n", &b2mb(&blkrnd($bytes_nins, $fs_frag));
+}
+exit(0);

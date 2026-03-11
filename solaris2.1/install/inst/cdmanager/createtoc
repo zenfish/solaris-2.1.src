@@ -1,0 +1,299 @@
+#!/bin/sh
+
+#
+#       Copyright (c) 1991, Sun Microsystems, Inc.  All Rights Reserved.
+#       Sun considers its source code as an unpublished, proprietary
+#       trade secret, and it is available only under strict license
+#       provisions.  This copyright notice is placed here only to protect
+#       Sun in the event the source is deemed a published work.  Dissassembly,
+#       decompilation, or other means of reducing the object code to human
+#       readable form is prohibited by the license agreement under which
+#       this code is provided to the user or company in possession of this
+#       copy.
+#
+#       RESTRICTED RIGHTS LEGEND: Use, duplication, or disclosure by the
+#       Government is subject to restrictions as set forth in subparagraph
+#       (c)(1)(ii) of the Rights in Technical Data and Computer Software
+#       clause at DFARS 52.227-7013 and in similar clauses in the FAR and
+#       NASA FAR Supplement.
+# create_toc
+#
+# Program behaviour:
+# This program attempts to create a TOC file called _infotoc by concatenating
+# all of the _info files found in a directory hierarchy as specified by
+# the external specification for cdmanager.
+#
+# If no parameters are specified create_toc looks in the current directory
+# tree for _info files and tries to create the TOC in the current directory.
+# If the current directory subtree doesn't contain any _info files then prompt
+# the user for a directory.
+# If the current directory is not writable then prompt 
+# the user for a place to put it.
+#
+# Both fromdir and todir can be specified on the command line.
+#
+# The TOC is created in /tmp and then moved into place. This helps to prevent
+# corrupted TOC's.
+#
+# Extra arguments specified on the command line are ignored.
+#
+
+TRUE=0
+FALSE=1
+tmp=/tmp/ctoc$$
+
+tocfile="_infotoc"
+infofile="_info"
+directory="DIRECTORY:"
+endofproduct="ENDOFPRODUCT:"
+
+
+# Standard functions
+#########################
+
+cleanup() {
+	trap "" 1 2 3 15
+	rm -f $tmp*
+	exit $1
+}
+
+usage() {
+	echo
+	echo "Usage: $0 [ -f from_directory ] [ -t to_directory ]"
+	echo
+	cleanup 1
+}
+
+getyn() {
+	echo
+	while echo -n "$1 (y/n): "
+	do
+		read response
+		case $response in
+		y|Y) 	return $TRUE	;;
+		n|N) 	return $FALSE	;;
+		*)	echo 
+			echo "Please answer y or n" 	
+			echo		;;
+		esac
+	done
+}
+	
+prompt() {
+	echo
+	while echo -n "$* or q to quit: "
+	do
+		read response
+		case $response in
+		q|Q)	return $FALSE
+			;;
+		"")	echo; echo "Please enter a response."; echo
+			continue
+			;;
+		-x)	set -x
+			continue
+			;;
+		+x)	set +x
+			continue
+			;;
+		*)	return $TRUE
+			;;
+		esac
+	done
+}
+
+# Functions special for this script
+########################################
+
+valid_fromdir() {
+
+	from_directory=$1
+	err_mssg=""
+
+	[ -d "$from_directory" ] || {
+		err_mssg="$from_directory is not a directory."
+		return $FALSE
+	}
+	[ -x "$from_directory" ] || {
+		err_mssg="$0: Do not have search permission for $from_directory."
+		return $FALSE
+	}
+	[ -r "$from_directory" ] || {
+		err_mssg="$0: Do not have read permission for $from_directory."
+		return $FALSE
+	}
+
+	for file in `ls $from_directory`
+	do
+		[ -f $1/$file/$infofile ] && return $TRUE
+	done
+
+	err_mssg="$from_directory doesn't contain any products."
+
+	return $FALSE
+}
+
+valid_todir() {
+
+	to_directory=$1
+	err_mssg=""
+
+	[ -d "$to_directory" ] || {
+		err_mssg="$to_directory is not a directory."
+		return $FALSE
+	}
+	[ -w "$to_directory" ] || {
+		err_mssg="$0: Do not have write permission for $to_directory"
+		return $FALSE
+	}
+	return $TRUE
+}
+
+set_fromdir() {
+	mssg="Please enter a directory to be searched for products"
+	while :
+	do
+		prompt "$mssg" || cleanup 0
+		fromdir=$response
+
+		valid_fromdir $fromdir && break
+
+		echo; echo $err_mssg
+	done
+	return
+}
+
+set_todir() {
+	mssg="Please enter a directory where the TOC will be placed"
+
+	while :
+	do
+		prompt "$mssg" || cleanup 0
+		todir=$response
+ 
+		valid_todir $todir && break
+
+		echo; echo $err_mssg
+	done
+	return
+}
+
+build_toc() {
+	count=0
+
+	echo
+	echo -n "Building TOC "
+
+	for i in `ls $fromdir`
+	do
+		if [ -d $fromdir/$i ]
+		then
+			if [ -r $fromdir/$i/$infofile ]
+			then
+				echo $directory $i >> $tmp
+				cat $fromdir/$i/$infofile >> $tmp
+				echo $endofproduct >> $tmp
+				count=`expr $count + 1`
+				echo -n "."
+			fi
+		fi
+	done
+
+	echo
+	echo "Done"
+	
+	trap "" 1 2 3 15
+	cp $tmp $todir/$tocfile || {
+		echo
+		echo "$0: Cannot create $todir/$tocfile"
+		echo
+		cleanup 1
+	}
+
+	echo
+	echo "Number of products found = $count"
+	echo
+}
+			
+
+# main()
+####################
+
+
+trap "echo Signal received. Exiting; cleanup 1" 1 2 3 15
+
+while getopts f:t: opt
+do
+	case $opt in
+	f)	fromdir=$OPTARG
+		valid_fromdir $fromdir || {
+			echo; echo "$err_mssg"
+			set_fromdir
+		}
+		;;
+	t)	todir=$OPTARG
+		valid_todir $todir || {
+			echo; echo "$err_mssg"
+
+			mssg="Ok to place TOC in the current directory"
+			if valid_todir `pwd` && getyn "$mssg"
+			then
+				todir=`pwd`
+			else
+				set_todir
+			fi
+		}
+		;;
+	*)	usage
+		;;
+	esac
+done
+
+
+[ "$fromdir" ] || {
+	if valid_fromdir `pwd` 
+	then
+		fromdir=`pwd`
+	else
+		echo; echo $err_mssg
+		set_fromdir
+	fi
+}
+
+[ "$todir" ] || {
+	if valid_todir `pwd` 
+	then
+		todir=`pwd`
+	else
+		echo; echo "$err_mssg"
+		set_todir
+	fi
+}
+
+#
+# At this point we have a valid fromdir and todir. 
+#
+echo
+echo
+echo "Directory to be searched is \"$fromdir\"."
+echo "Table of Contents will be stored in \"$todir/$tocfile\"."
+echo
+
+if [ -f $todir/$tocfile ]
+then
+	getyn "Remove existing TOC file" || {
+		echo; echo "Program exiting ..."; echo
+		cleanup 0
+	}
+	[ -w $todir/$tocfile ] || {
+		echo
+		echo "$0: Do not have permission to remove $todir/$tocfile"
+		echo
+		cleanup 1
+	}
+	rm $todir/$tocfile 
+fi
+
+build_toc
+
+cleanup 0

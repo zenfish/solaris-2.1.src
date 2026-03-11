@@ -1,0 +1,1306 @@
+
+@(#)structsizes 1.11 89/07/12
+
+(usually found in crossbar:/windows/xnews/doc/internals/refcount/)
+
+[All sizes should be reported in terms of mc68020 architectures]
+
+The purpose of this file is to assign people to track down sizes of
+structures in the server, and track the size reductions they implement.
+First, there is a list of tasks needed to support the process.
+Then, there is a form for each line of object watcher output.
+
+number	name	status	task
+
+1	micky		Construct a repeatable objectwatcher run on
+			the macro benchmark.  It should list the total
+			bytes and numbers for some point in the benchmark
+			where most objects have been allocated.
+
+2	micky		From the benchmark objectwatcher output, assign
+			each object's Weight, Mean Size, and Number.
+			(I've entered guesses with "?"s)
+			
+3	flar		Provide a way to map from objectwatcher output
+			to actual structures allocated.
+
+4	flar		Split up "Other" family into useful object data.
+			Split up "Retained Bits, Path and Colormap Data"
+			objects in the "Shapes classes" family.
+
+5	flar		Correct accounting for "PS name overhead" objects:
+			  2732 bytes for 0 "PS name overhead" objects.
+			Verify accounting for "font" objects:
+			  0 bytes for 0 "font" objects.
+			Verify accounting for "Edge Table" objects:
+			  0 bytes for 0 "Edge Table" objects.
+
+Report generation note: "sort -n +7 -8" will sort Bmk lines by total.
+
+Model object form (all numbers are mc68020 based):
+
+Type:		type listed in object watcher output
+Name:		person to investigate it
+Weight:		1-5; 
+			50K and up: 1
+			15K - 50K: 2
+			5K - 15K: 3
+			1K - 5K: 4
+			under 1K: 5
+Bmk-Baseline:	Mean size: in bytes, Number: of objects, Total: M. size*Number
+		- Based on benchmark objectwatcher output
+
+Bmk-Latest:	Mean size: in bytes, Number: of objects, Total: M. size*Number
+		- Based on benchmark objectwatcher output
+
+Uses:		any notes on how object is used
+Suggestions:	suggestions for changing usage, including other more
+		efficient structures, ways to eliminate instances,
+		better ways to enhance locality (perhaps bu co-location
+		with associated objects), etc.
+Comments:	anything at all
+For each structure composing object
+    Structure name:	eg. struct corpus
+    Union value:	eg. corpus.array
+    Original:		date the original is computed
+	Fixed part:	eg. size of ENTITY_FIELDS + struct array
+	Variable parts:	eg. size of *objects as a function of # of elements
+    New:		date the new size is computed (after reduction)
+	Fixed part:	eg. size of ENTITY_FIELDS + struct array
+	Variable parts:	eg. size of *objects as a function of # of elements
+
+
+
+Base: 
+	xnews and tools from Beta1
+
+Latest: 
+	Tools from Beta1, xnews as available on 3/20/89
+
+
+==========================
+
+"interpreter data" family:
+
+==========================
+
+Type:		PS name
+Name:		zittin
+Weight:		1
+Bmk-Baseline:	Mean size: 12.96, Number: 3947, Total: 51170
+Bmk-Latest:	Mean size: 13.45, Number: 3990, Total: 53670
+Uses:		?
+Suggestions:	?
+Comments:	?
+For each structure composing object
+    Structure name:	
+    Union value:	
+    Original:		
+	Fixed part:	
+	Variable parts:	
+    New:		
+	Fixed part:	
+	Variable parts:	
+
+------------------------------------------
+
+Type:		PS name overhead
+Name:		zittin
+Weight:		3
+Bmk-Baseline:	Mean size: 0, Number: 0, Total: 6174
+Bmk-Latest:	Mean size: 0, Number: 0, Total: 3674
+Uses:		?
+Suggestions:	?
+Comments:	?
+For each structure composing object
+    Structure name:	
+    Union value:	
+    Original:		
+	Fixed part:	
+	Variable parts:	
+    New:		
+	Fixed part:	
+	Variable parts:	
+
+------------------------------------------
+
+Type:		PS name hash table
+Name:		zittin
+Weight:		2
+Bmk-Baseline:	Mean size: 32768, Number: 1, Total: 32768 
+Bmk-Latest:	Mean size: 32768, Number: 1, Total: 32768 
+Uses:		?
+Suggestions:	?
+Comments:	?
+For each structure composing object
+    Structure name:	
+    Union value:	
+    Original:		
+	Fixed part:	
+	Variable parts:	
+    New:		
+	Fixed part:	
+	Variable parts:	
+
+------------------------------------------
+
+Type:		process execution stack
+Name:		flar
+Weight:		1
+Bmk-Baseline:	Mean size: 3540.54, Number: 37, Total: 131000
+Bmk-Latest:	Mean size: 3915.62, Number: 32, Total: 125300
+Uses:		Everything a process does must be explained in an entry on the
+		execution stack before it can be done, including:
+			[packed]array execution,
+			file execution,
+			for, loop, and repeat execution,
+			stopped contexts,
+			forall execution,
+			pathforall execution,
+			monitor contexts,
+			buildimage execution,
+			each send (except compiled self sends),
+			X interpreter execution
+		It starts at a size of 5 entries (540 bytes), grows by 50%
+		each time to no more than 100 entries (10800 bytes).  It is
+		never shrunk or freed.
+Suggestions:	The pathforall object counts for two-thirds of this object's
+		space and is almost never used!  It should definately be
+		allocated on the fly.
+Comments:	The next long pole is the image entry which could be shortened
+		to be equal to the ifor entry if the counts could be changed
+		to shorts.
+For each structure composing object
+    Structure name:	struct execution_stack
+    Union value:	none
+    Original:		3/15/89
+	Fixed part:	16 - interpreter() pointer, type, object executed
+	Variable parts:	Union containing:
+		array:		8 - pc and #elements left
+		file:		4 - pointer to PSFILE
+		ifor:		14 - start, incr, end, stackpos
+		rfor:		12 - start, incr, end
+		pathforall:	92! - SHAPES PATHREADER object
+		forall:		8 - forall target object
+		monitor:	8 - monitor object
+		image:		20 - image REF, remaining counts
+		send:		4 - bottom and top dict stack indices
+		nonPS-file:	8 - pointer to PSFILE and private pointer
+    New:		
+	Fixed part:	
+	Variable parts:	
+
+------------------------------------------
+
+Type:		process operand stack
+Name:		flar
+Weight:		3
+Bmk-Baseline:	Mean size: 314, Number: 37, Total: 11652
+Bmk-Latest:	Mean size: 336, Number: 32, Total: 10776
+Uses:		This holds all of the objects pushed on a processes operand
+		stack.  It starts at a size of 10 objects and grows by >50%
+		each time to no more than 1500 objects (12,000 bytes).  It
+		is never shrunk or freed
+Suggestions:	This could be shrunk to some reasonable size when a process
+		exits.
+Comments:	?
+For each structure composing object
+    Structure name:	struct corpus
+    Union value:	corpus.array
+    Original:		3/15/89
+	Fixed part:	20 - ENTITY_FIELDS, #objects, packed size,
+				interest back ptr, object ptr
+	Variable parts:	8 * #objects
+    New:		
+	Fixed part:	
+	Variable parts:	
+
+------------------------------------------
+
+Type:		process dictionary stack
+Name:		flar
+Weight:		3
+Bmk-Baseline:	Mean size: 156, Number: 37, Total: 5776
+Bmk-Latest:	Mean size: 158, Number: 32, Total: 5072
+Uses:		This holds all of the dictionaries pushed onto a process's
+		dict stack by the begin, dictbegin, and send operators.  It
+		starts out at 5 entries (80 bytes) and grows by ~3 entries
+		each time to an unlimited maximum.
+Suggestions:	The two object fields could be turned into one REF field.
+		That is all that is needed, I believe, since the instance
+		dict portion can always be determined from the magic dict,
+		and a full object is not needed for dictionaries and magic
+		dicts.
+Comments:	Maybe there should be a maximum dict stack size?
+For each structure composing object
+    Structure name:	dictstack_ent
+    Union value:	none
+    Original:		3/15/89
+	Fixed part:	16 bytes - magic object, [instance_]dict object
+	Variable parts:	none
+    New:		
+	Fixed part:	
+	Variable parts:	
+
+------------------------------------------
+
+Type:		PS parsing buffer
+Name:		flar
+Weight:		3
+Bmk-Baseline:	Mean size: 0, Number: 0, Total: no such category
+Bmk-Latest:	Mean size: 256, Number: 3, Total: 768
+Uses:		The PS parsing buffer is the execution environment's static
+		buffer used for reading PostScript from a file.  It only
+		exists if a process has done some file reading during its
+		lifetime.  It is created on the first file read at 256
+		bytes and grows by >50% each time to an unlimited maximum.
+		It is freed when the process is killed.  The static buffer
+		is used to accumulate executable arrays and strings as
+		they are being parsed, until the terminator is parsed
+		and the appropriate object is allocated.
+Suggestions:	none
+Comments:	none
+For each structure composing object
+    Structure name:	static_buffer
+    Union value:	none
+    Original:		3/15/89
+	Fixed part:	none
+	Variable parts:	# of bytes it is currently grown to
+    New:		
+	Fixed part:	
+	Variable parts:	
+
+-----------------------------------------------
+
+Type:		Interest back pointer list
+Name:		?
+Weight:		3
+Bmk-Baseline:	no such category
+Bmk-Latest:	Mean size: 25, Number: 394, Total: 9860
+Uses:		?
+Suggestions:	?
+Comments:	?
+
+-----------------------------------
+
+Type:		Save/restore record
+Name:		?
+Weight:		5
+Bmk-Baseline:	no such category
+Bmk-Latest:	Mean size: 0, Number: 0, Total: 0
+Uses:		?
+Suggestions:	?
+Comments:	?
+
+====================
+
+"Core types" family:
+
+====================
+
+Type:		PS array
+Name:		bjb
+Weight:		1
+Bmk-Baseline:	Mean size: 50, Number: 5530, Total: 281650
+Bmk-Latest:	Mean size: 50, Number: 5591, Total: 284750
+Uses:		?
+Suggestions:	?
+Comments:	?
+For each structure composing object
+    Structure name:	struct corpus
+    Union value:	corpus.array
+    Original:		
+	Fixed part:	
+	Variable parts:	8 N, where N is number of array elements
+    New:		
+	Fixed part:	
+	Variable parts:	
+
+------------------------------------------
+
+Type:		colormap entry
+Name:		lemke
+Weight:		5
+Bmk-Baseline:	Mean size: 0, Number: 0, Total: 0 
+Bmk-Latest:	Mean size: 0, Number: 0, Total: 0 
+Uses:		?
+Suggestions:	?
+Comments:	?
+For each structure composing object
+    Structure name:	
+    Union value:	
+    Original:		
+	Fixed part:	
+	Variable parts:	
+    New:		
+	Fixed part:	
+	Variable parts:	
+
+------------------------------------------
+
+Type:		environment
+Name:		bkm
+Weight:		5
+Bmk-Baseline:	Mean size: 12, Number: 2, Total: 24 
+Bmk-Latest:	Mean size: 12, Number: 2, Total: 24 
+Uses:		?
+Suggestions:	?
+Comments:	?
+For each structure composing object
+    Structure name:	struct corpus
+    Union value:	corpus.environ
+    Original:		
+	Fixed part:	
+	Variable parts:	
+    New:		
+	Fixed part:	
+	Variable parts:	
+
+------------------------------------------
+
+Type:		event
+Name:		bkm
+Weight:		1
+Bmk-Baseline:	Mean size: 94, Number: 859, Total: 80746
+Bmk-Latest:	Mean size: 94, Number: 843, Total: 79242
+Uses:		?
+Suggestions:	?
+Comments:	?
+For each structure composing object
+    Structure name:	struct corpus
+    Union value:	corpus.event
+    Original:		
+	Fixed part:	
+	Variable parts:	
+    New:		
+	Fixed part:	
+	Variable parts:	
+
+------------------------------------------
+
+Type:		file
+Name:		flar
+Weight:		5 (was 2 (was 5))
+Bmk-Baseline:	Mean size: 38, Number: 14, Total: 532
+Bmk-Latest:	Mean size: 38, Number: 14, Total: 532
+Uses:		The file object is used to do any kind of fileIO
+		in NeWS including PS read/write operators and executing
+		files
+Suggestions:	?
+Comments:	The PSFILE objects and buffers and the token buffers are not
+		accounted.  These can add up to 15K (for the psio buffers
+		alone) and so this object becomes a weight of 2.
+For each structure composing object
+    Structure name:	struct corpus
+    Union value:	corpus.file
+    Original:		3/15/89
+	Fixed part:	38 - ENTITY_FIELDS, in/out PSFILE pointers,
+				filename object, executed string object,
+				pointer to token list, #tokens
+	Variable parts:	3 pointers to variable structures:
+		inbuf:	fixed:		28 - PSFILE object
+			variable:	1024 - psio buffer
+		outbuf:	fixed:		28 - PSFILE object
+			variable:	1024 - psio buffer
+		tok:	(ntok + 10) * 8
+    New:		
+	Fixed part:	
+	Variable parts:	
+
+------------------------------------------
+
+Type:		monitor
+Name:		bkm
+Weight:		5
+Bmk-Baseline:	Mean size: 22, Number: 3, Total: 66 
+Bmk-Latest:	Mean size: 22, Number: 3, Total: 66 
+Uses:		?
+Suggestions:	?
+Comments:	?
+For each structure composing object
+    Structure name:	struct corpus
+    Union value:	corpus.monitor
+    Original:		
+	Fixed part:	
+	Variable parts:	
+    New:		
+	Fixed part:	
+	Variable parts:	
+
+------------------------------------------
+
+Type:		opaque
+Name:		lemke
+Weight:		4
+Bmk-Baseline:	Mean size: 12, Number: 252, Total: 3024
+Bmk-Latest:	Mean size: 12, Number: 250, Total: 3000
+Uses:		?
+Suggestions:	?
+Comments:	?
+For each structure composing object
+    Structure name:	struct corpus
+    Union value:	corpus.opaque
+    Original:		
+	Fixed part:	
+	Variable parts:	
+    New:		
+	Fixed part:	
+	Variable parts:	
+
+------------------------------------------
+
+Type:		NeWS process
+Name:		bkm
+Weight:		3
+Bmk-Baseline:	Mean size: 172, Number: 37, Total: 6364
+Bmk-Latest:	Mean size: 172, Number: 32, Total: 5504
+Uses:		?
+Suggestions:	?
+Comments:	?
+For each structure composing object
+    Structure name:	struct execution_environment
+    Union value:	n/a
+    Original:		
+	Fixed part:	
+	Variable parts:	
+    New:		
+	Fixed part:	
+	Variable parts:	
+
+------------------------------------------
+
+Type:		shape
+Name:		taw
+Weight:		5
+Bmk-Baseline:	Mean size: 0, Number: 0, Total: 0 
+Bmk-Latest:	Mean size: 0, Number: 0, Total: 0 
+Uses:		?
+Suggestions:	?
+Comments:	?
+For each structure composing object
+    Structure name:	struct corpus
+    Union value:	corpus.shape
+    Original:		
+	Fixed part:	
+	Variable parts:	
+    New:		
+	Fixed part:	
+	Variable parts:	
+
+------------------------------------------
+
+Type:		PS string
+Name:		zittin
+Weight:		2
+Bmk-Baseline:	Mean size: 30, Number: 1021, Total: 30924
+Bmk-Latest:	Mean size: 28, Number:  972, Total: 27634
+Uses:		?
+Suggestions:	?
+Comments:	?
+For each structure composing object
+    Structure name:	struct corpus
+    Union value:	corpus.string
+    Original:		
+	Fixed part:	
+	Variable parts:	
+    New:		
+	Fixed part:	
+	Variable parts:	
+
+------------------------------------------
+
+Type:		dictionary
+Name:		bkm
+Weight:		1
+Bmk-Baseline:	Mean size: 268, Number: 1700, Total: 456096
+Bmk-Latest:	Mean size: 299, Number: 1715, Total: 513480
+Uses:		?
+Suggestions:	?
+Comments:	?
+
+Here are some ideas on instance dictionary overhead:
+
+To: bkm@wintermute
+Cc: bjb@navesink, flar@bendenweyr
+Subject: idea on instance dict overhead
+Date: Wed, 12 Jul 89 17:01:46 BST
+From: Robin Schaufler <robin>
+
+We obviously need some data to find out how much instance dict overhead
+hurts, but if it turns out to hurt enough, here's a thought for 1.1.
+
+In the ENTITY_FIELDS, instead of
+    int         instancedict:24;        /* If set, pointer offset to
+
+do something like:
+    enum dicttype dicttype:7;           /* the type of dictionary */
+    unsigned linear:1;                  /* hash or linear array? */
+    unsigned short max_size;            /* Maximum dict size in kv pairs */
+
+and add the rest of the DICT structure somewhere (size, used, objects, and
+interest_backptr, which add up to 12 bytes).  So all entities in the system
+become dicts, sort of.
+
+For each object with an instance dict this saves:
+-   4 bytes by using the instancedict field for real dict data which
+    currently occupies 4 bytes, including a 7 bit pad.
+-   8 bytes for ENTITY_FIELDS wich only serve to make instance dicts
+    look like normal dicts.
+-   palloc overhead???  (Jim, is there any?)
+-   locality
+
+It has a couple of bad problems.  Either you add 12 bytes worth of
+dict data to all entities whether they have instance dicts or not,
+or you get into messy things like
+a)  Only add to non-opaque types.  So dict code gets more complex, looking
+    for a variety of types.  Maybe we could guarantee a bit in the type to
+    indicate whether it's an instance dict type or not, but yuck.
+b)  Use the type to look up the length of the structure.  Only add the
+    12 bytes if there really is an instance dict.  Create some scheme
+    for reallocating objects, such as double-indirection.  Only worth
+    considering if we're reconsidering the entire refcounting business.
+c)  Add 4 bytes, corresponding to the objects field.  Stick the other
+    8 bytes worth of info in the first 8 bytes of the memory the objects
+    field points to.  Only allocate objects if someone uses the instance
+    dict.  Somewhat less messy than b, could work in conjunction with a.
+
+Also, interest_backptr could get moved just into the true dict type,
+since I think that's the only one it really applies to.  So that at least
+saves 4 bytes for every object that has an instance dict.
+
+Just thought I'd toss this out to you and see if you think it has any merit.
+							-- Robin
+
+To: Robin Schaufler <robin@brillig>
+Cc: bjb@navesink, flar@bendenweyr
+Subject: Re: idea on instance dict overhead 
+Date: Wed, 12 Jul 89 18:12:25 PDT
+From: Bruce Martin Jr. <bkm@wintermute>
+
+  From:  Robin Schaufler <robin@brillig>
+  Date:  Wed, 12 Jul 89 17:01:46 BST
+
+Yes, this has merit.
+
+> In the ENTITY_FIELDS, instead of
+>     int         instancedict:24;        /* If set, pointer offset to
+
+> do something like:
+>     enum dicttype dicttype:7;           /* the type of dictionary */
+>     unsigned linear:1;                  /* hash or linear array? */
+>     unsigned short max_size;            /* Maximum dict size in kv pairs */
+
+Hmmm... you would also need size (got to know how big the thing is).  Come
+to think of it, you really don't need max_size in an instance dict.  They
+aren't redbook compatible anyway, so we don't care about dictfull errors.
+
+> and add the rest of the DICT structure somewhere (size, used, objects, and
+> interest_backptr, which add up to 12 bytes).  So all entities in the system
+> become dicts, sort of.
+
+I kind of like this.  We would have to have accessors that understood the
+difference between real dicts and instance dicts, but it would work.
+
+Actually, we could just have some base object, maybe call it a coredict.
+It would basically be an entity plus the above dict info.  DICT's
+would just be an extension of this.
+
+> a)  Only add to non-opaque types.  So dict code gets more complex, looking
+>     for a variety of types.  Maybe we could guarantee a bit in the type to
+>     indicate whether it's an instance dict type or not, but yuck.
+
+wouldn't be too bad.  we already have to test for the existence of an
+instance dict.  We could just change that to test the type.
+
+> Also, interest_backptr could get moved just into the true dict type,
+> since I think that's the only one it really applies to.
+
+good point.  only dicts and arrays require it (why didn't I notice that
+earlier?)
+
+
+> Just thought I'd toss this out to you and see if you think it has any merit.
+
+Can you make sure that this idea doesn't get lost?
+
+				...bruce
+
+To: bkm@wintermute
+Cc: bjb@navesink, flar@bendenweyr
+Subject: Re: idea on instance dict overhead 
+Date: Wed, 12 Jul 89 18:53:28 BST
+From: Robin Schaufler <robin>
+
+> Date: Wed, 12 Jul 89 18:12:25 PDT
+> From: Bruce Martin Jr. <bkm@wintermute>
+
+>   From:  Robin Schaufler <robin@brillig>
+>   Date:  Wed, 12 Jul 89 17:01:46 BST
+
+> > In the ENTITY_FIELDS, instead of
+> >     int         instancedict:24;        /* If set, pointer offset to
+
+> > do something like:
+> >     enum dicttype dicttype:7;           /* the type of dictionary */
+> >     unsigned linear:1;                  /* hash or linear array? */
+> >     unsigned short max_size;            /* Maximum dict size in kv pairs */
+
+> Hmmm... you would also need size (got to know how big the thing is).  Come
+> to think of it, you really don't need max_size in an instance dict.  They
+> aren't redbook compatible anyway, so we don't care about dictfull errors.
+
+Ah, so max_size can move into plain dict, as can interest_backptr.
+So we can use the 8 bytes for size.  That leaves 6 bytes to stick
+somewhere (used and objects).  What is used really used for (no pun
+intended)?  Isn't it mostly for the length primitive and, now, trimming
+slop?  Perhaps we can get away with sticking it in plain dictionaries,
+and computing it for other types?
+
+So we save another 6 to 8 bytes per instance dict.
+
+> > and add the rest of the DICT structure somewhere (size, used, objects, and
+> > interest_backptr, which add up to 12 bytes).  So all entities in the system
+> > become dicts, sort of.
+
+> I kind of like this.  We would have to have accessors that understood the
+> difference between real dicts and instance dicts, but it would work.
+
+> Actually, we could just have some base object, maybe call it a coredict.
+> It would basically be an entity plus the above dict info.  DICT's
+> would just be an extension of this.
+
+Maybe corpus could become the coredict.  It starts to look something like
+
+#define ENTITY_FIELDS
+
+    enum type   type:6;                 /* Type of associated object.*/
+    enum dicttype dicttype:7;           /* the type of dictionary */
+    unsigned linear:1;                  /* hash or linear array? */
+    unsigned short size;                /* Actual kv slots allocated */
+    unsigned    readable:1;             /* If true, entity is readable. */
+    unsigned    writeable:1;            /* If true, entity is writeable. */
+    unsigned    refcount:16;            /* Total # of references to entity. */
+    unsigned    softcount:16;           /* # of soft references to entity. */
+
+struct corpus {
+    ENTITY_FIELDS
+    union {                             /* The dictionary kv pairs */
+        struct refdict *refdict;
+        struct genericdict *genericdict;
+    } objects;
+    /* should unsigned short used go here? */
+    union {
+	struct {
+            IntBackPtr *interest_backptr;       /* the interests that contain
+                                                 * this array */
+	    unsigned short max_size;      /* Maximum dict size in kv pairs */
+	    /* or should unsigned short used go here? */
+	} dictionary;
+	...
+
+> > Just thought I'd toss this out to you and see if you think it has any merit.
+
+> Can you make sure that this idea doesn't get lost?
+
+I'll update /usr/xnews/doc/internals/refcount/structsizes.
+					-- Robin
+
+For each structure composing object
+    Structure name:	struct corpus
+    Union value:	corpus.dictionary
+    Original:		
+	Fixed part:	
+	Variable parts:	
+    New:		
+	Fixed part:	
+	Variable parts:	
+
+------------------------------------------
+
+Type:		orphan canvas
+Name:		jerskine
+Weight:		3
+Bmk-Baseline:	Mean size: 74, Number:  93, Total: 6882
+Bmk-Latest:	Mean size: 74, Number:  92, Total: 6808
+Uses:		?
+Suggestions:	improving orphan canvas will improve rooted canvas,
+		which has a weight of 2.
+Comments:	?
+For each structure composing object
+    Structure name:	
+    Union value:	
+    Original:		
+	Fixed part:	
+	Variable parts:	
+    New:		
+	Fixed part:	
+	Variable parts:	
+
+------------------------------------------
+
+Type:		rooted canvas
+Name:		jerskine
+Weight:		2
+Bmk-Baseline:	Mean size: 218, Number: 198, Total: 43164
+Bmk-Latest:	Mean size: 218, Number: 194, Total: 42292
+Uses:		?
+Suggestions:	?
+Comments:	?
+For each structure composing object
+    Structure name:	
+    Union value:	
+    Original:		
+	Fixed part:	
+	Variable parts:	
+    New:		
+	Fixed part:	
+	Variable parts:	
+
+------------------------------------------
+
+Type:		gc
+Name:		taw
+Weight:		5
+Bmk-Baseline:	Mean size: 46, Number: 38, Total: 1748
+Bmk-Latest:	Mean size: 46, Number: 33, Total: 1518
+Uses:		?
+Suggestions:	improving gc will improve X gc, which has a weight of 3.
+Comments:	?
+For each structure composing object
+    Structure name:	
+    Union value:	
+    Original:		
+	Fixed part:	
+	Variable parts:	
+    New:		
+	Fixed part:	
+	Variable parts:	
+
+------------------------------------------
+
+Type:		X gc
+Name:		lemke
+Weight:		3
+Bmk-Baseline:	Mean size: 206, Number: 36, Total: 7416
+Bmk-Latest:	Mean size: 186, Number: 36, Total: 6696
+Uses:		?
+Suggestions:	?
+Comments:	?
+For each structure composing object
+    Structure name:	
+    Union value:	
+    Original:		
+	Fixed part:	
+	Variable parts:	
+    New:		
+	Fixed part:	
+	Variable parts:	
+
+------------------------------------------
+
+Type:		colormap
+Name:		lemke
+Weight:		5
+Bmk-Baseline:	Mean size: 40, Number: 3, Total: 120 
+Bmk-Latest:	Mean size: 40, Number: 3, Total: 120 
+Uses:		?
+Suggestions:	?
+Comments:	?
+For each structure composing object
+    Structure name:	
+    Union value:	
+    Original:		
+	Fixed part:	
+	Variable parts:	
+    New:		
+	Fixed part:	
+	Variable parts:	
+
+------------------------------------------
+
+Type:		cursor
+Name:		taw
+Weight:		4 (was 3)
+Bmk-Baseline:	Mean size: 64, Number: 109, Total: 6976
+Bmk-Latest:	Mean size: 64, Number:  76, Total: 4864
+Uses:		?
+Suggestions:	For every cursor there is a Cursor.
+		The two put together can be considered a 2.
+		The main question is, why so many of them?
+
+		[taw] Cursors are only created by requests to the
+	        server--if there are too many cursors, then the
+	        toolkits are responsible.
+Comments:	?
+For each structure composing object
+    Structure name:	
+    Union value:	
+    Original:		
+	Fixed part:	
+	Variable parts:	
+    New:		
+	Fixed part:	
+	Variable parts:	
+
+------------------------------------------
+
+Type:		PS font
+Name:		bjb
+Weight:		5
+Bmk-Baseline:	Mean size: 48, Number: 72, Total: 3456
+Bmk-Latest:	Mean size: 48, Number: 73, Total: 3504
+Uses:		This is the internal object corresponding to a
+		PS font object.  It contains a description of a
+		font, not the actual font data.
+Suggestions:	?
+Comments:	?
+For each structure composing object
+    Structure name:	cscript: struct psfont	
+    Union value:	N/A
+    Original:		5/23/89
+	Fixed part:	48 bytes ==>	ENTITY_FIELDS
+					2 REFs
+					6 fracts
+					1 pointer
+					2 chars
+					1 short
+
+	Variable parts: None.
+
+	Other:		Pointer references a translation table if 
+			this is a remapped font.  The translation
+			table is an array of 256 shorts.  It is
+			allocated in encodefont() and is shared
+			between fonts.
+			REF reference font and fontfamily.
+    New:		
+	Fixed part:	
+	Variable parts:	
+
+------------------------------------------
+
+Type:		visual
+Name:		lemke
+Weight:		5
+Bmk-Baseline:	Mean size: 46, Number: 1, Total: 46 
+Bmk-Latest:	Mean size: 46, Number: 1, Total: 46 
+Uses:		?
+Suggestions:	?
+Comments:	?
+For each structure composing object
+    Structure name:	
+    Union value:	
+    Original:		
+	Fixed part:	
+	Variable parts:	
+    New:		
+	Fixed part:	
+	Variable parts:	
+
+------------------------------------------
+
+Type:		font
+Name:		bjb
+Weight:		4 -> 1 (4K and greater)
+Bmk-Baseline:	Mean size: 0, Number: 0, Total: not accounted
+Bmk-Latest:	Mean size: 5814, Number: 23, Total: 133736
+Uses:		This is the internal representation of a font.
+		It includes description information and all the
+		glyphs.
+Suggestions:	Accounting for fonts and font families is confusing
+		because everything is not allocated in one piece.
+		Work is needed to make the accounting information
+		meaningful and useful and to get all parts under
+		accounting.
+Comments:	Calculation of font size is tricky because of the
+		variable number of glyphs filled with data, and
+		the fact that Shapes information must be part of 
+		the calculation.
+For each structure composing object
+    Structure name:	cscript: struct font
+    Union value:	N/A
+    Original:		5/23/89
+	Fixed part:	108 bytes, font structure
+
+	Variable parts:	Glyph data: (# of glyphs * (WG + SG)) - WG
+			Where:  WG = sizeof(struct wglyph) ==> 
+					16 bytes: ptr to Shapes glyph
+						  2 point structs
+				SG = size of glyph data =
+				    sizeof(struct sh_glyph) +
+				    sh_glyph.linebytes * sh_glyph.height
+
+				struct sh_glyph ==> 8 bytes
+
+			subtract WG because struct font allocated with array 
+			of 1 wglyph
+
+			fontopsvector (union field): 16 bytes if set
+			union [ptr/ptr]: char * or struct fontfamily *
+					 internally, struct fontfamily * used, 
+					 so not part of size
+			union [ptr/REF]: char * or REF
+					 internally, REF used (references 
+					 struct font), so not part of size
+		
+			properties: pointer to long: size = ??
+			
+    New:		
+	Fixed part:	
+	Variable parts:	
+
+------------------------------------------
+
+Type:		font family
+Name:		bjb
+Weight:		5
+Bmk-Baseline:	Mean size: 468, Number: 3, Total: 1404 
+Bmk-Latest:	Mean size: 468, Number: 3, Total: 1404 
+Uses:		This data structure represents a family of fonts;
+		it holds information about the family and pointers
+		to tables that reference all the associated fonts.
+Suggestions:	Accounting for fonts and font families is confusing
+		because everything is not allocated in one piece.
+		Work is needed to make the accounting information
+		meaningful and useful and to get all parts under
+		accounting.
+Comments:	Caculations of the size of a fontfamily should include
+		the cachedfont structures referenced by the family.
+		These structures are part of the family, but depending
+		on how the font is built, may or may not be allocated
+		at the time the fontfamily structure is.
+For each structure composing object
+    Structure name:	cscript: struct fontfamily
+    Union value:	N/A
+    Original:		5/23/89
+	Fixed part:	476 bytes ==>	ENTITY_FIELDS
+					union (int/ptr)
+					5 pointers
+					2 shorts
+					2 arrays of ptr: 37 and 73 entries
+
+	Variable parts:	name:	      char array, variable length.
+			FolioName:    char array, variable length,
+				      set for folio fonts.
+			EncodingName: char array, variable length.
+			directory:    char array if allocated; may 
+				      point to user data.
+			hash table:   array of 37 pointers to cachedfont 
+				      structs, not necessarily unique.
+			printermatched: if set, pointer to unique cachedfont 
+					struct or cast to -1 for use as flag.
+			simplescale table points to cachedfont structs in 
+			hash table.
+
+			sizeof(struct cachedfont): 44 bytes
+					3 pointers
+					1 int
+					6 fracts
+					4 bytes: misc
+    New:		
+	Fixed part:	
+	Variable parts:	
+
+------------------------------------------
+
+Type:		transfer
+Name:		jerskine
+Weight:		4
+Bmk-Baseline:	Mean size: 1032, Number: 1, Total: 1032 
+Bmk-Latest:	Mean size: 1032, Number: 1, Total: 1032 
+Uses:		?
+Suggestions:	?
+Comments:	?
+For each structure composing object
+    Structure name:	
+    Union value:	
+    Original:		
+	Fixed part:	
+	Variable parts:	
+    New:		
+	Fixed part:	
+	Variable parts:	
+
+
+========================
+
+"Shapes classes" family:
+
+========================
+
+Type:		Retained Bits, Path and Colormap Data
+Name:		taw and shapes team
+Weight:		1
+Bmk-Baseline:	Mean size: 820, Number: 441, Total: 361712
+Bmk-Latest:	Mean size: 1313, Number: 373, Total: 489904
+Uses:		?
+Suggestions:	[taw] We need a better breakdown of this data space.
+Comments:	?
+For each structure composing object
+    Structure name:	
+    Union value:	
+    Original:		
+	Fixed part:	
+	Variable parts:	
+    New:		
+	Fixed part:	
+	Variable parts:	
+
+------------------------------------------
+
+Type:		Device Description
+Name:		naughton
+Weight:		5
+Bmk-Baseline:	Mean size: 82, Number: 3, Total: 246 
+Bmk-Latest:	Mean size: 82, Number: 3, Total: 246 
+Uses:		?
+Suggestions:	?
+Comments:	?
+For each structure composing object
+    Structure name:	
+    Union value:	
+    Original:		
+	Fixed part:	
+	Variable parts:	
+    New:		
+	Fixed part:	
+	Variable parts:	
+
+------------------------------------------
+
+Type:		Bitmap Description
+Name:		taw and shapes team
+Weight:		1
+Bmk-Baseline:	Mean size: 104, Number: 625, Total: 65000
+Bmk-Latest:	Mean size: 104, Number: 549, Total: 57096
+Uses:		?
+Suggestions:	?
+Comments:	?
+For each structure composing object
+    Structure name:	
+    Union value:	
+    Original:		
+	Fixed part:	
+	Variable parts:	
+    New:		
+	Fixed part:	
+	Variable parts:	
+
+------------------------------------------
+
+Type:		Colormap
+Name:		lemke
+Weight:		5
+Bmk-Baseline:	Mean size: 38, Number: 5, Total: 190 
+Bmk-Latest:	Mean size: 38, Number: 5, Total: 190 
+Uses:		?
+Suggestions:	?
+Comments:	?
+For each structure composing object
+    Structure name:	
+    Union value:	
+    Original:		
+	Fixed part:	
+	Variable parts:	
+    New:		
+	Fixed part:	
+	Variable parts:	
+
+------------------------------------------
+
+Type:		Cursor
+Name:		taw and shapes team
+Weight:		3
+Bmk-Baseline:	Mean size: 106, Number: 109, Total: 11554
+Bmk-Latest:	Mean size: 106, Number:  76, Total:  8056
+Uses:		?
+Suggestions:	For every cursor there is a Cursor.
+		The two put together can be considered a 2.
+		The main question is, why so many of them?
+
+		[taw] see cursor object above.
+		Uses POINT_B2D's to record dimensions where two shorts
+	        will do (12 bytes vs 4 bytes.)
+Comments:	?
+For each structure composing object
+    Structure name:	
+    Union value:	
+    Original:		
+	Fixed part:	
+	Variable parts:	
+    New:		
+	Fixed part:	
+	Variable parts:	
+
+------------------------------------------
+
+Type:		Transform
+Name:		naughton
+Weight:		2
+Bmk-Baseline:	Mean size: 240, Number: 83, Total: 19920
+Bmk-Latest:	Mean size: 240, Number: 78, Total: 18720
+Uses:		?
+Suggestions:	?
+Comments:	?
+For each structure composing object
+    Structure name:	
+    Union value:	
+    Original:		
+	Fixed part:	
+	Variable parts:	
+    New:		
+	Fixed part:	
+	Variable parts:	
+
+------------------------------------------
+
+Type:		Graphics Context
+Name:		taw and shapes team
+Weight:		2
+Bmk-Baseline:	Mean size: 242, Number: 80, Total: 19360 
+Bmk-Latest:	Mean size: 242, Number: 75, Total: 18150
+Uses:		?
+Suggestions:	?
+Comments:	?
+For each structure composing object
+    Structure name:	
+    Union value:	
+    Original:		
+	Fixed part:	
+	Variable parts:	
+    New:		
+	Fixed part:	
+	Variable parts:	
+
+------------------------------------------
+
+Type:		Path Description
+Name:		taw and shapes team
+Weight:		1
+Bmk-Baseline:	Mean size: 80, Number: 722, Total: 57760
+Bmk-Latest:	Mean size: 80, Number: 615, Total: 49200
+Uses:		?
+Suggestions:	[taw] xnews can avoid creating these objects when they
+	        are used to be used as rectangular RASTER clips.
+		Reduce the size of the initial geometry data space (it
+	        is currently 800 bytes)  see "Retained bits, Path and
+	        Colormap Data" for how much space is involved!
+Comments:	?
+For each structure composing object
+    Structure name:	
+    Union value:	
+    Original:		
+	Fixed part:	
+	Variable parts:	
+    New:		
+	Fixed part:	
+	Variable parts:	
+
+------------------------------------------
+
+Type:		Light Source
+Name:		taw and shapes team
+Weight:		5
+Bmk-Baseline:	Mean size: 0, Number: 0, Total: 0
+Bmk-Latest:	Mean size: 0, Number: 0, Total: 0
+Uses:		?
+Suggestions:	?
+Comments:	?
+For each structure composing object
+    Structure name:	
+    Union value:	
+    Original:		
+	Fixed part:	
+	Variable parts:	
+    New:		
+	Fixed part:	
+	Variable parts:	
+
+------------------------------------------
+
+Type:		Dash Pattern
+Name:		bulf
+Weight:		5
+Bmk-Baseline:	Mean size: 34, Number: 36, Total: 1224
+Bmk-Latest:	Mean size: 30, Number: 36, Total: 1080
+Uses:		?
+Suggestions:	?
+Comments:	?
+For each structure composing object
+    Structure name:	
+    Union value:	
+    Original:		
+	Fixed part:	
+	Variable parts:	
+    New:		
+	Fixed part:	
+	Variable parts:	
+
+------------------------------------------
+
+Type:		Region Description
+Name:		taw and shapes team
+Weight:		2
+Bmk-Baseline:	Mean size: 42, Number: 880, Total: 37564
+Bmk-Latest:	Mean size: 42, Number: 816, Total: 34502
+Uses:		?
+Suggestions:	[taw] For rectangular regions, a SHAPE object is twice
+	        as big as at needs to be.  Don't store the rectangle
+	        list in this case.
+
+Comments:	?
+For each structure composing object
+    Structure name:	
+    Union value:	
+    Original:		
+	Fixed part:	
+	Variable parts:	
+    New:		
+	Fixed part:	
+	Variable parts:	
+
+------------------------------------------
+
+Type:		Edge Table
+Name:		taw and shapes team
+Weight:		5
+Bmk-Baseline:	Mean size: 0, Number: 0, Total: 0 
+Bmk-Latest:	Mean size: 0, Number: 0, Total: 0 
+Uses:		?
+Suggestions:	?
+Comments:	?
+For each structure composing object
+    Structure name:	
+    Union value:	
+    Original:		
+	Fixed part:	
+	Variable parts:	
+    New:		
+	Fixed part:	
+	Variable parts:	
+
+===============
+
+"Other" family:
+
+===============
+
+Type:		Other
+Name:		flar
+Weight:		1
+Bmk-Baseline:	Mean size: 388628, Number: 1, Total: 388628
+Bmk-Latest:	Mean size: 387664, Number: 1, Total: 387664
+Uses:		?
+Suggestions:	?
+Comments:	See initallocs in this directory for a list of the
+		greater than a page allocs as of 3/15/89.
+For each structure composing object
+    Structure name:	
+    Union value:	
+    Original:		
+	Fixed part:	
+	Variable parts:	
+    New:		
+	Fixed part:	
+	Variable parts:	
+

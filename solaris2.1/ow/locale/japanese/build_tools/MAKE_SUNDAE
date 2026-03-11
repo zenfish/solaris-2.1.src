@@ -1,0 +1,238 @@
+#!/bin/csh -bf
+#
+# @(#)MAKE_SUNDAE 1.2 90/11/10; SMI
+#
+#=============================================================================
+#  This Csh script merges create_sundae_tree and Build_Sundae
+#  and queries you for all necessary directory information.
+#
+#  To keep a log of the MAKE_SUNDAE you may wish to use the "script" command.
+#  After verifying the build, you will want to use merge_to_v2 to create
+#  the full OpenWindows release.
+#
+#  Usage: MAKE_SUNDAE
+#
+#=============================================================================
+
+#==================================
+# Get the SCCS_DIRECTORIES pathname
+#==================================
+echo ""
+echo "NOTE:This is not a robust Csh script so there's no error checking for typos"
+echo ""
+echo "Where is your SCCS_DIRECTORIES?  e.g. My SCCS_DIRECTORIES is under"
+echo "bokonon:/home/sundae2/windows/sundae, so the answer would be "
+echo "'/home/sundae2/windows/sundae'"
+set mountpoint=($<)
+
+#=============================
+# Get the pathname for openwin
+#=============================
+echo ""
+echo "What is the pathname for OPENWINHOME?"
+set openwinhome=($<)
+
+#=============================
+# Get the pathname for guidehome
+#=============================
+echo ""
+echo "What is the pathname for GUIDEHOME?"
+set guidehome=($<)
+
+#=======================
+#  Just ask for DESTDIR
+#=======================
+echo ""
+echo "Virtual root pathname of your build tree? e.g. DESTDIR"
+set target_root=($<)
+
+
+#=======================
+#  Just ask for INSTALLDIR
+#=======================
+echo ""
+echo "Virtual pathname of your installation tree? e.g. INSTALLDIR"
+set installdir_root=($<)
+
+#===========================
+#  Variables initialization
+#===========================
+
+set header=$mountpoint
+set topdir=$mountpoint
+
+echo "Step 0: Proceeding to Create Build Tree..."
+#==========================================
+#  Use the public build hierarchy as model
+#  Do usr.lib first ...
+#==========================================
+echo ""
+echo "Creating usr.lib tree. . ."
+cd ${topdir}/SCCS_DIRECTORIES/usr.lib
+set subtree = usr.lib
+set subdirs = `find . -name SCCS -print`
+foreach f (`echo $subdirs`)
+	set subdir_name = `echo $f:h | colrm 1 2`
+	mkdir -p ${target_root}/usr/src/${subtree}/${subdir_name}
+	ln -s ${topdir}/SCCS_DIRECTORIES/${subtree}/${subdir_name}/SCCS \
+		${target_root}/usr/src/${subtree}/${subdir_name}/SCCS
+end
+
+#================
+# Do usr.bin...
+#================
+echo ""
+echo "Creating usr.bin tree. . ."
+cd ${topdir}/SCCS_DIRECTORIES/usr.bin
+set subtree = usr.bin
+set subdirs = `find . -name SCCS -print`
+foreach f (`echo $subdirs`)
+	set subdir_name = `echo $f:h | colrm 1 2`
+	mkdir -p ${target_root}/usr/src/${subtree}/${subdir_name}
+	ln -s ${topdir}/SCCS_DIRECTORIES/${subtree}/${subdir_name}/SCCS \
+		${target_root}/usr/src/${subtree}/${subdir_name}/SCCS
+end
+
+#==========================================
+#  Use the public build hierarchy as model
+#  Do locale ...
+#==========================================
+echo ""
+echo "Creating locale tree. . ."
+set subtree = locale
+cd ${topdir}/SCCS_DIRECTORIES/${subtree}
+set subdirs = `find . -name SCCS -print`
+foreach f (`echo $subdirs`)
+	set subdir_name = `echo $f:h | colrm 1 2`
+	mkdir -p ${target_root}/usr/src/${subtree}/${subdir_name}
+	ln -s ${topdir}/SCCS_DIRECTORIES/${subtree}/${subdir_name}/SCCS \
+		${target_root}/usr/src/${subtree}/${subdir_name}/SCCS
+end
+
+#===================
+# Set up usr_latest
+#===================
+echo ""
+echo "Creating usr_latest/include sym links . . ."
+mkdir -p ${target_root}/usr_latest/include
+cd ${target_root}/usr_latest/include
+ln -s ${openwinhome}/include/X11
+ln -s ../../usr/src/usr.bin/xnews/images
+
+echo ""
+echo "Get all the images out of SCCS..."
+cd ${target_root}/usr/src/usr.bin/xnews/images
+pwd
+sccs get SCCS
+
+echo "        Finished Creating Build Tree."
+echo ""
+echo "*****ALL DONE WITH INITIAL BUILD TREE SETUP*****"
+echo ""
+echo "Proceeding with the build...."
+#
+#  ****** Starting Build_Sundae script *****
+#
+set noglob
+
+#
+#  Please modify the following pathnames for your environment
+#
+#  Unfortunately the current Makefiles requires DESTDIR and SRCDIR
+#  to be the same
+
+set DESTDIR=$target_root
+set SRCDIR=$target_root
+
+#
+#  OPENWINHOME is where 'cc' and 'ld' will look for X11 header files
+#  and libraries.  Please set GUIDEHOME in order for fontedit to build
+#  properly
+#
+
+set OPENWINHOME=$openwinhome
+set GUIDEHOME=$guidehome
+
+#
+#  The location to install everything, so you can just cut a tape
+#  from underneath that hierarchy
+#
+
+set INSTALLDIR=$installdir_root
+
+
+unsetenv LD_LIBRARY_PATH
+
+# The following is a hack for eliminate two crontab job running
+# at once.
+set LOCKFILE=/tmp/build.lock
+echo $$ > $LOCKFILE
+sleep 60
+if ($$ != `cat $LOCKFILE`) then
+        # Another process gets to do the build.
+        exit
+endif
+rm -f $LOCKFILE
+#end of hack
+
+#
+#=================
+# Build Libraries
+#=================
+#
+
+echo "Step 1: Proceeding to Build Libraries..." 
+cd $SRCDIR/usr/src/usr.lib
+make DESTDIR=$DESTDIR -k clean
+make DESTDIR=$DESTDIR -k usr_latest
+make DESTDIR=$DESTDIR -k all
+echo "	      Finished Building Libraries."
+
+#
+#=================
+# Install Libraries
+#=================
+#
+
+echo "Step 2: Proceeding to Install Libraries..." 
+cd $SRCDIR/usr/src/usr.lib
+make DESTDIR=$INSTALLDIR -k install
+echo "        Finished Installing Libraries." 
+
+#
+#================
+# Build Binaries 
+#================
+#
+
+echo "Step 3: Proceeding to Build Binaries..."
+cd $SRCDIR/usr/src/usr.bin/xnews
+make DESTDIR=$INSTALLDIR OPENWINHOME=$OPENWINHOME GUIDEHOME=$GUIDEHOME -k clean all
+echo "        Finished Building Binaries." 
+
+#
+#=================
+# Install Binaries 
+#=================
+#
+
+echo "Step 4: Proceeding to Install Binaries..."
+cd $SRCDIR/usr/src/usr.bin/xnews
+make DESTDIR=$INSTALLDIR -k install
+echo "        Finished Installing Binaries."
+
+
+#=================================
+#  Install Locale specific things
+#=================================
+
+echo "Step 5: Proceeding to Install Locale..."
+cd $SRCDIR/usr/src/locale/japanese
+make DESTDIR=$INSTALLDIR OPENWINHOME=$OPENWINHOME clean install
+echo "        Finished Installing Locale."
+
+#
+# Should remove usr_latest from $DESTDIR before ship
+#
+echo "*** ALL DONE WITH MAKING OF SUNDAE ***"
+echo "Proceed with merge_to_v2 after testing completed build."

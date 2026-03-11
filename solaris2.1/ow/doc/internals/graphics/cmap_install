@@ -1,0 +1,259 @@
+#ident "@(#)cmap_install	1.2 91/01/02 LIBCSCRIPT SMI"
+
+
+		File:		$(SOURCEDIR)/doc/internals/graphics/cmap_install
+
+		Author:		Deron Johnson
+
+		Date:		12/30/90
+
+		Subject:	Description of colormap installation rework
+
+=======================================================================================
+=======================================================================================
+
+This document details problems existing in the colormap installation code
+prior to 12/30/90 and how they were fixed.  The description of the new logic
+provides a good overall view of how colormap installation takes place.
+
+
+Old InstallColormap Logic - No Sunview Compatibility
+-------------------------
+
+    if installed {
+
+	do nothing
+
+    } else {
+
+	cmapgrab locksync:
+	    get values from grab page into sw cmap, if changed
+
+        osi_update_colors:
+	    1. get values from sw cmap
+	    2. Load_Ct:
+		  put values from sw cmap into ct only
+
+        Install_Ct:
+	    1. move to head of installed list
+	    2. assign a hw cmap (because it's not installed)
+	    3. load values into hardware
+	    4. installed = 1
+	    5. send ColormapNotify events
+
+        cmapgrab unlock
+
+    }
+
+osi_update_colors is also called from:
+    1. storecolors
+    2. whenever a color cube in a map is change; only if
+       the map is installed.
+
+
+Old InstallColormap Logic - With Sunview Compatibility
+-------------------------
+
+    if installed {
+
+	do nothing
+
+    } else {
+
+	cmapgrab locksync:
+	    get values from grab page into sw cmap, if changed
+
+        osi_update_colors:
+	    1. get values from sw cmap
+	    2. Load_Ct: 
+		  put values from sw cmap into ct only
+	    3. if (force_load)
+		  turn off sunwindows mode
+                  Load_Ct
+		      put values from sw cmap into ct only
+	          Install_Ct
+	                1. move to head of installed list
+	                2. assign a hw cmap (because it's not installed)
+	                3. load values into hardware
+	                4. installed = 1
+	    	        5. send ColormapNotify events
+		  turn on sunwindows mode again
+
+
+        Install_Ct:
+	    1. move to head of installed list
+            2. assign a hw cmap (because it's not installed)
+	    3. load values into hardware
+	    4. installed = 1
+	    5. send ColormapNotify events
+
+        cmapgrab unlock
+
+    }
+
+osi_update_colors is also called from:
+    1. storecolors
+    2. whenever a color cube in a map is change; only if
+       the map is installed.
+    3. when reentering the news region of a screen; only for
+       maps which are already installed.
+
+
+Problems
+--------
+
+1. InstallColormap should make the cmap most recently installed 
+   regardless of whether it was already installed.  Currently, if
+   the colormap is already installed, it stays back toward the end
+   of the installed list.
+
+2. Install_Ct sends out ColormapNotify events even if the cmap was
+   previously installed.  This is not correct protocol: the event
+   is to be sent out whenever the installation status CHANGES.
+   (FYI: Uninstall_Ct deals with this correctly).
+
+3. Sunview compatibility logic doesn't look correct.
+
+4. cmapgrab lock and unlock are no-ops.
+
+
+Additionally, in whatever we do, we must ensure that InstallColormap does not 
+update hardware cmap values unnecessarily.
+
+
+
+New InstallColormap Logic - No Sunview Compatibility
+-------------------------
+
+Simplified Logic:
+
+    was_installed = install state of ct
+
+    if !was_installed {
+
+	cmapgrab locksync:
+	    get values from grab page into sw cmap, if changed
+
+        osi_update_colors:
+	    1. get values from sw cmap
+	    2. Load_Ct:
+		  put values from sw cmap into ct only
+
+    }
+
+    Install_Ct:
+        1. move to head of installed list
+	2. if !installed
+	      assign a hw cmap 
+	      load values into hardware
+	      installed = 1
+	      send ColormapNotify events
+        3. assert(installed)
+
+    if !was_installed {
+        cmapgrab unlock
+    }
+
+
+Expanded logic:
+
+    was_installed = install state of ct
+
+    if !was_installed {
+
+        Install_Ct:
+	    1. move to head of installed list
+
+    } else {
+
+	cmapgrab locksync:
+	    get values from grab page into sw cmap, if changed
+
+        osi_update_colors:
+	    1. get values from sw cmap
+	    2. Load_Ct:
+		  put values from sw cmap into ct only
+
+        Install_Ct:
+	    1. move to head of installed list
+	    2. assign a hw cmap 
+	       load values into hardware
+	       installed = 1
+	       send ColormapNotify events
+
+        cmapgrab unlock
+    }
+
+
+
+Since there is no change to osi_update_colors, storecolors and color cube
+changing should continue to work as they did previously.
+
+This solves problems #1 and #2.
+
+
+
+New InstallColormap Logic - With Sunview Compatibility
+-------------------------
+
+When no force_load, the logic is the same as without Sunview Compatibility.
+
+So we can simplify the code by asserting force_load.  We also notice
+that the Install_Ct in osi_update_colors causes the ct to become
+installed if it was not already installed.  This allows us to
+simplify the Install_Ct logic as called from the main routine.
+
+The simplified code is:
+
+    was_installed = install state of ct
+
+    if !was_installed {
+
+	cmapgrab locksync:
+	    get values from grab page into sw cmap, if changed
+
+        osi_update_colors:
+	    1. get values from sw cmap
+	    2. Load_Ct:
+		  put values from sw cmap into ct only
+	    3. turn off sunwindows mode
+               Load_Ct
+		    put values from sw cmap into ct only
+	       Install_Ct
+                    1. move to head of installed list
+	            2. if !installed
+	                  assign a hw cmap 
+	      		  load values into hardware
+		          installed = 1
+	                  send ColormapNotify events
+
+    Install_Ct:
+        1. move to head of installed list
+
+    if !was_installed {
+        cmapgrab unlock
+    }
+
+One problem with this code is that osi_update_colors changes
+the install status of the cmap to MRI (most-recently-installed)
+whenever force_load is enabled.
+
+Now, osi_update_colors is called from:
+    1. storecolors
+    2. whenever a color cube in a map is change; only if
+       the map is installed.
+    3. when reentering the news region of a screen; only for
+       maps which are already installed.
+
+It is not correct to have these operations change the MRI state when
+force load is turned on.  
+
+Another problem is that the hardware values are updated even
+if the ct wasn't previously installed.  This would cause a store colors
+to affect the hardware even when the ct is not installed.
+
+The way to correct these problems is to move the force_load logic into the
+CT object.  In this change, Sunview is disabled by setting the SCR_WIN_FD to
+-1 in ct.c:load_hw_cmap (old name: install_ct_cmap).  
+
+This solves problem #3.

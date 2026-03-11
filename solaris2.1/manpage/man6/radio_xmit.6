@@ -1,0 +1,292 @@
+.\" @(#)radio_xmit.6	1.5	92/05/21 SMI
+.TH radio_xmit 6 "17 Mar 1992"
+.SH NAME
+radio_xmit \- radio broadcast utility
+.SH SYNOPSIS
+.B radio_xmit
+[
+.B \-C
+]
+[
+.I OPTION=value
+] ...
+.SH DISCLAIMER
+.LP
+This program is furnished on an AS IS basis as a demonstration
+of audio applications programming.
+.SH DESCRIPTION
+.IX "radio_xmit" "" "\fLradio_xmit\fP \(em radio broadcast utility" ""
+.LP
+.B radio_xmit
+is the Radio Free Ethernet (\s-1RFE\s0) broadcast utility.
+(For an overview of Radio Free Ethernet, refer to the
+.BR radio (6)
+manual page.)
+Though
+.B radio_xmit
+is normally initiated directly by the window-based
+.BR xmit (6)
+program, it may also be used directly as a command-line program,
+or in conjunction with a user-written window-based tool.
+.LP
+In Normal Mode (the default case),
+.B radio_xmit
+is initiated with a set of broadcast options specified on the command line.
+The program immediately begins transmitting audio data over the network
+according to the currently selected options.  The program will terminate
+on receipt of a
+.SM SIGINT
+(control-C).  If an input file is specified, the
+program will exit when the entire file has been broadcast.
+.LP
+If
+.B \-C
+is specified on the command line,
+.B radio_xmit
+operates in Command Mode.  In this mode, the program reads and processes
+command options from
+.I stdin
+and writes error and status information to
+.IR stderr .
+Window-based tools use Command Mode to control the broadcast program
+and receive status information for display.  When operating in Command Mode,
+.B radio_xmit
+requires that a station name and input file be specified explicitly,
+and the
+.SM START
+command must be issued to initiate broadcasting.
+.SH COMMAND OPTIONS
+.LP
+The broadcast options are described below.  If an option requires a value,
+the option name must be followed by an equal sign (=) and the value.
+If an option takes a
+.SM "ON/OFF"
+value, the default is
+.SM ON
+if the value is missing or poorly constructed.
+.IP "Station=[\f2call letters\f1]"
+This option specifies the station call letters of your radio station.
+A maximum of four characters may be specified.
+In Normal Mode, the station name defaults to the first four letters of
+the current workstation hostname.  However, it is preferable to supply
+a Station name on the command line.
+.IP "Input=[\f2audio file or device name\f1]"
+This option specifies the audio input source for radio broadcast.
+If a file is specified, it must be a legitimate audio file (i.e., with
+a standard Sun audio file header), sampled at 8 kHz.
+In Normal Mode, the audio input defaults to
+.BR /dev/audio .
+.IP "Squelch=[\f2ON/OFF\f1]"
+This option controls the behavior of the transmitter when the audio
+input data is determined to be silent.  When Squelch is enabled,
+silent data is not transmitted over the network.
+This reduces the network traffic for stations that are
+broadcasting with no audio input.
+Note that the Station Identification packet continues to be
+transmitted every 5 seconds, even if the data broadcast is squelched.
+.LP
+.IP
+When Squelch is disabled, all audio input data is always transmitted.
+Squelching only occurs for audio device input;
+audio files are not squelched, even if they contain silence.
+The Squelch option is enabled by default.
+.IP "Format=[\f2COMPRESSED/UNCOMPRESSED\f1]"
+This option controls the format for audio data that is broadcast.
+The uncompressed format broadcasts 8000 bytes of audio data each second.
+The compressed format sends only 4000 bytes per second, but requires more
+computation on both the transmitter and receiver.
+.IP
+Data format conversions only occur for audio device input;
+audio files are transmitted in the format in which they were stored.
+By default, audio data is broadcast uncompressed.
+.IP "Agc=[\f2ON/OFF\f1]"
+This option controls the behavior of an Automatic Gain Control feature.
+When Agc is enabled, the audio recording volume is adjusted automatically
+to keep the input signal within reasonable bounds.  If the input signal
+is too loud, the record volume is decreased.  If the input signal is
+determined to be present but too soft, the record volume is increased.
+.IP
+Automatic Gain Control adjustments only occur for audio device input;
+audio files are broadcasted at the level at which they were recorded.
+The Agc option is enabled by default.
+.IP "Autostop=[\f2ON/OFF\f1]"
+This option controls the behavior of the transmitter when the audio
+input data has been silent for a length of time.  When Autostop is
+enabled, the transmitter will sign off the station and stop broadcasting
+if the audio input has been silent for 60 seconds.  When Autostop is
+disabled, the station continues to remain active.  This option does
+not interact with the Squelch option, although the same criteria are
+used for determining whether or not the audio input is silent.
+.IP
+Autostop is only processed for audio device input;
+broadcasting always stops when an end-of-file has been reached on audio files.
+The Autostop option is disabled by default.
+.IP "Address=[\f2hostname|address\f1]"
+This option is used to configure the
+.SM IP
+Multicast base address that the
+.B radio_xmit
+program uses for broadcasting data.  The value may either be a
+hostname (which is translated into an
+.SM IP
+Multicast address by looking up the
+name in the
+.SM NIS
+.I hosts
+map) or a specific numeric
+.SM IP
+Multicast address.
+.IP
+Normally, the address should end in 0 or 255, in which case an
+.I id-address
+and
+.I data-address
+are constructed as follows:
+the
+.I id-address
+consists of the address with the last byte set to 255;
+the
+.I data-address
+consists of the base address with a randomly-selected last byte (0-254).
+Station identification packets are broadcast to the
+.IR id-address ,
+and normal audio data packets are broadcast to the
+.IR data-address .
+This convention allows
+.SM RFE
+receivers to register interest only in the
+.IR id-address ,
+so that audio data packets need not be replicated over network gateways until
+a receiver actually tunes in to the station.
+.IP
+If the
+.SM IP
+Multicast address ends in a byte that is in the range 1-254, then the
+address remains unmodified, and both
+station and identification packets are broadcast to that address.
+This convention allows
+a specific multicast address to be used for multi-party audio conferences.
+.IP
+The default
+.SM IP
+Multicast address is designated by the hostname
+.IR RadioFreeEthernet .
+The special hostname
+.I BROADCAST
+may be used to force the program to transmit
+.SM UDP
+Broadcast packets
+(which will not be relayed over a network gateway).
+The
+.BR radio (6)
+manual page contains more information on the
+.SM RFE
+network implementation.
+.IP "Range=[\f2hopcount\f1]"
+This option is used to configure the number of gateways over which
+a radio broadcast may pass.  If the value is set to one, the broadcast
+will be restricted to the current subnet.  The default Range is 8.
+.IP "Service=[\f2service|port number\f1]"
+This option is used to configure the
+.SM IP
+protocol port number used to
+identify Radio Free Ethernet network packets.  The value may be either a
+service name (which is translated into a port number by looking up the
+name in the
+.SM NIS
+.I services
+map) or a specific numeric port number.
+.IP
+The default port number is designated by the service name
+.IR radio .
+The
+.BR radio (6)
+manual page contains more information on configuring the port number.
+.IP "Report=[\f2ON/OFF\f1]"
+This option enables the reporting, to
+.IR stderr ,
+of all changes in the transmitter status.
+It is normally used only in conjunction with Command Mode to allow the
+controlling program to maintain state.
+.IP "Buffer=[\f2input buffer size in bytes\f1]"
+In normal operation, the
+.SM RFE
+tools are not concerned with the delay between
+the audio input at the transmitter and the output of audio data at the
+receiving end.  Following the model of radio broadcasting, the delay
+is not important as long as the transmitted data arrives in sequence and
+on time.  For this reason, and to ensure a consistent, uninterrupted flow
+of audio data, the
+.B radio_xmit
+program normally uses a buffer size of around 8000
+bytes to collect audio input data before broadcasting.
+This results in an end-to-end delay of approximately one
+second (or longer if the receiver's audio buffer backs up).
+.IP
+For use with real-time audio conferencing, shorter delays may be desired.
+For experimental purposes, the Buffer command is provided to alter the
+input delay.  The buffer size is specified in bytes.
+For real-time experimentation, a reasonable value is 256 (corresponding
+to approximately 1/32 of a second).  Note that a side-effect of lowering
+the input buffer size is to lower the transmitted packet size,
+resulting in an increased number of broadcast packets.
+.IP "Start"
+.br
+This command is used to initiate broadcasting according to the current
+parameter settings.  It is provided for Command Mode; the transmitter
+is enabled by default in Normal Mode.
+.IP "Stop"
+.br
+This command is used to sign off the current station and cease broadcasting.
+It is provided for Command Mode operation.
+.IP "Quit"
+.br
+This command causes the
+.B radio_xmit
+program to exit.
+It is provided for Command Mode operation.
+.SH EXAMPLES
+.LP
+Let's say that you have a radio at work that you always keep tuned to
+your favorite station (though you might shut off your speakers when
+you don't want to listen to it).  If you connect its output to
+your workstation audio input, you can broadcast the station over the network
+by using the following command (the
+.I Autostop
+option will cause the program to sign-off and exit if you turn your
+radio off for a minute or longer):
+.RS
+.sp .5
+.ft 3
+.nf
+example% radio_xmit Station=KPFA Input=/dev/audio Autostop=on
+.fi
+.ft 1
+.RE
+.LP
+The following shell script may be scheduled to run every day at 6:00 AM
+to record a half-hour of news and rebroadcast it at a more sensible time:
+.RS
+.sp .5
+.ft 3
+.nf
+#!/bin/sh
+# Record from /dev/audio for 30 minutes (around 14 Mbytes).
+file=/bigdisk/sound/news
+audiorecord -t 30:00 $file
+#
+# If this runs at 6am, the news is over at 6:30.  Wait 3 hours til 9:30.
+sleep 10800
+#
+# Now broadcast the news on the network and remove the file when finished.
+radio_xmit Station=KPFA Input=$file
+rm $file
+.fi
+.ft 1
+.RE
+.br
+.SH SEE ALSO
+.BR audiorecord (1),
+.BR radio (6),
+.BR radio_recv (6),
+.BR xmit (6)

@@ -1,0 +1,119 @@
+#
+# @(#)Makefile.common 1.24 92/03/13 SMI
+#
+#
+# Note: if the installed cpp doesn't know about -undef, do
+#	rm cpp.o; make UNDEF="" ; make install
+#	(/lib/cpp now knows about -undef, but may have bogus predefinitions)
+#	rm cpp.o; make install
+#	(/lib/cpp now knows about -undef, but predefines only the names below)
+#
+
+
+BROWSER_LIB-DBROWSER = $(BROWSER_BIN_DIR)/libcb.a
+BROWSER_LIBRARY = $(BROWSER_LIB$(BROWSER))
+BROWSER_INCL-DBROWSER = -I$(BROWSER_BIN_DIR)
+BROWSER_FLAGS = $(BROWSER) $(BROWSER_INCL$(BROWSER))
+
+
+CFLAGS	= $(COPTS) $(CPPFLAGS) $(DBX)
+COPTS	= -O
+CPPFLAGS = -DSUNPRO -DFLEXNAMES -I. -I$(VROOTSRC) -I$(MACHINC) \
+		$(BROWSER_FLAGS) $(NSESUPPORT)
+DBX	=			# Use 'make DBX=-g' for debuggable version
+DESTDIR =
+HDRS	= $(VROOTSRC)/vroot.h $(VROOTSRC)/report.h
+INCDEFS	= -DUSRINC=\"$(USRINC)\"
+INSTALL	= install
+MACHINC	= ../../inc/common/sys
+OBJS	= cpp.o cpy.o rodata.o yylex.o
+OBJS_LN	= cpp.ln cpy.ln rodata.ln yylex.ln
+SUNDEFS	= -Dunix -Dsun  
+SRCDIR  = ../src
+SRCS	= $(SRCDIR)/cpp.c
+STRIP	= strip
+USRINC	= $(CROSSROOT)/usr/include
+VROOTLIB = $(VROOT)/vroot.a
+YACC	= yacc
+
+
+
+.DEFAULT:
+	sccs get -G$@ $@
+
+cpp :	$(OBJS) $(NSELIB) $(VROOTLIB)
+	$(CC) $(LDFLAGS) $(DBX) -o cpp cpp.o rodata.o cpy.o yylex.o $(VROOTLIB) $(NSELIB)
+
+cpy.o: $(HDRS)
+	$(CC) $(CFLAGS) $(CPPFLAGS) -c cpy.c
+
+cpy.ln: $(HDRS)
+	$(LINT) $(LINTFLAGS) $(CFLAGS) $(CPPFLAGS) -c cpy.c
+
+y.tab.h cpy.c : $(SRCDIR)/cpy.y $(SRCDIR)/$(YYFIX_SH)
+	$(YACC) -d $(SRCDIR)/cpy.y
+	/bin/sh $(SRCDIR)/$(YYFIX_SH) yyexca yyact yypact yypgo yyr1 yyr2 yychk yydef
+	mv y.tab.c cpy.c
+
+cpp.o : $(SRCDIR)/cpp.c $(BROWSER_LIBRARY) $(MACHINC)/rel_date.h $(MACHINC)/rel_common.h $(MACHINC)/sgs.h
+	@set -x; case ${TARGET} in \
+	SPARC | xelf) \
+		$(CC) $(CFLAGS) $(UNDEF) $(SUNDEFS) $(ELFDEF) $(INCDEFS) \
+		-Umc68000 -Umc68010 -Umc68020 -Dsparc -Ui386 -c $(SRCDIR)/cpp.c ;; \
+	I386) \
+		$(CC) $(CFLAGS) $(UNDEF) $(SUNDEFS) $(ELFDEF) $(INCDEFS) \
+		-Umc68000 -Umc68010 -Umc68020 -Di386 -Usparc -c $(SRCDIR)/cpp.c ;; \
+	esac
+
+
+cpp.ln : $(SRCDIR)/cpp.c  $(MACHINC)/rel_date.h $(MACHINC)/rel_common.h $(MACHINC)/sgs.h
+	$(LINT) $(LINTFLAGS) $(CFLAGS) $(SUNDEFS) $(ELFDEF) $(INCDEFS) \
+	-Umc68000 -Umc68010 -Umc68020 -Dsparc -Ui386 -c $(SRCDIR)/cpp.c
+
+rodata.o : cpy.c
+	$(CC) $(CFLAGS) $(RFLAG) -c rodata.c
+
+rodata.ln : cpy.c
+	$(LINT) $(LINTFLAGS) $(CFLAGS) -c rodata.c
+
+yylex.o : $(SRCDIR)/yylex.c
+	$(CC) $(CFLAGS) -c $(SRCDIR)/yylex.c
+
+yylex.ln : $(SRCDIR)/yylex.c
+	$(LINT) $(LINTFLAGS) $(CFLAGS) -c $(SRCDIR)/yylex.c
+
+$(VROOTLIB) $(NSELIB): FRC
+	cd $(@D); $(MAKE) -f $(MAKEFILENAME) CC="$(CC)" RANLIB=$(RANLIB) $(@F)
+
+$(BROWSER_BIN_DIR)/libcb.a:
+	cd $(@D); $(MAKE) new CC="$(CC)" $(@F)
+
+lintall: $(OBJS_LN)
+	$(LINT) $(LINTFLAGS)  $(OBJS_LN)
+
+FRC:
+
+clean :
+	rm -f *.s *.o *.bak core a.out
+	rm -f cpy.c rodata.c cpp *.ln
+
+clobber: clean
+	cd ../../vroot/$(CPU); $(MAKE) clobber
+	cd ../../nse/$(CPU); $(MAKE) clobber
+
+
+depend: $(SRCS) $(HDRS) $(SRCDIR)/yylex.c
+	rm -f makedep
+	for i in $(SRCS) $(SRCDIR)/yylex.c; do \
+	    ( $(CC) -M $(CPPFLAGS) $$i >> makedep ); \
+	done
+	echo '/^# DO NOT DELETE THIS LINE/+2,$$d' >eddep
+	echo '$$r makedep' >>eddep
+	echo 'w' >>eddep
+	cp Makefile Makefile.bak
+	ed - Makefile < eddep
+	echo '# DEPENDENCIES MUST END AT END OF FILE' >> Makefile
+	echo '# IF YOU PUT STUFF HERE IT WILL GO AWAY' >> Makefile
+	echo '# see make depend above' >> Makefile
+	rm -f eddep makedep
+

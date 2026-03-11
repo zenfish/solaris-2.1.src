@@ -1,0 +1,160 @@
+.\" @(#)sac.1m 1.22 92/09/19 SMI; fr/m SVr4
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.nr X
+.TH sac 1M "5 Jul 1990"
+.SH NAME
+sac \- service access controller
+.SH SYNOPSIS
+.BI "sac \-t " sanity_interval
+.LP
+.B /usr/lib/saf/sac
+.SH DESCRIPTION
+.IX "sac" "" "\fLsac\fP \(em Service Access Controller (SAC)"
+.IX "Service Access Controller" "See SAC"
+The Service Access Controller (\s-1SAC\s+1)
+is the overseer of the server machine.
+It is started when the server machine enters multiuser mode.
+The \s-1SAC\s+1 performs several important functions
+as explained below.
+.LP
+\f2Customizing the \s-1SAC\s+1 environment\fP.
+When \f3sac\f1 is invoked, it first looks for the
+per-system configuration script \f3/etc/saf/_sysconfig\f1.
+\f3sac\f1
+interprets \f3_sysconfig\f1 to customize its own environment.
+The modifications made to
+the \s-1SAC\s+1 environment by \f3_sysconfig\f1 are inherited by all 
+the children of the \s-1SAC\s+1.
+This inherited environment may be modified by
+the children.
+.LP
+\f2Starting port monitors\fP.
+After it has interpreted the \f3_sysconfig\f1 file,
+the \f3sac\f1 reads
+its administrative file
+\f3/etc/saf/_sactab\f1.
+\f3_sactab\f1
+specifies which port monitors are to be started.
+For each port monitor to be started, \f3sac\f1 forks a child
+(see
+.BR fork (2))
+and creates a \f3utmp\f1 entry with the \f2type\f1 field set to
+\f3LOGIN_PROCESS\f1.
+Each child then interprets its per-port monitor configuration script
+\f3/etc/saf/\f2pmtag\f3/_config\f1,
+if the file exists.
+These modifications to the environment 
+affect the port monitor
+and will be inherited by all its children.
+Finally, the child process \f3exec\f1s the port monitor,
+using the command found in the \f3_sactab\f1 entry.
+(See \f3sacadm\f1; this is the command given with the \f3\-c\f1 option
+when the port monitor is added to the system.)
+.LP
+\f2Polling port monitors to detect failure\fP.
+The \f3\-t\f1 option sets the frequency with which \f3sac\f1 
+polls the port monitors on the system.
+This time may also be thought of as half of
+the maximum latency required to detect
+that a port monitor has failed and that recovery action is necessary.
+.LP
+\f2Administrative functions\fP.
+The Service Access Controller
+represents the administrative point of control for port monitors.
+Its administrative tasks are explained below.
+.sp .5
+When queried (\f3sacadm\f1 with either \f3\-l\f1 or \f3\-L\f1),
+the Service Access Controller returns the status 
+of the port monitors specified, which \f3sacadm\f1 prints
+on the standard output.
+A port monitor may be in one of six states:
+.sp .5
+.TP 1i
+\f3ENABLED\f1
+The port monitor is currently running and is accepting
+connections.
+See
+.BR sacadm (1M)
+with the \f3\-e\f1 option.
+.TP
+\f3DISABLED\f1
+The port monitor is currently running and is not
+accepting connections.
+See \f3sacadm\f1 with the \f3\-d\f1 option, and see \f3NOTRUNNING\f1,
+below.
+.TP
+\f3STARTING\f1
+The port monitor is in the process of starting up.
+\f3STARTING\f1 is an intermediate state 
+on the way to \f3ENABLED\f1 or \f3DISABLED\f1.
+.TP
+\f3FAILED\f1
+The port monitor was unable to start and remain running.
+.TP
+\f3STOPPING\f1
+The port monitor has been manually terminated but has
+not completed its shutdown procedure.
+\f3STOPPING\f1 is an intermediate state on the way to \f3NOTRUNNING\f1.
+.br
+.ne 10
+.TP
+\f3NOTRUNNING\f1
+The port monitor is not currently running.
+(See \f3sacadm\f1 with \f3\-k\f1.)
+This is the normal ``not running'' state.
+When a port monitor is killed, all ports it was monitoring
+are inaccessible. 
+It is not possible for an external user to
+tell whether a port is not being monitored or the system is down.
+If the port monitor is not killed but is in the \f3DISABLED\fP state,
+it may be possible (depending on the port monitor being used) to
+write a message on the inaccessible port telling the user
+who is trying to access the port that it is disabled.
+This is the advantage of having a \f3DISABLED\fP state as
+well as the \f3NOTRUNNING\fP state.
+.in -.5i
+.LP
+When a port monitor terminates,
+the \s-1SAC\s+1 removes the \f3utmp\f1 entry for that port monitor.
+.LP
+The \s-1SAC\s+1 receives all requests to enable, disable, start, or
+stop port monitors and 
+takes the appropriate action.
+.LP
+The \s-1SAC\s+1 is responsible for restarting port monitors that terminate.
+Whether or not the \s-1SAC\s+1 will restart a given
+port monitor depends on two things:
+.sp.5
+.RS
+.TP 3
+\-
+the restart count specified for the port monitor
+when the port monitor was added by \f3sacadm\f1;
+this information is included in
+\f3/etc/saf/\f2pmtag\f3/_sactab\f1
+.TP
+\-
+the number of times the port monitor has already been restarted
+.RE
+.SH OPTIONS
+.TP 20
+.BI \-t " sanity_interval"
+To be supplied.
+.SH FILES
+.PD 0
+.TP 25
+.B /etc/saf/_sactab
+.TP
+.B /etc/saf/_sysconfig
+.TP
+.B /var/adm/utmp
+.TP
+.B /var/saf/_log
+.PD
+.\"	@(#)sac.1a	1 of 10/1/88
+.\"	.Ee
+.SH "SEE ALSO"
+.BR pmadm (1M),
+.BR sacadm (1M),
+.BR fork (2)

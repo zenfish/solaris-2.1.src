@@ -1,0 +1,307 @@
+.\" @(#)nm.1 1.18 92/05/21 SMI; from SVr4
+.\" Copyright 1989 AT&T
+.TH nm 1 "14 Jun 1991"
+.SH NAME
+nm \- print name list of an object file
+.SH SYNOPSIS
+\f3nm\f1
+[ \f3\-CefhlnoprRTuvVx\f1 ]
+.IR filename .\|.\|.\|
+.SH DESCRIPTION
+.IX "nm command" "" "\fLnm\fP \(em print name list of an object file"
+.IX "programming tools" "print name list of an object file" "" "print name list of an object file \(em \fLnm\fP"
+The
+\f3nm\f1
+command
+displays the symbol table of each
+\s-1ELF\s+1 or \s-1COFF\s+1 object file,
+specified by
+.IR filename (s).
+The file
+may be a relocatable or absolute \s-1ELF\s+1 or \s-1COFF\s+1 object file;
+or it may be an archive of relocatable or absolute \s-1ELF\s+1 or \s-1COFF\s+1 object files.
+For each symbol, the following information will be printed:
+.LP
+.TP 9
+\f3Index\f1
+The index of the symbol.
+(The index appears in brackets.) 
+.LP
+.TP 9
+\f3Value\f1
+The value of the symbol is one of the following:
+a section offset for defined symbols in a relocatable file;
+alignment constraints for symbols whose section index is
+\f3SHN_COMMON\f1;
+a virtual address in executable and dynamic library files.
+.LP
+.TP 9
+\f3Size\f1
+The size in bytes of the associated object.
+.LP
+.TP 9
+\f3Type\f1
+A symbol is of one of the following types:
+\f3NOTYPE\f1 (no type was specified),
+\f3OBJECT\f1 (a data object such as an array or variable),
+\f3FUNC\f1 (a function or other executable code),
+\f3SECTION\f1 (a section symbol), or
+\f3FILE\f1 (name of the source file).
+.LP
+.TP 9
+\f3Bind\f1
+The symbol's binding attributes.
+\f3LOCAL\f1 symbols have a scope limited to the
+object file containing their definition;
+\f3GLOBAL\f1 symbols are visible to all object files being combined;
+and \f3WEAK\f1 symbols are essentially global symbols with
+a lower precedence than \f3GLOBAL\f1.
+.LP
+.TP 9
+\f3Other\f1
+A field reserved for future use, currently containing 0.
+.LP
+.TP 9
+\f3Shndx\f1
+Except for three special values, this is the section header table index
+in relation to which the symbol is defined.
+The following special values exist:
+\f3ABS\f1 indicates the symbol's value will not change
+through relocation;
+\f3COMMON\f1 indicates an unallocated block and the value provides alignment
+constraints;
+and
+\f3UNDEF\f1 indicates an undefined symbol.
+.LP
+.TP 9
+\f3Name\f1
+The name of the symbol.
+.LP
+If the function name  is a C++ mangled symbol,
+.B nm
+will print out its demangled format.  All mangled C++ symbols are
+bracketed by
+.B [ ]
+following the demangled symbol.  For regular mangled C++ function names (including
+member and non-member functions), the function prototype is used as its demangled
+format.  For example,
+.B ___ct__13Iostream_initFv
+is printed as:
+.TP
+.B	Iostream_init::Iostream_init().
+.LP
+C++ static constructors and destructors are demangled and printed
+in the following format:
+.TP
+.B	static constructor function for <file_name>
+.LP
+or
+.TP
+.B	static destructor function for <file_name>.
+.LP
+For example,
+.B ___std_____stream_in_c___Fv
+is demangled as
+.B static destructor function for ___stream_in_c.
+.LP
+For C++ virtual table symbols, its mangled name takes the following format:
+.TP
+.B	___vtbl__<class>
+.B ___vtbl__<root_class>__<derived_class>
+.LP
+In the
+.B gprof++
+output, the demangled names for the virtual table symbols are printed as
+.TP
+.B	virtual table for <class>
+.TP
+.B
+	virtual table for class <derived_class> derived from <root_class>
+.LP
+For example, the demangled format of
+.TP
+.B	___vtbl__7fstream
+.LP
+is
+.TP
+.B	virtual table for fstream
+.LP
+and the demangled format of
+.TP
+.B	___vtbl__3ios__18ostream_withassign
+.LP
+is
+.TP
+.B
+	virtual table for class ostream_withassign derived from ios.
+.LP
+Some
+.B C++
+symbols are pointers to the virtual tables, their mangled names take the following
+format:
+.TP
+.B	___ptbl__<class>___<Filename>
+.B ___ptbl__<root_class>__<derived_class>___<Filename>
+.LP
+In the
+.B gprof++
+output, the demangled names for these symbols are printed as:
+.TP
+.B
+	pointer to virtual table for <class> in <Filename>
+.B
+pointer to virtual table for class <derived class> derived from <root_class> in <Filename>
+.LP
+For example, the demangled format of
+.TP
+.B	___ptbl__3ios_____stream_fstream_c
+.LP
+is
+.TP
+.B
+	pointer to the virtual table for ios in __stream_fstream_c
+.LP
+and the demangled format of
+.TP
+.B	___ptbl__3ios__11fstreambase_____stream_fstream_c
+.LP
+is
+.TP
+.B
+	pointer to the virtual table for class fstreambase derived from ios in ___stream_fstream_c
+.DT
+.br
+.SH OPTIONS
+.LP
+The output of
+\f3nm\f1
+may be controlled using the following options:
+.LP
+.TP 10
+.B \-C
+Demangle C++ function and variable names before printing them out.
+.TP 10
+\f3\-e\f1
+See \s-1NOTES\s0 below.
+.TP 10
+\f3\-f\f1
+See \s-1NOTES\s0 below.
+.TP 10
+\f3\-h\f1
+Do not display the output heading data.
+.TP 10
+\f3\-l\f1
+Distinguish between \f3WEAK\f1 and \f3GLOBAL\f1 symbols
+by appending a * to the key letter for \f3WEAK\f1 symbols.
+.TP 10
+\f3\-n\f1
+Sort external symbols by name before they are printed.
+.TP 10
+\f3\-o\f1
+Print the value and size of a symbol
+in octal instead of decimal.
+.TP
+\f3\-p\f1
+Produce easily parsable, terse output.
+Each symbol name is preceded by
+its value (blanks if undefined) and one of
+the letters
+\f3U\f1
+(undefined),
+\f3N\f1
+(symbol has no type),
+\f3D\f1
+(data object symbol),
+\f3T\f1
+(text symbol),
+\f3S\f1
+(section symbol),
+or
+\f3F\f1
+(file symbol).
+If the symbol's binding attribute is \f3LOCAL\f1,
+the key letter is lower case;
+if the symbol's binding attribute is \f3WEAK\f1,
+the key letter is upper case;
+if the
+\f3\-l\f1 modifier is specified, the upper case
+key letter is followed by a \f3*\f1;
+if the symbol's binding attribute is \f3GLOBAL\f1,
+the key letter is upper case.
+.TP
+\f3\-r\f1
+Prepend the name of the object file or archive to each output line.
+.TP
+.B \-R
+Print the archive name (if present), followed by the object file
+and symbol name.  If the
+.B \-r 
+option is also specified, this option is ignored.
+.TP 10
+\f3\-T\f1
+See \s-1NOTES\s0 below.
+.TP 10
+\f3\-u\f1
+Print undefined symbols only.
+.TP 10
+\f3\-v\f1
+Sort external symbols by value before they are printed.
+.TP 10
+\f3\-V\f1
+Print the version of the
+\f3nm\f1 command executing
+on the standard error output.
+.TP 10
+\f3\-x\f1
+Print the value and size of a symbol
+in hexadecimal instead of decimal.
+.DT
+.br
+.LP
+Options may be used in any order, either singly or in combination,
+and may appear anywhere in the command line.
+When conflicting options are specified (such as
+.BR "nm \-v \-n" )
+the first is taken and the second ignored with a
+warning message to the user.
+.SH "SEE ALSO"
+.BR as (1),
+.\".BR cc (1),
+.BR dump (1),
+.BR ld (1),
+.BR a.out (4),
+.BR ar (4)
+.SH NOTES
+.LP
+The following options are obsolete because of
+changes to the object file format and will be
+deleted in a future release.
+.LP
+.TP 10
+\f3\-e\f1
+Print only external and static symbols.
+The symbol table now contains only static
+and external symbols.
+Automatic symbols no longer appear in the symbol table.
+They do appear in the debugging information
+produced by \f3cc \-g\f1,
+which may be examined using 
+.BR dump (1).
+.LP
+.TP 10
+\f3\-f\f1
+Produce full output.
+Redundant symbols (such as .text, .data, and so forth). which
+existed previously do not exist and producing full
+output will be identical to the default output.
+.LP
+.TP 10
+\f3\-T\f1
+By default,
+\f3nm\f1
+prints the entire name of the symbols listed.
+Since symbol names have been moved to the last column,
+the problem of overflow is removed and it is no longer necessary to truncate
+the symbol name.
+.\"	@(#)nm.1	6.2 of 9/2/83
+.\"	.Ee

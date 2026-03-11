@@ -1,0 +1,887 @@
+#ifndef lint
+static char sccsid[] = "@(#)memLnShd.ace 23.3 91/03/13 Copyright 1988 Sun Micro";
+#endif
+/****
+ * Copyright (c) 1988 by Sun Microsystems, Inc.
+ *
+ *	Render a Linearly Shaded scanline (with or without
+ *	Z-buffering) using either indexed or RGB color.
+ *
+ ****/
+#ifdef REF
+#include <ref/config.h>
+#endif
+
+#include <sys/types.h>
+#include "shapes.h"
+#include "ace_rules.h"
+#include "sh_access.h"
+#include <di/shapes.h>
+#include <di/cmap.h>
+#include <di/fb_ctx.h>
+#include <di/fb_render.h>
+#include <di/sh_SCR.h>
+
+#include "mem/vec_typ.h"
+
+$replace    BresenhamStepZRGB();
+$with 
+  {
+    RIGHTSTEP(pix, 0, DEPTH);
+    RIGHTSTEP(zpix, 0, ZDEPTH);
+    if (zerr >= 0)
+      {
+	Z1 += zin2;
+	zerr += zerrb;
+      }
+    else
+      {
+	Z1 += zin1;
+	zerr += zerra;
+      }
+    if (rederr >= 0)
+      {
+	C.c_rgb.r += redin2;
+	rederr += rederrb;
+      }
+    else
+      {
+	C.c_rgb.r += redin1;
+	rederr += rederra;
+      }
+    if (greenerr >= 0)
+      {
+	C.c_rgb.g += greenin2;
+	greenerr += greenerrb;
+      }
+    else
+      {
+	C.c_rgb.g += greenin1;
+	greenerr += greenerra;
+      }
+    if (blueerr >= 0)
+      {
+	C.c_rgb.b += bluein2;
+	blueerr += blueerrb;
+      }
+    else
+      {
+	C.c_rgb.b += bluein1;
+	blueerr += blueerra;
+      }
+  }
+
+
+$replace    BresenhamStepZI();
+$with 
+  {
+    RIGHTSTEP(pix, 0, DEPTH);
+    RIGHTSTEP(zpix, 0, ZDEPTH);
+    if (zerr >= 0)
+      {
+	Z1 += zin2;
+	zerr += zerrb;
+      }
+    else
+      {
+	Z1 += zin1;
+	zerr += zerra;
+      }
+    if (inderr >= 0)
+      {
+	I1 += indin2;
+	inderr += inderrb;
+      }
+    else
+      {
+	I1 += indin1;
+	inderr += inderra;
+      }
+  }
+
+$replace    BresenhamStepRGB();
+$with 
+  {
+    RIGHTSTEP(pix, 0, DEPTH);
+    if (rederr >= 0)
+      {
+	C.c_rgb.r += redin2;
+	rederr += rederrb;
+      }
+    else
+      {
+	C.c_rgb.r += redin1;
+	rederr += rederra;
+      }
+    if (greenerr >= 0)
+      {
+	C.c_rgb.g += greenin2;
+	greenerr += greenerrb;
+      }
+    else
+      {
+	C.c_rgb.g += greenin1;
+	greenerr += greenerra;
+      }
+    if (blueerr >= 0)
+      {
+	C.c_rgb.b += bluein2;
+	blueerr += blueerrb;
+      }
+    else
+      {
+	C.c_rgb.b += bluein1;
+	blueerr += blueerra;
+      }
+  }
+
+
+$replace    BresenhamStepI();
+$with 
+  {
+    RIGHTSTEP(pix, 0, DEPTH);
+    if (inderr >= 0)
+      {
+	I1 += indin2;
+	inderr += inderrb;
+      }
+    else
+      {
+	I1 += indin1;
+	inderr += inderra;
+      }
+  }
+
+
+#ifndef	SH_SMALL
+
+/*
+ * sh_fb_Shade_Scanline
+ * This routine linearly shades a scanline with Z buffer
+ * support.  It works with either indexed colors or RGB colors and
+ * defaults to the color type of the left edge.  It does not clip along
+ * the x axis and expects the x value of p1 to be less than the x value
+ * of p2.  It expects to receive line_3d polygon edges with the xstart, zstart,
+ * color_start, and color structure elements initialized.  It assumes that
+ * xstart, and y are integer coordinates and that zstart is a fract coordinate.
+ * It continues working with the z coordinates in fract space to gain the
+ * most precision possible from a 32 bit integer. xmin and xmax are x clip
+ * coordinates.  Clipping is only performed if (xmax - xmin > 0).
+ */   
+int
+sh_fb_Shade_ScanlineZ(ras, p1, p2, y, zbuf, xmin, xmax)
+    RASTER      ras, zbuf;
+    POLY_EDGE	*p1, *p2;
+    Sgn32	y, xmin, xmax;
+  {
+FAST 	Sgn32	count;
+FAST    Sgn32	planes = FB_plane_enable &
+			 ras->ras_screen->SCR_MAX_PLANE_MASK;
+FAST	Sgn32	Z1,
+		zerr;
+
+	Sgn32	Y,
+		X1,
+                X2,
+                Z2,
+		ZX1,
+		ZY,
+		XMIN,
+		XMAX,
+	        temp,
+                dx,
+                dz,
+		zerra,
+		zerrb,
+		zin1,
+		zin2;
+
+    Y = y - ras->ras_base.y;
+    ZY = y - zbuf->ras_base.y;
+    X1 = p1->xstart.i - ras->ras_base.x;
+    ZX1 = p1->xstart.i - zbuf->ras_base.x;
+    Z1 = p1->zstart.i;
+    X2 = p2->xstart.i - ras->ras_base.x;
+    Z2 = p2->zstart.i;
+	
+    /* X2 must be >= X1 */
+    dx = X2 - X1;
+    if ((count = dx - 1) < 0) return;	/* skip last pixel */
+
+    if ((dz = Z2 - Z1) >= 0)
+      {
+	temp = dz;
+	if (dx > dz) zin1 = zin2 = 0;
+	else 
+	  {
+	    zin1 = zin2 = (dz / dx);
+	    temp %= dx;
+	  }
+	zin2 += 1;
+	zerra = zerrb = zerr = temp;
+	zerr -= 1;
+	zerrb -= dx;
+      }
+    else	/* dz < 0 */
+      {
+	dz = -dz;
+	temp = dz;
+	if (dx > dz) zin1 = zin2 = 0;
+	else
+	  {
+	    zin1 = zin2 = -(dz / dx);
+	    temp %= dx;
+	  }
+	zin2 -= 1;
+	zerra = temp;
+	zerrb = zerr = temp - dx;
+      }
+
+#ifndef	SH_NO_DEPTH32
+
+    if (Get_Col_Type(p1->color_start) == COL_RGB)
+      {
+	Sgn32	dr,
+                dg,
+                db,
+    		rederr,
+    		rederra,
+		rederrb,
+		redin1,
+		redin2,
+    		greenerr,
+    		greenerra,
+		greenerrb,
+		greenin1,
+		greenin2,
+    		blueerr,
+    		blueerra,
+		blueerrb,
+		bluein1,
+		bluein2;
+	COLOR	C = p1->color;
+
+	if ((dr = p2->color.c_rgb.r - p1->color.c_rgb.r) >= 0)
+	  {
+	    temp = dr;
+	    if (dx > dr) redin1 = redin2 = 0;
+	    else 
+	      {
+	        redin1 = redin2 = (dr / dx);
+	        temp %= dx;
+	      }
+	    redin2 += 1;
+	    rederra = rederrb = rederr = temp;
+	    rederr -= 1;
+	    rederrb -= dx;
+	  }
+	else	/* dr < 0 */
+	  {
+	    dr = -dr;
+	    temp = dr;
+	    if (dx > dr) redin1 = redin2 = 0;
+	    else
+	      {
+		redin1 = redin2 = -(dr / dx);
+		temp %= dx;
+	      }
+	    redin2 -= 1;
+	    rederra = temp;
+	    rederrb = rederr = temp - dx;
+	  }
+
+	if ((dg = p2->color.c_rgb.g - p1->color.c_rgb.g) >= 0)
+	  {
+	    temp = dg;
+	    if (dx > dg) greenin1 = greenin2 = 0;
+	    else 
+	      {
+	        greenin1 = greenin2 = (dg / dx);
+	        temp %= dx;
+	      }
+	    greenin2 += 1;
+	    greenerra = greenerrb = greenerr = temp;
+	    greenerr -= 1;
+	    greenerrb -= dx;
+	  }
+	else	/* dg < 0 */
+	  {
+	    dg = -dg;
+	    temp = dg;
+	    if (dx > dg) greenin1 = greenin2 = 0;
+	    else
+	      {
+		greenin1 = greenin2 = -(dg / dx);
+		temp %= dx;
+	      }
+	    greenin2 -= 1;
+	    greenerra = temp;
+	    greenerrb = greenerr = temp - dx;
+	  }
+
+	if ((db = p2->color.c_rgb.b - p1->color.c_rgb.b) >= 0)
+	  {
+	    temp = db;
+	    if (dx > db) bluein1 = bluein2 = 0;
+	    else 
+	      {
+	        bluein1 = bluein2 = (db / dx);
+	        temp %= dx;
+	      }
+	    bluein2 += 1;
+	    blueerra = blueerrb = blueerr = temp;
+	    blueerr -= 1;
+	    blueerrb -= dx;
+	  }
+	else	/* db < 0 */
+	  {
+	    db = -db;
+	    temp = db;
+	    if (dx > db) bluein1 = bluein2 = 0;
+	    else
+	      {
+		bluein1 = bluein2 = -(db / dx);
+		temp %= dx;
+	      }
+	    bluein2 -= 1;
+	    blueerra = temp;
+	    blueerrb = blueerr = temp - dx;
+	  }
+
+	if (xmax - xmin > 0)	/* if clipping is necessary */
+	  {
+	    XMIN = xmin - ras->ras_base.x;
+	    XMAX = xmax - ras->ras_base.x;
+	    ZX1 = xmin - zbuf->ras_base.x;
+	    if (XMAX < X2) X2 = XMAX;
+	    if (X1 < XMIN) count = X2 - XMIN;
+	    else count = X2 - X1;
+	    if (--count < 0) return;	/* skip last pixel */
+	    if (dz)
+	      {
+		if (X1 < XMIN)
+		  {
+		    if (dx >= dz)
+		      {
+			temp = (XMIN*2*dz + dx) / (2*dx);
+			zerr = -dx + XMIN*2*dz - temp*2*dx;
+		      }
+		    else
+		      {
+			temp = (XMIN*2*dz - dz + 2*dx - 1) / (2*dx);
+			zerr = -dz + temp*2*dx - XMIN*2*dz;
+		      }
+		    Z1 += temp;
+		  }				
+	      }
+	    if (dr)
+	      {
+		if (X1 < XMIN)
+		  {
+		    if (dx >= dr)
+		      {
+			temp = (XMIN*2*dr + dx) / (2*dx);
+			rederr = -dx + XMIN*2*dr - temp*2*dx;
+		      }
+		    else
+		      {
+			temp = (XMIN*2*dr - dr + 2*dx - 1) / (2*dx);
+			rederr = -dr + temp*2*dx - XMIN*2*dr;
+		      }				
+		    C.c_rgb.r += temp;
+		  }
+ 	      }
+	    if (dg)
+	      {
+		if (X1 < XMIN)
+		  {
+		    if (dx >= dg)
+		      {
+			temp = (XMIN*2*dg + dx) / (2*dx);
+		    	greenerr = -dx + XMIN*2*dg - temp*2*dx;
+		      }
+		    else
+		      {
+			temp = (XMIN*2*dg - dg + 2*dx - 1) / (2*dx);
+		        greenerr = -dg + temp*2*dx - XMIN*2*dg;
+		      }				
+		    C.c_rgb.g += temp;
+		  }
+	      }
+	    if (db)
+	      {
+		if (X1 < XMIN)
+		  {
+		    if (dx >= db)
+		      {
+			temp = (XMIN*2*db + dx) / (2*dx);
+		    	blueerr = -dx + XMIN*2*db - temp*2*dx;
+		      }
+		    else
+		      {
+			temp = (XMIN*2*db - db + 2*dx - 1) / (2*dx);
+		        blueerr = -db + temp*2*dx - XMIN*2*db;
+		      }				
+		    C.c_rgb.r += temp;
+		  }
+	      }
+	    if (X1 < XMIN) X1 = XMIN;
+	  }
+
+	$switchout(DEPTH, ras->RAS_DEPTH, SH_SUPPORTED_SHADE_DEPTHS)
+	  {
+	    $switchout(ZDEPTH, zbuf->RAS_DEPTH, SH_SUPPORTED_ZBUF_DEPTHS)
+	      {
+		PIXPTR(pix, DEPTH);
+		PIXPTR(zpix, ZDEPTH);
+
+		initpixelpointer_no(ras, pix, 0, X1, Y, DEPTH);
+		initpixelpointer_no(zbuf, zpix, 0, ZX1, ZY, ZDEPTH);
+		$alwayspulloutiff((FB_disp & FB_DRAW_PLANES) == 0,
+				      planes == ~0)
+		$repeat(count)
+		  {
+		    if (DEPTH == 8) temp = APPLY_CMAP_8(ras->RAS_CMAP, &C);
+		    else temp = C.c_index.i;
+		    shadepixelZ(pix, DEPTH, temp, planes, zpix, ZDEPTH, Z1);
+		    BresenhamStepZRGB();
+		  }				
+	      }
+	  }
+      }
+    else	/* COL_INDEX */
+      {
+FAST	Sgn32	I1,
+		inderr;
+	Sgn32	di,
+    		inderra,
+		inderrb,
+		indin1,
+		indin2;
+
+
+	if (ras->RAS_DEPTH == 8)
+	    I1 = APPLY_CMAP_8(ras->RAS_CMAP, &p1->color);
+	else
+	    I1 = APPLY_CMAP_32(ras->RAS_CMAP, &p1->color);
+
+	if ((di = p2->color.c_index.i - p1->color.c_index.i) >= 0)
+	  {
+	    temp = di;
+	    if (dx > di) indin1 = indin2 = 0;
+	    else 
+	      {
+	        indin1 = indin2 = (di / dx);
+	        temp %= dx;
+	      }
+	    indin2 += 1;
+	    inderra = inderrb = inderr = temp;
+	    inderr -= 1;
+	    inderrb -= dx;
+	  }
+	else	/* di < 0 */
+	  {
+	    di = -di;
+	    temp = di;
+	    if (dx > di) indin1 = indin2 = 0;
+	    else
+	      {
+		indin1 = indin2 = -(di / dx);
+		temp %= dx;
+	      }
+	    indin2 -= 1;
+	    inderra = temp;
+	    inderrb = inderr = temp - dx;
+	  }
+
+	if (xmax - xmin > 0)	/* if clipping is necessary */
+	  {
+	    XMIN = xmin - ras->ras_base.x;
+	    XMAX = xmax - ras->ras_base.x;
+	    ZX1 = xmin - zbuf->ras_base.x;
+	    if (XMAX < X2) X2 = XMAX;
+	    if (X1 < XMIN) count = X2 - XMIN;
+	    else count = X2 - X1;
+	    if (--count < 0) return;	/* skip last pixel */
+	    if (dz)
+	      {
+		if (X1 < XMIN)
+		  {
+		    if (dx >= dz)
+		      {
+			temp = (XMIN*2*dz + dx) / (2*dx);
+		    	zerr = -dx + XMIN*2*dz - temp*2*dx;
+		      }
+		    else
+		      {
+			temp = (XMIN*2*dz - dz + 2*dx - 1) / (2*dx);
+		    	zerr = -dz + temp*2*dx - XMIN*2*dz;
+		      }				
+		    Z1 += temp;
+		  }
+	      }
+	    if (di)
+	      {
+		if (X1 < XMIN)
+		  {
+		    if (dx >= di)
+		      {
+			temp = (XMIN*2*di + dx) / (2*dx);
+		    	inderr = -dx + XMIN*2*di - temp*2*dx;
+		      }
+		    else
+		      {
+			temp = (XMIN*2*di - di + 2*dx - 1) / (2*dx);
+		    	inderr = -di + temp*2*dx - XMIN*2*di;
+		      }				
+		    I1 += temp;
+		  }
+	      }
+	    if (X1 < XMIN) X1 = XMIN;
+	  }
+
+	$switchout(DEPTH, ras->RAS_DEPTH, SH_SUPPORTED_SHADE_DEPTHS)
+	  {
+	    $switchout(ZDEPTH, zbuf->RAS_DEPTH, SH_SUPPORTED_ZBUF_DEPTHS)
+	      {
+		PIXPTR(pix, DEPTH);
+		PIXPTR(zpix, ZDEPTH);
+
+		initpixelpointer_no(ras, pix, 0, X1, Y, DEPTH);
+		initpixelpointer_no(zbuf, zpix, 0, ZX1, ZY, ZDEPTH);
+		$alwayspulloutiff((FB_disp & FB_DRAW_PLANES) == 0,
+				      planes == ~0)
+		$repeat(count)
+		  {
+		    shadepixelZ(pix, DEPTH, I1, planes, zpix, ZDEPTH, Z1);
+		    BresenhamStepZI();
+		  }				
+	      }
+	  }
+      }
+
+#endif	/* SH_NO_DEPTH32 */
+
+    return (0);
+  }
+
+
+
+
+/*
+ * sh_fb_Shade_Scanline
+ * This routine linearly shades a scanline without Z buffer
+ * support.  It works with either indexed colors or RGB colors and
+ * defaults to the color type of the left edge.  It does not clip along
+ * the x axis and expects the x value of p1 to be less than the x value
+ * of p2.  It expects to receive line_3d polygon edges with the xstart,
+ * color_start, and color structure elements initialized.  It assumes that
+ * xstart, and y are integer coordinates. xmin and xmax are x clip
+ * coordinates.  Clipping is only performed if (xmax - xmin > 0).
+ */   
+int
+sh_fb_Shade_Scanline(ras, p1, p2, y, xmin, xmax)
+    RASTER      ras;
+    POLY_EDGE	*p1, *p2;
+    Sgn32	y, xmin, xmax;
+  {
+FAST 	Sgn32	count;
+FAST    Sgn32	planes = FB_plane_enable &
+			 ras->ras_screen->SCR_MAX_PLANE_MASK;
+
+	Sgn32	Y,
+		X1,
+                X2,
+                Z2,
+		ZX1,
+		ZY,
+		XMIN,
+		XMAX,
+		temp,
+                dx;
+
+    Y = y - ras->ras_base.y;
+    X1 = p1->xstart.i - ras->ras_base.x;
+    X2 = p2->xstart.i - ras->ras_base.x;
+	
+    /* X2 must be >= X1 */
+    dx = X2 - X1;
+    if ((count = dx - 1) < 0) return;	/* skip last pixel */
+
+    if (Get_Col_Type(p1->color_start) == COL_RGB)
+      {
+	Sgn32	dr,
+                dg,
+                db,
+    		rederr,
+    		rederra,
+		rederrb,
+		redin1,
+		redin2,
+    		greenerr,
+    		greenerra,
+		greenerrb,
+		greenin1,
+		greenin2,
+    		blueerr,
+    		blueerra,
+		blueerrb,
+		bluein1,
+		bluein2;
+	COLOR	C = p1->color;
+
+	if ((dr = p2->color.c_rgb.r - p1->color.c_rgb.r) >= 0)
+	  {
+	    temp = dr;
+	    if (dx > dr) redin1 = redin2 = 0;
+	    else 
+	      {
+	        redin1 = redin2 = (dr / dx);
+	        temp %= dx;
+	      }
+	    redin2 += 1;
+	    rederra = rederrb = rederr = temp;
+	    rederr -= 1;
+	    rederrb -= dx;
+	  }
+	else	/* dr < 0 */
+	  {
+	    dr = -dr;
+	    temp = dr;
+	    if (dx > dr) redin1 = redin2 = 0;
+	    else
+	      {
+		redin1 = redin2 = -(dr / dx);
+		temp %= dx;
+	      }
+	    redin2 -= 1;
+	    rederra = temp;
+	    rederrb = rederr = temp - dx;
+	  }
+
+	if ((dg = p2->color.c_rgb.g - p1->color.c_rgb.g) >= 0)
+	  {
+	    temp = dg;
+	    if (dx > dg) greenin1 = greenin2 = 0;
+	    else 
+	      {
+	        greenin1 = greenin2 = (dg / dx);
+	        temp %= dx;
+	      }
+	    greenin2 += 1;
+	    greenerra = greenerrb = greenerr = temp;
+	    greenerr -= 1;
+	    greenerrb -= dx;
+	  }
+	else	/* dg < 0 */
+	  {
+	    dg = -dg;
+	    temp = dg;
+	    if (dx > dg) greenin1 = greenin2 = 0;
+	    else
+	      {
+		greenin1 = greenin2 = -(dg / dx);
+		temp %= dx;
+	      }
+	    greenin2 -= 1;
+	    greenerra = temp;
+	    greenerrb = greenerr = temp - dx;
+	  }
+
+	if ((db = p2->color.c_rgb.b - p1->color.c_rgb.b) >= 0)
+	  {
+	    temp = db;
+	    if (dx > db) bluein1 = bluein2 = 0;
+	    else 
+	      {
+	        bluein1 = bluein2 = (db / dx);
+	        temp %= dx;
+	      }
+	    bluein2 += 1;
+	    blueerra = blueerrb = blueerr = temp;
+	    blueerr -= 1;
+	    blueerrb -= dx;
+	  }
+	else	/* db < 0 */
+	  {
+	    db = -db;
+	    temp = db;
+	    if (dx > db) bluein1 = bluein2 = 0;
+	    else
+	      {
+		bluein1 = bluein2 = -(db / dx);
+		temp %= dx;
+	      }
+	    bluein2 -= 1;
+	    blueerra = temp;
+	    blueerrb = blueerr = temp - dx;
+	  }
+
+	if (xmax - xmin > 0)	/* if clipping is necessary */
+	  {
+	    XMIN = xmin - ras->ras_base.x;
+	    XMAX = xmax - ras->ras_base.x;
+	    if (XMAX < X2) X2 = XMAX;
+	    if (X1 < XMIN) count = X2 - XMIN;
+	    else count = X2 - X1;
+	    if (--count < 0) return;	/* skip last pixel */
+	    if (dr)
+	      {
+		if (X1 < XMIN)
+		  {
+		    if (dx >= dr)
+		      {
+			temp = (XMIN*2*dr + dx) / (2*dx);
+		    	rederr = -dx + XMIN*2*dr - temp*2*dx;
+		      }
+		    else
+		      {
+			temp = (XMIN*2*dr - dr + 2*dx - 1) / (2*dx);
+		    	rederr = -dr + temp*2*dx - XMIN*2*dr;
+		      }				
+		    C.c_rgb.r += temp;
+		  }
+	      }
+	    if (dg)
+	      {
+		if (X1 < XMIN)
+		  {
+		    if (dx >= dg)
+		      {
+			temp = (XMIN*2*dg + dx) / (2*dx);
+		    	greenerr = -dx + XMIN*2*dg - temp*2*dx;
+		      }
+		    else
+		      {
+			temp = (XMIN*2*dg - dg + 2*dx - 1) / (2*dx);
+		    	greenerr = -dg + temp*2*dx - XMIN*2*dg;
+		      }				
+		    C.c_rgb.g += temp;
+		  }
+	      }
+	    if (db)
+	      {
+		if (X1 < XMIN)
+		  {
+		    if (dx >= db)
+		      {
+			temp = (XMIN*2*db + dx) / (2*dx);
+		    	blueerr = -dx + XMIN*2*db - temp*2*dx;
+		      }
+		    else
+		      {
+			temp = (XMIN*2*db - db + 2*dx - 1) / (2*dx);
+		    	blueerr = -db + temp*2*dx - XMIN*2*db;
+		      }				
+		    C.c_rgb.b += temp;
+		  }
+	      }
+	    if (X1 < XMIN) X1 = XMIN;
+	  }
+
+	$switchout(DEPTH, ras->RAS_DEPTH, SH_SUPPORTED_SHADE_DEPTHS)
+	  {
+	    PIXPTR(pix, DEPTH);
+
+	    initpixelpointer_no(ras, pix, 0, X1, Y, DEPTH);
+	    $alwayspulloutiff((FB_disp & FB_DRAW_PLANES) == 0,
+				  planes == ~0)
+	    $repeat(count)
+	      {
+		if (DEPTH == 8) temp = APPLY_CMAP_8(ras->RAS_CMAP, &C);
+		else temp = C.c_index.i;
+		shadepixel(pix, DEPTH, temp, planes);
+	        BresenhamStepRGB();
+	      }				
+	  }
+      }
+    else	/* COL_INDEX */
+      {
+FAST	Sgn32	I1,
+		inderr;
+	Sgn32	di,
+    		inderra,
+		inderrb,
+		indin1,
+		indin2;
+
+	if (ras->RAS_DEPTH == 8)
+	    I1 = APPLY_CMAP_8(ras->RAS_CMAP, &p1->color);
+	else
+	    I1 = APPLY_CMAP_32(ras->RAS_CMAP, &p1->color);
+
+	if ((di = p2->color.c_index.i - p1->color.c_index.i) >= 0)
+	  {
+	    temp = di;
+	    if (dx > di) indin1 = indin2 = 0;
+	    else 
+	      {
+	        indin1 = indin2 = (di / dx);
+	        temp %= dx;
+	      }
+	    indin2 += 1;
+	    inderra = inderrb = inderr = temp;
+	    inderr -= 1;
+	    inderrb -= dx;
+	  }
+	else	/* di < 0 */
+	  {
+	    di = -di;
+	    temp = di;
+	    if (dx > di) indin1 = indin2 = 0;
+	    else
+	      {
+		indin1 = indin2 = -(di / dx);
+		temp %= dx;
+	      }
+	    indin2 -= 1;
+	    inderra = temp;
+	    inderrb = inderr = temp - dx;
+	  }
+
+	if (xmax - xmin > 0)	/* if clipping is necessary */
+	  {
+	    XMIN = xmin - ras->ras_base.x;
+	    XMAX = xmax - ras->ras_base.x;
+	    if (XMAX < X2) X2 = XMAX;
+	    if (X1 < XMIN) count = X2 - XMIN;
+	    else count = X2 - X1;
+	    if (--count < 0) return;	/* skip last pixel */
+	    if (di)
+	      {
+		if (X1 < XMIN)
+		  {
+		    if (dx >= di)
+		      {
+			temp = (XMIN*2*di + dx) / (2*dx);
+		    	inderr = -dx + XMIN*2*di - temp*2*dx;
+		      }
+		    else
+		      {
+			temp = (XMIN*2*di - di + 2*dx - 1) / (2*dx);
+		    	inderr = -di + temp*2*dx - XMIN*2*di;
+		      }				
+		    I1 += temp;
+		  }
+	      }
+	    if (X1 < XMIN) X1 = XMIN;
+	  }
+
+	$switchout(DEPTH, ras->RAS_DEPTH, SH_SUPPORTED_SHADE_DEPTHS)
+	  {
+	    PIXPTR(pix, DEPTH);
+
+	    initpixelpointer_no(ras, pix, 0, X1, Y, DEPTH);
+	    $alwayspulloutiff((FB_disp & FB_DRAW_PLANES) == 0,
+				  planes == ~0)
+	    $repeat(count)
+	      {
+		shadepixel(pix, DEPTH, I1, planes);
+		BresenhamStepI();
+	      }				
+	  }
+      }
+    return (0);
+  }
+
+#endif	/* SH_SMALL */

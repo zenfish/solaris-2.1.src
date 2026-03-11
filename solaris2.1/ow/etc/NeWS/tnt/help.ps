@@ -1,0 +1,377 @@
+% Copyright (c) 1990, Sun Microsystems, Inc.  RESTRICTED RIGHTS LEGEND:
+% Use, duplication, or disclosure by the Government is subject to
+% restrictions as set forth in subparagraph (c)(1)(ii) of the Rights in
+% Technical Data and Computer Software clause at DFARS 52.227-7013 and
+% in similar clauses in the FAR and NASA FAR Supplement.
+%
+%      @(#) help.ps 1.23 92/08/26
+%
+
+/ClassMagnifyGlassCanvas ClassCanvas []
+classbegin
+    /ImageX 10 def		% x-coordinate of lower left of handle
+    /ImageY 20 def		% y-coordinate of lower left of handle
+    /ImageWidth 47 def		% Width of glass handle frame
+    /ImageHeight 56 def		% Height of glass handle frame
+    % mglass handle bitmap
+    /ImageData <
+    FFFFFFFFFD5FFFFFFFFFFAA7FFFFFFFF
+    F737FFFFFFFFFB9BFFFFFFFFF9CCFFFF
+    FFFFF6E3FFFFFFFFEE54FFFFFFFEDCB3
+    FFFFFFFD3901FFFFFFFBB203FFFFFFF7
+    C437FFFFFFEFE87FFFFFFFDFF0FEFFFF
+    FE0FE1FEFFFFFC07C8FFFFFFF80390FF
+    FFFFF00121FFFFFFE0C043FFFFFFC180
+    07FEFFFF83000FFFFFFF06003FFFFFFE
+    0C003FFFFFFC18003FFEFFF830007FFF
+    FFF06000FFFFFFE0C001FFFFFFC18003
+    FFFFFF830007FFFEFF06000FFFFEFE0C
+    001FFFFFFC18003FFFFFF830007FFFFF
+    F06000FFFFFFE0C001FFFFFFC18003FF
+    FFFF830007FFFFFF06000FFFFFFE0C00
+    1FFFFFFF18003FFFFFFF30007FFFFFFF
+    6000FFFFFFFFC001FFFFFFFF8003FFFF
+    FFFF0007FFFFFFFF000FFFFFFFFF001F
+    FFFFFFFF003FFFFFFFFF007FFFFFFFFF
+    00FFFFFFFFFF01FFFFFFFFFF03FFFFFF
+    FFFF07FFFFFFFFFF0FFFFFFFFFFF1FFF
+    FFFFFFFF3FFFFFFFFFFF7FFFFFFFFFFF
+    > def
+
+    /Helpable? true def
+    /HelpKeyword (tnt.info:helpMagnifyingGlass) def
+
+    % Parameters of the concentric circular rims
+    %
+    /MagnifyX {	 % - => mx
+	ImageWidth dup ImageHeight atan cos
+	MagnifyRadius mul ImageX add add
+    } def
+
+    /MagnifyY { % - => my
+	ImageWidth ImageHeight atan sin
+	MagnifyRadius mul ImageY add ImageHeight add
+    } def
+
+    /MagnifyRadius 42 def	% Radius of inner circle
+    /MagnifyImage null def	% Image under cursor
+    /MagnifyScale 2 def		% image scaling factor
+
+    % Painting
+    %
+    /Paint { % - => -
+	/BackgroundColor self send /FillCanvas self send
+	gsave
+	    ImageX ImageY translate
+	    ImageWidth ImageHeight scale
+	    /ForegroundColor self send setcolor
+	    ImageWidth ImageHeight false
+	    [ImageWidth 0 0 ImageHeight neg 0 ImageHeight]
+	    ImageData imagemask
+	grestore
+	/PaintMagnify self send
+    } def
+
+    % Paint the image under the cursor (if non-null) and the circles
+    %
+    /PaintMagnify { % - => -
+	MagnifyImage null ne {
+%	    MagnifyImage canvastotop
+	    gsave
+		MagnifyX MagnifyY translate
+		0 0 MagnifyRadius 0 360 arc clip
+		MagnifyImage false getbbox
+		4 2 roll pop pop	   % magw magh
+		MagnifyRadius neg dup translate
+		scale			   % -
+		MagnifyScale dup scale
+		MagnifyImage imagecanvas
+	    grestore
+	} if
+	/ForegroundColor self send setcolor
+	MagnifyX MagnifyY MagnifyRadius 0 360 arc 2 0 rmoveto
+	MagnifyX MagnifyY MagnifyRadius 2 add 0 360 arc
+	gsave /BackgroundColor self send setcolor eofill grestore
+	stroke
+    } def
+
+    % Get a piece of the image under the cursor
+    /setmagnifycanvas { % x y => -;x,y in framebuffer coordinates
+	7 dict begin
+	    /y exch def
+	    /x exch def
+	    /width MagnifyRadius 2 mul MagnifyScale div def
+	    /height width def
+	    /depth Visual /Depth get def
+	    gsave
+		/framebufferof self send setcanvas
+		/source currentcanvas /new ClassCanvas send def
+		x width 2 div sub y height 2 div sub translate
+		width height scale
+		0 0 1 1 /reshape source send
+		/totop source send
+	    grestore
+	    /imagecan
+		width height depth
+		[width 0 0 height neg 0 height]
+		null Colormap buildimage
+	    def
+	    gsave
+		imagecan setcanvas source imagecanvas
+	    grestore
+	    /MagnifyImage imagecan /promote self send
+	    currentdict /source undef
+	end
+    } def
+
+    /minsize {200 150 TransformSize} def
+classend def
+
+/ClassTNTHelpWindow ClassPopupWindow []
+classbegin
+    /Pin? true def
+    /Reshape? false def
+    /Footer? false def
+    /Label? true def
+    /Close? false def
+
+    /HelpTextBag null def
+    /HelpTextSbar null def
+    /MoreHelpButton null def
+    /MoreHelpPanel null def
+
+    /WarpX null def
+    /WarpY null def
+    /InvokingWindow null def
+
+    /Helpable? true def
+    /HelpKeyword (tnt.info:helpWindow) def
+    /preferredsize {592 224 TransformSize} def
+
+    /NewInit { % invoker label-string => -
+	/NewInit super send
+	BeginLocale
+	0 0 preferredsize /reshape self send
+	/setlabel self send
+	/InvokingWindow exch soften promote
+	/HelpWindow self soften promote
+
+	% Create and stash a More Help... button
+	/MoreHelpButton
+	    /Calculated /framebufferof self send /new ClassButtons send
+	promote
+	[
+	    (Spot Help) /GetLocalizedStrings self send
+	    (More Help...) dup ?get
+	    [/South {/South PARENT POSITION}]
+	]
+	/setitemlist MoreHelpButton send
+	self /settarget MoreHelpButton send
+	/MoreHelpNotifier /setnotifier MoreHelpButton send
+
+	% Create and install a panel to hold a More Help button
+	% as the south client
+	/MoreHelpPanel
+	    /Calculated /framebufferof self send /new ClassPanel send	% pan
+	    /-South- 1 index /addclient self send		% pan
+	    /minsize {120 40 TransformSize} /promote 3 index send % pan
+	    0 0 120 40 /reshape 5 index send			% pan
+%	    /colors self send /setcolors 3 index send		% pan
+	    [/South {/South PARENT POSITION 0 10 xyadd}]
+	    /setlayoutparameters 2 index send			% pan
+	promote
+
+	% Create and install the magnifying glass canvas
+	% as the West client
+	/framebufferof self send /new ClassMagnifyGlassCanvas send	% mgcv
+	0 0 /minsize 3 index send			% mgcv 0 0 w h
+	/reshape 5 index send				% mgcv
+	/West exch /addclient self send
+
+	% Create and install a border bag to hold the Jot canvas and
+	% scrollbar
+	/HelpTextBag
+	    /framebufferof self send /new ClassBorderBag send
+	promote
+%	/colors self send /setcolors HelpTextBag send
+	2 2 2 2 /setinsets HelpTextBag send
+	/Paint {
+	    /BackgroundColor self send /FillCanvas self send
+	    /ForegroundColor self send 1 /StrokeCanvas self send
+	} /promote HelpTextBag send
+	/minsize {380 140 TransformSize} /promote HelpTextBag send
+	/Center HelpTextBag /addclient self send
+
+	% Create the scrollbar, which may be added as the /-East-
+	% client of HelpTextBag
+	/HelpTextSbar
+	    /framebufferof self send /new ClassVScrollbar send
+	promote
+
+	/pin self send
+	EndLocale
+    } def
+
+    /destroy { % - => -
+	/InvokingWindow unpromote
+	/HelpTextBag unpromote
+	/HelpTextSbar unpromote
+	/MoreHelpButton unpromote
+	/MoreHelpPanel unpromote
+	/WarpX unpromote
+	/WarpY unpromote
+	/destroy super send
+    } def
+
+    /open { % - => -
+	InvokingWindow null ne {
+	    /HelpOpened? true /promote InvokingWindow send
+	} if
+	/pin self send
+	/totop self send
+	/open super send
+	/WarpCursor self send
+	/All self /addclient MotionService send
+    } def
+
+    /unpin { % - => -
+	InvokingWindow null ne {
+	    /HelpOpened? /unpromote InvokingWindow send
+	} if
+	/unpin super send
+	/UnwarpCursor self send
+	self /removeclient MotionService send
+    } def
+
+    /DismissFromUser { % ctl => -
+	InvokingWindow null ne {
+	    /HelpOpened? /unpromote InvokingWindow send
+	} if
+	/DismissFromUser super send
+    } def
+
+    /MoreHelpNotifier { % index buttongroup
+	pop pop
+	MoreHelpTag tagprint
+    } def
+
+    /MoreHelpButton?   { % - => boolean
+	/MoreHelpButton /client MoreHelpPanel send dup {
+	    exch pop
+	} if
+    } def
+
+    /addMoreHelpButton { % - => -
+	/MoreHelpButton MoreHelpButton
+	nullarray /addclient MoreHelpPanel send
+	/paint MoreHelpPanel send
+    } def
+
+    /removeMoreHelpButton { % - => -
+	/MoreHelpButton /removeclient MoreHelpPanel send {
+	    pop
+	    /paint MoreHelpPanel send
+	} if
+    } def
+
+    /addJotCanvas   { % jc => -
+	/Center 1 index /addclient HelpTextBag send	    % jc
+	dup /settarget HelpTextSbar send		    % jc
+	/-East- HelpTextSbar /addclient HelpTextBag send    % jc
+	HelpTextSbar /setscrollbar 3 -1 roll send	    % -
+%	/Scroll /setnotifier HelpTextSbar send		    % jc
+%	/settarget HelpTextSbar send		    % -
+%	/-East- HelpTextSbar /addclient HelpTextBag send
+    } def
+
+    /jotadded? { % - => bool
+	/Center /client HelpTextBag send	% false | client true
+	dup {					% client true
+	    exch pop				% true
+	} if					% bool
+    } def
+
+    /showmagnify { % x y => -; framebuffer coordinates of event
+	/West /client self send {
+	    dup 4 1 roll /setmagnifycanvas exch send
+	    gsave dup /setdrawable exch send
+	    /PaintMagnify exch send
+	    grestore
+	} {
+	    pop pop
+	} ifelse
+    } def
+
+    /WarpCursor { % - => -
+	gsave /framebufferof self send setcanvas
+	    currentcursorlocation
+	grestore
+	/WarpY exch promote
+	/WarpX exch promote
+
+	gsave /setdrawable self send
+	/CloseRect self send 2 div exch 2 div exch xyadd % x y
+	setcursorlocation grestore
+    } def
+
+    /UnwarpCursor { % - => -
+	WarpX null ne {
+	    gsave /framebufferof self send setcanvas
+		WarpX WarpY setcursorlocation
+	    grestore
+	    /WarpX unpromote
+	    /WarpY unpromote
+	} if
+    } def
+
+    /HandleMotion { % event => -
+	gsave /setdrawable self send
+	    InCloseArea?
+	grestore
+	not {
+	    /WarpX unpromote /WarpY unpromote
+	    self /removeclient MotionService send
+	} if
+    } def
+
+classend def
+
+/ClassNoHelpNotice ClassNotice []
+classbegin
+
+    /Helpable? true def
+
+    /NewInit { % - => notice
+	/NewInit super send
+	BeginLocale
+	(Spot Help) /GetLocalizedStrings self send
+	(No help is available for this object) dup ?get
+	/settext self send
+	/Calculated /framebufferof self send /new ClassButtons send  % buttons
+	[
+	    (Spot Help) /GetLocalizedStrings self send
+	    (OK) dup ?get
+	    [/South {/South PARENT POSITION 0 10 xyadd}]
+	]
+	/setitemlist 2 index send			% buttons
+	0 /setdefault 2 index send			% buttons
+	{ % index buttongroup
+	    exch pop
+	    /Parent exch send /close exch send
+	} /setnotifier 2 index send			% buttons
+	/setbuttons self send
+        EndLocale
+	true /sethelpable Tail send
+	/HandleHelp {pop 2 {beep} repeat} /installmethod Tail send
+    } def
+
+    /close { % - => -
+	/close super send
+	/deactivate self send
+    } def
+
+    /HandleHelp { % event => -
+	pop 2 {beep} repeat
+    } def
+
+classend def

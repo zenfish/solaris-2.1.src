@@ -1,0 +1,95 @@
+#!/bin/csh -f
+# Shellscript to make for building the libraries and binaries
+#
+set verbose
+set noglob
+
+#
+#  Please modify the following pathnames for your environment
+#
+#  Unfortunately the current Makefiles requires DESTDIR and SRCDIR
+#  to be the same
+
+set DESTDIR=/home/xview
+set SRCDIR=/home/xview
+
+#
+#  OPENWINHOME is where 'cc' and 'ld' will look for X11 header files
+#  and libraries.  Please set GUIDEHOME in order for fontedit to build
+#  properly
+#
+
+set OPENWINHOME=/home/openwin
+set GUIDEHOME=/home/sundae1/jopenwin/re_guide_beta3/`arch`
+
+#
+#  The location to install everything, so you can just cut a tape
+#  from underneath that hierarchy
+#
+
+set INSTALLDIR=/home/xview/TEST
+
+
+unsetenv LD_LIBRARY_PATH
+
+# The following is a hack for eliminate two crontab job running
+# at once.
+set LOCKFILE=/tmp/build.lock
+echo $$ > $LOCKFILE
+sleep 60
+if ($$ != `cat $LOCKFILE`) then
+        # Another process gets to do the build.
+        exit
+endif
+rm -f $LOCKFILE
+#end of hack
+
+#
+#=================
+# Build Libraries
+#=================
+#
+
+cd $SRCDIR/usr/src/usr.lib
+make DESTDIR=$DESTDIR -k clean
+make DESTDIR=$DESTDIR -k usr_latest
+make DESTDIR=$DESTDIR -k all
+
+#
+#=================
+# Install Libraries
+#=================
+#
+
+cd $SRCDIR/usr/src/usr.lib
+make DESTDIR=$INSTALLDIR -k install
+
+#
+#================
+# Build Binaries 
+#================
+#
+
+cd $SRCDIR/usr/src/usr.bin/xnews
+make DESTDIR=$INSTALLDIR OPENWINHOME=$OPENWINHOME GUIDEHOME=$GUIDEHOME -k clean all
+
+#
+#=================
+# Install Binaries 
+#=================
+#
+
+cd $SRCDIR/usr/src/usr.bin/xnews
+make DESTDIR=$INSTALLDIR -k install
+
+
+#=================================
+#  Install Locale specific things
+#=================================
+
+cd $SRCDIR/usr/src/locale
+make DESTDIR=$INSTALLDIR OPENWINHOME=$OPENWINHOME clean install
+
+#
+# Should remove usr_latest from $DESTDIR before ship
+#

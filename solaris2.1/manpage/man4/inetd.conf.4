@@ -1,0 +1,171 @@
+.\" @(#)inetd.conf.4 1.18 92/07/23 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.\" Copyright (c) 1985 Regents of the University of California.
+.\" All rights reserved.  The Berkeley software License Agreement
+.\" specifies the terms and conditions for redistribution.
+.\"
+.\" @(#)inetd.conf.4 1.2 89/07/14 SMI; from UCB 4.3 BSD 6.4
+'\" macro stdmacro
+.\" Copyright (c) 1988 Sun Microsystems, Inc. - All Rights Reserved.
+.\"
+.\"
+.TH inetd.conf 4 "3 Jul 1990"
+.SH NAME
+inetd.conf \- Internet servers database
+.SH DESCRIPTION
+.IX  "inetd.conf file"  ""  "\fLinetd.conf\fP \(em Internet server database"
+.IX  "Internet servers"  ""  "Internet servers database \(em \fLservers\fP"
+.PP
+The
+\f4inetd.conf\f1
+file contains the list of servers that
+.BR inetd (1M)
+invokes when it receives an Internet
+request over a socket.
+Each server entry is
+composed of a single line of the form:
+.P
+.nf
+.na
+.I
+service-name\ \ endpoint-type\ \ protocol\ \ wait-status\ \ uid\ \ server-program\ \ server-arguments
+.fi
+.ad
+.PP
+Fields are separated by either 
+.SM SPACE
+or
+.SM TAB
+characters.
+A
+\f1`\f4#\f1'
+(hash) indicates the beginning of a
+comment; characters up to the end of the
+line are not interpreted by routines that
+search this file.
+.TP 20
+.I service-name
+The name of a valid service listed in the file
+\f4/etc/services\f1.
+For
+.SM RPC
+services, the value of the
+.I service-name
+field consists of the
+.SM RPC
+service name or program number, followed by a '/' (slash) and either
+a version number or a range of version numbers
+(for example,
+\f4rstatd/2-4\f1).
+.TP
+.I endpoint-type
+Can be one of:
+.RS 25
+.PD 0
+.TP 12
+\f4stream\f1
+for a stream socket,
+.TP
+\f4dgram\f1
+for a datagram socket,
+.TP
+\f4raw\f1
+for a raw socket,
+.TP
+\f4seqpacket\f1
+for a sequenced packet socket
+.TP
+\f4tli\f1
+for all tli endpoints
+.PD
+.RE
+.TP 20
+.I protocol
+Must be a recognized protocol listed in the file
+\f4/etc/protocols\f1.
+For
+.SM RPC
+services, the field consists of the string 
+.B rpc 
+followed by a '/' (slash) and either a '*' (asterisk),
+one or more nettypes,
+one or more netids,
+or a combination of nettypes and netids.
+Whatever the value, it is first treated as a nettype.
+If it is not a valid nettype, then it is treated as a netid.
+For example,
+.B rpc/*
+for an RPC service using all the transports supported
+by the system (the list can be found in the 
+.B /etc/netconfig
+file), equivalent to saying
+.B rpc/visible
+.B rpc/ticots
+for an RPC service using the Connection-Oriented
+Transport Service.
+.TP
+.I wait-status
+\f4nowait\f1
+for all but \(lqsingle-threaded\(rq datagram servers \(em servers which
+do not release the socket until a timeout occurs.
+These must have the status
+\f4wait\f1.
+Although
+.BR tftpd (1M)
+establishes separate \(lqpseudo-connections\(rq, its forking
+behavior can lead to a race condition unless
+it is also given the status
+\f4wait\f1.
+.TP
+.I uid
+The user
+.SM ID
+under which the server should run.
+This allows
+servers to run with access privileges
+other than those for root.
+.TP
+.I server-program
+Either the pathname of a server program
+to be invoked by
+\f4inetd\f1
+to perform the requested service, or the value
+\f4internal\f1
+if
+\f4inetd\f1
+itself provides the service.
+.br
+.ne 5
+.TP
+.I server-arguments
+If a server must be invoked with command line
+arguments, the
+entire command line (including argument 0) must appear
+in this field (which consists of all remaining words in the entry).
+If the server expects
+\f4inetd\f1
+to pass it the address of its peer
+(for compatibility with 4.2\s-1BSD\s0
+executable daemons), then the first argument
+to the command should be specified as
+\f1`\f4%A\f1'.
+.br
+.ne 5
+.SH FILES
+.PD 0
+.TP 20
+\f4/etc/inetd.conf\f1
+.TP
+\f4/etc/services\f1
+.TP
+\f4/etc/protocols\f1
+.TP
+\f4/etc/netconfig\f1
+.PD
+.SH "SEE ALSO"
+.BR rlogin (1),
+.BR rsh (1),
+.BR inetd (1M),
+.BR tftpd (1M),
+.BR services (4)

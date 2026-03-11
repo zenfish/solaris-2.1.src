@@ -1,0 +1,623 @@
+.\" @(#)aset.1m 1.17 92/06/25 SMI;
+.TH aset 1M "16 Dec 1991"
+.SH NAME
+aset \- monitors or restricts accesses to system files and directories
+.SH SYNOPSIS
+.B aset
+[
+.B \-p
+] [
+.BI \-d " aset_dir"
+] [
+.BI \-l " sec_level"
+]
+.if n .ti +5n
+[
+.BI \-n " user@host"
+] [
+.BI \-u " userlist_file"
+]
+.SH DESCRIPTION
+.IX "Automated Security Enhancement Tool" "See ASET"
+.IX "ASET" "monitors or restricts accesses to system files and directories" "" "monitors or restricts accesses to system files and directories \(em \fLaset\fP"
+.LP
+The Automated Security Enhancement Tool
+(ASET) is a set of administrative
+utilities that can improve system security by allowing the
+system administrators to check the settings of system files,
+including both the attributes (permissions, ownership, etc.) and the
+contents of the system files.
+It warns the users of potential security
+problems and, where appropriate, sets the system files automatically
+according to the security level specified.
+.LP
+The security level for
+.B aset
+can be specified by setting the 
+.B \-l
+command line option or the
+.SB ASETSECLEVEL
+environment variable to be one of 3 values:
+.BR low ,
+.BR med ,
+or
+.BR high .
+All the functionality operates based on the value of the security
+level.
+.LP
+At the 
+.B low 
+level, 
+.B aset
+does not alter any system behavior.
+It merely performs a number of checks and
+reports any potential security weaknesses.
+.LP
+At the 
+.B med 
+level, 
+.B aset
+modifies some of the settings of system files
+and parameters, thus restricting
+system access, to reduce the risks from security attacks.
+Again it will report the security weaknesses and the modifications
+performed to restrict access.
+This does not affect the operations
+of system services.
+All the system applications and commands will
+maintain all of their original functionality. 
+.LP
+At the 
+.B high 
+level, further restrictions are made to system access,
+rendering a very defensive system.
+Security practices which are
+not normally required are included.
+Many system files and parameters
+settings are modified to minimum access permissions.
+At this level, security is the foremost
+concern, higher than any other considerations that affect system
+behavior.
+The vast majority of system applications and
+commands will maintain their functionality, although there may be
+a few that exhibit behaviors that are not familiar in normal
+system environment.
+.LP
+More exact definitions of these levels (what exactly 
+.B aset
+will do at each level) can be found in the administrator
+manual.
+The
+.BR asetenv (4)
+file and the 
+.I "master files"
+(see
+.BR asetmasters (4))
+determine to a large extent what 
+.B aset
+performs at each level, and
+can be used by the experienced administrators to redefine the
+definitions of the levels to suit their particular needs.
+These files are provided by default to fit most security conscious
+environments and in most cases provide adequate security safeguards
+without modification.
+They are, however, designed in a way that
+can be easily edited by experienced administrators with specific
+needs.
+.LP
+.B aset
+can be periodically activated at the specified security level
+with default definitions using the 
+.B \-p 
+option.
+.B aset
+will be automatically activated 
+at a frequency specified by the administrator
+starting from a designated future time
+(see
+.BR asetenv (4)).
+Without the
+.B \-p
+option,
+.B aset
+will operate only once immediately.
+.br
+.ne 8
+.SH OPTIONS
+.TP 15
+.BI "\-p"
+Schedule 
+.B aset
+to be executed periodically.
+This adds an entry for 
+.B aset
+in the
+.B /etc/crontab
+file.
+The
+.SB PERIODIC_SCHEDULE
+environment variable in the
+.B /usr/aset/asetenv
+file is used to define the time for execution.
+See
+.BR crontab (1)
+and
+.BR asetenv (4).
+If a
+.BR crontab (1)
+entry for
+.B aset
+already exists, a warning is produced in the execution log.
+.br
+.ne 5
+.TP
+.BI \-d " aset_dir"
+Specify a working directory other than 
+.B /usr/aset
+for ASET.
+.BR /usr/aset 
+is the default working directory.
+It is where ASET is installed, and is the
+.I root
+directory of all ASET utilities and data files.
+If another directory is to be used as the ASET working directory
+you can either define it with the
+.B \-d
+option, or by setting the
+.SB ASETDIR
+environment variable before invoking 
+.BR aset .
+The command line option, if specified, overwrites the environment variable.
+.TP
+.BI \-l " sec_level"
+Specify a security level
+.RB ( low ,
+.BR med ,
+or
+.BR high )
+for
+.B aset
+to operate at.
+The default level is
+.BR low .
+Each security level is explained in detail above.
+The level can also be specified by setting the
+.SB ASETSECLEVEL
+environment variable before invoking 
+.BR aset .
+The command line
+option, if specified, overwrites the environment variable.
+.TP
+.BI \-n " user@host"
+Notify
+.I user
+at machine
+.IR host .
+Send the output of 
+.B aset
+to 
+.I user
+through e-mail.
+If this option is not specified, the output is sent to the
+standard output.
+Note that this is not the reports of ASET,
+but rather an execution log including error messages if there are any.
+This output is typically fairly brief.
+The actual reports of ASET are found in the
+.B /usr/aset/reports/latest
+directory.
+See the 
+.B \-d
+option.
+.TP
+.BI \-u " userlist_file"
+Specify a file containing a list of users.
+.B aset
+will perform environment checks (for example,
+.SB UMASK
+and
+.SB PATH
+variables) on these users.
+By default, 
+.B aset
+only checks for
+.BR root .
+.I userlist_file
+is an 
+.SM ASCII
+text file.
+Each entry in the file is a line that contains
+only one user name (login name).
+.SH USAGE
+.LP
+The following paragraphs discuss the features provided by ASET.
+Hereafter, each feature is referred to as a 
+.IR task .
+The first task,
+.BR tune ,
+is intended to be executed only once per
+installation of ASET.
+The other tasks are intended to be executed periodically
+at the specified frequency.
+.SS "\s+1tune\s-1 Task"
+.LP
+This task is used to tighten system file permissions.
+In standard releases, system files or directories have permissions
+defined to maximize open information sharing.
+In a more security conscious
+environment, the administrator may want to redefine these
+permission settings to more restrictive values.
+.B aset
+allows resetting of these
+permissions, based on the specified security level.
+Generally, at the low level the permissions are set to what
+they should be as released.
+At the medium level the permissions are
+tightened to ensure reasonable security that is adequate for most
+environments.
+At the high level they are further tightened to very
+restrictive access.
+The system files affected and the respective
+restrictions at different levels are configurable,
+using the 
+.BR tune.low ,
+.BR tune.med ,
+and
+.B tune.high
+files.
+See
+.BR asetmasters (4).
+.SS "\s+1cklist\s-1 Task"
+.LP
+System directories that contain relatively static files
+(that is, their contents and attributes do not change frequently)
+are examined and compared with a master description file.
+The
+.BI /usr/aset/masters/cklist. level
+files are automatically generated the first time the
+.B cklist
+task is executed.
+See
+.BR asetenv (4).
+Any discrepancy found is reported.
+The directories and files are compared based on the following:
+.RS
+.TP 3
+.PD 0
+\(bu
+owner and group
+.TP
+\(bu
+permission bits
+.TP
+\(bu
+size and checksum (if file)
+.TP
+\(bu
+number of links
+.TP
+\(bu
+last modification time
+.PD
+.RE
+.LP
+The lists of directories to check are defined in
+.BR asetenv (4),
+based on the specified security level, and are configurable
+using the
+.BR \s-1CKLISTPATH_LOW\s0 ,
+.BR \s-1CKLISTPATH_MED\s0 ,
+and
+.SB CKLISTPATH_HIGH
+environment variables.
+Typically, the lower level lists are subsets of the higher level lists.
+.SS "\s+1usrgrp\s-1 Task"
+.LP
+.B aset
+checks the consistency and integrity of
+user accounts and groups as defined in the
+.B passwd
+and
+.B group
+databases, respectively.
+Any potential problems are reported.
+Potential problems for the 
+.B passwd
+file include:
+.RS
+.TP 3
+\(bu
+.B passwd
+file entries are not in the correct format.
+.TP
+\(bu
+User accounts without a password.
+.TP
+\(bu
+Duplicate user names.
+.TP
+\(bu
+Duplicate user IDs.
+Duplicate user IDs are reported
+unless allowed by the 
+.B uid_alias
+file.
+See
+.BR asetmasters (4)).
+.TP
+\(bu
+Invalid login directories.
+.TP
+\(bu
+If C2 is enabled, check C2 hidden
+.B passwd
+format.
+.RE
+.LP
+Potential problems for the group file include:
+.RS
+.TP 3
+\(bu
+Group file entries not in the right format.
+.TP
+\(bu
+Duplicate group names.
+.TP
+\(bu
+Duplicate group IDs.
+.TP
+\(bu
+Null group passwords.
+.RE
+.LP
+.B aset
+checks the local
+.B passwd
+file.
+If the
+.SB YPCHECK
+environment variable is set to
+.BR true ,
+.B aset
+also checks the NIS
+.B passwd
+files.
+See
+.BR asetenv (4).
+Problems in the NIS passwd file are only reported and
+not corrected automatically.
+The checking is done for all three security levels except where noted.
+.SS "\s+1sysconf\s-1 Task"
+.LP
+.B aset
+checks various system configuration tables, most of which are in the
+.B /etc
+directory.
+.B aset
+checks and makes appropriate corrections for each system table
+at all three levels
+except where noted.  The following discussion 
+assumes familiarity with the various system tables.  
+See the manual pages for these tables for further details.
+.LP
+.ne 10
+The operations for each system table are:
+.TP 20
+.B /etc/hosts.equiv
+The default file contains a single "+" line, thus
+making every known host a trusted host, which is not
+advised for system security.
+.B aset
+performs the following operations:
+.RS 25
+.TP 10
+.I Low
+Warns the administrators about the "+" line.
+.TP
+.I Medium
+.PD 0
+.TP
+.I High
+.PD
+Warns about and deletes that entry.
+.RE
+.TP
+.B /etc/inetd.conf
+The following entries for system daemons are checked
+for possible weaknesses.
+.IP
+.BR tftp (1)
+does not do any authentication.
+.B aset
+ensures that
+.BR tftpd (1M)
+is started in the right directory on the server and is not running
+on clients.
+At the low level, it gives warnings if the mentioned
+condition is not true.
+At the medium and high levels
+it gives warnings, and changes (if necessary) the
+.B tftpd
+entry to include the 
+.B "\-s /tftpboot"
+option after ensuring the directory
+.B /tftpboot
+exists.
+.IP
+.BR ps (1)
+and
+.BR netstat (1M)
+provide valuable information to potential system crackers.
+These are disabled when
+.B aset
+is executed at a high security level.
+.IP
+.B rexd
+is also known to have poor authentication mechanism.
+.B aset
+disables
+.B rexd
+for medium and high security levels
+by commenting out this entry.
+If 
+.B rexd
+is activated with the
+.B \-s
+(secure RPC)
+option, it is not disabled.
+.TP
+.B /etc/aliases
+The decode alias of UUCP is a potential security
+weakness.
+.B aset
+disables the alias for medium
+and high security levels by commenting out this entry.
+.TP
+.B /etc/default/login
+The 
+.SB CONSOLE=
+line is checked to allow root login only at a specific
+terminal depending on the security level:
+.RS 25
+.TP 10
+.I Low
+No action taken.
+.TP
+.I Medium
+.PD 0
+.TP
+.I High
+.PD
+Adds the following line to the file:
+.RS 15
+.B \s-1CONSOLE\s0=/dev/console
+.RE
+.RE
+.TP
+.B /etc/vfstab
+.B aset
+checks for world-readable or writeable device files
+for mounted file systems.
+.TP
+.B /etc/dfs/dfstab
+.B aset
+checks for file systems that are exported without any
+restrictions.
+.TP
+.B /etc/ftpusers
+At high security level,
+.B aset
+ensures 
+.B root
+is in
+.B /etc/ftpusers
+(create if necessary), thus disallowing
+.BR ftp (1)
+to be used as root.
+.br
+.ne 5
+.TP
+.B /var/adm/utmp
+.PD 0
+.TP
+.B /var/adm/utmpx
+.PD
+.B aset
+makes these files not world-writeable for the high level
+(some applications may not run properly with this setting.)
+.TP
+.B /.rhosts
+The usage of a
+.B .rhosts
+file for the entire system is not advised.
+.B aset
+gives warnings for the low level and moves it to
+.B /.rhosts.bak
+for levels medium and high.
+.SS "\s+1env\s-1 Task"
+.LP
+.B aset
+checks critical environment variables
+for 
+.B root
+and users specified with the
+.BI \-u " userlist_file"
+option by parsing the
+.BR /.profile ,
+.BR /.login ,
+and
+.B /.cshrc
+files.
+This task checks the 
+.SB PATH
+variable to ensure that it does not
+contain 
+.RB ` \&. '
+as a directory, which makes an easy target for 
+.I trojan horse
+attacks.
+It also checks that the directories in the 
+.SB PATH
+variable are not world-writeable.
+Furthermore, it checks the 
+.SB UMASK
+variable to ensure
+files are not created as readable or writeable by world.
+Any problems found by these checks are reported.
+.SS "\s+1eeprom\s-1 Task"
+.LP
+Newer versions of the EEPROM allow specification of a 
+.B secure
+parameter.
+See
+.BR eeprom (1M).
+.B aset
+recommends that the administrator sets the parameter to 
+.B command
+for the medium level and to 
+.B full
+for the high level.
+It gives warnings if it detects the parameter is not set adequately.
+.SS "\s+1firewall\s-1 Task"
+.LP
+At the high security level,
+.B aset
+takes proper measures such
+that the system can be safely used as a firewall in a network.
+This mainly involves disabling IP packets forwarding and
+making routing information invisible.
+Firewalling provides protection against external
+access to the network.
+.SH ENVIRONMENT
+.TP 20
+.SB ASETDIR
+Specify ASET's working directory.  Defaults to 
+.BR /usr/aset .
+.TP
+.SB ASETSECLEVEL
+Specify ASET's security level.
+Defaults to
+.BR low .
+.TP
+.SB TASKS
+Specify the tasks to be executed by
+.BR aset .
+Defaults to
+.BR "all tasks" .
+.SH FILES
+.PD 0
+.TP 20
+.B /usr/aset/reports
+directory of ASET reports
+.PD
+.SH "SEE ALSO"
+.BR ftp (1),
+.BR tftp (1),
+.BR eeprom (1M),
+.BR netstat (1M),
+.\".BR taskutil (1M),
+.BR tftpd (1M),
+.BR asetenv (4),
+.BR asetmasters (4)
+.LP
+.TZ ASPA

@@ -1,0 +1,352 @@
+% Copyright (c) 1989, Sun Microsystems, Inc.  RESTRICTED RIGHTS LEGEND:
+% Use, duplication, or disclosure by the Government is subject to
+% restrictions as set forth in subparagraph (c)(1)(ii) of the Rights in
+% Technical Data and Computer Software clause at DFARS 52.227-7013 and
+% in similar clauses in the FAR and NASA FAR Supplement.
+%
+% @(#)redbook.ps 23.34 92/05/06
+%
+%  This file contains the PostScript implementation of primitives
+%  not yet implemented in C.
+%  Includes: NeWS/AdobeMap.ps 
+%  Assumes NeWS/basics.ps has been read.
+%  Note: No error handling for reading in the above is applied.
+%	 What would be the correct error handling?
+%
+
+%
+% REMINDJDN
+% Should go through and make these procedures be executeonly
+% in order to hide their implementation (which uses NeWS
+% specific operators).
+%
+
+systemdict begin
+
+% Utility to prevent defining proc previously defined.
+% This is used here to avoid defining in PostScript a
+% primitive recently implemented in C.
+%
+/?def { % key value => -
+    1 index where { pop pop pop } { def } ifelse
+} def
+
+/run { (r) file cvx exec } ?def
+
+/image { buildimage imagecanvas } executeonly ?def
+/imagemask { % w h bool matrix proc
+    1 3 1 roll 4 -1 roll		% w h 1 matrix proc bool
+    6 1 roll				% bool w h 1 matrix proc
+    buildimage				% bool canvas
+    imagemaskcanvas			% -
+} executeonly ?def
+/colorimage {	% w h d matrix proc nsamp multiproc
+    exch
+    {	% convert multiproc to single proc
+        array astore
+	[ 1 index { dup type dup /arraytype eq
+		    exch /packedarraytype eq or
+		    { aload pop } if
+		  } forall
+	  0 /astore load
+	] cvx
+	dup dup length 2 sub 3 index put
+	exch length
+    } if
+    256 mul
+    4 -1 roll
+    add
+    3 1 roll
+    buildimage
+    imagecanvas
+} executeonly ?def
+
+/currentcolorscreen { currentscreen 3 { 3 copy } repeat } ?def
+/setcolorscreen { setscreen 9 { pop } repeat } ?def
+/currentblackgeneration { { pop 0 } } ?def
+/currentundercolorremoval { { pop 0 } } ?def
+/setblackgeneration { pop } ?def
+/setundercolorremoval { pop } ?def
+/currentcmykcolor { currentrgbcolor
+	1 exch sub 3 1 roll
+	1 exch sub 3 1 roll
+	1 exch sub 3 1 roll 0 } ?def
+/setcmykcolor { 
+    4 1 roll
+    3 index add 1 exch sub 0 max
+    3 1 roll 3 index add 1 exch sub 0 max
+    3 1 roll 4 -1 roll add 1 exch sub 0 max
+    3 1 roll
+    setrgbcolor
+} ?def
+
+/pathforall { 
+        count 3 gt /stackunderflow assert	% make sure there are 4 args
+	4 array astore pathforallvec
+} ?def
+
+/prompt {(PS> ) print flush} ?def
+
+%
+% dictstack & execstack.  Note that it is generally better to simply
+% use the /DictionaryStack & /ExecutionStack fields in the process.
+%
+/dictstack { % array => subarray
+    currentprocess /DictionaryStack get
+    exch copy
+} executeonly ?def
+
+/execstack { % array => subarray
+    currentprocess /ExecutionStack get
+    dup length 1 sub 0 exch getinterval
+    exch copy
+} executeonly ?def
+
+%
+% Bind: scan an executable array, replacing each executable name with a
+% corresponding operator object, if there is an association between this
+% name and the operator object on the current dictionary stack.
+% This results in a faster procedure because of avoiding looking up the
+% name in the dictionary stack each time the operator is executed.
+%
+/bind {
+    % Error checking
+    dup isarray? /typecheck assert
+
+    % Do nothing if readonly, not a proc or it's a packedarray.
+    % Note that dps binds packedarrays. However, dps doesn't
+    % have autobind, so it's not clear this feature is needed for NeWS.
+
+    dup wcheck 					% Has to be readonly
+    1 index xcheck and				% Has to be excutables
+    1 index type /arraytype eq and		% Has to be arraytype
+    {
+        dup length 0 1 3 2 roll 1 sub {		% p 0 1 l-1
+	    2 copy get				% p i pi
+	    dup type /arraytype eq {		% p i pi
+	        bind readonly pop pop		% embedded procs are readonly
+	    } {
+	        dup xcheck 1 index type /nametype eq and
+	        {					% ONLY executable names
+	            dup where {				% p i pi dict
+		        exch get			% p i @pi
+		        dup type /operatortype eq {	% p i @pi
+		            2 index			% p i @pi p
+		            3 1 roll put		% p
+		        } {
+		            pop pop 
+		        } ifelse
+	            } { 
+		        pop pop
+	            } ifelse
+	        } {
+	            pop pop
+	        } ifelse
+	    } ifelse
+        } for
+    } if
+} ?def
+
+%
+% no-ops... 
+%
+
+/echo { pop } ?def
+/copypage { } ?def
+
+
+%
+% identmatrix is defined in the redbook on page 167.
+%
+/identmatrix { % array[6] => [ 1 0 0 1 0 0 ]
+    count 0 gt /stackunderflow assert		% make sure there is an arg
+    dup type /arraytype eq /typecheck assert	% make sure arg is an array
+    dup length 6 eq /rangecheck assert		% make sure the array is 6 long
+    1 0 0 1 0 0 7 -1 roll astore
+} ?def
+
+%
+% matrix is defined in the redbook on page 184.
+%
+/matrix { % - => [ 1 0 0 1 0 0 ]
+    [ 1.0 0.0 0.0 1.0 0.0 0.0 ]
+} ?def
+
+%
+% nulldevice is defined in the redbook on page 190.
+%
+/nulldevice { %  -  =>  -
+    1 1 1 matrix null buildimage setcanvas
+} executeonly ?def
+
+%
+% usertime is defined in the redbook on page 237.
+% Includes notes on potential limitations.
+%
+
+/usertime {
+    currenttime aload pop		% sec usec
+    1000 idiv exch			% msec sec
+    16#0000ffff and			% msec low_order_sec
+    1000 mul add
+} executeonly ?def
+
+
+%
+% showpage is defined in the redbook on page 223.
+% it is implemented to the limit of what makes sense for a window system.
+% (there is no benfit to having it do an erasepage...)
+%
+/showpage { initgraphics } ?def
+
+%
+% StandardErrorNames is the list of errors NeWS emits.
+%
+/StandardErrorNames [
+    errordict {pop dup /no eq {pop} if} forall
+] ?def
+
+%
+% transfer functions. -- internal/private procedure
+/__transferfunctiontoarray { 	% proc => array[256]
+    [	
+	0
+	.00392156863		% Very carefully chosen!
+	1			% proc mark 0 1/255 1
+	5 -1 roll
+	for
+    ]
+} ?def
+/settransfer { % proc => -; Redbook settransfer function
+    dup dup dup dup
+    __transferfunctiontoarray
+    dup dup dup setcolortransferfromarray
+} ?def
+/setcolortransfer { % proc => -; Redbook settransfer function
+    4 copy
+    4 { __transferfunctiontoarray 4 1 roll } repeat
+    setcolortransferfromarray
+} ?def
+/currenttransfer {
+    currentcolortransfer
+    exch pop exch pop exch pop
+} ?def
+
+%
+% kshow: Note use of // to immediately include the temps in
+%	 the body of kshow.  Undef can be used to cleanup namespace
+%	 because the references within kshow prevent garbage collection.
+%
+%currentpacking false setpacking
+%/&kshc 1 string def
+%/&kshp { 0 exec } def
+%/kshow {	% proc string => -
+%    currentfont /FontType get 0 ne /invalidfont assert % for composite font
+%    dup type /stringtype eq /typecheck assert
+%    exch
+%    dup type dup /packedarraytype ne
+%				    { /arraytype eq /typecheck assert} 
+%				    { pop } ifelse
+%    //&kshp exch 0 exch put
+%    -1 exch
+%     {   //&kshc 0 2 index put
+%	 1 index 0 ge //&kshp { pop pop } ifelse
+%	 //&kshc show
+%	 //&kshc 0 get
+%     } forall
+%     pop
+%} ?def
+%currentdict /&kshc undef
+%currentdict /&kshp undef
+%setpacking
+
+/findencoding { % encodingname => encodingarray
+    EncodingDirectory exch get
+} ?def
+
+%
+% reversepath is defined in the redbook on page 203.
+% A temporary dictionary is created to store some utility procedures
+% and some temporary values that are needed for reversepath.  Note that
+% this code is not reentrant and therefore not safe in a multiprocess
+% environment, but it does do the job...
+%
+currentpacking false setpacking
+/RPdict 20 dict def
+/reversepath {
+    //RPdict begin
+	/RPissaved false store
+	/RPcur 0 store
+	/RPmax 100 store
+	/RParray RPmax array store
+	/RPexeccur 0 store
+	/RPexecmax 100 store
+	/RPexecarray RPexecmax array store
+	{
+	{ RPcur 2 ge {RPreverse} if RPsave }
+	{ /lineto cvx RPput RPputsaved RPsave }
+	{ /curveto cvx RPput RPputsaved RPsave 4 2 roll RPputcoord RPputcoord }
+	{ RPreverse /closepath cvx RPexec }
+	{ /conicto cvx RPput RPputsaved RPsave RPput RPputcoord }
+	} pathforallvec
+	RPreverse
+	newpath RPexecarray 0 RPexeccur getinterval cvx exec
+	/RParray null store
+	/RPexecarray null store
+    end
+} ?def
+RPdict begin
+    /RPsave {
+	/RPsavey exch store
+	/RPsavex exch store
+	/RPissaved true store
+    } def
+    /RPputsaved {
+	RPsavex RPsavey RPputcoord
+    } def
+    /RPputcoord {
+	RPput RPput
+    } def
+    /RPput {
+	RPcur RPmax ge {
+	    /RPmax RPmax 100 add store
+	    /RParray RPmax array dup 0 RParray putinterval store
+	} if
+	RParray RPcur 3 -1 roll put
+	/RPcur RPcur 1 add store
+    } def
+    /RPexec {
+	RPexeccur RPexecmax ge {
+	    /RPexecmax RPexecmax 100 add store
+	    /RPexecarray RPexecmax array dup 0 RPexecarray putinterval store
+	} if
+	RPexecarray RPexeccur 3 -1 roll put
+	/RPexeccur RPexeccur 1 add store
+    } def
+    /RPreverse {
+	RPissaved {
+	    RPsavex RPexec RPsavey RPexec /moveto cvx RPexec
+	    RPcur 1 sub -1 0 {
+		RParray exch get RPexec
+	    } for
+	    /RPissaved false store
+	    /RPcur 0 store
+	} if
+    } def
+end
+currentdict /RPdict undef
+setpacking
+
+%
+% set graphics defaults.
+%
+
+{ /Courier findfont 12 scalefont setfont } stopped {
+    (XNeWS: can't find fonts!\nFONTPATH=")
+    (FONTPATH) {getenv} stopped {pop ()} if
+    (".\n)
+    append append FatalError
+} if
+initgraphics
+
+end % systemdict

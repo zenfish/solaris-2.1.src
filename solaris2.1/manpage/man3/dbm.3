@@ -1,0 +1,185 @@
+.\" @(#)dbm.3 1.22 92/05/21 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.\" @(#)dbm.3 1.6 89/09/28 SMI; from UCB 4.3
+.\" Copyright (c) 1988 Sun Microsystems, Inc. - All Rights Reserved.
+.\" Copyright (c) 1980 Regents of the University of California.
+.\" All rights reserved.  The Berkeley software License Agreement
+.\" specifies the terms and conditions for redistribution.
+.nr X
+.TH dbm 3 "5 Jul 1990"
+.SH NAME
+dbm, dbminit, dbmclose, fetch, store, delete, firstkey, nextkey \- database subroutines
+.SH SYNOPSIS
+.LP
+.B
+#include <dbm.h>
+.LP
+.nf
+.ft 3
+typedef struct {
+    char *dptr;
+    int dsize;
+} datum;
+.ft
+.fi
+.LP
+.BI "int dbminit(char *" "file" );
+.LP
+.B
+int dbmclose(void);
+.LP
+.BI "datum fetch(datum " "key" );
+.LP
+.BI "int store(datum " "key" ,
+.BI "datum " "content" );
+.LP
+.BI "int delete(datum " "key" );
+.LP
+.B
+datum firstkey(void);
+.LP
+.BI "datum nextkey(datum " "key" );
+.SH DESCRIPTION
+.IX "database subroutines" "dbm" "" "\(em \fLdbm\fP"
+.IX "database subroutines" "dbminit" "" "\(em \fLdbminit\fP"
+.IX "database subroutines" "dbmclose" "" "\(em \fLdbclosem\fP"
+.IX "database subroutines" "fetch" "" "\(em \fLfetch\fP"
+.IX "database subroutines" "store" "" "\(em \fLstore\fP"
+.IX "database subroutines" "delete" "" "\(em \fLdelete\fP"
+.IX "database subroutines" "firskey" "" "\(em \fLfirskey\fP"
+.IX "database subroutines" "nextkey" "" "\(em \fLnextkey\fP"
+.LP
+These functions maintain key/content pairs in a database.
+The functions will handle very large (a billion blocks)
+databases and will access a keyed item in one or two file system accesses.
+The functions are obtained with the loader option
+\f4\-lyp\f1.
+.LP
+\f2key\f1s
+and
+\f2content\f1s
+are described by the
+\f4datum\f1
+typedef.  A
+\f4datum\f1
+specifies a string of
+\f2dsize\f1
+bytes pointed to by
+\f2dptr\f1.
+Arbitrary binary data, as well as normal
+\s-1ASCII\s0
+strings, are allowed.
+The database is stored in two files.
+One file is a directory containing a bit map and has
+\f4\&.dir\f1
+as its suffix.
+The second file contains all data and has
+\f4\&.pag\f1
+as its suffix.
+.LP
+Before a database can be accessed, it must be opened by
+.BR dbminit(\|) .
+At the time of this call, the files
+\f2file\f4\&.dir\f1
+and
+\f2file\f4\&.pag\f1
+must exist.
+An empty database is created by creating zero-length
+\f4\&.dir\f1
+and
+\f4\&.pag\f1
+files.
+.LP
+A database may be closed by calling
+.BR dbmclose(\|) .
+You must close a database before opening a new one.
+.LP
+Once open, the data stored under a key is accessed by
+.B fetch(\|)
+and data is placed under a key by
+.BR store(\|) .
+A key (and its associated contents) is deleted by
+.BR delete(\|) .
+A linear pass through all keys in a database may be made,
+in an (apparently) random order, by use of
+.B firstkey(\|)
+and
+.BR nextkey(\|) .
+.B firstkey(\|)
+will return the first key in the database.
+With any key
+.B nextkey(\|)
+will return the next key in the database.
+This code will traverse the database:
+.sp .25
+.RS
+\f4for (key = firstkey(\|); key.dptr != \s-1NULL\s0; key = nextkey(key))\f1
+.RE
+.SH "RETURN VALUES"
+.LP
+All functions that return an
+.B int
+indicate errors with negative values.
+A zero return indicates no error.
+Routines that return a
+.B datum
+indicate errors with a
+\s-1NULL\s0
+(0)
+\f2dptr\f1.
+.SH FILES
+.PD 0
+.TP 20
+.B /usr/lib/libyp.a
+.PD
+.br
+.ne 5
+.SH "SEE ALSO"
+.BR ar (1),
+.BR cat (1),
+.BR cp (1),
+.BR tar (1)
+.SH NOTES
+.LP
+The
+\f4\&.pag\f1
+file will contain holes so that its apparent size is about
+four times its actual content.
+Older versions of the
+\s-1UNIX\s0
+operating system may create real
+file blocks for these holes when touched.
+These files cannot be copied
+by normal means (\c
+.BR cp (1),
+.BR cat (1),
+.BR tar (1),
+.BR ar (1))
+without filling in the holes.
+.LP
+.I dptr
+pointers returned by these subroutines point into
+static storage that is changed by subsequent calls.
+.LP
+The sum of the sizes of a key/content pair must not exceed
+the internal block size (currently 1024 bytes).
+Moreover all key/content pairs that hash
+together must fit on a single block.
+.B store(\|)
+will return an error in the event that a
+disk block fills with inseparable data.
+.LP
+.B delete(\|)
+does not physically reclaim file space,
+although it does make it available for reuse.
+.LP
+The order of keys presented by
+.B firstkey(\|)
+and
+.B nextkey(\|)
+depends on a hashing function,
+not on anything interesting.
+.LP
+There are no interlocks and no reliable cache flushing;
+thus concurrent updating and reading is risky.

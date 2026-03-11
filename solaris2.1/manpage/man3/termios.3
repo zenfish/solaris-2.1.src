@@ -1,0 +1,449 @@
+.\" @(#)termios.3 1.27 92/05/21 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.nr X
+.TH termios 3 "5 Jul 1990"
+.SH NAME
+termios, tcgetattr, tcsetattr, tcsendbreak, tcdrain, tcflush, tcflow, cfgetospeed, cfgetispeed, cfsetispeed, cfsetospeed, tcgetpgrp, tcsetpgrp, tcgetsid \- general terminal interface
+.SH SYNOPSIS
+.LP
+.B
+#include <termios.h>
+.LP
+.BI "int tcgetattr(int " "fildes" ,
+.BI "struct termios *" "termios_p" );
+.LP
+.BI "int tcsetattr(int " "fildes" ,
+.BI "int " "optional_actions" ,
+.if n .ti +5n
+.BI "const struct termios *" "termios_p" );
+.LP
+.BI "int tcsendbreak(int " "fildes" ,
+.BI "int " "duration" );
+.LP
+.BI "int tcdrain(int " "fildes" );
+.LP
+.BI "int tcflush(int " "fildes" ,
+.BI "int " "queue_selector" );
+.LP
+.BI "int tcflow(int " "fildes" ,
+.BI "int " "action" );
+.LP
+.BI "speed_t cfgetospeed(struct termios *" "termios_p" );
+.LP
+.BI "int cfsetospeed(const struct termios *" "termios_p" ,
+.BI "speed_t " "speed" );
+.LP
+.BI "speed_t cfgetispeed(struct termios *" "termios_p" );
+.LP
+.BI "int cfsetispeed(const struct termios *" "termios_p" ,
+.BI "speed_t " "speed" );
+.LP
+.nf
+.ft 3
+#include <sys/types.h>
+#include <termios.h>
+.ft
+.fi
+.LP
+.BI "pid_t tcgetpgrp(int " "fildes" );
+.LP
+.BI "int tcsetpgrp(int " "fildes" ,
+.BI "pid_t " "pgid" );
+.LP
+.BI "pid_t tcgetsid(int " "fildes" );
+.SH DESCRIPTION
+.IX "termios" "" "\fLtermios\fP \(em general terminal interface"
+.IX "terminal interface" "" "terminal interface \(em \fLtermios\fP" 
+These functions describe a general terminal interface
+for controlling asynchronous communications ports.
+A more detailed overview of the terminal interface can be found in
+.BR termio (7),
+which also describes an
+.BR ioctl (2)
+interface that provides the same functionality.
+However, the function interface described here is the preferred user interface.
+.LP
+.br
+.ne 9
+Many of the functions described here have a
+\f2termios_p\f1 argument that is a pointer to a
+\f4termios\f1 structure.
+.if t .ne 10
+This structure contains the following members:
+.LP
+.RS
+.nf
+.ta 12n +15n
+.ft 3
+
+tcflag_t	c_iflag;	/* input modes */
+tcflag_t	c_oflag;	/* output modes */
+tcflag_t	c_cflag;	/* control modes */
+tcflag_t	c_lflag;	/* local modes */
+cc_t	c_cc[NCCS];	/* control chars */
+
+.DT
+.ft 1
+.fi
+.RE
+.LP
+These structure members are described in detail in
+.BR termio (7).
+.SS "Get and Set Terminal Attributes"
+.IX "tcsetattr" "" "\fLtcsetattr\fP \(em set terminal attributes"
+.IX "terminal attributes" "set" "" "set \(em \fLtcsetattr\fP"
+.IX "tcgetattr" "" "\fLtcgetattr\fP \(em get terminal attributes"
+.IX "terminal attributes" "get" "" "get \(em \fLtcgetattr\fP"
+The
+.B tcgetattr(\|)
+function gets the parameters associated with the
+object referred by \f2fildes\f1 and stores them in the \f4termios\fP structure
+referenced by \f2termios_p\f1.
+This function may be invoked from a background
+process; however, the terminal attributes may be subsequently changed by a
+foreground process.
+.LP
+The
+.B tcsetattr(\|)
+function sets the parameters associated with the
+terminal (unless support is required from the underlying hardware that is
+not available) from the \f4termios\fP structure
+referenced by \f2termios_p\f1
+as follows:
+.RS
+.LP
+
+If \f2optional_actions\f1 is
+.BR \s-1TCSANOW\s+1 ,
+the change occurs immediately.
+.LP
+If \f2optional_actions\f1 is
+.BR \s-1TCSADRAIN\s+1 ,
+the change occurs after all output
+written to \f2fildes\f1 has been transmitted.
+This function should be used 
+when changing parameters that affect output.
+.LP
+If \f2optional_actions\f1 is
+.BR \s-1TCSAFLUSH\s+1 ,
+the change occurs after all output
+written to the object referred by \f2fildes\f1 has been transmitted, and all
+input that has been received but not read is discarded before the change
+is made.
+.RE
+.LP
+The symbolic constants for the values of \f2optional_actions\f1 are defined
+in
+\f4<termios.h>\f1.
+.SS "Line Control"
+.IX "tcsendbreak" "" "\fLtcsendbreak\fP \(em terminal line control"
+.IX "terminal interface" "line control" "" "line control \(em \fLtcsendbreak\fP"
+.IX "tcdrain" "" "\fLtcdrain\fP \(em terminal line control"
+.IX "terminal interface" "line control" "" "line control \(em \fLtcdrain\fP"
+.IX "tcflush" "" "\fLtcflush\fP \(em terminal line control"
+.IX "terminal interface" "line control" "" "line control \(em \fLtcflush\fP"
+.IX "tcflow" "" "\fLtcflow\fP \(em terminal line control"
+.IX "terminal interface" "line control" "" "line control \(em \fLtcflow\fP"
+If the terminal is using asynchronous serial data transmission, the
+.B tcsendbreak(\|)
+function causes transmission of a continuous stream
+of zero-valued bits for a specific duration.
+If \f2duration\f1 is zero, it
+causes transmission of zero-valued bits for at least 0.25 seconds, and
+not more than 0.5 seconds.
+If \f2duration\f1 is not zero, it behaves
+in a way similar to
+.BR tcdrain(\|) .
+.LP
+If the terminal is not using asynchronous serial data transmission, 
+the
+.B tcsendbreak(\|)
+function sends data to 
+generate a break condition or returns without taking any action.
+.LP
+The
+.B tcdrain(\|)
+function waits until all output written to the object
+referred to by \f2fildes\f1 has been transmitted.
+.LP
+The
+.B tcflush(\|)
+function discards data written to the object referred
+to by \f2fildes\f1 but not transmitted, or data received but not read,
+depending on the value of \f2queue_selector\f1:
+.RS
+.LP
+
+If \f2queue_selector\f1 is
+.BR \s-1TCIFLUSH\s+1 ,
+it flushes data received but not
+read.
+.LP
+If \f2queue_selector\f1 is
+.BR \s-1TCOFLUSH\s+1 ,
+it flushes data written but not
+transmitted.
+.LP
+If \f2queue_selector\f1 is
+.BR \s-1TCIOFLUSH\s+1 ,
+it flushes both data received but
+not read, and data written but not transmitted.
+.RE
+.LP
+The
+.B tcflow(\|)
+function suspends transmission or reception of data on
+the object referred to by \f2fildes\f1, depending on the value of \f2action\f1:
+.RS
+.LP
+
+If \f2action\f1 is
+.BR \s-1TCOOFF\s+1 ,
+it suspends output.
+.LP
+If \f2action\f1 is
+.BR \s-1TCOON\s+1 ,
+it restarts suspended output.
+.LP
+If \f2action\f1 if
+.BR \s-1TCIOFF\s+1 ,
+the system transmits a
+.SM STOP
+character, which causes the terminal device to stop transmitting data to the system.
+.LP
+If \f2action\f1 is
+.BR \s-1TCION\s+1 ,
+the system transmits a
+.SM START
+character, which causes the terminal device to start transmitting data to the system.
+.RE
+.SS "Get and Set Baud Rate"
+.IX "cfgetospeed" "" "\fLcfgetospeed\fP \(em terminal baud rate"
+.IX "terminal interface" "baud rate" "" "baud rate \(em \fLcfgetospeed\fP"
+.IX "cfsetospeed" "" "\fLcfsetospeed\fP \(em terminal baud rate"
+.IX "terminal interface" "baud rate" "" "baud rate \(em \fLcfsetospeed\fP"
+.IX "cfgetispeed" "" "\fLcfgetispeed\fP \(em terminal baud rate"
+.IX "terminal interface" "baud rate" "" "baud rate \(em \fLcfgetispeed\fP"
+.IX "cfsetispeed" "" "\fLcfsetispeed\fP \(em terminal baud rate"
+.IX "terminal interface" "baud rate" "" "baud rate \(em \fLcfsetispeed\fP"
+The baud rate functions get and set the values
+of the input and output baud rates in the \f4termios\fP structure.
+The effects
+on the terminal device described below do not become effective until the
+.B tcsetattr(\|)
+function is successfully called.
+.LP
+.br
+.ne 4
+The input and output baud rates are stored in the \f4termios\fP structure.
+The values shown in the table are supported.
+The names in this table
+are defined in \f4<termios.h\f1>.
+.ne 15
+.RS 1i
+.nf
+.ta 8n +15n +2n +2n +10n
+
+Name	Description		Name	Description
+
+\f3B0\f1	Hang up		\f3B600\f1	600 baud
+\f3B50\f1	50 baud		\f3B1200\f1	1200 baud
+\f3B75\f1	75 baud		\f3B1800\f1	1800 baud
+\f3B110\f1	110 baud		\f3B2400\f1	2400 baud
+\f3B134\f1	134.5 baud		\f3B4800\f1	4800 baud
+\f3B150\f1	150 baud		\f3B9600\f1	9600 baud
+\f3B200\f1	200 baud		\f3B19200\f1	19200 baud
+\f3B300\f1	300 baud		\f3B38400\f1	38400 baud
+
+.DT
+.fi
+.RE
+.LP
+.B cfgetospeed(\|)
+gets the output baud rate and stores it in the \f4termios\fP
+structure pointed to by \f2termios_p.\f1
+.LP
+.B cfsetospeed(\|)
+sets the output baud rate stored in the \f4termios\fP 
+structure pointed to by \f2termios_p\f1 to \f2speed\f1.
+The zero baud rate,
+\f4B0\fP, is used to terminate the connection.
+If \f4B0\fP is specified, the modem
+control lines are no longer be asserted.
+Normally, this disconnects the line.
+.LP
+.B cfgetispeed(\|)
+gets the input baud rate and stores it in the \f4termios\fP
+structure pointed to by \f2termios_p\f1.
+.LP
+.B cfsetispeed(\|)
+sets the input baud rate stored in the \f4termios\fP
+structure pointed to by \f2termios_p\f1
+to \f2speed\f1.
+If the input baud rate is set to zero, the
+input baud rate is specified by the value of the output baud rate.
+Both
+.B cfsetispeed(\|)
+and
+.B cfsetospeed(\|)
+return a value of zero if
+successful and \-1 to indicate an error.
+Attempts to set unsupported baud rates are ignored.
+This refers both to changes to baud rates not
+supported by the hardware, and to changes setting the input and output
+baud rates to different values if the hardware does not support this.
+.SS "Get and Set Terminal Foreground Process Group \s-1ID\s+1"
+.IX "tcgetpgrp" "" "\fLtcgetpgrp\fP \(em get terminal foreground process group"
+.IX "terminal interface" "get terminal foreground process group" "" "get terminal foreground process group \(em \fLtcgetgrp\fP"
+.IX "tcsetpgrp" "" "\fLtcsetpgrp\fP \(em set terminal foreground process group"
+.IX "terminal interface" "set terminal foreground process group" "" "set terminal foreground process group \(em \fLtcsetpgrp\fP"
+.B tcsetpgrp(\|)
+sets the foreground process group
+.SM ID
+of the terminal specified by
+\f2fildes\f1
+to
+\f2pgid\f1.
+The file associated with \f2fildes\fP must be the controlling terminal of
+the calling process and the controlling terminal must be currently
+associated with the session of the calling process. \f2pgid\fP must
+match a process group
+.SM ID
+of a process in the same session as the calling
+process.
+.LP
+.B tcgetpgrp(\|)
+returns the foreground process group
+.SM ID
+of the terminal
+specified by \f2fildes\f1.
+.B tcgetpgrp(\|)
+is allowed from a process that is a member of a background
+process group; however, the information may be subsequently changed by a
+process that is a member of a foreground process group.
+.SS "Get Terminal Session \s-1ID\s+1"
+.IX "tcgetsid" "" "\fLtcgetsid\fP \(em get terminal session"
+.IX "terminal interface" "get terminal session" "" "get terminal session \(em \fLtcgetsid\fP"
+.B tcgetsid(\|)
+returns the session
+.SM ID
+of the terminal specified by
+\f2fildes\f1.
+.SH "RETURN VALUES" 
+On success,
+.B tcgetpgrp(\|)
+returns the process group
+.SM ID
+of the foreground process group associated with the specified terminal.
+Otherwise, it returns \-1 and sets
+\f4errno\f1
+to indicate the error.
+.LP
+On success,
+.B tcgetsid(\|)
+returns the session
+.SM ID
+associated with the specified terminal.
+Otherwise, it returns \-1 and sets
+\f4errno\f1
+to indicate the error.
+.LP
+On success, all other functions return
+a value of 0.
+Otherwise, they return \-1 and set
+\f4errno\f1
+to indicate the error.
+.SH ERRORS
+.LP
+All of the functions fail if one of more of the following is true:
+.TP 15
+.SB EBADF
+The \f2fildes\f1 argument is not a valid file descriptor.
+.TP
+.SB ENOTTY
+The file associated with \f2fildes\f1 is not a terminal.
+.LP
+.B tcsetattr(\|)
+also fails if the following is true:
+.TP 15
+.SB EINVAL
+The \f2optional_actions\f1 argument is not a proper value, or an
+attempt was made to change an attribute represented in the \f4termios\fP
+structure to an unsupported value.
+.LP
+.B tcsendbreak(\|)
+also fails if the following is true:
+.TP 15
+.SB EINVAL
+The device does not support the
+.B tcsendbreak(\|)
+function.
+.LP
+.B tcdrain(\|)
+also fails if one or more of the following is true:
+.TP 15
+.SB EINTR
+A signal interrupted the
+.B tcdrain(\|)
+function.
+.TP
+.SB EINVAL
+The device does not support the
+.B tcdrain(\|)
+function.
+.LP
+.B tcflush(\|)
+also fails if the following is true:
+.TP 15
+.SB EINVAL
+The device does not support the
+.B tcflush(\|)
+function or the 
+\f2queue_selector\f1 argument is not a proper value.
+.LP
+.B tcflow(\|)
+also fails if the following is true:
+.TP 15
+.SB EINVAL
+The device does not support the
+.B tcflow(\|)
+function or the \f2action\f1
+argument is not a proper value.
+.LP
+.B tcgetpgrp(\|)
+also fails if the following is true:
+.TP 15
+.SB ENOTTY
+the calling process does not have a controlling terminal, or \f2fildes\fP
+does not refer to the controlling terminal.
+.LP
+.B tcsetpgrp(\|)
+also fails if the following is true:
+.TP 15
+.SB EINVAL
+\f2pgid\f1 is not a valid process group
+.SM ID .
+.TP 15
+.SB ENOTTY
+the calling process does not have a controlling terminal, or \f2fildes\fP
+does not refer to the controlling terminal, or the controlling terminal
+is no longer associated with the session of the calling process.
+.br
+.ne 7
+.TP 15
+.SB EPERM
+\f2pgid\f1
+does not match the process group 
+of an existing process in the same session as the calling process.
+.LP
+.B tcgetsid(\|)
+also fails if the following is true:
+.TP 15
+.SB EACCES
+\f2fildes\f1
+is a terminal that is not allocated to a session.
+.SH SEE ALSO
+.BR setpgid (2),
+.BR getsid (2),
+.BR termio (7)

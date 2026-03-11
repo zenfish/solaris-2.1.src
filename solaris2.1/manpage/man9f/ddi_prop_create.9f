@@ -1,0 +1,282 @@
+." @(#)ddi_prop_create.9f 1.1 91/02/15 SMI; from _source_
+.TH ddi_prop_create 9F "18 Sep 1992"
+.SH NAME
+ddi_prop_create, ddi_prop_modify, ddi_prop_remove, ddi_prop_remove_all, ddi_prop_undefine \- create, remove, or modify properties for leaf device drivers
+.SH SYNOPSIS
+.LP
+.nf
+.ft 3
+#include <sys/conf.h>
+.br
+#include <sys/ddi.h>
+.br
+#include <sys/sunddi.h>
+.sp .5v
+.BI "int ddi_prop_create(dev_t " dev ", dev_info_t *" dip ", int " flags\c
+.BI ","
+.BI "     char *" name ", caddr_t " valuep ", int " length\c
+.BI ")";
+.sp .5v
+.BI "int ddi_prop_undefine(dev_t " dev ", dev_info_t *" dip ", int " flags\c
+.BI ","
+.BI "     char *" name ")";
+.sp .5v
+.BI "int ddi_prop_modify(dev_t " dev ", dev_info_t *" dip ", int " flags\c
+.BI ","
+.BI "     char *" name ", caddr_t " valuep ", int " length\c
+.BI ")";
+.sp .5v
+.BI "int ddi_prop_remove(dev_t " dev ", dev_info_t *" dip ", char *" name\c
+.BI ")";
+.sp .5v
+.BI "void ddi_prop_remove_all(dev_info_t *" dip  ")";
+.sp .5v
+.ft 1
+.fi
+.SH ARGUMENTS
+.SS ddi_prop_create(\|)
+.TP 15
+.I dev
+.B dev_t
+of the device.
+.TP 15
+.I dip
+.B dev_info_t
+pointer of the device.
+.TP 15
+.I flags
+flag modifiers. The only possible flag value is
+.RS
+.SB DDI_PROP_CANSLEEP: 
+Memory allocation may sleep.
+.RE
+.TP 15
+.I name
+name of property.
+.TP 15
+.I valuep
+pointer to property value.
+.TP 15
+.I length
+property length.
+.SS ddi_prop_undefine(\|)
+.TP 15
+.I dev
+.B dev_t
+of the device.
+.TP 15
+.I dip
+.B dev_info_t
+pointer of the device.
+.TP 15
+.I flags
+flag modifiers. The only possible flag value is
+.RS
+.SB DDI_PROP_CANSLEEP: 
+Memory allocation may sleep.
+.RE
+.TP 15
+.I name
+name of property.
+.SS ddi_prop_modify(\|)
+.TP 15
+.I dev
+.B dev_t
+of the device.
+.TP 15
+.I dip
+.B dev_info_t
+pointer of the device.
+.TP 15
+.I flags
+flag modifiers. The only possible flag value is
+.RS
+.SB DDI_PROP_CANSLEEP: 
+Memory allocation may sleep.
+.RE
+.TP 15
+.I name
+name of property.
+.TP 15
+.I valuep
+pointer to property value.
+.TP 15
+.I length
+property length.
+.SS ddi_prop_remove(\|)
+.TP 15
+.I dev
+.B dev_t
+of the device.
+.TP 15
+.I dip
+.B dev_info_t
+pointer of the device.
+.TP 15
+.I name
+name of property.
+.SS ddi_prop_remove_all(\|)
+.TP 15
+.I dip
+.B dev_info_t
+pointer of the device.
+.SH "INTERFACE LEVEL"
+.LP
+SPARC architecture specific (SPARC DDI).
+.SH DESCRIPTION
+.IX "DDI property management" "create properties for leaf device drivers" "" "create properties for leaf device drivers \(em \fLddi_prop_create\fP"
+.IX "DDI property management" "modify properties for leaf device drivers" "" "modify properties for leaf device drivers \(em \fLddi_prop_modify\fP"
+.IX "DDI property management" "remove properties for leaf device drivers" "" "remove properties for leaf device drivers \(em \fLddi_prop_remove\fP"
+.IX "DDI property management" "remove properties for leaf device drivers" "" "remove properties for leaf device drivers \(em \fLddi_prop_undefine\fP"
+.IX "DDI property management" "remove all properties for leaf device drivers" "" "remove all properties for leaf device drivers \(em \fLddi_prop_remove_all\fP"
+.LP
+Device drivers have the ability to create and manage their own properties,
+and also can gain access to properties that the system creates on behalf of
+the driver.  The driver can use 
+.BR ddi_getproplen (9F)
+to query whether or not a specific property exists.
+.LP
+Property creation is done by creating a new property definition
+in the driver's property list associated with \f2dip\fp.
+.LP
+Property definitions are stacked; they are added to the beginning
+of the driver's property list when created.
+Thus, when searched for, the most recent matching property definition
+will be found and its value will be used to return data to the caller.
+.SS ddi_prop_create(\|)
+.LP
+.BR ddi_prop_create (\|)
+adds a property to the device's property list.
+If the property is not associated with any particular \f2dev\fP but
+is associated with the physical device itself, then the argument \f2dev\fP
+should be the special device
+.SB DDI_DEV_T_NONE.
+.LP
+For boolean properties, you must set \f2length\fP to
+.B 0.\0
+For all other properties, the \f2length\fP argument must be set to
+the number of bytes used by the data structure representing the
+property being created.
+.LP
+Note that creating a property involves allocating memory for the property list,
+the property name and the property value.
+If \f2flags\fP does not contain
+.SB DDI_PROP_CANSLEEP,
+.BR ddi_prop_create (\|)
+returns
+.SB DDI_PROP_NO_MEMORY
+on memory allocation failure or
+.SB DDI_SUCCESS
+if the allocation succeeded.  If
+.SB DDI_PROP_CANSLEEP
+was set, the caller may sleep until memory becomes available.
+.SS ddi_prop_undefine(\|)
+.BR ddi_prop_undefine (\|)
+is a special case of property creation where the value of the property is
+set to undefined.  This property has the effect of terminating a property
+search at the current devinfo node, rather than allowing the search to proceed
+up to ancestor devinfo nodes.  See
+.BR ddi_prop_op (9f).
+.\"This function allows intermediate nexus nodes to hide a property which is
+.\"located in an ancestor nexus from the intermediate child devinfo nodes who
+.\"have requested the property.
+.LP
+Note that undefining properties does involve memory allocation, and therefore,
+is subject to the same memory allocation constraints as
+.BR ddi_prop_create (\|).
+.SS ddi_prop_modify(\|)
+.BR ddi_prop_modify (\|)
+modifies the length and the value of a property.
+If
+.BR ddi_prop_modify (\|)
+finds the property in the driver's property list, it allocates memory for
+the property value and returns 
+.SB DDI_PROP_SUCCESS.
+If the property was not found, the function returns
+.SB DDI_PROP_NOT_FOUND.
+.LP
+Note that modifying properties does involve memory allocation, and therefore,
+is subject to the same memory allocation constraints as
+.BR ddi_prop_create (\|).
+.SS ddi_prop_remove(\|)
+.BR ddi_prop_remove (\|)
+unlinks a property from the device's property list.
+If
+.BR ddi_prop_remove (\|)
+finds the property (finds an exact match of
+.IR name and
+.IR dev ),
+it unlinks the property, frees its memory, and returns 
+.SB DDI_PROP_SUCCESS,
+otherwise, it returns 
+.SB DDI_PROP_NOT_FOUND.
+.SS ddi_prop_remove_all(\|)
+.BR ddi_prop_remove_all (\|)
+removes the properties of all the
+.BR dev_t "'s"
+associated with the
+.IR dip .
+It is called before unloading a driver.
+.SH "RETURN VALUES"
+.SS ddi_prop_create (\|)
+.TP 30
+.SB DDI_PROP_SUCCESS
+on success.
+.TP
+.SB DDI_PROP_NO_MEMORY
+on memory allocation failure.
+.TP
+.SB DDI_PROP_INVAL_ARG
+if an attempt is made to create a property with \f2dev\fP equal to
+.SB DDI_DEV_T_ANY
+or if \f2name\fP is NULL or \f2name\fP is the NULL string.
+.SS ddi_prop_undefine(\|)
+.TP 30
+.SB DDI_PROP_SUCCESS
+on success.
+.TP
+.SB DDI_PROP_NO_MEMORY
+on memory allocation failure.
+.TP
+.SB DDI_PROP_INVAL_ARG
+if an attempt is made to create a property with \f2dev\fP
+.SB DDI_DEV_T_ANY
+or if \f2name\fP is NULL or \f2name\fP is the NULL string.
+.SS ddi_prop_modify(\|)
+.TP 30
+.SB DDI_PROP_SUCCESS
+on success.
+.TP
+.SB DDI_PROP_NO_MEMORY
+on memory allocation failure.
+.TP
+.SB DDI_PROP_INVAL_ARG
+if an attempt is made to create a property with \f2dev\fP equal to
+.SB DDI_DEV_T_ANY
+or if \f2name\fP is NULL or \f2name\fP is the NULL string.
+.TP
+.SB DDI_PROP_NOT_FOUND
+on property search failure.
+.SS ddi_prop_remove(\|)
+.TP 30
+.SB DDI_PROP_SUCCESS
+on success.
+.TP
+.SB DDI_PROP_INVAL_ARG
+if an attempt is made to create a property with \f2dev\fP equal to
+.SB DDI_DEV_T_ANY
+or if \f2name\fP is NULL or \f2name\fP is the NULL string.
+.TP
+.SB DDI_PROP_NOT_FOUND
+on property search failure.
+.br
+.ne 7
+.SH CONTEXT
+.LP
+If
+.SB DDI_PROP_CANSLEEP
+is set, these functions can only be called from user context, otherwise,
+they can be called from interrupt or user context.
+.SH "SEE ALSO"
+.BR ddi_prop_op (9F),
+.BR driver.conf (4)

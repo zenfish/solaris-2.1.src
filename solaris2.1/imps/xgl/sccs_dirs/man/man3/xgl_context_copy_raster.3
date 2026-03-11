@@ -1,0 +1,218 @@
+.\" @(#)xgl_context_copy_raster.3 2.13 92/10/22 SMI;
+.so man3/xgl.macs
+.TH xgl_context_copy_raster 3 "7 December 1992" "XGL Release 3.0" "XGL Graphics Library"
+.SH NAME
+xgl_context_copy_raster \- copies a block of pixels from one
+\s-1XGL\s0 Raster to another
+.SH SYNOPSIS
+.nr F1 \w'Xgl_bounds_i2d     'u
+.nr F2 \w'*rectangle,     'u
+.ta .25i +\n(F1u +\n(F2u
+.B "#include\ <xgl/xgl.h>"
+.LP
+.nf
+.IP \fBvoid\fP 5
+.B xgl_context_copy_raster (
+.B	Xgl_ctx	dest_ctx,
+.B	Xgl_bounds_i2d	*rectangle,
+.B	Xgl_pt_i2d	*position,
+.B	Xgl_ras	src_ras );
+.fi
+.SH DESCRIPTION
+.\" indexing
+.IX xgl_context_copy_raster
+.IX Operator xgl_context_copy_raster
+.\" also index on other Primary index terms
+.IX Raster xgl_context_copy_raster
+.LP
+.\" .BR xgl_context_copy_raster (3)
+This operator copies a rectangular block
+of pixels from the source Raster \fIsrc_ras\fP to the
+Raster associated with the destination Context \fIdest_ctx\fP.
+It is now superseded by
+.BR xgl_\%context_\%copy_\%buffer (3) .
+.LP
+This operator will be supported for backward compatibility with
+\s-1XGL\s0 2.0 and will not be available in future
+releases of \s-1XGL\s0.
+We therefore strongly urge you to use
+.BR xgl_\%context_\%copy_\%buffer (3) .
+.LP
+For more information, see
+.BR xgl_\%context_\%copy_\%buffer (3) .
+.\" The area that is copied is specified by a rectangular region,
+.\" \fIrectangle\fP, in the source Raster and copied into the
+.\" destination Raster starting at a position specified by
+.\" \fIposition\fP.
+.\" If the position is a \s-2NULL\s0 pointer,
+.\" the top and left corner position is used. 
+.\" If the rectangle is a \s-2NULL\s0 pointer,
+.\" the maximum area from the source Raster is copied.
+.\" .LP
+.\" The \s-1ROP\s0 mode, plane mask, and fill rule defined
+.\" in the destination Context with the
+.\" .BR \s-2XGL_CTX_ROP (3)\s0 ,
+.\" .BR \s-2XGL_CTX_PLANE_MASK (3)\s0 ,
+.\" and
+.\" .BR \s-2XGL_CTX_RASTER_FILL_STYLE (3)\s0
+.\" attributes are enforced during this operation.
+.\" .LP
+.\" If the Device attached to the Context is a window Device,
+.\" xgl_context_copy_raster enables copying from the
+.\" same Device or from a memory Device having the same
+.\" depth (as specified by the
+.\" .BR \s-2XGL_RAS_DEPTH (3)\s0
+.\" attribute) as the destination Raster.
+.\" .LP
+.\" If the Rasters attached to the Context and the source
+.\" Raster are both memory Devices, it is then possible for
+.\" the Devices to have different depths.
+.\" \s-1XGL\s0 ensures the conversion.
+.\" .LP
+.\" It is possible to mix rasters of different depths. 
+.\" The current implementation of \s-1XGL\s0 provides support for the
+.\" following combinations:
+.\" .LP
+.\" .nf
+.\" .ta .5i +.5i +.5i +.5i +.5i +.5i +.5i
+.\" 					\fBFROM\fP
+.\" 			___________________________________
+.\" 			mem1	mem8	mem32	fb8	fb32
+.\" 		======================================		
+.\" 		mem1	A	A	A	B	B
+.\" 		__________________________________________
+.\" 		mem8	A	A	A	B	B	
+.\" 		__________________________________________
+.\" 	\fBTO\fP	mem32	A	A	A	A	B
+.\" 		__________________________________________
+.\" 		fb8	A	A	A	B	X
+.\" 		__________________________________________
+.\" 		fb32	A	A	A	X	B
+.\" 		======================================
+.\" .fi
+.\" .TS
+.\" tab (/) center;
+.\" c c || c c cfB c c || .
+.\" \^/\^/=/=/=/=/=
+.\" \ /\ /\ /\ /FROM/\ /\ 
+.\" \^/\^/_/_/_/_/_
+.\" .T&
+.\" c  c || c | c | c | c | c || .
+.\" \ /\ /mem1/mem8/mem32/fb8/fb32
+.\" .T&
+.\" || c | c || c | c | c | c | c || .
+.\" =/=/=/=/=/=/=
+.\" \ /mem1/A/A/A/B/B
+.\" \^/_/_/_/_/_/_
+.\" \ /mem8/A/A/A/B/B
+.\" .T&
+.\" || cfB | c || c | c | c | c | c || .
+.\" \ /_/_/_/_/_/_
+.\" TO/mem32/A/A/A/A/B
+.\" .T&
+.\" || c | c || c | c | c | c | c || .
+.\" \^/_/_/_/_/_/_
+.\" \ /fb8/A/A/A/B/X
+.\" \^/_/_/_/_/_/_
+.\" \ /fb32/A/A/A/X/B
+.\" =/=/=/=/=/=/=
+.\" .TE
+.\" .LP
+.\" .nf
+.\" .RS
+.\" A: fully supported
+.\" B: supported for non\-\fIz\fP-buffered Rasters only
+.\" X: not allowed
+.\" .RE
+.\" .fi
+.\" .LP
+.\" .SS
+.\" 32-bit to 8-bit copy
+.\" .LP
+.\" When copying from a 32-bit Raster to an 8-bit Raster,
+.\" \s-1XGL\s0 uses the dithering attributes in the Color Map object
+.\" associated with the 8-bit Raster. 
+.\" The dithering attributes are the color cube sizes:
+.\" .LP
+.\" .RS
+.\" .nf
+.\" .BR \s-2XGL_CMAP_COLOR_CUBE_SIZE (3)\s0
+.\" .BR \s-2XGL_CMAP_COLOR_CUBE_RSIZE (3)\s0
+.\" .BR \s-2XGL_CMAP_COLOR_CUBE_GSIZE (3)\s0
+.\" .BR \s-2XGL_CMAP_COLOR_CUBE_BSIZE (3)\s0
+.\" .RE
+.\" .fi
+.\" .LP
+.\" and the dither mask attributes:
+.\" .LP
+.\" .RS
+.\" .nf
+.\" .BR \s-2XGL_CMAP_DITHER_MASK (3)\s0
+.\" .BR \s-2XGL_CMAP_DITHER_MASK_N (3)\s0
+.\" .RE
+.\" .fi
+.\" .LP
+.\" Also, when dithering a 32-bit Raster to an 8-bit Raster, the
+.\" \s-1ROP\s0 mode and plane mask from the context are not used.
+.\" .LP
+.\" .SS
+.\" 8-bit to 32-bit copy
+.\" .LP
+.\" When copying from an 8-bit Raster to a 32-bit Raster, \s-1XGL\s0 uses
+.\" the Color Map object associated with the 8-bit Raster to generate the
+.\" correct r, g, and b values in the 32-bit Raster. If no Color Map object
+.\" is available, the index values contained in the 8-bit Raster are 
+.\" transformed into a gray level in the 32-bit Raster.
+.\" .LP
+.\" .SS
+.\" 1-bit to 8- or 32-bit copy
+.\" .LP
+.\" When copying from a 1-bit Raster, \s-1XGL\s0 uses the color
+.\" specified by the Context attribute
+.\" .BR \s-2XGL_CTX_BACKGROUND_COLOR (3)\s0
+.\" for source values of 0, and the color specified by the Context
+.\" attribute \s-2
+.\" .BR XGL_CTX_SURF_FRONT_COLOR (3)
+.\" for source
+.\" values of 1.
+.\" .LP
+.\" .SS
+.\" 8- or 31-bit to 1-bit copy
+.\" .LP
+.\" When copying into a 1-bit Raster, \s-1XGL\s0 performs a dithering
+.\" from an \fIintensity\fP value. The intensity value can be derived
+.\" from the values contained in the source Raster (when no Color Map
+.\" is associated with the Raster), or from the conversion of rgb values
+.\" into an \s-1NTSC\s0 intensity value, using the following formula:
+.\" .LP
+.\" .RS
+.\" Intensity = .30 * R + .59 * G + .11 * B
+.\" .RE
+.\" .SH "RETURN VALUE"
+.\" .LP 
+.\" Nothing is returned.
+.\" .bp
+.\" .LP
+.\" .SH "SEE ALSO"
+.\" .nf
+.\" .BR \s-2XGL_CMAP_COLOR_CUBE_SIZE (3)\s0
+.\" .BR \s-2XGL_CMAP_COLOR_CUBE_RSIZE (3)\s0
+.\" .BR \s-2XGL_CMAP_COLOR_CUBE_GSIZE (3)\s0
+.\" .BR \s-2XGL_CMAP_COLOR_CUBE_BSIZE (3)\s0
+.\" .BR \s-2XGL_CMAP_DITHER_MASK_N (3)\s0
+.\" .BR \s-2XGL_CTX_BACKGROUND_COLOR (3)\s0
+.\" .BR \s-2XGL_CTX_PLANE_MASK (3)\s0
+.\" .BR \s-2XGL_CTX_RASTER_FILL_STYLE (3)\s0
+.\" .BR \s-2XGL_CTX_ROP (3)\s0
+.\" .BR \s-2XGL_CTX_SURF_FRONT_COLOR (3)\s0
+.\" .BR \s-2XGL_DEV_COLOR_TYPE (3)\s0
+.\" .BR \s-2XGL_RAS_DEPTH (3)\s0
+.\" .fi
+.\" .SH NOTES
+.\" .LP
+.\" When using
+.\" .BR xgl_context_copy_raster (3) ,
+.\" if the source
+.\" Raster is an obscured Window Raster, then all pixels in the
+.\" obscured region of the source Raster generate undefined pixels
+.\" in the destination Raster (though the plane enable is enforced).

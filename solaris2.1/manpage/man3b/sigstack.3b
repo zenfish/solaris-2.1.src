@@ -1,0 +1,112 @@
+.\" @(#)sigstack.3b 1.19 92/05/21 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright (c) 1988 Sun Microsystems, Inc. - All Rights Reserved.
+.\"
+.\" Copyright (c) 1983 Regents of the University of California.
+.\" All rights reserved.  The Berkeley software License Agreement
+.\" specifies the terms and conditions for redistribution.
+.\"
+.nr X
+.TH sigstack 3B "5 Jul 1990"
+.SH NAME
+sigstack \- set and/or get signal stack context
+.SH SYNOPSIS
+.LP
+.B /usr/ucb/cc
+.RI "[ " "flag" " \|.\|.\|. ] " "file" " \|.\|.\|."
+.LP
+.B
+#include <signal.h>
+.LP
+.BI "int sigstack(struct sigstack *" "ss" ,
+.BI "struct sigstack *" "oss" );
+.SH DESCRIPTION
+.IX "sigstack" "" "\fLsigstack\fP \(em set and/or get signal stack context"
+.B sigstack(\|)
+allows users to define an alternate stack, called the ``signal stack'',
+on which signals are to be processed.  When a signal's action indicates
+its handler should execute on the signal stack (specified with a
+.BR sigvec (3B)
+call), the system checks to see
+if the process is currently executing on that stack.  If the
+process is not currently executing on the signal stack,
+the system arranges a switch to the signal stack for the
+duration of the signal handler's execution.
+.LP
+A signal stack is specified by a
+.B sigstack(\|)
+structure, which includes the following members:
+.LP
+.RS
+.nf
+.ft 4
+.ta 1i 1.7i 2.5i
+char	*ss_sp;			/* signal stack pointer */
+int	ss_onstack;		/* current status */
+.ft 1
+.fi
+.DT
+.RE
+.LP
+.B ss_sp
+is the initial value to be assigned to the stack pointer
+when the system switches the process to the signal stack.
+Note that, on machines where the
+stack grows downwards in memory, this is
+.I not
+the address of the beginning of the signal stack area.
+.B ss_onstack
+field is zero or non-zero depending on whether the process is
+currently executing on the signal stack or not.
+.LP
+If
+.I ss
+is not a
+.SB NULL
+pointer,
+.B sigstack(\|)
+sets the signal stack state to the value in the
+.B sigstack(\|)
+structure pointed to by
+.IR ss .
+Note: if
+.B ss_onstack
+is non-zero, the system will think that the process is
+executing on the signal stack.
+If
+.I ss
+is a
+.SB NULL
+pointer, the signal stack state will be unchanged.  If
+.I oss
+is not a
+.SB NULL
+pointer, the current signal stack state is stored in the
+.B sigstack(\|)
+structure pointed to by
+.IR oss .
+.SH "RETURN VALUES"
+Upon successful completion, a value of 0 is returned.
+Otherwise, a value of \-1 is returned and
+\f4errno\f1
+is set to indicate the error.
+.SH ERRORS
+.B sigstack(\|)
+will fail and the signal stack context will remain unchanged
+if one of the following occurs.
+.TP 15
+.SB EFAULT
+Either
+.I ss
+or
+.I oss
+points to memory that is not a valid part of the process
+address space.
+.SH "SEE ALSO"
+.BR sigaltstack (2),
+.BR signal (2),
+.BR sigvec (3B)
+.SH WARNINGS
+Signal stacks are not \*(lqgrown\*(rq automatically, as is
+done for the normal stack.  If the stack overflows
+unpredictable results may occur.

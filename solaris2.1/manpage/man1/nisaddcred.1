@@ -1,0 +1,420 @@
+.\" @(#)nisaddcred.1 1.14 92/09/25 SMI; new for SunOS 5.0
+.TH nisaddcred 1 "25 Sep 1992"
+.SH NAME
+nisaddcred \- create NIS+ credentials
+.SH SYNOPSIS
+.LP
+.B nisaddcred
+[
+.BI \-p " principal"
+]
+[
+.BI \-P " nis_principal"
+]
+[
+.I domain_name
+]
+.I auth_type
+.LP
+.B nisaddcred
+.B \-r
+.I nis_principal
+.SH AVAILABILITY
+.LP
+SUNWnisu
+.SH DESCRIPTION
+.IX "nisaddcred" "" "\fLnisaddcred\fP \(em create NIS+ credentials"
+.IX "NIS+" "credential creation tool" "" "credential creation tool \(em \fLnisaddcred\fP"
+.LP
+The
+.B nisaddcred
+command is used to create security credentials for 
+.SM NIS+ 
+principals.
+.LP
+When the
+.B nisaddcred
+command is run these credentials get created and stored in a table named
+.I cred.org_dir
+in the default
+.SM NIS+ 
+domain.
+If
+.I domain_name
+is specified,
+the entries are stored in the
+.B cred.org_dir
+of the specified domain.
+Note that this is applicable only for the host NIS+
+principal names and not for normal users.
+.LP
+.SM NIS+
+credentials serve two purposes. The first is to provide authentication
+information to various services; the second is to map the authentication
+service name into a
+.SM NIS+
+principal name.
+.LP
+.SM NIS+
+principal names are used in specifying
+clients that have access rights to
+.SM NIS+
+objects.  See
+.BR nischmod (1),
+.BR nischown (1),
+.BR nis_objects (3N),
+and
+.BR nis_groups (3N).
+Various other services can also implement access control based on these
+principal names.
+.LP
+The 
+.I cred.org_dir
+table is organized as follows :
+.LP
+.\" ============= begin troff version ==================
+.if n .ig IG
+.TS
+c c c c c .
+_
+cname	auth_type	auth_name	public_data	private_data
+_
+fred.foo.com.	LOCAL	2990	10,102,44
+_
+fred.foo.com.	DES	unix.2990@foo.com	098...819	3b8...ab2
+_
+.TE
+.IG
+.\" ============= end troff version ====================
+.\" ============ begin nroff version ==================
+.\" The following is a hack for nroff (it ain't pretty...) -jah
+.if t .ig IG
+.nf
+.ta +12 +3 +8 +20 +14
+\f2cname	auth_type	auth_name	public_data\0\0	private_data\f1
+fred.foo.com.	LOCAL	2990	10,102,44		
+fred.foo.com.	DES	unix.2990@foo.com	098...819	3b8...ab2
+.fi
+.DT
+.IG
+.\" ============ end nroff version =======================
+.LP
+The
+.I cname
+column contains a canonical representation of the 
+.SM NIS+
+principal name.
+By convention, this name is the login name of a user, or the host name of
+a machine, followed by a dot (``.'') followed by the fully qualified 
+``home'' domain of that principal.
+For users the home domain is defined to
+be the domain where their password record is kept, for hosts their home
+domain is defined to be the domain name returned by the 
+.BR domainname (1M)
+command executed on that host.
+.LP
+There are two types of entries in the
+.I cred.org_dir
+table.  Those with authentication type
+.SM LOCAL\s0, 
+and those with authentication type
+.SM DES\s0.
+.LP
+Entries of type
+.SM LOCAL
+are used by the
+.SM NIS+
+service to determine the correspondence between fully qualified
+.SM NIS+
+principal names and users identified by
+.SM UID\s0s
+in the domain containing the
+.I cred.org_dir
+table.  This correspondence is required when 
+associating requests
+made using the 
+.SB AUTH_SYS
+RPC authentication flavor (see
+.BR rpc_clnt_auth (3N))
+to a
+.SM NIS+
+principal name.
+It is also required for mapping a
+.SM UID
+in one domain to its fully qualified
+.SM NIS+
+principal name whose home domain may be elsewhere.
+The principal's credentials for any authentication flavor may then be
+sought for within the
+.I cred.org_dir
+table in the principal's home domain (extracted from the principal name).
+The same NIS+ principal may have 
+.SM LOCAL
+credential entries in more than one domain.
+.LP
+The
+.I auth_name
+associated with the
+.SM LOCAL
+type entry is a
+.SM UID
+that is valid for the principal in the domain containing the
+.I cred.org_dir
+table.
+This may differ from that in the principal's home domain.
+The public information stored in 
+.I public_data
+for this type contains a list of 
+.SM GID\s0s
+for groups in which the user is a member.
+The
+.SM GID\s0s
+also apply to the domain in which the table resides.
+There is no private data associated with this type.
+Neither a
+.SM UID
+nor a principal name should appear more than once among the
+.SM LOCAL
+entries in any one
+.I cred.org_dir
+table.
+.LP
+The 
+.SM DES
+authentication type is used for the
+.SB AUTH_DES
+flavor of Secure RPC authentication (see
+.BR secure_rpc (3N)).
+.LP
+The authentication name associated with the
+.SB AUTH_DES
+flavor is a Secure RPC
+.IR netname .
+A Secure RPC netname has the form
+.BI unix. id @ domain,
+where 
+.I domain
+must be the same as the domain of the principal.
+For principals that are users the
+.I id
+must be the
+.SM UID
+of the principal in the principal's home domain.
+For principals that are hosts, the
+.I id
+is the host's name.
+In Secure RPC, processes running under effective
+.SM UID
+0 (root) are identified with the host principal.
+Unlike
+.SM LOCAL\s0,
+there cannot be more than one DES credential
+entry for one NIS+ principal in the NIS+ namespace.
+.LP
+The public information in an entry of
+authentication type
+.SM DES
+is the public key for the principal.
+The private information in this entry
+is the private key of the principal encrypted by the principal's network
+password.
+.LP
+Clients of 
+.SM NIS+
+should have credentials of both types in their home domain.
+In addition, a principal must have a
+.SM LOCAL
+entry in the
+.I cred.org_dir
+table of each domain from which the principal wishes to make authenticated
+requests.
+A client of
+.SM NIS+
+that makes a request from a domain in which it does not have a
+.SM LOCAL
+entry will be unable to acquire
+.SB AUTH_DES
+credentials.
+A
+.SM NIS+
+service running at security level 2 or higher will consider such
+users unauthenticated and assign them the name 
+.IR nobody
+for determining access rights.
+.LP
+This command can only be run by those NIS+
+principals who are authorized to add or delete
+the entries in the that
+.I cred
+table.
+.SH OPTIONS
+.TP 15
+.BI \-p " principal"
+Use the principal name
+.I principal
+to fill the
+.I auth_name
+field for this entry.  For
+.SM LOCAL
+credentials, the name supplied with this option should be a string specifying a
+.SM UID\0.
+For 
+.SM DES
+credentials, the name should be a Secure RPC netname of the form
+.BI unix. id @ domain,
+as described earlier.   If the
+.BI \-p
+option is not specified, the
+.I auth_name
+field is
+constructed from the effective UID of the current process
+and the name of the local domain.
+.TP
+.BI \-P " nis_principal"
+Use the
+.SM NIS+
+principal name
+.I nis_principal.
+This option should be used when creating
+.SM LOCAL
+credentials for users whose home domain is different than the local
+machine's default domain.  Whenever the
+.BI \-P
+option is not specified,
+.B nisaddcred
+constructs a principal name for the entry as follows.
+When it is not creating an entry of type
+.SM LOCAL,
+.B nisaddcred
+calls
+.B nis_local_principal,
+which looks for an existing
+.SM LOCAL
+entry for the effective
+.SM UID
+of the current process in the
+.I cred.org_dir
+table and uses the associated principal name for the new entry.
+To avoid circularity, when creating of an entry of authentication type
+.SM LOCAL,
+.B nisaddcred
+constructs a default
+.SM NIS+
+principal name by taking the login name of the effective
+.SM UID
+for its own process, and appending to it a dot (``.'') followed by the local
+machine's default domain.
+.TP
+.B \-r
+Remove all credentials associated with the principal
+.I nis_principal
+from the
+.I cred.org_dir
+table.
+This option can be used when removing a client or user from the system.
+.SH "EXIT CODES"
+.LP
+This command returns 0 on success and 1 on failure.
+.SH EXAMPLES
+.LP
+In their home domain, users of NIS+ should have both types of
+credential. These can be set up by executing the
+.B nisaddcred
+command in this sequence.
+.LP
+.RS
+.ft 3
+.nf
+example% nisaddcred local
+example% nisaddcred des
+Network password:
+Reenter password:
+example% keylogin
+Network Password:
+.fi
+.ft
+.RE
+.br
+.ne 5
+.LP
+The system administrator can add a DES credential for a user,
+using this example:
+.IP
+.BI "example% nisaddcred \-p unix.2970@some.domain \-P fredw.some.domain. des"
+.LP
+Here,
+.B 2970
+is the UID assigned to the user, 
+.BR fredw ,
+.B some.domain
+comes from the
+user's home domain, and 
+.B fredw
+comes from the password file.
+.LP
+Note that the secure RPC netname does not end with a dot (``.'')
+while the NIS+ principal name (specified with the
+.B \-P
+option) does.
+This command should be executed from a machine in the same domain.
+.LP
+The following example would add a
+.SM LOCAL
+entry with a UID
+.B 2970
+for the
+.SM NIS+
+principal name
+.B fredw.some.domain.
+.IP
+.B "example% nisaddcred \-p 2970 \-P fredw.some.domain. local"
+.LP
+Note that credentials are always added in the
+.I cred.org_dir
+table in the domain where
+.B nisaddcred
+is run,
+unless
+.I domainname
+is specified as the last parameter on the command line.
+If credentials are being added from the domain server for its clients, then
+.I domainname
+should be specified.
+.LP
+The following example would add a
+.SM LOCAL
+entry with the
+.SM UID
+of the current user and the
+.SM NIS+
+principal name of 
+.B tony.some.other.domain.
+.IP
+.B "example% nisaddcred \-P tony.some.other.domain. local"
+.LP
+You can list all of the
+.I cred
+entries for a particular principal with
+.BR nismatch (1).
+.SH "SEE ALSO"
+.BR chkey (1),
+.BR keylogin (1),
+.BR nischmod (1),
+.BR nischown (1),
+.BR nismatch (1),
+.BR nistbladm (1),
+.BR nis_local_names (3N),
+.BR rpc_clnt_auth (3N),
+.BR secure_rpc (3N),
+.BR nis_objects (3N),
+.BR nis_groups (3N)
+.SH NOTES
+.LP
+The
+.I cred.org_dir
+.SM NIS+
+table replaces the maps
+.I publickey.byname
+and 
+.I netid.byname
+used in NIS (YP).

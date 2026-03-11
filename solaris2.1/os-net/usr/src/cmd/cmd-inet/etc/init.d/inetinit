@@ -1,0 +1,89 @@
+
+# 
+# This is the second phase of TCP/IP configuration.  The first part,
+# run in the "/sbin/bcheckrc" script, does all configuration necessary
+# to mount the "/usr" filesystem via NFS.  This includes configuring
+# the interfaces and setting the machine's hostname.  The second part,
+# run in this script, does all configuration that can be done before
+# NIS or NIS+ is started.  This includes configuring IP routing,
+# setting the NIS domainname and seting any tunable paramaters.  The
+# third part, run in a subsequent startup script, does all
+# configuration that may be dependent on NIS/NIS+ maps.  This includes
+# a final re-configuration of the interfaces and starting all internet
+# services.
+# 
+
+#
+# Set configurable parameters.
+#
+ndd -set /dev/tcp tcp_old_urp_interpretation 1
+
+# 
+# Configure a default router, if there is one.  An empty
+# /etc/defaultrouter file means that any default router added by the
+# kernel during diskless boot is deleted.
+#
+if [ -f /etc/defaultrouter ]; then
+	defroute="`cat /etc/defaultrouter`"
+	if [ -n "$defroute" ]; then
+		/usr/sbin/route -f add default $defroute 1
+	else
+		/usr/sbin/route -f
+	fi
+fi
+
+#
+# Set NIS domainname if locally configured.
+#
+if [ -f /etc/defaultdomain ]; then
+	/usr/bin/domainname `cat /etc/defaultdomain`
+	echo "NIS domainname is `/usr/bin/domainname`"
+fi
+
+#
+# Run routed/router discovery only if we don't already have a default
+# route installed.
+#
+if [ -z "$defroute" ]; then
+	#
+	# No default route was setup by "route" command above - check the
+	# kernel routing table for any other default route.
+	#
+	defroute="`netstat -rn | grep default`"
+fi
+
+if [ -z "$defroute" ]; then
+	#
+	# Determine how many active interfaces there are and how many pt-pt
+	# interfaces. Act as a router if there are more than 2 interfaces 
+	# (including the loopback interface) or one or more point-point 
+	# interface. Also act as a router if /etc/gateways exists.
+	#
+	numifs=`ifconfig -au | grep inet | wc -l`
+	numptptifs=`ifconfig -au | grep inet | egrep -e '-->' | wc -l`
+	if [ $numifs -gt 2 -o $numptptifs -gt 0 -o -f /etc/gateways ]; then
+		# Machine is a router: turn on ip_forwarding, run routed, 
+		# and advertise ourselves as a router using router discovery.
+		echo "machine is a router."
+		ndd -set /dev/ip ip_forwarding 1
+		if [ -f /usr/sbin/in.routed ]; then
+			/usr/sbin/in.routed -s
+		fi
+		if [ -f /usr/sbin/in.rdisc ]; then
+			/usr/sbin/in.rdisc -r
+		fi
+	else
+		# Machine is a host: if router discovery finds a router then
+		# we rely on router discovery. If there are not routers
+		# advertising themselves through router discovery
+		# run routed in space-saving mode.
+		# Turn off ip_forwarding
+		ndd -set /dev/ip ip_forwarding 0
+		if [ -f /usr/sbin/in.rdisc ] && /usr/sbin/in.rdisc -s; then
+			echo "starting router discovery."
+		elif [  -f /usr/sbin/in.routed ]; then
+			/usr/sbin/in.routed -q;
+			echo "starting routing daemon."
+		fi
+	fi
+fi

@@ -1,0 +1,160 @@
+.\" @(#)boot.1m 1.23 92/05/21 SMI; from SVr4
+.\" Copyright 1989 AT&T
+.TH boot 1M "20 Mar 1992"
+.SH NAME
+boot \- start the system kernel or a standalone program
+.SH SYNOPSIS
+.B ok boot
+[
+.I OBP names
+] [
+.I filename
+]
+[
+.I boot-flags
+]
+.LP
+.B >b
+[
+.I device 
+[ 
+.I (c, u, p) 
+] 
+] 
+[ 
+.I filename 
+] 
+[ 
+.I \-a
+] 
+.I boot-flags
+.SH DESCRIPTION
+.IX "boot" "" "\fLboot\fP \(em bootstrap procedures"
+.IX "program, standalone" "load and execute" "" "load and execute \(em \fLboot\fP"
+.IX "operating system, bootable" "load and execute" "" "load and execute \(em \fLboot\fP"
+.LP
+Bootstrapping is the process of loading and executing a standalone program.
+For the purpose of this discussion,
+bootstrapping means the process of loading and executing the
+bootable operating system, but any standalone program can be booted
+instead.
+The diagnostic monitor for a machine is a good example of a standalone
+program other than the operating system that can be booted.
+.LP
+The bootstrap procedure on most machines consists of the following
+basic phases.
+.LP
+After the machine is turned on the system firmware (in \s-1PROM\s0)
+executes power-on self test (\s-1POST\s0).  The form and scope of
+these tests depends on the version of the firmware in your
+system.
+.LP
+After the tests have been completed successfully, the firmware
+attempts to autoboot if the appropriate flag has been set in
+the non-volatile storage area used by the firmware.  The name
+of the file to load, and the device to load it from can also be
+manipulated.
+.LP
+These flags and names can be set using the 
+.BR eeprom (1M)
+command from the shell, or by using \s-1PROM\s0 commands from the
+.B 'ok' 
+prompt after the system has been halted.
+.LP
+The second level program is either
+.B ufsboot ,
+(when booting from a disk) or 
+.B inetboot
+(when booting
+across the network). 
+When booting from a disk, the \s-1PROM\s0 assumes
+that the
+primary bootblock resides in blocks 1 to 15 of the local disk.
+When booting over the network, the \s-1PROM\s0 makes a reverse \s-1ARP\s0 
+request and when it receives a reply, the \s-1PROM\s0 makes 
+a \s-1TFTP\s0 request to the server that responded and fetches inetboot
+across the network and executes it.  Inetboot also makes another 
+reverse \s-1ARP\s0 request, then uses the bootparams protocol to locate 
+its root filesystem.  It then fetches the kernel across the network using
+the NFS protocol and then executes it.
+.LP
+The second level boot program loads the standalone at the appropriate
+address, and then jumps to the newly loaded standalone.
+.LP
+Typically, the standalone program is 
+.BR /kernel/unix .
+Once the program is loaded, it starts the UNIX 
+system, mounts the  
+necessary filesystems (see
+.BR vfstab (4)),
+and runs \f3/sbin/init\f1 
+to bring the system to the "initdefault" state specified in 
+.B /etc/inittab
+(see
+.BR inittab (4)).
+.SH OPTIONS
+.TP 12
+.I OBP names
+Specify the open boot prom designations.  For example, 
+on Desktop SPARCsystems, the
+designation
+.B /sbus/esp@0,800000/sd@3,0:a
+indicates a SCSI disk (sd) at target 3, lun0 on the SCSI bus, with the esp host
+adapter plugged into slot 0.   
+.TP
+.I filename
+Name of a standalone program to boot. The default is to boot
+.B /kernel/unix
+from the root partition, but you can specify
+another program, such as 
+.BR /stand/diag 
+on the command line.  Some versions of the firmware allow the default filename 
+to be saved in the non-volatile storage area of the system.
+.br
+.ne 7
+.TP
+\-a
+The boot program interprets this flag to mean 
+.B "ask me", 
+and so it prompts for the name of the standalone.  The 
+.B '\-a' 
+flag is then handed onto the standalone. 
+.br
+.ne 5
+.TP
+.I boot-flags
+The boot program passes all 
+.I boot-flags
+to
+.IR filename ,
+they are not interpreted by
+.BR boot .
+See the
+.BR kernel (1M)
+and 
+.BR kadb (1M) 
+manual page for information on the options available with the
+default standalone program,
+.BR /kernel/unix . 
+.SH SEE ALSO
+.BR eeprom (1M),
+.BR init (1M),
+.BR kadb (1M),
+.BR kernel (1M),
+.BR shutdown (1M),
+.BR inittab (4),
+.BR vfstab (4)
+.LP
+.TZ RSAG
+.\".SH REFERENCES
+.\".LP
+.\"A Flexible Kernel Startup: 12/9/91 Mike Tuciarone, Rich
+.\"Zatorski,
+.\"Kevin Hayes.
+.SH NOTES
+.LP
+The boot program is not smart enough to know which
+files can be used as bootable programs.
+If the booting of a file that is not bootable is requested from firmware,
+the boot program loads it and branches to it.
+What happens after that is unpredictable.

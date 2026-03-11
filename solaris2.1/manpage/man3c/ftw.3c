@@ -1,0 +1,233 @@
+.\" @(#)ftw.3c 1.21 92/05/21 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.nr X
+.TH ftw 3C "13 Jul 1990"
+.SH NAME
+ftw, nftw \- walk a file tree
+.SH SYNOPSIS
+.LP
+.B
+#include <ftw.h>
+.LP
+.BI "int ftw(const char *" "path" ,
+.BI "int (*" "fn" ") (const char *, const struct"
+.if n .ti +5n
+.BI "stat *, int), int " "depth" );
+.LP
+.BI "int nftw(const char *" "path" ,
+.BI "int (*" "fn" ") (const char *, const struct"
+.if n .ti +5n
+.BI "stat *, int, struct FTW*),"
+.if t .ti +5n
+.BI "int " "depth" ,
+.BI "int " "flags" );
+.SH DESCRIPTION
+.IX "ftw" "" "\fLftw\fP \(em walk a file tree"
+.IX "nftw" "" "\fLnftw\fP \(em walk a file tree"
+.IX "file tree" "recursively descend" "" "recursively descend \(em \fLftw\fP"
+.IX "file tree" "recursively descend" "" "recursively descend \(em \fLnftw\fP"
+.B ftw(\|)
+recursively descends the directory hierarchy rooted in
+.IR path .
+For each object in the hierarchy,
+.B ftw(\|)
+calls the user-defined function
+.IR fn ,
+passing it a pointer to a null-terminated
+character string containing the name of the object,
+a pointer to a
+.B stat
+structure (see
+.BR stat (2))
+containing information about the object, and an integer.
+Possible values of the integer, defined in the \f4<ftw.h>\f1 header, are:
+.TP 15
+.SB FTW_F
+The object is a file.
+.TP 15
+.SB FTW_D
+The object is a directory.
+.TP 15
+.SB FTW_DNR
+The object is a directory that cannot be read.
+Descendants of the directory will not be processed.
+.TP 15
+.SB FTW_NS
+.B stat
+failed on the object because of lack of appropriate permission
+or the object is a symbolic link that points to a
+non-existent file. The stat buffer passed to \f2fn\f1 is undefined.
+.PP
+.B ftw(\|)
+visits a directory before visiting any of its descendants.
+.PP
+The tree traversal continues until the tree is exhausted,
+an invocation of
+.I fn\^
+returns a nonzero value,
+or some error is detected within
+.B ftw(\|)
+(such as an \s-1I/O\s+1 error).
+If the tree is exhausted,
+.B ftw(\|)
+returns zero.
+If
+.I fn\^
+returns a nonzero value,
+.B ftw(\|)
+stops its tree traversal and returns whatever
+value was returned by
+.IR fn .
+.SH "RETURN VALUES"
+If
+.B ftw(\|)
+detects an error other than
+.BR \s-1EACCES\s+1 ,
+it returns \-1, and sets the error type in
+\f4errno\f1.
+.PP
+The function
+.B nftw(\|)
+is similar to
+.B ftw(\|)
+except that it takes an additional argument, \f2flags\f1.
+The \f2flags\f1 field is used to specify:
+.TP 15
+.SB FTW_PHYS
+Physical walk, does not follow symbolic links.
+Otherwise,
+.B nftw(\|)
+will follow links but will not
+walk down any path that crosses itself.
+.TP 15
+.SB FTW_MOUNT
+The walk will not cross a mount point.
+.TP 15
+.SB FTW_DEPTH
+All subdirectories will be visited before the
+directory itself.
+.TP 15
+.SB FTW_CHDIR
+The walk will change to each directory before
+reading it.
+.PP
+The function
+.B nftw(\|)
+calls
+.I fn
+with four arguments at each file
+and directory.
+The first argument is the pathname of the object, the second
+is a pointer to the
+.B stat
+buffer, the third is an integer
+giving additional information,
+and the fourth is a
+.B "struct \s-1FTW\s+1
+that contains the following members:
+.sp .5
+.RS 5
+.nf
+.ftB
+int base;
+int level;
+.ftR
+.fi
+.RE
+.LP
+.B base
+is the offset into the pathname
+of the base name of the object.
+.B level
+indicates the depth relative to the rest of the walk, where the root
+level is zero.
+.PP
+The values of the third argument are as follows:
+.TP 12
+.SB FTW_F
+The object is a file.
+.TP 12
+.SB FTW_D
+The object is a directory.
+.TP 12
+.SB FTW_DP
+The object is a directory and subdirectories have been visited.
+.TP 12
+.SB FTW_SL
+The object is a symbolic link that points to a
+non-existent file.
+.TP 12
+.SB FTW_DNR
+The object is a directory that cannot be read.
+.I fn
+will not be called for any of its descendants.
+.TP 12
+.SB FTW_NS
+.B stat
+failed on the object because of lack of appropriate permission.
+The stat buffer passed to
+.I fn
+is undefined.
+.B stat
+failure other than lack of appropriate permission.
+.SB EACCES
+is considered an error and
+.B nftw(\|)
+will return \-1.
+.PP
+Both
+.B ftw(\|)
+and
+.B nftw(\|)
+use one file descriptor for each level in the tree.
+The
+.I depth\^
+argument limits the number of file descriptors so used.
+If
+.I depth\^
+is zero or negative, the effect is the same as if it were 1.
+.I depth\^
+must not be greater than the number of file descriptors currently
+available for use.
+.B ftw(\|)
+will run faster if
+.I depth\^
+is at least as large as the number of levels in the tree.
+When
+.B ftw(\|)
+and
+.B nftw(\|) return, they close any file descriptors
+they have opened; they do not close any file descriptors that may have
+been opened by
+.IR fn .
+.SH SEE ALSO
+.BR stat (2),
+.BR malloc (3C)
+.SH NOTES
+Because
+.B ftw(\|)
+is recursive, it is possible for it to terminate with a memory
+fault when applied to very deep file structures.
+.PP
+.B ftw(\|)
+uses
+.BR malloc (3C)
+to allocate dynamic storage during its operation.
+If
+.B ftw(\|)
+is forcibly terminated, such as by
+.B longjmp(\|)
+being executed by
+.I fn\^
+or an interrupt routine,
+.B ftw(\|)
+will not have a chance to free that storage,
+so it will remain permanently allocated.
+A safe way to handle interrupts is to store
+the fact that an interrupt has occurred,
+and arrange to have
+.I fn\^
+return a nonzero value at its next invocation.
+.\"	@(#)ftw.3c	6.3 of 10/20/83
+.\".Ee

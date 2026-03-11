@@ -1,0 +1,260 @@
+#ifndef lint
+static char sccsid[] = "@(#)memVcS.ace 23.1 90/03/22 SMI";
+#endif
+/****
+ * Copyright (c) 1988 by Sun Microsystems, Inc.
+ *
+ *	@    @  @@@@@@   @@@@   @@@@@   @@@@   @@@@@
+ *	@    @  @       @    @    @    @    @  @    @
+ *	@    @  @@@@@   @         @    @    @  @@@@@
+ *	 @  @   @       @    @    @    @    @  @   @
+ *	  @@    @@@@@@   @@@@     @     @@@@   @    @
+ *
+ *	Render a "zero width" vector clipped to the current clip path.
+ *
+ ****/
+#ifdef REF
+#include <ref/config.h>
+#endif
+
+#include <sys/types.h>
+#include "shapes.h"
+#include "ace_rules.h"
+#include "sh_access.h"
+#include <di/shapes.h>
+#include <di/fb_ctx.h>
+#include <di/fb_render.h>
+
+#include "mem/vec_typ.h"
+
+$replace    BresenhamStep();
+$with {
+    if (lineiny > 0)
+	DOWNSTEP_STRIDE(bpsl, pix, DEPTH);
+    else
+	if (left < 0)
+	    LEFTSTEP(pix, mask, DEPTH);
+	else
+	    RIGHTSTEP(pix, mask, DEPTH);
+    if (erra != 0) {
+	if ((err += erra) >= 0) {
+	    err -= errb;
+	    if (lineiny > 0)
+		if (left < 0)
+		    LEFTSTEP(pix, mask, DEPTH);
+		else
+		    RIGHTSTEP(pix, mask, DEPTH);
+	    else
+		DOWNSTEP_STRIDE(bpsl, pix, DEPTH);
+	}
+    }
+}
+
+#define CLIP_LEFT	0x08
+#define CLIP_RIGHT	0x04
+#define CLIP_TOP	0x02
+#define CLIP_BOTTOM	0x01
+
+int
+sh_fb_Vect(ras, p)
+    RASTER      ras;
+    POINT_B2D  *p;
+{
+    FAST Sgn32    count;
+    FAST Sgn32    err;
+    FAST Sgn32    erra;
+    FAST Sgn32    errb;
+    BRES_CB     cb;
+    Sgn32         last = (Get_Context(FB_ctx, CTX_LINE_CAP)
+			   - CTX_CAP_NOTLAST);
+    Sgn32         plane_enable = FB_plane_enable;
+    Sgn32         X1,
+                Y1,
+                X2,
+                Y2,
+                saveX1,
+                saveY1,
+                flip,
+                dx,
+                dy,
+                left,
+                lineiny,
+                c1,
+                c2,
+                saveX2;
+
+    X1 = lfloorfr(FB_pen.x) - ras->ras_base.x;	/* currentpoint */
+    Y1 = lfloorfr(FB_pen.y) - ras->ras_base.y;
+    X2 = lfloorfr(p->x);	/* lineto */
+    Y2 = lfloorfr(p->y);
+    FB_pen.x = fracti(X2);	/* move currentpoint */
+    FB_pen.y = fracti(Y2);
+    X2 -= ras->ras_base.x;
+    Y2 -= ras->ras_base.y;
+
+    if ((flip = Y1 - Y2) > 0) {
+	register temp;
+	swap_coord(X1, X2, temp);
+	swap_coord(Y1, Y2, temp);
+    }
+    saveX1 = X1;			/* save unclipped start of line */
+    saveY1 = Y1;
+
+    $scanshape( &(ras->ras_clip_shape)) {
+	X1 = saveX1;		/* restore start of line */
+	Y1 = saveY1;
+
+/*	if ((x0 >= x1) || (y0 >= y1))
+	    continue;		/* trivial reject */
+
+	dy = Y2 - Y1;
+	dx = X2 - X1;
+
+	/* check X1 against right and left */
+	if (X1 < (Sgn32)x0)
+	    c1 = CLIP_LEFT;
+	else if (X1 >= (Sgn32)x1)
+	    c1 = CLIP_RIGHT;
+	else
+	    c1 = 0;
+
+	/* check Y1 against top and bottom */
+	if (Y1 < (Sgn32)y0)
+	    c1 |= CLIP_TOP;
+	else if (Y1 >= (Sgn32)y1)
+	    c1 |= CLIP_BOTTOM;
+
+	/* check X2 against left and right */
+	if (X2 < (Sgn32)x0)
+	    c2 = CLIP_LEFT;
+	else if (X2 >= (Sgn32)x1)
+	    c2 = CLIP_RIGHT;
+	else
+	    c2 = 0;
+
+	/* check Y2 against top and bottom */
+	if (Y2 < (Sgn32)y0)
+	    c2 |= CLIP_TOP;
+	else if (Y2 >= (Sgn32)y1)
+	    c2 |= CLIP_BOTTOM;
+
+	if (c1 & c2)
+	    continue;		/* trivial reject */
+
+	if ((left = dx) < 0)
+	    dx = -dx;
+
+	if ((lineiny = dy - dx) > 0) {
+	    count = dy + 1;
+	    erra = dx << 1;
+	    errb = dy << 1;
+	    err = -dy;
+	    if (left < 0)
+		err--;
+	} else {
+	    count = dx + 1;
+	    erra = dy << 1;
+	    errb = dx << 1;
+	    err = -dx;
+	}
+
+	cb.del_tail = cb.del_head = 0;
+
+	if (c1 | c2) {
+	    cb.oct = left < 0 ? lineiny > 0 ? 3 : 4 : lineiny > 0 ? 2 : 1;
+	    cb.dx = dx;
+	    cb.dy = dy;
+	cb.xmin = ((Sgn32)x0) - X1;
+	cb.ymin = ((Sgn32)y0) - Y1;
+	cb.xmax = ((Sgn32)x1) - X1 - 1;
+	cb.ymax = ((Sgn32)y1) - Y1 - 1;
+	    if (sh_clip_vec2d(&cb) == VECTOR_REJECT)
+		continue;
+	    count = cb.count;
+	    err = cb.err;
+	    X1 += cb.x1;
+	    Y1 += cb.y1;
+	}
+
+	$switchout(DEPTH, ras->RAS_DEPTH, SH_SUPPORTED_VECT_DEPTHS) {
+	    FAST Sgn32    bpsl = ras->RAS_LINEBYTES;
+	    PIXCOLOR(color, FB_col, DEPTH);
+	    PIXROP(ropcode, (Sgn32) FB_rop, color, DEPTH);
+	    PIXPTR(pix, DEPTH);
+	    PIXMASK(mask, DEPTH);
+
+	    initpixelpointer_no(ras, pix, mask, X1, Y1, DEPTH);
+	    if (!last) {
+		if (flip > 0) {
+		    if (!cb.del_head) {
+			count--;
+			BresenhamStep();
+		    }
+		} else {
+		    if (!cb.del_tail)
+			count--;
+		}
+		if (count <= 0)
+			continue;
+	    }
+	    --count;		/* $repeat(count) generates count+1 loops */
+	    $fastrops(ropcode, DEPTH)
+		$alwayspulloutiff((FB_disp & FB_DRAW_PLANES) == 0,
+				  plane_enable == ~0)
+		$alwayspullout(erra != 0)
+		$alwayspullout(lineiny > 0) {
+/*
+ * special case for depth 1 horizontal lines.
+ */
+		if (DEPTH == 1 && erra == 0 && lineiny <= 0) {
+		    FAST long   lmask,
+		                rmask,
+		               *dst;
+
+		    saveX2 = X2;
+		    if (left < 0) {
+			X2 = X1;
+			X1 -= count;
+		    } else
+			X2 = X1 + count;
+#ifdef LITTLEENDIAN
+		    lmask = ~0 << (X1 & 31);
+		    rmask = ((unsigned long ) ~0) >> (31 - (X2 & 31));
+#else
+		    lmask = ((unsigned long ) ~0) >> (X1 & 31);
+		    rmask = ~0 << (31 - (X2 & 31));
+#endif
+		    count = (X2 >> 5) - (X1 >> 5) - 1;
+		    dst = (long *) ((Sgn32) ras->RAS_DATA
+				    + (short)Y1 * (short)bpsl
+				    + ((X1 >> 3) & ~3));
+
+		    if (count < 0) {
+			*dst = bool((lmask & rmask), *dst, ropcode);
+		    } else {
+			*dst = bool(lmask, *dst, ropcode);
+			dst++;
+			if (count > 0) {
+			    count--;
+			    $repeat(count) {
+				*dst = bool(~0, *dst, ropcode);
+				dst++;
+			    }
+			}
+			*dst = bool(rmask, *dst, ropcode);
+		    }
+		    X2 = saveX2;
+		} else {
+		    $alwayspullout(left < 0) {
+			$repeat(count) {
+			    writepixel(pix, mask, DEPTH,
+				       ropcode, color, plane_enable);
+			    BresenhamStep();
+			}				
+		    }
+		}
+	    }
+	}
+    }
+    return (0);
+}

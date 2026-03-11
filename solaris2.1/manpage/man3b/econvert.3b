@@ -1,0 +1,167 @@
+.\" @(#)econvert.3b 1.22 92/05/21 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright (c) 1988 Sun Microsystems, Inc. - All Rights Reserved.
+.\"
+.nr X
+.TH econvert 3B "5 Jul 1990"
+.SH NAME
+econvert, fconvert, gconvert, seconvert, sfconvert, sgconvert \- output conversion
+.SH SYNOPSIS
+.LP
+.B /usr/ucb/cc
+.RI "[ " "flag" " \|.\|.\|. ] " "file" " \|.\|.\|."
+.LP
+.B
+#include <floatingpoint.h>
+.LP
+.BI "char *econvert(double " "value" ,
+.BI "int " "ndigit" ,
+.BI "int *" "decpt" ,
+.BI "int *" "sign" ,
+.if n .ti +5n
+.BI "char *" "buf" );
+.LP
+.BI "char *fconvert(double " "value" ,
+.BI "int " "ndigit" ,
+.BI "int " "*decpt" ,
+.BI "int " "*sign" ,
+.if n .ti +5n
+.BI "char *" "buf" );
+.LP
+.BI "char *gconvert(double " "value" ,
+.BI "int " "ndigit" ,
+.BI "int " "trailing" ,
+.if n .ti +5n
+.BI "char *" "buf" );
+.LP
+.BI "char *seconvert(single *" "value" ,
+.BI "int " "ndigit" ,
+.BI "int *" "decpt" ,
+.if n .ti +5n
+.BI "int *" "sign" ,
+.BI "char *" "buf" );
+.LP
+.BI "char *sfconvert(single *" "value" ,
+.BI "int " "ndigit" ,
+.BI "int *" "decpt" ,
+.if n .ti +5n
+.BI "int *" "sign" ,
+.BI "char *" "buf" );
+.LP
+.BI "char *sgconvert(single *" "value" ,
+.BI "int " "ndigit" ,
+.BI "int " "trailing" ,
+.if n .ti +5n
+.BI "char *" "buf" );
+.SH DESCRIPTION
+.IX "conversion between binary and decimal values" "econvert" "" "\(em \fLeconvert\fP"
+.IX "conversion between binary and decimal values" "fconvert" "" "\(em \fLfconvert\fP"
+.IX "conversion between binary and decimal values" "gconvert" "" "\(em \fLgconvert\fP"
+.IX "conversion between binary and decimal values" "seconvert" "" "\(em \fLseconvert\fP"
+.IX "conversion between binary and decimal values" "sfconvert" "" "\(em \fLsfconvert\fP"
+.IX "conversion between binary and decimal values" "sgconvert" "" "\(em \fLsgconvert\fP"
+.IX "IEEE arithmetic" "conversion between binary and decimal values" "" "conversion between binary and decimal values \(em \fLeconvert, fconvert, gconvert, seconvert, sfconvert, sgconvert\fP"
+.B econvert(\|)
+converts 
+.I value
+to a
+.BR \s-1NULL\s0 -terminated
+string of
+.I ndigit
+.SM ASCII
+digits in
+.I buf
+and returns a pointer to
+.IR buf .
+.I buf
+should contain at least
+.IR ndigit +1
+characters.
+The position of the decimal point relative to the
+beginning of the string is stored indirectly through
+.IR decpt .
+Thus
+.I buf
+== "314" and
+.I *decpt
+== 1 corresponds to the numerical value 3.14,
+while
+.I buf
+== "314" and
+.I *decpt
+== \-1 corresponds to the numerical value .0314.
+If the sign of the result is negative, the word pointed to by
+.I sign
+is nonzero; otherwise it is zero.  The least significant digit is rounded.
+.LP
+.B fconvert(\|)
+works much like 
+.BR econvert(\|) ,
+except that the correct digit
+has been rounded as if for 
+\f4sprintf(%w.nf) \f1
+output with
+.IR n = ndigit
+digits to the right of the decimal point.
+.I ndigit
+can be negative to indicate rounding to the left of the decimal point.
+The return value is a pointer to
+.IR buf .
+.I buf
+should contain at least
+.IR 310 + max (0, ndigit )
+characters to accommodate any double-precision
+.IR value .
+.LP
+.B gconvert(\|) 
+converts the
+.I value
+to a
+.BR \s-1NULL\s0 -terminated
+.SM ASCII
+string in
+.I buf
+and returns a pointer to
+.IR buf .
+It produces
+.I ndigit
+significant digits in fixed-decimal format,
+like 
+\f4sprintf(%w.nf)\f1,
+if possible, and otherwise in
+floating-decimal format, like 
+\f4sprintf(%w.ne)\f1;
+in either case
+.I buf
+is ready for printing, with sign and exponent.
+The result corresponds to that obtained by
+.IP
+\f4(void) sprintf(buf,``%w.ng'',value) ;\fP
+.LP
+If
+.IR trailing "= 0,"
+trailing zeros and a trailing point are suppressed, as in 
+\f4sprintf(%g)\f1.
+If
+.IR trailing "!= 0,"
+trailing zeros and a trailing point are retained, as in 
+\f4sprintf(%#g)\f1.
+.LP
+.BR seconvert(\|) ,
+.BR sfconvert(\|) ,
+and
+.BR sgconvert(\|)
+are single-precision versions of these functions, and are more efficient
+than the corresponding double-precision versions.
+A pointer rather than the value itself is passed to avoid C's usual
+conversion of single-precision arguments to double.
+.LP
+.SM IEEE
+Infinities and NaNs are treated similarly by these functions.
+``NaN'' is returned for NaN, and ``Inf'' or ``Infinity''
+for Infinity.  The longer form is produced when
+.I ndigit
+\(>= 8.
+.SH SEE ALSO
+.BR ecvt (3C)
+.\".BR printf (3S) 

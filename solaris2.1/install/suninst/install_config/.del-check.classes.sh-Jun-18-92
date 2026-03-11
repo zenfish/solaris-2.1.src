@@ -1,0 +1,294 @@
+#
+#       @(#).del-check.classes.sh-Jun-18-92 1.1 92/05/26 SMI
+#
+# example check.classes file 
+#	defines the classes, used to build the install.input files
+#
+
+
+#=============== DEFAULT PARTITIONING SUPPORT ROUTINES ==============
+
+#
+# get_swap_size
+#
+# Purpose : to determine what the swapsize should be in megabytes
+#
+# Return value : best guess swapsize value
+#		 36 min swap for server assumed
+#		 24 min swap for others assumed
+#		 $1 overrides these miniums, if it's there
+# 		
+# Assumption : SI_SYSTYPE is set to standalone, server, or dataless
+#
+# XXX - this should be optimised by reducing swapsize as mem gets too big
+# 
+get_swap_size () {
+
+	if [ ${SI_MEMSIZE}"X" = "X" ]; then
+		probe_memsize
+	fi
+	case "${SI_SYSTYPE}" in
+	server)	  multiplier=3; minsize=36;;	
+	*)	  multiplier=2; minsize=24;;	
+	esac
+	mult_size=`expr ${multiplier} \* ${SI_MEMSIZE}`
+
+	if [ ${1}"X" != "X" ]; then
+		minsize=${1}
+	fi
+
+	if [ ${mult_size} -gt ${minsize} ]; then
+		echo ${mult_size}
+	else
+		echo ${minsize}
+	fi
+
+}
+
+#
+# partition_echo
+#
+# Arguments :
+#	$1 = disk device (c0t2d0)
+#	$2 = slice no (partition #)
+#	$3 = starting cylinder
+# 	$4 = #meg
+#
+# Assumptions : get_diskinfo has been run on this disk and tot_cyls is set
+#
+partition_echo() {
+	tmp_disk=`expr ${1} : '\(c[0-9]*.*d[0-9]*\)[.]*'`	
+
+	case ${4} in
+	all) part_cyls=${cyls};;
+	rest) part_cyls=${tot_cyls};;
+	*) part_cyls=`echo | \
+		awk '{print int((meg / meg_p_cyl)) + 1}' \
+					meg=${4} meg_p_cyl=${mbytes_p_cyl}`;;
+	esac
+
+	export part_cyls
+	tot_cyls=`expr ${tot_cyls} - ${part_cyls}`
+
+	if [ ${tot_cyls} -lt 0 ]; then
+		return 1
+	fi
+
+	echo partition ${tmp_disk}s${2} $3 ${part_cyls}
+	return 0
+}
+
+#
+# partition_small
+#
+# Purpose : to echo default partitioning for check.input for
+#	    2 internal disk drives
+#
+# Partitioning : (c0t3d0, c0t1d0)
+# 	root   	-	24 Meg on ${SI_ROOTDISK}
+#	swap	-	Max (36 Meg or (2 * Mem size))
+#	/usr	-	2nd disk (104 Meg)
+#
+# Needs :
+# 	SI_ROOTDISK set to correct disk (should be by here)
+
+partition_small() {
+	if [ ${SI_ROOTDISK}"X" = "X" ]; then
+		echo "SI_ROOTDISK not set!!!!"
+		echo "aborting...."
+		echo XXX halt
+	fi
+
+	# just to make sure things are hunky dory
+	get_diskinfo ${SI_ROOTDISK}
+
+	tot_cyls=${cyls}
+	start_cyl=0
+
+	# root
+	partition_echo ${SI_ROOTDISK} 0 ${start_cyl} 24
+	start_cyls=`expr ${start_cyls} + ${part_cyls}`
+
+	# swap
+	partition_echo ${SI_ROOTDISK} 1 ${start_cyls} `get_swap_size 24`
+
+	start_cyls=`expr ${start_cyls} + ${part_cyls}`
+
+	# /usr has to be on second disk
+	# hopefully SI_ROOTDISK2 is set
+	
+	echo "Which disk to you want to be used as your /usr disk?"
+	SI_ROOTDISK2=`probe_askdisk`
+
+	if [ ${SI_ROOTDISK2}"X" = "X" ]; then
+		echo "SI_ROOTDISK2 not set!!!!"
+		echo "${SI_ROOTDISK} is not big enough to hold all of  \c"
+		echo ${SI_OSNAME}
+		echo "aborting...."
+		echo XXX halt
+		exit 1
+	fi
+
+	get_diskinfo ${SI_ROOTDISK2}
+	tot_cyls=${cyls}
+	partition_echo ${SI_ROOTDISK2} 6 0 all
+	
+}
+
+#
+# partition_medium
+#
+# Purpose : to echo default partitioning for check.input for
+#	    one 207 Meg internal disk drives
+#
+# Partitioning : 
+# 	root   	-	24 Meg on ${SI_ROOTDISK}
+#	swap	-	Max (36 Meg or (2 * Mem size))
+#	/usr	-	rest of ${SI_ROOTDISK}
+#
+
+partition_medium() {
+	if [ ${SI_ROOTDISK}"X" = "X" ]; then
+		echo "SI_ROOTDISK not set!!!!"
+		echo "aborting...."
+		echo XXX halt
+	fi
+
+	# just to make sure things are hunky dory
+	get_diskinfo ${SI_ROOTDISK}
+	tot_cyls=${cyls}
+	start_cyls=0
+
+	# root
+	partition_echo ${SI_ROOTDISK} 0 ${start_cyls} 24
+	start_cyls=`expr ${start_cyls} + ${part_cyls}`
+
+	# swap
+	partition_echo ${SI_ROOTDISK} 1 ${start_cyls} `get_swap_size 32`
+	start_cyls=`expr ${start_cyls} + ${part_cyls}`
+
+	# /usr is rest of disk
+	partition_echo ${SI_ROOTDISK} 6 ${start_cyls} rest
+	
+}
+
+
+
+#
+# partition_large
+#
+# Purpose : to echo default partitioning for check.input for
+#	    one 424 Meg internal disk drives
+#
+# Partitioning : 
+# 	root   	-	32 Meg on ${SI_ROOTDISK}
+#	swap	-	Max (36 Meg or (2 * Mem size))
+#	/usr	-	rest of ${SI_ROOTDISK}
+#
+
+partition_large() {
+	if [ ${SI_ROOTDISK}"X" = "X" ]; then
+		echo "SI_ROOTDISK not set!!!!"
+		echo "aborting...."
+		echo XXX halt
+	fi
+
+	# just to make sure things are hunky dory
+	get_diskinfo ${SI_ROOTDISK}
+	tot_cyls=${cyls}
+	start_cyls=0
+	# root
+	partition_echo ${SI_ROOTDISK} 0 ${start_cyls} 32
+	start_cyls=`expr ${start_cyls} + ${part_cyls}`
+
+	# swap
+	partition_echo ${SI_ROOTDISK} 1 ${start_cyls} `get_swap_size 36`
+
+	start_cyls=`expr ${start_cyls} + ${part_cyls}`
+	# /usr is rest of disk
+	partition_echo ${SI_ROOTDISK} 6 ${start_cyls} 200
+
+	start_cyls=`expr ${start_cyls} + ${part_cyls}`
+	# /home is rest of disk
+	partition_echo ${SI_ROOTDISK} 7 ${start_cyls} rest
+
+}
+
+
+#
+# minimal system
+#
+
+#
+# standard preinstall classes
+# NOTE: in this example class definition file, they are separately specified
+#	instead of being composites as above.
+#
+CLASS_SUNPREINSTALL_SMALL() {
+	echo os_name 		${SI_OSNAME}
+	partition_small		# function above
+	echo filesys 		${SI_ROOTDISK}"s0" / ufs n
+	echo swapfile 		${SI_ROOTDISK}"s1" 
+	echo filesys 		${SI_ROOTDISK2}"s6" /usr ufs n
+	echo cluster		SUNWCuser
+}
+
+CLASS_SUNPREINSTALL_MEDIUM() {
+	echo os_name 		${SI_OSNAME}
+	partition_medium	# function above
+	echo filesys 		${SI_ROOTDISK}"s0" / ufs n
+	echo swapfile 		${SI_ROOTDISK}"s1" 
+	echo filesys 		${SI_ROOTDISK}"s6" /usr ufs n
+	echo cluster		SUNWCuser
+}
+
+CLASS_SUNPREINSTALL_LARGE() {
+	echo os_name 		${SI_OSNAME}
+	partition_large		# function above
+	echo filesys 		${SI_ROOTDISK}"s0" / ufs n
+	echo swapfile 		${SI_ROOTDISK}"s1" 
+	echo filesys 		${SI_ROOTDISK}"s6" /usr ufs n
+	echo filesys 		${SI_ROOTDISK}"s7" /opt ufs n
+	echo cluster		SUNWCuser
+}
+
+CLASS_FOR_LUMPY() {
+	echo os_name 		${SI_OSNAME}
+	echo filesys 		c0t2d0s0 / ufs n
+	echo swapfile		/swapfile
+	echo swapfile_size 	48M
+	echo cluster		SUNWCprog
+}
+
+# some local classes for a certain class of machines
+CLASS_NET111_SUN4C() {
+	# demostrate forced assignment of SI_OSNAME
+	SI_OSNAME=Solaris_1.0.1
+	export SI_OSNAME
+	echo filesys 		${SI_ROOTDISK}"s0" / n
+	echo swapfile 		${SI_ROOTDISK}"s1" 
+	echo filesys 		${SI_ROOTDISK}"s6" /usr n
+	echo cluster		SUNWCuser
+}
+
+CLASS_NET111_SUN4() {
+	echo 
+}
+
+CLASS_NET111_SUN4M() {
+	echo 
+}
+
+# We fell through all classes.. let's default here
+
+#
+# leave partitioning alone
+#
+CLASS_ANY() {
+	echo os_name 		${SI_OSNAME}
+	echo filesys 		${SI_ROOTDISK}"s0" / n
+	echo swapfile 		${SI_ROOTDISK}"s1" 
+	echo filesys 		${SI_ROOTDISK}"s6" /usr n
+	echo cluster		SUNWCuser
+}
+

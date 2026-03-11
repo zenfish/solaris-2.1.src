@@ -1,0 +1,195 @@
+.\" @(#)xdr_admin.3n 1.5 90/08/29 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+'\"macro stdmacro
+.nr X
+.TH xdr_admin 3N "3 Jul 1990"
+.SH NAME
+xdr_admin, xdr_getpos, xdr_inline, xdrrec_endofrecord, xdrrec_eof, xdrrec_skiprecord, xdr_setpos, xdr_sizeof \- library routines for external data representation
+.SH DESCRIPTION
+.IX "XDR library routines" "xdr_admin" "" "\(em \fLxdr_admin\fP"
+.IX "XDR library routines" "xdr_getpos" "" "\(em \fLxdr_getpos\fP"
+.IX "XDR library routines" "xdr_inline" "" "\(em \fLxdr_inline\fP"
+.IX "XDR library routines" "xdrrec_endofrecord" "" "\(em \fLxdrrec_endofrecord\fP"
+.IX "XDR library routines" "xdrrec_eof" "" "\(em \fLxdrrec_eof\fP"
+.IX "XDR library routines" "xdrrec_skiprecord" "" "\(em \fLxdrrec_skiprecord\fP"
+.IX "XDR library routines" "xdr_setpos" "" "\(em \fLxdr_setpos\fP"
+.IX "XDR library routines" "xdr_sizeof" "" "\(em \fLxdr_sizeof\fP"
+.SM XDR
+library routines allow C programmers to describe
+arbitrary data structures in a machine-independent fashion.
+Protocols such as remote procedure calls (\s-1RPC\s+1)
+use these routines to describe the format of the data.
+.PP
+These routines deal specifically with the management of the
+.SM XDR
+stream.
+.SS Routines
+See
+.BR rpc (3N)
+for the definition of the
+.SB XDR
+data structure.
+Note that any buffers passed to the
+.SM XDR
+routines
+must be properly aligned. 
+It is suggested that
+.BR malloc (3C) 
+be used to allocate these buffers or that the programmer insure 
+that the buffer address is divisible evenly by four.
+.sp
+.PP
+.B
+#include <rpc/xdr.h>
+.PP
+.BI "u_int xdr_getpos(const \s-1XDR\s+1 *" "xdrs" );
+.IP
+A macro that invokes the get-position routine
+associated with the
+.SM XDR
+stream, \f2xdrs\f1.
+The routine returns an unsigned integer, which indicates the position of the
+.SM XDR
+byte stream.
+A desirable feature of
+.SM XDR
+streams is that simple arithmetic works with this number, although the
+.SM XDR
+stream instances need not guarantee this.
+Therefore, applications written for portability should not depend on this feature.
+.sp
+.PP
+.BI "long *xdr_inline(\s-1XDR\s+1 *" "xdrs" ,
+.BI "const int " "len" );
+.IP
+A macro that invokes the in-line routine associated with the
+.SM XDR
+stream, \f2xdrs\f1.
+The routine returns a pointer to a contiguous piece of the stream's buffer;
+\f2len\f1
+is the byte length of the desired buffer.
+Note: pointer is cast to
+\f4long *\f1.
+.IP
+Warning:
+.B xdr_inline(\|)
+may return
+.SB NULL
+(\f40\f1)
+if it cannot allocate a contiguous piece of a buffer.
+Therefore the behavior may vary among stream instances;
+it exists for the sake of efficiency, and  applications written for
+portability should not depend on this feature.
+.br
+.if t .ne 9
+.LP
+.sp .5
+.B "bool_t xdrrec_endofrecord(\s-1XDR\s0 *" xdrs ,
+.BI "int " sendnow );
+.IP
+This routine can be invoked only on
+streams created by
+.B xdrrec_create(\|)
+(see
+.BR xdr_create (3N)).
+The data in the output buffer is marked as a completed
+record, and the output buffer is optionally written out if
+.I sendnow
+is non-zero.
+This routine returns
+.SM TRUE
+if it succeeds,
+.SM FALSE
+otherwise.
+.sp
+.PP
+.BI "bool_t xdrrec_eof(\s-1XDR\s+1 *" "xdrs" );
+.IP
+This routine can be invoked only on streams created by
+.BR xdrrec_create(\|) .
+After consuming the rest of the current record in the stream,
+this routine returns
+.SB TRUE
+if the stream has no more input,
+.SB FALSE
+otherwise.
+.br
+.if t .ne 8
+.LP
+.sp .5
+.BI "bool_t xdrrec_skiprecord(\s-1XDR\s0 *" xdrs );
+.IP 
+This routine can be invoked only on
+streams created by
+.B xdrrec_create(\|)
+(see
+.BR xdr_create (3N)).
+It tells the  
+.SM XDR    
+implementation that the rest of the current record
+in the stream's input buffer should be discarded.
+This routine returns
+.SM TRUE
+if it succeeds,  
+.SM FALSE
+otherwise.
+.sp
+.PP
+.BI "bool_t xdr_setpos(\s-1XDR\s+1 *" "xdrs" ,
+.BI "const u_int " "pos" );
+.IP
+A macro that invokes the set position routine associated with the
+.SM XDR
+stream \f2xdrs\f1.
+The parameter
+\f2pos\f1
+is a position value obtained from
+.BR xdr_getpos(\|) .
+This routine returns
+.SB TRUE
+if the
+.SM XDR
+stream was repositioned,
+and
+.SB FALSE
+otherwise.
+.br
+.ne 3
+.IP
+Warning:
+it is difficult to reposition some types of
+.SM XDR
+streams, so this routine may fail with one
+type of stream and succeed with another.
+Therefore, applications written for
+portability should not depend on this feature.
+.sp
+.PP
+.BI "unsigned long xdr_sizeof(xdrproc_t " "func" ,
+.BI "void *" "data" );
+.IP
+This routine returns the number of bytes required to encode
+.I data
+using the
+.SM XDR
+filter function
+.IR func ,
+excluding potential overhead such as
+.SM RPC
+headers or record markers.
+.B O
+is returned on error.
+This information might be used to select between transport protocols,
+or to determine the buffer size for various lower levels of
+.SM RPC
+client and server creation routines, or to allocate storage when XDR is
+used outside of the
+.SM RPC
+subsystem.
+.SH SEE ALSO
+.BR malloc (3C),
+.BR rpc (3N),
+.BR xdr_complex (3N),
+.BR xdr_create (3N),
+.BR xdr_simple (3N)

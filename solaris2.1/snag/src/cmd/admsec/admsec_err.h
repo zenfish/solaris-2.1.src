@@ -1,0 +1,63 @@
+/*
+ *  Copyright (c) 1991 Sun Microsystems, Inc.
+ */
+
+#ifndef _admsec_err_h
+#define	_admsec_err_h
+
+#pragma ident	"@(#)admsec_err.h	1.4	92/01/30 SMI"
+
+/*
+ * FILE:  admsec_err.h
+ *
+ *	Admin Framework security information command line interface
+ *	message and error text define constants.
+ */
+
+/*
+ * -----------------------------------------------------------------------
+ * ADMSEC MESSAGE AND ERROR TEXT DEFINE CONSTANTS
+ * -----------------------------------------------------------------------
+ */
+
+#define	ADMSEC_ERR_BASE			0
+
+#define	ADMSEC_ERR_COMMAND_USAGE	(ADMSEC_ERR_BASE +  1)
+#define	ADMSEC_ERR_SETALL_USAGE		(ADMSEC_ERR_BASE +  2)
+#define	ADMSEC_ERR_SETACL_USAGE		(ADMSEC_ERR_BASE +  3)
+#define	ADMSEC_ERR_SETAUTH_USAGE	(ADMSEC_ERR_BASE +  4)
+#define	ADMSEC_ERR_SETID_USAGE		(ADMSEC_ERR_BASE +  5)
+#define	ADMSEC_ERR_EDITACL_USAGE	(ADMSEC_ERR_BASE +  6)
+#define	ADMSEC_ERR_LIST_USAGE		(ADMSEC_ERR_BASE +  7)
+#define	ADMSEC_ERR_FILLER_1		(ADMSEC_ERR_BASE +  8)
+#define	ADMSEC_ERR_FILLER_2		(ADMSEC_ERR_BASE +  9)
+#define	ADMSEC_ERR_INTERNAL		(ADMSEC_ERR_BASE + 10)
+#define	ADMSEC_ERR_SYN_TARGET		(ADMSEC_ERR_BASE + 11)
+#define	ADMSEC_ERR_SYN_SOURCE		(ADMSEC_ERR_BASE + 12)
+#define	ADMSEC_ERR_SYN_EXTRA		(ADMSEC_ERR_BASE + 13)
+#define	ADMSEC_ERR_SYN_CMDOPTION	(ADMSEC_ERR_BASE + 14)
+#define	ADMSEC_ERR_SYN_SIDOPTION	(ADMSEC_ERR_BASE + 15)
+#define	ADMSEC_ERR_BAD_COMMAND		(ADMSEC_ERR_BASE + 16)
+#define	ADMSEC_ERR_BAD_ACLFLAG		(ADMSEC_ERR_BASE + 17)
+#define	ADMSEC_ERR_ACLTOOBIG		(ADMSEC_ERR_BASE + 18)
+#define	ADMSEC_ERR_AUTHTOOBIG		(ADMSEC_ERR_BASE + 19)
+#define	ADMSEC_ERR_BAD_SIDOPTION	(ADMSEC_ERR_BASE + 20)
+#define	ADMSEC_ERR_SIDTOOBIG		(ADMSEC_ERR_BASE + 21)
+#define	ADMSEC_ERR_BAD_EDITOPTION	(ADMSEC_ERR_BASE + 22)
+#define	ADMSEC_ERR_NOACLENTRY		(ADMSEC_ERR_BASE + 23)
+#define	ADMSEC_ERR_NOAUTHENTRY		(ADMSEC_ERR_BASE + 24)
+#define	ADMSEC_ERR_NOSIDENTRY		(ADMSEC_ERR_BASE + 25)
+#define	ADMSEC_ERR_BAD_HANDLE		(ADMSEC_ERR_BASE + 26)
+#define	ADMSEC_ERR_SRCOPEN		(ADMSEC_ERR_BASE + 27)
+#define	ADMSEC_ERR_SRCREAD		(ADMSEC_ERR_BASE + 28)
+#define	ADMSEC_ERR_SRCFIND		(ADMSEC_ERR_BASE + 29)
+#define	ADMSEC_ERR_NOHDRENTRY		(ADMSEC_ERR_BASE + 30)
+#define	ADMSEC_ERR_BADHDRENTRY		(ADMSEC_ERR_BASE + 31)
+#define	ADMSEC_ERR_BADTYPE		(ADMSEC_ERR_BASE + 32)
+#define	ADMSEC_ERR_BADFLAVOR		(ADMSEC_ERR_BASE + 33)
+#define	ADMSEC_ERR_BADSIDUSER		(ADMSEC_ERR_BASE + 34)
+#define	ADMSEC_ERR_BADSIDGROUP		(ADMSEC_ERR_BASE + 35)
+
+#define	ADMSEC_ERR_TOP			(ADMSEC_ERR_BASE + 36)
+
+#endif /* !_admsec_err_h */

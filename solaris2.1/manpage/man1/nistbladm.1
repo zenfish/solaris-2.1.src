@@ -1,0 +1,480 @@
+.\" @(#)nistbladm.1 1.23 92/09/25 SMI; new for SunOS 5.0
+.TH nistbladm 1 "25 Sep 1992"
+.SH NAME
+nistbladm \- NIS+ table administration tool
+.SH SYNOPSIS
+.LP
+.B nistbladm
+.BR \-a \||\| \-A
+[
+.BI \-D " defaults"
+]
+.IR colname = value
+\&.\|.\|.
+.if n .ti +5n
+.I tablename
+.LP
+.B nistbladm
+.BR \-a \||\| \-A
+[
+.BI \-D " defaults"
+]
+.I indexedname
+.LP
+.B nistbladm
+.B \-c
+[
+.BI \-D " defaults"
+]
+[
+.BI \-p " path"
+]
+[
+.BI \-s " sep"
+]
+.I type
+.if n .ti +5n
+.I colname\c
+.B =\c
+.RI "[" flags "][," access "]"
+\&.\|.\|.
+.if t .ti +5n
+.I tablename
+.LP
+.B nistbladm
+.B \-d 
+.I tablename
+.LP
+.B nistbladm
+.B \-m
+.IR colname = value
+\&.\|.\|.
+.I indexedname
+.LP
+.B nistbladm
+.BR \-r \||\| \-R
+[
+.IR "colname" = "value"
+\&.\|.\|.
+]
+.I tablename
+.LP
+.B nistbladm
+.BR \-r \||\| \-R
+.I indexedname
+.LP
+.LP
+.B nistbladm
+.B \-u
+[
+.BI \-p " path"
+]
+[
+.BI \-s " sep"
+]
+[
+.BI \-t " type"
+]
+.if n .ti +5n
+[
+.I colname\c
+.B =\c
+.I access
+\&.\|.\|.
+]
+.I tablename
+.SH AVAILABILITY
+.LP
+SUNWnisu
+.SH DESCRIPTION
+.IX "nistbladm" "" "\fLnistbladm\fP \(em administer NIS+ tables" 
+.IX "NIS+" "table administration tool" "" "table administration tool \(em \fLnistbladm\fP" 
+.LP
+The
+.B nistbladm
+command is used to administer 
+.SM NIS+
+tables.
+There are five primary operations that it performs:
+creating, and deleting tables, adding entries to,
+modifying entries within, and removing entries from tables.
+.LP
+Though NIS+ does not place restrictions on the size of tables or entries, the
+size of data has an impact on the performance and the disk space
+requirements of the NIS+ server.
+NIS+ is not designed
+to store huge pieces of data, such as files; instead pointer to files
+should be stored in NIS+.
+NIS+ is a naming service and not a
+directory service.
+.LP
+NIS+ design is optimized to support 10,000 objects
+with a total size of 10M bytes.
+If the requirements exceed the above, it is suggested
+that the domains be broken up into small pieces, or the data stored
+in the tables be pointers to the actual data, instead of the data itself.
+.LP
+When creating tables, a table type,
+.IR type ,
+and a list of column definitions,
+.I colname\c
+.B =\c
+.RI "[" flags "][," access "]" ","
+must
+be provided.
+.LP
+.I type
+is a string that
+is stored in the table and later used by the service to verify that
+entries being added to it are of the correct type.
+.LP
+.IR flags
+is a combination of:
+.RS
+.TP 8
+.PD 0
+.B S
+Searchable. Specifies that searches can be done on the column's values
+(see
+.BR nismatch (1)).
+.TP
+.B I
+Case-insensitive (only makes sense in combination with
+.BR S ).
+Specifies that searches should ignore case.
+.TP
+.B C
+Crypt.
+Specifies that the column's values should be encrypted.
+.TP
+.B B
+Binary data (does not make sense in combination with
+.BR S ).
+If not set, the column's values are expected to be null terminated ASCII
+strings.
+.TP
+.B X
+XDR encoded data (only makes sense in combination with
+.BR B ).
+.PD
+.RE
+.LP
+.I access
+is specified in the format
+as defined by the
+.BR nischmod (1)
+command.
+.LP
+When manipulating entries, this command takes two forms of entry name. 
+The first uses a series of space separated 
+.IR "colname" "=" "value"
+pairs that specify column values in the entry.
+The second is a
+.SM NIS+
+indexed name,
+.IR indexedname ,
+of the form:
+.IP
+.BI "[ " "colname" "=" "value" ", .\|.\|. ]," "tablename"
+.SH OPTIONS
+.TP 15
+.TP
+.B \-a\||A
+Add entries to a
+.SM NIS+
+table.
+The difference between the lowercase `a' and the uppercase `A'
+is in the treatment of preexisting entries.
+The entry's contents are specified by the 
+.IR "column" "=" "value
+pairs on the command line.
+Note:  Values for \f2all\f1 columns must be
+specified when adding entries to a table.
+.IP
+Normally,
+.SM NIS+
+reports an error if an attempt is made to add an entry to a table that
+would overwrite an entry that already exists.
+This prevents multiple parties
+from adding duplicate entries and having one of them get overwritten.
+If you wish to force the add, the uppercase `A' specifies that the entry is
+to be added, even if it already exists.
+This is analogous to a modify 
+operation on the entry.
+.TP
+.B \-c
+Create a table named
+.I tablename
+in the namespace.
+The table that is created must have at least one column
+and at least one column must be searchable.
+.TP
+.BI \-d " tablename"
+Destroy the table named
+.IR tablename .
+The table that is being destroyed must be empty.
+The table's contents can be deleted with the
+.B \-R
+option below.
+.TP
+.B \-m
+Modify an entry in the table that is specified by
+.IR indexedname .
+Note:  Since it is possible to modify the value in a column that would
+change the indexed name for an entry both the column value pair and the
+indexed name are required. 
+It uses the indexed name to look up the
+entry, modify it, and write it back with the new value.
+The indexed name must uniquely identify a single entry.
+.TP
+.B \-r\||R
+Remove entries from a table. The entry is
+specified by either a series of 
+.IR "column" "=" "value
+pairs on the command line, or an indexed name that is specified as
+.IR entryname .
+The difference between the interpretation of the lowercase `r' versus
+the uppercase `R' is in the treatment of non-unique entry specifications.
+Normally the
+.SM NIS+
+server will disallow an attempt to remove an entry when the search
+criterion specified for that entry resolves to more than one entry in 
+the table.
+However, it is sometimes desirable to remove more than one
+entry, as when you are attempting to remove all of the entries from a 
+table.
+In this case, using the uppercase `R' will force the
+.SM NIS+
+server to remove all entries matching the passed search criterion.
+If that
+criterion is null and no column values specified, then all entries in the
+table will be removed.
+.TP
+.B \-u
+Update attributes of a table.
+This allows the concatenation path
+.RB ( \-p ),
+separation character (specified with the
+.RB ( \-s ),
+column access rights,
+and table type string 
+.RB ( \-t )
+of a table to be changed.
+Neither the number of columns, nor the columns that are searchable
+may be changed.
+.TP
+.BI \-D " defaults"
+When creating objects, this option specifies a different set of 
+defaults to be used during this operation.
+The
+.I defaults
+string is a series of tokens
+separated by colons.
+These tokens represent the default values to
+be used for the generic object properties.
+All of the legal tokens are described below.
+.RS
+.TP 10
+.BI "ttl=" "time"
+This token sets the default time to live for objects
+that are created by this command. The value \f2time\f1 is specified
+in the format as defined by the
+.BR nischttl (1)
+command.
+The default value is 12 hours.
+.br
+.ne 5
+.TP 10
+.BI "owner=" "ownername"
+This token specifies that the
+.SM NIS+
+principal \f2ownername\f1 should own the created object.
+Normally
+this value is the same as the principal who is executing the command.
+.TP
+.BI "group=" "groupname"
+This token specifies that the group \f2groupname\f1 should be the
+group owner for the object that is created. 
+The default value is NULL.
+.br
+.ne 5
+.TP
+.BI "access=" "rights"
+This token specifies the set of access rights that are to be granted
+for the given object.
+The value \f2rights\f1 is specified in the format
+as defined by the 
+.BR nischmod (1)
+command.
+The default value is
+.BR \-\|\-\|\-\|\-rmcdr\-\|\-r\-\|\-\|\- .
+.RE
+.TP
+.BI \-p " path"
+When creating or updating a table, this option specifies the table's
+search path. When a 
+.B nis_list
+function is invoked, the user can specify the flag 
+.SM FOLLOW_PATH
+to tell the client library to continue searching tables in the table's
+path if the search criteria used does not yield any entries. The
+path consists of an ordered list of table names, separated by colons.
+The names in the path must be fully qualified.
+.TP
+.BI \-s " sep"
+When creating or updating a table, this option specifies the table's
+separator character.
+The separator
+character is used by 
+.BR niscat (1)
+when displaying tables on the standard output.
+Its purpose is to separate column data when the table is in
+.SM ASCII
+form.
+The default value is a space.
+.TP
+.BI \-t " type"
+When updating a table, this option specifies the table's type string.
+.SH "RETURN VALUES"
+.LP
+This command returns 0 on success and 1 on failure.
+.br
+.ne 10
+.SH EXAMPLES
+.LP
+This example creates a table named 
+.B hobbies
+in the directory 
+.B foo.com.
+of the type
+.B hobby_tbl
+with two searchable columns, 
+.B name
+and 
+.BR hobby .
+.LP
+.RS
+.B example%\ nistbladm\ \-c\ hobby_tbl\ name=S,a+r,o+m\c
+.B hobby=S,a+r\ hobbies.foo.com.
+.RE
+.LP
+The column 
+.B name
+has read access for all
+(that is, 
+.BR owner ,
+.BR group ,
+and
+.BR world )
+and modify access for only the owner.
+The column 
+.B hobby
+is readable by all, but not modifiable by anyone.
+.LP
+In this example, if the access rights had not been specified,
+the tables access rights would have come from either the standard
+defaults or the 
+.SB NIS_DEFAULTS
+variable (see below).
+.LP
+To add a few entries to this table we could use the following example:
+.RS
+.B "example%\ nistbladm\ \-a\ name=bob\ hobby=skiing\ hobbies.foo.com."
+.br
+.B "example%\ nistbladm\ \-a\ name=sue\ hobby=skiing\ hobbies.foo.com."
+.br
+.B "example%\ nistbladm\ \-a\ name=ted\ hobby=swimming\ hobbies.foo.com."
+.RE
+.LP
+To update the concatenation path we would use this example:
+.RS
+.B "example%\ nistbladm\ \-u \-p\ hobbies.bar.com.:hobbies.baz.com.\ hobbies"
+.RE
+.LP
+To delete the skiers from our list we could use the following example:
+.LP
+.RS
+.B "example%\ nistbladm\ \-R\ hobby=skiing\ hobbies.foo.com."
+.RE
+.LP
+Note:  The use of the 
+.B \-r
+option would fail because there are two entries with the value of
+.BR skiing .
+.LP
+To create a table with a column that is simply named with no flags
+set, you supply only the name and the equals (=) sign as follows.
+.LP
+.RS
+.B "example%\ nistbladm\ \-c\ notes_tbl\ name=S,a+r,o+m\ note=\ notes.foo.com."
+.RE
+.LP
+This example created a table of type
+.I notes_tbl
+with two columns
+.B name
+and
+.BR note .
+.LP
+When entering data for columns in the form of a
+.I value
+string, it is essential that terminal characters be protected
+by single or double quotes. These are the characters equals (=),
+comma (,), left bracket ([), right bracket (]), and space ().
+These characters are parsed by
+.SM NIS+
+within an indexed name.
+These characters are protected by enclosing the entire value in double
+quote (") characters as follows.
+.LP
+.RS
+.\" Following in-line font change necessary for double-quotes.
+\f3example%\ nistbladm\ \-a\ fullname="Joe User" nickname=Joe\ nicknames\f1
+.RE
+.LP
+In this example we are adding an entry to the
+.I nicknames
+table. Alternatively, we might have used this example.
+.LP
+.RS
+\f3example%\ nistbladm\ \-a\ fullname="User,Joe" nickname=Joey\ nicknames\f1
+.RE
+.LP
+If there is any doubt about how the string will be parsed, it is a safe
+bet to enclose it in quotes.
+.SH ENVIRONMENT
+.TP 18
+.SB NIS_DEFAULTS
+This variable contains a defaults string that will be override the 
+.SM NIS+
+standard defaults.
+If the 
+.B \-D
+switch is used those values will then override both the 
+.SB NIS_DEFAULTS
+variable and the standard defaults.
+.TP 18
+.SB NIS_PATH
+If this variable is set, and the
+.SM NIS+
+table name is not fully qualified, each directory specified will be searched
+until the table is found (see
+.BR nisdefaults (1)).
+.SH "SEE ALSO"
+.BR nis (1),
+.BR niscat (1),
+.BR nischmod (1),
+.BR nischown (1),
+.BR nisdefaults (1),
+.BR nismatch (1),
+.BR nissetup (1M)
+.SH WARNINGS
+.LP
+The characters `[' (open bracket) and `]' (close bracket) are
+interpreted by the shell.
+When typing entry names in the form of 
+.SM NIS+
+indexed names, the name must be protected by using single quotes.
+.LP
+It is possible to specify a set of defaults such that you cannot
+read or modify the table object later.

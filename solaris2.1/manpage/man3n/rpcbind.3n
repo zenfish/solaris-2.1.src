@@ -1,0 +1,255 @@
+.\" @(#)rpcbind.3n 1.22 92/05/21 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.\" Copyright (c) 1988 Sun Microsystem's, Inc. - All Right's Reserved.
+.nr X
+.TH rpcbind 3N "3 Jul 1990"
+.SH NAME
+rpcbind, rpcb_getmaps, rpcb_getaddr, rpcb_gettime, rpcb_rmtcall, rpcb_set, rpcb_unset \- library routines for RPC bind service
+.SH DESCRIPTION
+.IX "RPC bind service library routines" "rpcbind" "" "\(em \fLrpcbind\fP"
+.IX "RPC bind service library routines" "rpc_getmaps" "" "\(em \fLrpc_getmaps\fP"
+.IX "RPC bind service library routines" "rpcb_getaddr" "" "\(em \fLrpcb_getaddr\fP"
+.IX "RPC bind service library routines" "rpcb_gettime" "" "\(em \fLrpcb_gettime\fP"
+.IX "RPC bind service library routines" "rpcb_rmtcall" "" "\(em \fLrpcb_rmtcall\fP"
+.IX "RPC bind service library routines" "rpcb_set" "" "\(em \fLrpcb_set\fP"
+.IX "RPC bind service library routines" "rpcb_unset" "" "\(em \fLrpcb_unset\fP"
+These routines allow client C programs to make procedure
+calls to the RPC binder service.
+.BR rpcbind
+(see
+.BR rpcbind (1M))
+maintains a list of mappings between programs
+and their universal addresses.
+.SS Routines
+.PP
+.B
+#include <rpc/rpc.h>
+.PP
+.BI "struct rpcblist *rpcb_getmaps(const struct netconfig *" "netconf" ,
+.if n .ti +5n
+.BI "const char *" "host" );
+.IP
+An interface to the
+.B rpcbind
+service,
+which returns a list of the current
+.SM RPC
+program-to-address mappings on 
+.IR host .
+It uses the transport specified through
+.I netconf
+to contact the remote
+.B rpcbind
+service on
+.IR host .
+This routine will return
+.BR \s-1NULL\s+1 ,
+if the remote
+.B rpcbind
+could not be contacted.
+.sp
+.PP
+.BI "bool_t rpcb_getaddr(const u_long " "prognum" ,
+.BI "const u_long " "versnum" ,
+.ti +5n
+.BI "const struct netconfig *" "netconf" ,
+.BI "struct netbuf *" "svcaddr" ,
+.if n .ti +5n
+.BI "const char *" "host" );
+.IP
+An interface to the
+.B rpcbind
+service, which finds the address of the service on
+.I host
+that is registered with program number
+.IR prognum ,
+version
+.IR versnum ,
+and speaks the transport protocol associated with
+.IR netconf .
+The address found is returned in
+.IR svcaddr .
+.I svcaddr
+should be preallocated.
+This routine returns
+.SB TRUE
+if it succeeds.  A return value of
+.SB FALSE
+means that the mapping does not exist
+or that the
+.SM RPC
+system failed to contact the remote
+.B rpcbind
+service.
+In the latter case, the global variable
+.B rpc_createerr
+(see
+.BR rpc_clnt_create (3N))
+contains the
+.SM RPC
+status.
+.sp
+.PP
+.BI "bool_t rpcb_gettime(const char *" "host" ,
+.BI "time_t *" "timep" );
+.IP
+This routine returns the time on
+.I host
+in
+.IR timep .
+If
+.I host
+is
+.BR \s-1NULL\s+1 ,
+.B rpcb_gettime(\|)
+returns the time on its own machine.
+This routine returns
+.SB TRUE
+if it succeeds,
+.SB FALSE
+if it fails.
+.B rpcb_gettime(\|)
+can be used to synchronize the time between the
+client and the remote server.  
+This routine is particularly useful for secure
+.SM RPC\s0.
+.sp
+.PP
+.BI "enum clnt_stat rpcb_rmtcall(const struct netconfig *" "netconf" ,
+.if n .ti +5n
+.BI "const char *" "host" ,
+.if t .ti +5n
+.BI "const u_long " "prognum" ,
+.if n .ti +5n
+.BI "const u_long " "versnum" ,
+.BI "const u_long " "procnum" ,
+.if t .ti +5n
+.if n .ti +5n
+.BI "const xdrproc_t " "inproc" ,
+.BI "const caddr_t " "in" ,
+.if n .ti +5n
+.BI "const xdrproc_t " "outproc" ,
+.if t .ti +5n
+.BI "caddr_t " "out" ,
+.if n .ti +5n
+.BI "const struct timeval " "tout" ,
+.BI "struct netbuf  *" "svcaddr" );
+.IP
+An interface to the
+.B rpcbind
+service, which instructs
+.B rpcbind
+on
+.I host
+to make an
+.SM RPC
+call on your behalf to a procedure on that host.
+The 
+.B netconfig
+structure should correspond to a connectionless transport.
+The parameter
+.BI * svcaddr
+will be modified to the server's address if the procedure succeeds
+(see 
+.B rpc_call(\|)
+and
+.B clnt_call(\|)
+in
+.BR rpc_clnt_calls (3N)
+for the definitions of other parameters).
+.br
+.ne 4
+.IP
+This procedure should normally be used for a
+\(lqping\(rq and nothing else.
+This routine allows programs to do lookup and call, all in one step.
+.IP
+Note: Even if the server is not running
+.B rpcbind
+does not return any error messages to the caller.
+In such a case, the caller times out.
+.IP
+Note:
+.B rpcb_rmtcall(\|)
+is only available for connectionless transports.
+.sp
+.PP
+.BI "bool_t rpcb_set(const u_long " "prognum" ,
+.BI "const u_long " "versnum" ,
+.ti +5n
+.BI "const struct netconfig *" "netconf" ,
+.if n .ti +5n
+.BI "const struct netbuf *" "svcaddr" );
+.IP
+An interface to the
+.B rpcbind
+service, which establishes a mapping between the triple
+.RI [ prognum ,
+.IR versnum ,
+.IB netconf \(-> nc_netid\f1]
+and
+.I svcaddr
+on the machine's
+.B rpcbind
+service.
+The value of
+.I nc_netid
+must correspond to a network identifier that is defined by the
+netconfig database.
+This routine returns
+.SB TRUE
+if it succeeds,
+.SB FALSE
+otherwise.
+(See also
+.B svc_reg(\|)
+in
+.BR rpc_svc_calls (3N)).
+If there already exists such an entry with
+.BR rpcbind ,
+.B rpcb_set(\|)
+will fail.
+.sp
+.PP
+.BI "bool_t rpcb_unset(const u_long " "prognum" ,
+.BI "const u_long " "versnum" ,
+.ti +5n
+.BI "const struct netconfig *" "netconf" );
+.IP
+An interface to the
+.B rpcbind
+service, which destroys the mapping between the triple
+.RI [ prognum , 
+.IR versnum , 
+.IB netconf \(-> nc_netid\f1]
+and the address on the machine's
+.B rpcbind
+service.
+If 
+.I netconf
+is
+.BR \s-1NULL\s+1 ,
+.B rpcb_unset(\|)
+destroys all mapping between the triple
+.RI [ prognum ,
+.IR versnum ,
+.IR all-transports ]
+and the addresses on the machine's
+.B rpcbind
+service.
+This routine returns
+.SB TRUE
+if it succeeds, 
+.SB FALSE
+otherwise.
+Only the owner of the service or the super-user can destroy the mapping.
+(See also
+.B svc_unreg(\|)
+in
+.BR rpc_svc_calls (3N)).
+.SH SEE ALSO
+.BR rpcbind (1M),
+.BR rpcinfo (1M),
+.BR rpc_clnt_calls (3N),
+.BR rpc_svc_calls (3N)

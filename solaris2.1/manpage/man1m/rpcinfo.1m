@@ -1,0 +1,435 @@
+.\" @(#)rpcinfo.1m 1.22 92/08/18 SMI; from SVr4
+.\" Copyright 1989 AT&T
+.\" Copyright 1991 Sun Microsystems, Inc.
+.TH rpcinfo 1M "18 Aug 1992"
+.SH NAME
+rpcinfo \- report RPC information
+.SH SYNOPSIS
+.B rpcinfo
+[
+.B \-m
+]
+[
+.B \-s
+] [
+.I host
+]
+.br
+.B rpcinfo \-p 
+[
+.I host 
+]
+.br
+.B rpcinfo
+.BI \-T " transport"
+.I "host prognum"
+[
+.I "versnum"
+]
+.br
+.B rpcinfo \-l 
+[
+.BI \-T " transport"
+]
+.I "host prognum"
+[
+.I "versnum"
+]
+.br
+.B rpcinfo 
+[
+.BI \-n " portnum"
+] 
+.B \-u 
+.I "host prognum"
+[
+.I "versnum"
+]
+.br
+.B rpcinfo 
+[
+.BI \-n " portnum"
+] 
+.B \-t 
+.I "host prognum"
+[
+.I "versnum"
+]
+.br
+.B rpcinfo \-a \f2serv_address\f1 
+.BI \-T " transport"
+.I prognum
+[
+.I versnum
+]
+.br
+.B rpcinfo \-b
+[
+.BI \-T " transport"
+]
+.I "prognum versnum"
+.br
+.B rpcinfo \-d
+[
+.BI \-T " transport"
+]
+.I "prognum versnum"
+.SH DESCRIPTION
+.IX "rpcinfo" "" "\fLrpcinfo\fP \(em report RPC information"
+.IX "RPC" "report information" "" "report information \(em \fLrpcinfo\fP"
+.LP
+.B rpcinfo
+makes an RPC call to an RPC
+server and reports what it finds.
+.LP
+In the first synopsis,
+.B rpcinfo 
+lists all the registered RPC services with 
+.B rpcbind
+on
+.IR host .
+If
+.I host
+is not specified, the local host is the default.
+If
+.B \-s
+is used, the information is displayed in a concise format.
+.LP
+In the second synopsis, 
+.B rpcinfo
+lists all the RPC services registered with
+.BR rpcbind ,
+version 2.
+Also note that the format of the information
+is different in the first and the second synopsis.
+This is because the second synopsis is an older protocol used to
+collect the information displayed (version 2 of the
+.B rpcbind
+protocol).
+.LP
+The third synopsis makes an RPC call to procedure 
+.B 0
+of
+.I prognum
+and
+.I versnum
+on the specified
+.I host
+and reports whether a response was received.
+.I transport
+is the transport which has to be used for contacting the
+given service.
+The remote address of the service is obtained by
+making a call to the remote
+.BR rpcbind .
+.LP
+The
+.I prognum
+argument is a number that represents an RPC program number
+(see
+.BR rpc (4)).
+.LP
+If a
+.I versnum
+is specified,
+.B rpcinfo
+attempts to call that version of the specified
+.IR prognum .
+Otherwise,
+.B rpcinfo
+attempts to find all the registered version
+numbers for the specified
+.I prognum
+by calling version 0,
+which is presumed not to exist; 
+if it does exist,
+.B rpcinfo
+attempts to obtain this information by calling
+an extremely high version number instead,
+and attempts to call each registered version.
+Note: 
+the version number is required for 
+.B \-b
+and
+.B \-d
+options.
+.LP
+The other ways of using
+.B rpcinfo
+are described in the
+.SB EXAMPLES
+section.
+.SH OPTIONS
+.TP 15
+.BI \-T " transport"
+Specify the transport on which the service is required.
+If this option is not specified,
+.B rpcinfo
+uses the transport specified in the
+.B NETPATH
+environment variable, or if that is unset or null, the transport
+in the
+.BR netconfig (4)
+database is used.
+This is a generic option, 
+and can be used in conjunction with other options as
+shown in the
+.SM SYNOPSIS.
+.TP
+.BI \-a " serv_address"
+Use
+.I serv_address
+as the (universal) address for the service on
+.IR transport 
+to ping procedure
+.B 0
+of the specified
+.IR prognum
+and report whether a response was received.
+The
+.B \-T
+option is required with the
+.B \-a
+option.
+.br
+.ne 5
+.IP
+If 
+.I versnum
+is not specified,
+.B rpcinfo
+tries to ping all 
+available version numbers for that program number.
+This option avoids calls to remote
+.B rpcbind
+to find the address of the service.
+The
+.I serv_address
+is specified in universal address format of the given transport.
+.TP
+.B \-b
+Make an RPC broadcast to procedure 
+.B 0
+of the specified
+.I prognum
+and
+.I versnum
+and report all hosts that respond.
+If
+.I transport
+is specified, it broadcasts its request only on the
+specified transport.
+If broadcasting is not supported by any
+transport,
+an error message is printed.
+Use of broadcasting should be limited because of the potential for adverse
+effect on other systems.
+.br
+.ne 5
+.TP
+.B \-d
+Delete registration for the 
+RPC
+service of the specified
+.I prognum
+and
+.IR versnum .
+If
+\f2transport\f1
+is specified,
+unregister the service on only that transport,
+otherwise unregister the service on all
+the transports on which it was registered.
+Only the owner of a service can delete a registration, except the
+super-user who can delete any service.
+.TP
+.B \-l
+Display a list of entries with a given
+.I prognum
+and
+.I versnum
+on the specified 
+.IR host .
+Entries are returned for all transports
+in the same protocol family as that used to contact the remote
+.BR rpcbind .
+.br
+.ne 5
+.TP
+.B \-m
+Display a table of statistics of
+.B rpcbind
+operations on the given
+.IR host .
+The table shows statistics for each version of
+.B rpcbind
+(versions 2, 3 and 4), giving the number of times each procedure was
+requested and successfully serviced, the number and type of remote call
+requests that were made, and information about RPC address lookups that were
+handled. This is useful for monitoring RPC activities on
+.IR host .
+.TP
+.BI \-n " portnum"
+Use
+.I portnum
+as the port number for the
+.B \-t
+and
+.B \-u
+options instead of the port number given by
+.BR rpcbind .
+Use of this option avoids a call to the remote
+.B rpcbind
+to find out the address of the service. This option is made 
+obsolete by the
+.B \-a
+option.
+.TP
+.B \-p
+Probe
+.B rpcbind
+on
+.I host
+using version 2 of the
+.B rpcbind
+protocol,
+and display a list of all registered RPC programs.
+If
+.I host
+is not specified, it defaults to the local host.
+Note: Version 2 of the
+.B rpcbind
+protocol was previously known as the portmapper protocol.
+.br
+.ne 8
+.TP
+.B \-s
+Display a concise list of all registered RPC programs on
+.IR host .
+If
+.I host
+is not specified, it defaults to the local host.
+.br
+.ne 8
+.TP
+.B \-t
+Make an RPC call to procedure 0 of
+.I prognum
+on the specified
+.I host
+using TCP,
+and report whether a response was received. This option is made
+obsolete by the
+.B \-T
+option as shown in the third synopsis.
+.TP
+.B \-u
+Make an
+RPC
+call to procedure 0 of
+.I prognum
+on the specified
+.I host
+using UDP,
+and report whether a response was received. This option is made 
+obsolete by the
+.B \-T
+option as shown in the third synopsis.
+.SH EXAMPLES
+.LP
+To show all of the RPC
+services registered on the local machine use:
+.IP
+.B example% rpcinfo
+.LP
+To show all of the RPC
+services registered with 
+.B rpcbind
+on the machine named
+.B klaxon
+use:
+.IP
+.B example% rpcinfo klaxon
+.LP
+The information displayed by the above commands can be quite lengthy.
+Use the 
+.B \-s
+option to display a more concise list:
+.\" ============ begin nroff version of table ==================
+.if t .ig IG
+.LP
+.B example$ rpcinfo \-s klaxon
+.ta +10 +11 +32 +8
+ program	version(s)	netid(s)	service	owner
+.ta +10 +10 +32 +8
+  100000	2,3,4	tcp,udp,ticlts,ticots,ticotsord	rpcbind	super-user
+  100008	1	ticotsord,ticots,ticlts,udp,tcp	walld	super-user
+  100002	2,1	ticotsord,ticots,ticlts,udp,tcp	rusersd	super-user
+  100001	2,3,4	ticotsord,ticots,tcp,ticlts,udp	rstatd	super-user
+  100012	1	ticotsord,ticots,ticlts,udp,tcp	sprayd	super-user
+  100007	3	ticotsord,ticots,ticlts,udp,tcp	ypbind	super-user
+  100029	1	ticotsord,ticots,ticlts	keyserv	super-user
+  100078	4	ticotsord,ticots,ticlts	kerbd	super-user
+  100024	1	ticotsord,ticots,ticlts,udp,tcp	status	super-user
+  100021	2,1	ticotsord,ticots,ticlts,udp,tcp	nlockmgr	super-user
+  100020	1	ticotsord,ticots,ticlts,udp,tcp	llockmgr	super-user
+.DT
+.IG
+.\" ============ end nroff version of table ==================
+.\" ============ begin troff version of table ==================
+.if n .ig IG
+.IP
+.B example% rpcinfo \-s klaxon
+.TS
+rf3 cf3 lf3 lf3 lf3
+rf3 lf3 lf3 lf3 lf3 .
+  program	version(s)	netid(s)	service	owner
+    100000	2,3,4	tcp,udp,ticlts,ticots,ticotsord	rpcbind	super-user
+    100008	1	ticotsord,ticots,ticlts,udp,tcp	walld	super-user
+    100002	2,1	ticotsord,ticots,ticlts,udp,tcp	rusersd	super-user
+    100001	2,3,4	ticotsord,ticots,tcp,ticlts,udp	rstatd	super-user
+    100012	1	ticotsord,ticots,ticlts,udp,tcp	sprayd	super-user
+    100007	3	ticotsord,ticots,ticlts,udp,tcp	ypbind	super-user
+    100029	1	ticotsord,ticots,ticlts	keyserv	super-user
+    100078	4	ticotsord,ticots,ticlts	kerbd	super-user
+    100024	1	ticotsord,ticots,ticlts,udp,tcp	status	super-user
+    100021	2,1	ticotsord,ticots,ticlts,udp,tcp	nlockmgr	super-user
+    100020	1	ticotsord,ticots,ticlts,udp,tcp	llockmgr	super-user
+.TE
+.IG
+.\" ============ end troff version of table ==================
+.LP
+To show whether the RPC
+service with program number \f2prognum\fP and version \f2versnum\fP is
+registered on the machine named 
+.B klaxon
+for the transport
+TCP
+use:
+.IP
+.BI "example% rpcinfo \-T tcp klaxon " "prognum versnum"
+.LP
+To show all RPC
+services registered with version 2 of the
+.B rpcbind
+protocol on the local machine use:
+.IP
+.B example% rpcinfo \-p
+.LP
+To delete the registration for version 
+1 of the
+.B walld
+(program number 
+.BR 100008 )
+service for all transports use:
+.IP
+.B "example# rpcinfo \-d 100008 1"
+.LP
+or
+.IP
+.B "example# rpcinfo \-d walld 1"
+.SH "SEE ALSO"
+.BR rpcbind (1M),
+.BR rpc (3N),
+.BR netconfig (4),
+.BR rpc (4)

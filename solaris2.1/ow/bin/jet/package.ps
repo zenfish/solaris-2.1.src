@@ -1,0 +1,1418 @@
+% @(#)package.ps 1.50 92/10/06
+%
+% Copyright (c) 1991 by Sun Microsystems, Inc.
+%
+% This file is a product of Sun Microsystems, Inc. and is provided for
+% unrestricted use provided that this legend is included on all tape
+% media and as a part of the software program in whole or part.  Users
+% may copy or modify this file without charge, but are not authorized to
+% license or distribute it to anyone else except as part of a product
+% or program developed by the user.
+%
+% THIS FILE IS PROVIDED AS IS WITH NO WARRANTIES OF ANY KIND INCLUDING THE
+% WARRANTIES OF DESIGN, MERCHANTIBILITY AND FITNESS FOR A PARTICULAR
+% PURPOSE, OR ARISING FROM A COURSE OF DEALING, USAGE OR TRADE PRACTICE.
+%
+% This file is provided with no support and without any obligation on the
+% part of Sun Microsystems, Inc. to assist in its use, correction,
+% modification or enhancement.
+%
+% SUN MICROSYSTEMS, INC. SHALL HAVE NO LIABILITY WITH RESPECT TO THE
+% INFRINGEMENT OF COPYRIGHTS, TRADE SECRETS OR ANY PATENTS BY THIS FILE
+% OR ANY PART THEREOF.
+%
+% In no event will Sun Microsystems, Inc. be liable for any lost revenue
+% or profits or other special, indirect and consequential damages, even
+% if Sun has been advised of the possibility of such damages.
+%
+% Sun Microsystems, Inc.
+% 2550 Garcia Avenue
+% Mountain View, California  94043
+
+true setpacking
+
+/jet
+dictbegin
+    /PackageType 1 def
+    /PackageName /jet def
+    /MajorVersion 10 def
+    /MinorVersion 0 def
+
+    /shared_turd 10 dict def
+
+    /mouse_magic true def
+
+    shared_turd /cnt 0 put
+
+    /NeWSTerm-startup-part1 {
+	false setprintermatch
+
+	shared_turd /cnt 2 copy get 1 add dup 4 1 roll put
+	dup (jet #% wire) sprintf currentprocess /ProcessName 3 -1 roll put
+
+	/can framebuffer /new ClassTermCanvas send def
+	my_tagdict 987 /setwireclient can send
+
+    } def % number is left on stack to be consumed by sprintf below:
+
+    /NeWSTerm-startup-part2 { % number sbar_right cols rows => -
+	/figure_text_size can send % so initial reshape does not crash...
+	/set_cr can send
+
+	/win can framebuffer /new TermBaseFrame send def
+
+	% ibeam cursor
+	152 153 /cursor findfont 12 scalefont newcursor
+	dup /CursorColor /ForegroundColor can send put
+	dup /MaskColor /BackgroundColor can send put
+	can /saved_cursor 2 index put
+	can /Cursor 3 -1 roll put
+
+	0 1 0 0 /setgaps win send
+
+	/slider framebuffer /new MyClassVScrollbar send def
+
+	0 24 24 /setparameters slider send
+	can /settarget slider send
+	/update_view /setnotifier slider send
+	/update_view /setpreviewer slider send
+	999 /setvalue slider send
+
+	{/East}{/West} ifelse slider /addclient win send
+
+	/EventMgr /new ClassEventMgr send def
+	(jet #% LEM) sprintf EventMgr /ProcessName 3 -1 roll put
+	EventMgr /activate win send
+
+	/place win send
+    } def
+
+    /AboutCanvas ClassCanvas []
+    classbegin
+	/minsize {
+	    400 300
+	} def
+
+	/firstline {
+	    10 254 moveto
+	} def
+
+	/nextline {
+	    currentpoint 20 sub exch pop 10 exch moveto
+	} def
+
+	/BackgroundColor {
+	    3D? {
+		.9 .8 .8 rgbcolor
+	    } {
+		2DBG
+	    } ifelse
+	} def
+
+	/Paint {
+	    BackgroundColor FillCanvas
+	    gsave
+	    /size self send 100 100 xysub translate
+	    /paint /IconImage /SuperWindow Parent send send
+	    grestore
+	    TextFont setfont
+	    ForegroundColor setcolor
+	    firstline about_text {show nextline} forall
+	} def
+    classend
+    def
+
+    /about_win {
+	/about_can framebuffer /new AboutCanvas send def
+	/about_win about_can framebuffer /new ClassPopupWindow send def
+	about_jet_string /setlabel about_win send
+	/Reshape? false /setattribute about_win send
+	about_win /addsubwindow win send
+	/place about_win send
+	about_win
+    } def
+
+    /ClassTermCanvas ClassTextCanvas [/Cols /Rows]
+    classbegin
+
+	/BG 1 1 1 rgbcolor def
+
+	/Menu {
+	    /Grid framebuffer /new ClassMenu send
+	    [
+		[ about_jet...string {
+		    pop pop
+		    /pin about_win send
+		    /totop about_win send
+		    /map about_win send
+		}]
+		[ props...string {
+		    pop pop
+		    /Busy /setvisualstate win send
+		    /totop prop_popup send
+		    /map prop_popup send
+		    /Active /setvisualstate win send
+		}]
+		[ clearstring {
+		    pop pop
+		    [] /clear_tag can wiresend
+		}]
+	    ] /setitemlist 2 index send
+
+	    /Menu 1 index promote
+	} def
+
+	/Menuable? true def
+	/Transparent false def
+	/Mapped true def
+	/wireSendToken? false def	% Send the token during WireSend?
+
+	/destroy {
+	    /destroy super send
+	    /drag_interest unpromote
+	} def
+
+	% When A locale is updated, we want to have our about popup and
+	% menu and properties windows updated.
+	% REMIND: we want to check for wether we should always be following
+	% locale changes.(check for presence of tnt_locale_thingy in userdict?)
+	/LocaleChanged { % bool => -
+	    /LocaleChanged super send
+	    /Menu unpromote
+	    userdict /tnt_ParseArgsLocale known not {
+		[] /localechanged_tag self wiresend
+	    } if
+	} def
+
+	% create an interest the first time, cache it for later:
+	/drag_interest {
+	    self soften null
+	    dictbegin
+		/MouseDragged {
+		    /Interest get /Canvas get
+		    /show_cursor exch send
+		} def
+	    dictend
+	    /new ClassInterest send
+	    dup /Priority 9999 put
+	    /drag_interest 1 index promote
+	} def
+
+	/cursor_hidden false def
+
+	/hide_cursor {
+	    cursor_hidden not {
+		drag_interest /addclient /EventMgr self send send
+		/cursor_hidden true def
+		/nouse /setcursor self send
+	    } if
+	    mouse_magic {
+		[10 0] [0 0] /startcanvastimer self send
+	    } if
+	} def
+
+	/show_cursor {
+	    cursor_hidden {
+		drag_interest /removeclient /EventMgr self send send
+		mouse_magic {
+		    /stopcanvastimer self send
+		} if
+		/cursor_hidden false def
+		Cursor /Cursor saved_cursor def pop
+	    } if
+	} def
+
+	mouse_magic {
+	    /HandleTimer {pop /show_cursor self send} def
+	} if
+
+	false setprintermatch
+
+	/set_cr { % cols rows => -
+	    /Rows exch def
+	    /Cols exch def
+	} def
+
+	/set_cols { % num => -
+	    /Cols exch def
+	} def
+
+	/autoscale false def
+
+	/set_autoscale { % bool %  - => -
+	    /autoscale exch def
+	} def
+
+	/TextFont {
+	    /LucidaSans-Typewriter findfont 12 scalefont
+	    /ModifyFont self send
+	    /TextFont 1 index promote
+	} def
+
+	/BoldFont {
+	    /B TextFont /FontName get /lookupfont FontManager send {
+		findfont TextFont fontheight scalefont
+	    }{TextFont} ifelse
+	    /BoldFont 1 index promote
+	} def
+
+	/ItalicFont {
+	    /I TextFont /FontName get /lookupfont FontManager send {
+		findfont TextFont fontheight scalefont
+	    }{BoldFont} ifelse
+	    /ItalicFont 1 index promote
+	} def
+
+	/BoldItalicFont {
+	    /BI TextFont /FontName get /lookupfont FontManager send {
+		findfont TextFont fontheight scalefont
+	    }{ItalicFont} ifelse
+	    /BoldItalicFont 1 index promote
+	} def
+
+	/figure_text_size { % - => -
+	    gsave
+	    self setcanvas
+	    TextFont setfont
+	    /TextWidth
+	    (2) stringwidth pop
+	    TextFont fontheight
+	    dtransform abs ceiling exch abs ceiling exch idtransform
+	    abs /TextHeight exch def
+	    abs def
+	    /TextDescent TextFont fontdescent ceiling def
+	    /TextRealWidth (e) stringwidth pop def
+	    grestore
+	} def
+
+	/tell_text_size { % - => -
+	    [
+		TextWidth TextHeight TextDescent
+		TextFont /FontName get /facecodes FontManager send
+		dup /B arraycontains?
+		exch /I arraycontains?
+		TextRealWidth
+	    ]
+	    /text_size_tag self wiresend
+	    flush
+	} def
+
+	/settextfont {
+	    /settextfont super send
+	    /BoldFont unpromote
+	    /ItalicFont unpromote
+	    /BoldItalicFont unpromote
+	    /figure_text_size self send
+	} def
+
+	/validate {
+	    /tell_text_size self send
+	    [/size self send] /reshape_tag self wiresend
+	} def
+
+	/Keyable? true def
+
+	/has_focus false def
+
+	/KeyStart {
+	    self /Colormap get installcolormap
+	    gsave
+		self setcanvas
+		/xorcursor self send
+		/has_focus true def
+		/xorcursor self send
+	    grestore
+
+	    pop /Full true
+	} def
+
+	/KeyStop {
+	    gsave
+		self setcanvas
+		/xorcursor self send
+		/has_focus false def
+		/xorcursor self send
+	    grestore
+	    /KeyStop super send
+	} def
+
+	/StandardKey { % event
+	    /hide_cursor self send
+
+	    dup /Name get 32 eq {
+		/Control /modifierdown? ClassKeyboard send {
+		    dup /Name 0 put
+		} if
+	    } if
+
+	    [ exch /Name get ] /keyboard_tag self wiresend
+	} def
+
+	/MetaKey { % event
+	    dup /Name 2 copy get 128 or put
+	    /StandardKey self send
+	} def
+
+	/ComposedChar {
+	    /ComposedChar super send
+	} def
+
+	/NumPadKey {
+	    /NumPadKey super send
+	} def
+
+	/ArrowString {
+	    [ exch /Name get dup length ] /string_tag self wiresend
+	} def
+
+	/FunctionString {
+	    [ exch /Name get dup length ] /string_tag self wiresend
+	} def
+
+	% Highlighted (selected) regions:  The client code makes sure
+	% the start is before the end.  If you drag through the pin
+	% point, both of these change, resulting in less than optimal
+	% update.  But being able to assumme they are in order makes
+	% most of the rest of this much less painful.
+
+	/hstart_x 0 def
+	/hstart_y 0 def
+	/hend_x 0 def
+	/hend_y 0 def
+	/highlighton false def
+
+	/highlightbetween {	% x1 y1 x2 y2
+	    gsave
+	    /inverter self send
+	    dup 3 index eq {	% are we on same line?
+		1 index 4 index lt {	% x1 > x2
+		    4 2 roll		% swap points
+		} if
+		pop 2 index sub		% x1 y1 w
+		dup 0 gt {
+		    TextHeight rectpath fill
+		}{pop pop pop} ifelse
+	    }{
+		dup 3 index gt {	% y1 > y2
+		    4 2 roll	% swap points
+		} if
+		1 index 0 gt {	% if x2>0 draw bottom line
+		    0 1 index 3 index TextHeight rectpath fill
+		} if
+		exch pop TextHeight add	% x1 y1 y2'
+		2 copy sub		% x1 y1 y2' h
+		dup 0 gt {		% if h>0, 0 y2 width h fill:
+		    0 3 1 roll /size self send pop exch rectpath fill
+		}{pop pop} ifelse	% x1 y1
+		/size self send pop TextHeight
+		rectpath fill
+	    } ifelse
+	    grestore
+	} def
+		
+	/H0 {	% highlight_off
+	    hstart_x hstart_y hend_x hend_y highlightbetween
+	    /highlighton false def
+	} def
+
+	/H1 {	% highlight_on
+	    hstart_x hstart_y hend_x hend_y highlightbetween
+	    /highlighton true def
+	} def
+
+	/HP {	% highlight_start_set
+	    /hstart_x
+	    currentpoint TextDescent sub
+	    transform round exch round exch itransform
+	    exch dup 3 lt {pop 0} if exch
+	    highlighton {
+		2 copy hstart_x hstart_y highlightbetween
+	    } if
+	    /hstart_y exch def def
+	} def
+
+	/HE {	% highlight_end_set
+	    /hend_x
+	    currentpoint TextDescent sub
+	    transform round exch round exch itransform
+	    exch dup 3 lt {pop 0} if exch
+	    highlighton {
+		2 copy hend_x hend_y highlightbetween
+	    } if
+	    /hend_y exch def def
+	} def
+
+	/HS {	% min max offset highlight_scroll
+	    3 copy hstart_y add		% ... min max y
+	    2 copy lt {
+		pop exch pop		% ... max
+		/hstart_x 0 def
+	    }{
+		exch pop		% ... min y
+		2 copy ge {
+		    pop			% ... min
+		    /hstart_x 0 def
+		}{
+		    exch pop		% ... y
+		} ifelse
+	    } ifelse
+	    /hstart_y exch def
+
+	    hend_y add			% ... min max y
+	    2 copy lt {
+		pop exch pop		% ... max
+		/hend_x 0 def
+	    }{
+		exch pop		% ... min y
+		2 copy ge {
+		    pop			% ... min
+		    /hend_x 0 def
+		}{
+		    exch pop		% ... y
+		} ifelse
+	    } ifelse
+	    /hend_y exch def
+	} def
+    %++% % Emacs goofed up indentation
+
+	/SelectionContext {	%   event selection  =>  keyword
+	% It figures this out by seeing if you are pointing at the highlight
+	    null eq highlighton not or {
+		pop /UnselectedObject
+	    }{
+		begin
+		    self setcanvas
+		    YLocation hend_y gt
+		    YLocation hstart_y TextHeight add le and
+		    YLocation hstart_y le
+		    XLocation hstart_x ge or and
+		    YLocation hend_y TextHeight add gt
+		    XLocation hend_x lt or and {
+			/SelectedObject
+		    }{
+			/UnselectedObject
+		    } ifelse
+		end
+	    } ifelse
+	} def
+
+	/Selectable? true def	% override
+	/SelectableType /Text def	% override
+
+	/TermSelection ClassSelection nullarray classbegin
+
+	    /Deselect { % - => -
+		[] /deselect_tag Holder wiresend
+	    } def
+
+	    /CanRenderAs 2 dict dup begin
+		/ContentsAscii	null def
+		/SelectionObjsize null def
+	    end def
+
+	    /Objsize 0 def
+
+	    /AllRequests 3 dict dup begin
+
+		/ContentsAscii {
+		    pop
+		    Objsize 32767 gt {
+			Objsize /ContentsAscii self
+			/IncrementStart sendtarget {
+			    0 {
+				[1 index] /query_text_tag Holder wiresendsync
+				exch /ContentsAscii self
+				/IncrementAppend sendtarget
+				{pop exit} if
+				1 add
+			    } loop
+			    /ContentsAscii self
+			    /IncrementStop sendtarget
+			} if
+		    }{
+			[0] /query_text_tag Holder wiresendsync
+			pop
+		    } ifelse
+		} def
+
+		/SelectionObjsize {
+		    pop
+		    Objsize
+		} def
+
+		/DeleteContents {
+		    [] /deselect_tag Holder wiresend
+		} def
+
+	    end def
+
+	    /SingleRequest { % oldval key => newval
+		AllRequests exch 2 copy known {
+		    get exec
+		}{
+		    pop pop pop
+		    /UnknownRequest
+		} ifelse
+	    } def
+
+	classend def
+
+	/NewSelection { % event rank => selection
+	    exch pop
+	    self /new TermSelection send   % sel
+	} def
+
+	% selection motion takes [x y type level].  Type is one
+	% 0 for initial, 1 for drag, and 2 for adjust, as determined
+	% by the /Pin value from the the selection.  The level
+	% is the click count.
+
+	/SelectionStart { % event selection => bool
+	    exch [
+		exch begin self setcanvas XLocation YLocation end
+		/Pin 4 index send /AtPoint eq {0}{2} ifelse
+		/Level 6 -1 roll send
+	    ] /selection_motion_tag self wiresend
+	    flush
+	    true
+	} def
+
+	/SelectionAdjust { % event selection => -
+	    exch [
+		exch begin self setcanvas XLocation YLocation end
+		1
+		/Level 6 -1 roll send
+	    ] /selection_motion_tag self wiresend
+	    flush
+	} def
+
+	/SelectionStop { % event selection => -
+	    /Objsize
+	    [] /selection_stop_tag self wiresendsync
+	    put	% put length returned from client into selection
+	    pop
+	} def
+
+	/Receptible? true def
+
+	/AsciiReception { % event string => -
+	    [exch dup length] /string_tag self wiresend
+	    pop
+	} def
+
+	% other methods
+
+	/reshape { % x y w h => -
+	    gsave
+		/reshape super send
+
+		autoscale {
+		    /size self send pop
+		    Cols TextFont 1000 scalefont setfont
+		    (e) stringwidth pop
+		    1000 div mul div
+		    TextFont exch scalefont
+		    /settextfont self send
+		} if
+
+	    grestore
+	} def
+
+	/update_view { % value sbar => -
+	    pop
+	    1 array astore /update_tag self wiresend
+	} def
+
+	/reset_can {	% screen_reset
+	    self setcanvas
+	    TextFont setfont
+	    newpath clipcanvas
+	    ForegroundColor setcolor
+	} def
+
+%	/dump {		% for debugging
+%	    console (% % % % % %\n)
+%	    [currentcanvas self eq
+%		currentpoint
+%		currentrgbcolor
+%	    ] fprintf
+%	} def
+
+	/cursor_x 0 def
+	/cursor_y 0 def
+	/cursoron false def
+
+	/C0 {	% cursor_off
+	    xorcursor
+	    /cursoron false def
+	} def
+
+	/C1 {	% cursor_on
+	    /cursoron true def
+	    xorcursor
+	} def
+
+	/C2 {	% cursor_qoff
+	    /cursoron false def
+	} def
+
+	/CS {	% cursor_set
+	    xorcursor
+	    /cursor_y
+	    currentpoint TextDescent sub round exch round
+	    /cursor_x exch def def
+	    /cursoron true def
+	    xorcursor
+	} def
+
+	/inverter {
+	    framebuffer /Visual get /Class get /PseudoColor eq {
+		6 setrasteropcode
+		BackgroundColor setcolor currentpixel
+		ForegroundColor setcolor currentpixel xor setpixel
+	    } {
+		5 setrasteropcode
+	    } ifelse
+	} def
+
+	/xorcursor { % - => -
+	    cursoron {
+		gsave
+		/inverter self send
+		has_focus {
+		    cursor_x cursor_y TextWidth TextHeight rectpath fill
+		} {
+		    cursor_x .5 add cursor_y .5 add
+		    TextWidth 1 sub TextHeight 1 sub
+		    rectpath stroke
+		} ifelse
+		grestore
+	    } if
+	} def
+
+	/CE {	% screen_cleol
+	    currentpoint 2 copy TextDescent sub
+	    size pop TextHeight rectpath
+	    BackgroundColor setcolor fill
+	    ForegroundColor setcolor
+	    moveto
+	} def
+
+	/SI {	% inverted show of string
+	    currentpoint 2 copy	TextDescent sub
+	    4 index stringwidth pop TextHeight 1 sub rectpath fill
+	    moveto
+	    BackgroundColor setcolor show
+	    ForegroundColor setcolor
+	} def
+
+	/IC {	% inverse draw to column
+	    currentpoint 2 copy TextDescent sub
+	    4 index 2 index sub TextHeight 1 sub rectpath fill
+	    exch pop moveto
+	} def
+
+	/NF {TextFont setfont} def
+	/BF {BoldFont setfont} def
+	/IF {ItalicFont setfont} def
+	/BIF {BoldItalicFont setfont} def
+
+	/CR { % x1 y1 x2 y2 % screen_clear
+	    BackgroundColor setcolor
+	    rectpath fill
+	    ForegroundColor setcolor
+	} def
+
+	/CA {	% screen_clear for entire screen
+	    BackgroundColor setcolor
+	    clippath fill
+	    ForegroundColor setcolor
+	} def
+
+	/RS { % xsize ysize % screen_set_size
+	    2 packedarray cvx /preferredsize exch /installmethod self send
+	    /invalidate win send
+	    /invalidate self send
+	    /location win send /preferredsize win send /reshape win send
+	} def
+
+	/minsize {
+	    /minsize super send
+	    64 max exch
+	    64 max exch
+	} def
+
+	/normalizesize {
+	    exch 2 sub TextRealWidth div round TextRealWidth mul 2 add
+	    exch 3 sub TextHeight div round TextHeight mul 3 add
+	} def
+
+	/preferredsize {
+	    /preferredsize super send
+	    exch Cols TextRealWidth mul 2 add max
+	    exch Rows TextHeight mul 3 add max
+	} def
+
+	/HandleDamage { % event => -
+	    % Make sure all parents are valid to insure they do not immediately
+	    % reshape me as part of the Fix recursion.  This avoids double
+	    % repaints of opaque children of opaque canvases.
+	    %
+	    % This next line stolen from ClassCanvas.
+	    %
+	    pop
+	    /parents self send arrayreverse {/?validate exch send} forall
+	    /?validate self send
+	    [] /damage_tag self wiresend
+	} def
+
+	% damage start
+	%
+	/DS { % - => hadfocus cursoron
+	    has_focus cursoron	% leave these two on the stack
+	    /cursoron false def
+	    gsave
+	    self setcanvas
+	    damagepath emptypath {
+		/bbox self send
+	    }{
+		pathbbox
+		clipcanvas
+	    } ifelse
+	    BackgroundColor FillCanvas
+	    ForegroundColor setcolor
+	    damagestart_tag tagprint
+	    typedprint typedprint typedprint typedprint
+	} def
+
+	% damage end
+	/DE { % hadfocus cursoron => -
+	    { % cursor was on
+		/cursoron true def
+		has_focus 2 copy ne {	% focus is different
+		    /has_focus 2 index def	% redraw it the old way
+		    xorcursor
+		    /FixChildren self send
+		    newpath clipcanvas
+		    grestore
+		    xorcursor			% erase it the old way
+		    /has_focus exch def		% redraw it the new way
+		    xorcursor
+		    pop
+		}{
+		    pop pop
+		    xorcursor			% redraw clipped portion
+		    /FixChildren self send
+		    newpath clipcanvas
+		    grestore
+		} ifelse
+	    }{
+		pop
+		/FixChildren self send
+		newpath clipcanvas
+		grestore
+	    } ifelse
+	} def
+
+    classend
+    def
+
+    /TermBaseFrame ClassBaseWindow nullarray
+    classbegin
+	/Footer? false def
+
+	/QuitFromUser {
+	    pause  % Make sure all the events are correctly delivered!
+	    [] /quit_tag can wiresend
+	    pause
+	} def
+
+	/IconImage {
+	    /size eq {64 64}{
+		gsave
+		ForegroundColor setcolor
+		8 22 translate
+
+		4 0 moveto 44 0 lineto stroke
+		1 1 moveto 47 1 lineto 40 8 lineto 8 8 lineto closepath
+		gsave BackgroundColor setcolor fill grestore stroke
+		Gray25Stipple 6 2 39 6
+		{pop pop pop pop 6 2 moveto 42 2 lineto 38 6 lineto
+		    10 6 lineto closepath} /StipplePath self send
+
+		13 11 moveto 39 11 lineto 39 32 lineto stroke
+		9 12 moveto 38 12 lineto 38 34 lineto 9 34 lineto closepath
+		gsave BackgroundColor setcolor fill grestore stroke
+		11 14 moveto 36 14 lineto 36 32 lineto 11 32 lineto closepath
+		gsave 3D? {/BackgroundColor Parent send setcolor}{
+		    .5 setgray} ifelse fill grestore stroke
+
+		12 14 translate
+		0 0 24 17 rectpath clip newpath
+		gsave Parent setcanvas
+		Opened? {/bbox self send}{BaseWindowBBox} ifelse
+		/size Parent send
+		grestore		% x y w h PW PH
+		17 exch div exch 24 exch div exch scale
+		4 copy rectpath /BackgroundColor can send setcolor fill
+		rectpath 3D? {BackgroundColor}{ForegroundColor} ifelse
+		setcolor stroke
+		grestore
+	    } ifelse
+	} def
+
+	%% Multi-head magic %%
+	%%
+	rootcanvases length 1 ne {
+	    /current_head { % - => num
+		TrackDict /Can get /Parent get
+		0 rootcanvases {
+		    2 index eq { exit } { 1 add } ifelse
+		} forall
+		exch pop
+	    } def
+
+	    /TrackStart {
+		/TrackStart super send
+		dup {
+		    pop pop
+		    [/TrackCrossing /TrackStop /TrackMotion /TrackScreen] true
+		} if
+	    } def
+
+	    /MoveStart { % event => -
+		/MoveStart super send % => -
+		/old_head /current_head self send promote
+		/new_head old_head promote
+	    } def
+
+	    /TrackScreen { % event => -
+		WindowTracking? {
+		    MoveSelected? /SelectedWindows self send length 1 ne and {
+			pop
+		    } {
+			TrackDict /Motion get /MoveMotion eq {
+			    begin
+				TrackDict begin
+				    Can setcanvas erasepage
+				    /Can Canvas createoverlay def
+				end
+				/new_head /current_head self send promote
+				new_head old_head eq {
+				    Mapped not {
+					/map self send
+				    } if
+				} {
+				    currentdict  % event
+				    /Shift /modifierdown? ClassKeyboard send
+				    DragFrame? xor not {
+					Mapped {
+					    /unmap self send
+					} if
+				    } if
+				} ifelse
+			    end
+			} if
+		    } ifelse
+		} {
+		    /TrackScreen super send
+		} ifelse
+	    } def
+
+	    /new_head null def
+	    /old_head null def
+
+	    ClassWindow /TrackShift known {
+		/MoveMotionSub { % dx dy => -
+		    TrackStartInfo xyadd
+		    /ConstrainMotion self send
+		    TrackDict /Shift get DragFrame? xor new_head old_head ne or {
+			/size self send
+			/path self send
+		    } {
+			/DoMove self send
+		    } ifelse
+		} def
+	    } {
+		/MoveMotionSub { % bool x y => -
+		    MoveStartX MoveStartY xyadd
+		    /ConstrainMotion self send
+		    3 -1 roll DragFrame? xor new_head old_head ne or {
+			/size self send
+			/path self send
+		    } {
+			/DoMove self send
+		    } ifelse
+		} def
+	    } ifelse
+
+	    /MoveStop {
+		/MoveStop super send
+		new_head old_head ne {
+		    [new_head] /change_head_tag can wiresend
+		} {
+		    /map self send
+		} ifelse
+		/new_head unpromote
+		/old_head unpromote
+	    } def
+
+	    /MoveCancel { % event => -
+		TrackDict begin
+		    Can setcanvas erasepage
+		    /Can rootcanvases old_head get createoverlay def
+		end
+		/MoveCancel super send
+		/map self send
+		/new_head unpromote
+		/old_head unpromote
+	    } def
+	} {
+	    ClassWindow /TrackShift known {
+		/MoveMotionSub { % dx dy => -
+		    TrackStartInfo xyadd
+		    /ConstrainMotion self send
+		    TrackDict /Shift get DragFrame? xor{
+			/size self send
+			/path self send
+		    } {
+			/DoMove self send
+		    } ifelse
+		} def
+	    } {
+		/MoveMotionSub { % bool x y => -
+		    MoveStartX MoveStartY xyadd
+		    /ConstrainMotion self send
+		    3 -1 roll DragFrame? xor {
+			/size self send
+			/path self send
+		    } {
+			/DoMove self send
+		    } ifelse
+		} def
+	    } ifelse
+	} ifelse
+
+	%%
+	%% Multi-headed move end
+
+	/move { % - => -
+	    2 copy 2 array astore /moved_tag can wiresend
+	    /move super send
+	} def
+
+	/reshape { % x y w h => -
+	    /reshape super send
+	    gsave
+	      framebuffer setcanvas
+	      [/bbox self send] /persistent_tag can wiresend
+	    grestore
+	} def
+    classend
+    def
+
+    /MyClassVScrollbar ClassVScrollbar [/the_real_value]
+    classbegin
+	% Make it unable to position in unreal places (why don't the
+	% scrollbars do this normally?)
+	/setvalue {
+	    Max PageDelta sub 1 add min
+	    /setvalue super send
+	} def
+	/HandleNotify { % ev => -
+	    /HandleMotion self send    % value
+	    pop Max High sub cvi      % value
+	    /notifier self send	       % value notifier
+	    /ExecuteNotifier self send % -
+	    /value self send dup 0 eq exch Max eq or {
+		/stoptracktimer self send
+	    } if
+	} def
+	/HandlePreview { % ev => -
+	    /HandleMotion self send
+	    pop Max High sub cvi       % value
+	    dup the_real_value ne {
+		dup /the_real_value exch def
+		/previewer self send
+		/ExecuteNotifier self send
+	    } {
+		pop
+	    } ifelse
+	} def
+    classend
+    def
+
+    /prop_popup {
+	userdict
+	begin
+	    create_prop_panel
+	    /reset_values property_panel send
+
+	    /prop_popup property_panel framebuffer /new ClassPopupWindow send def
+	    3 3 3 3 /setgaps prop_popup send
+
+	    terminal_properties_string /setlabel prop_popup send
+	    /place prop_popup send
+	    prop_popup /addsubwindow win send
+	    prop_popup
+	end
+    } def
+
+    /create_prop_panel {
+	/property_panel /Calculated framebuffer /new ClassPanel send def
+
+%% Add some critters
+
+	/font_label fonts_string framebuffer /new ClassLabel send def
+	/font_label font_label [/North {
+		/North PARENT POSITION
+	    } ]
+	/addclient property_panel send
+
+	/font_list [
+	    /families FontManager send {dup length string cvs} forall
+	] def
+
+	/list_label font_list_string framebuffer /new ClassLabel send def
+	/list_label list_label [/NorthEast {
+		/SouthWest font_label POSITION 40 10 xysub
+	    } ]
+	/addclient property_panel send
+
+	/list framebuffer /new ClassScrollList send def
+
+	font_list /setitemlist list send
+
+	/minsize list send pop
+	10 /heightfromrows list send 2 array astore cvx
+	/preferredsize exch /promote list send
+	/Exclusive /setchoicemode list send
+
+	/list list [/North {
+		/South list_label POSITION 0 10 xysub
+	    } ]
+	/addclient property_panel send
+
+	% instantiate a vertical scrollbar
+	/scrollbar framebuffer /new ClassVScrollbar send def
+	% ensure that the scrollbar notifies the scrolling list
+	list /settarget scrollbar send
+	/scroll /setnotifier scrollbar send
+	/scroll /setpreviewer scrollbar send
+
+	% ensure that the scrolling list can move the scrollbar
+	scrollbar /setscrollbar list send
+
+	/preferredsize {
+	    /preferredsize super send pop /preferredsize list
+	    send exch pop
+	} /installmethod scrollbar send
+
+	/minsize {
+	    /minsize super send pop /minsize list
+	    send exch pop
+	} /installmethod scrollbar send
+
+	/scrollbar scrollbar [/West {
+		/East list POSITION
+	    } ]
+	/addclient property_panel send
+
+	/size_text property_panel /new ClassNumericField send def
+	5 /setminimumvisible size_text send
+	/size_text size_text [/NorthWest {
+		/NorthEast scrollbar POSITION 15 0 xyadd
+	    } ]
+	/addclient property_panel send
+	2 72 /setrange size_text send
+
+	/size_label base_font_sizes_string framebuffer /new ClassLabel send def
+	/size_label size_label [/South {
+		/North size_text POSITION 0 10 xyadd
+	    } ]
+	/addclient property_panel send
+
+	/scale_label font_size_string framebuffer /new ClassLabel send def
+	/scale_label scale_label [/North {
+		/South list POSITION /South size_text POSITION exch pop min 10 sub
+	    }] /addclient property_panel send
+
+	/fixed_set /Grid framebuffer /new ClassSettings send def
+	[fixed_string scaling_string] /setitemlist fixed_set send
+	[true 1 2 ] /setlayoutparameters fixed_set send
+	/fixed_set fixed_set [/West {
+		/East scale_label POSITION
+	    } ]
+	/addclient property_panel send
+
+	{
+	    pop 0 get 0 eq {
+		/Inactive /setvisualstate columns_label send
+		/Inactive /setvisualstate columns_text send
+		/Active /setvisualstate size_text send
+	    } {
+		/Active /setvisualstate columns_label send
+		/Active /setvisualstate columns_text send
+		/Inactive /setvisualstate size_text send
+	    } ifelse
+	} /setnotifier fixed_set send
+
+	/columns_label columns_string framebuffer /new ClassLabel send def
+	/columns_label columns_label [/West {
+		/East fixed_set POSITION
+		10 0 xyadd
+	    }] /addclient property_panel send
+
+	/columns_text property_panel /new ClassNumericField send def
+	5 /setminimumvisible columns_text send
+	/columns_text columns_text [ /West {
+		/East PREVIOUS POSITION
+	    } ]
+	/addclient property_panel send
+
+	1 120 /setrange columns_text send
+
+	/sbar-pos /Grid framebuffer /new ClassSettings send def
+	[left_side_string right_side_string] /setitemlist sbar-pos send
+	[true 1 2 ] /setlayoutparameters sbar-pos send
+	/sbar-pos sbar-pos [/North {
+		/South fixed_set POSITION 30 10 xysub
+	    } ]
+	/addclient property_panel send
+
+	/sbar_label scrollbar_position_string framebuffer /new ClassLabel send def
+	/sbar_label sbar_label [/East {
+		/West sbar-pos POSITION
+	    } ]
+	/addclient property_panel send
+
+	/saved_lines_label saved_lines_string framebuffer /new ClassLabel send def
+	/saved_lines_label saved_lines_label [/West
+	    {
+		/East sbar-pos POSITION 15 0 xyadd
+	    } ] /addclient property_panel send
+
+	/saved_lines_menu /Grid framebuffer /new ClassMenu send def
+	[
+	    1 1 7 {
+		250 mul 4 string cvs
+	    } for
+	] /setitemlist saved_lines_menu send
+
+	{
+	    pop 250 mul 250 add /setvalue saved_lines_text send
+	} /setnotifier saved_lines_menu send
+
+	/saved_lines_button /Grid property_panel /new ClassMenuButtons send def
+	[ [() saved_lines_menu ] ] /setitemlist saved_lines_button send
+	0 true /setabbreviated saved_lines_button send
+	/saved_lines_button saved_lines_button [ /West {
+		/East saved_lines_label POSITION
+		5 0 xyadd
+	    } ] /addclient property_panel send
+
+	/saved_lines_text property_panel /new ClassNumericField send def
+	/saved_lines_text saved_lines_text [
+	    /West {
+		/East saved_lines_button POSITION 5 0 xyadd
+	    }
+	] /addclient property_panel send
+
+	128 99999 /setrange saved_lines_text send
+	100 /setdelta saved_lines_text send
+
+	/displaylabel display_properties_string framebuffer /new ClassLabel send def
+	/displaylabel displaylabel [/North {
+		/North PARENT POSITION pop
+		/South sbar-pos POSITION exch pop 25 sub
+	    } ]
+	/addclient property_panel send
+
+	/scrolling_set /Grid framebuffer /new ClassSettings send def
+	[   supersmooth_string
+	    smooth_string
+	    jump_string
+	    superjump_string
+	] /setitemlist scrolling_set send
+	[true 1 4 ] /setlayoutparameters scrolling_set send
+	/scrolling_set scrolling_set [/North {
+		/South displaylabel POSITION 10 sub
+	    } ]
+	/addclient property_panel send
+
+	/scrolllabel scrolling_string framebuffer /new ClassLabel send def
+	/scrolllabel scrolllabel [/East {
+		/West scrolling_set POSITION 10 0 xysub
+	    } ]
+	/addclient property_panel send
+
+	/retained_check /Grid framebuffer /new ClassCheckBoxes send def
+	[retained_string] /setitemlist retained_check send
+	[true 1 1] /setlayoutparameters retained_check send
+	/retained_check retained_check
+	[/West {
+		/East scrolling_set POSITION 10 0 xyadd
+	    }] /addclient property_panel send
+
+	/terminallabel terminal_properties_string framebuffer /new ClassLabel send def
+	/terminallabel terminallabel [/North {
+		/North PARENT POSITION pop
+		/South PREVIOUS POSITION exch pop 25 sub
+	    } ]
+	/addclient property_panel send
+
+	/termident_text property_panel /new ClassTextField send def
+	14 /setminimumvisible termident_text send
+	/termident_text termident_text [ /North {
+		/South PREVIOUS POSITION 10 sub
+	    } ]
+	/addclient property_panel send
+
+	/identlabel terminal_id_string framebuffer /new ClassLabel send def
+	/identlabel identlabel [/East {
+		/West termident_text POSITION 10 0 xysub
+	    } ]
+	/addclient property_panel send
+
+	/buttons /Spaced property_panel /new ClassButtons send def
+	can /settarget buttons send
+	[apply_string reset_string save_string] /setitemlist buttons send
+	30 8 /setgaps buttons send
+	/buttons buttons [ /Center {
+		/South termident_text POSITION 40 sub
+	    } ]
+	/addclient property_panel send
+
+	{
+	    pop {
+		0 {apply_values}
+		1 {reset_values}
+		2 {save_defaults}
+	    } case
+	} /setnotifier buttons send
+
+	/Prop_Font () def
+    } def
+
+    /save_defaults {
+	[
+	    font_list /value list send dup length 0 eq {
+		Prop_Font
+	    } {
+		0 get get
+	    } ifelse
+	    /value size_text send
+	    /value retained_check send length 0 eq {0}{1} ifelse
+	    /value scrolling_set send 0 get  % Scrolling mode
+	    /value sbar-pos send 0 get  % scrollbar side
+	    /value termident_text send  % Terminal identification
+	    /value fixed_set send 0 get  % autoscaling?
+	    /value columns_text send  % Desired columns when autoscaling
+	    /value saved_lines_text send
+	] /save_defaults_tag can wiresend
+	apply_values
+    } def
+
+    /reset_values {
+
+	/autoscale can send {
+	    /Active /setvisualstate columns_label send
+	    /Active /setvisualstate columns_text send
+	    /Inactive /setvisualstate size_text send
+	    [1] /setvalue fixed_set send
+	} {
+	    /Inactive /setvisualstate columns_label send
+	    /Inactive /setvisualstate columns_text send
+	    /Active /setvisualstate size_text send
+	    [0] /setvalue fixed_set send
+	} ifelse
+
+	/Cols can send /setvalue columns_text send
+
+	[/East /client win send {pop 1}{0} ifelse] /setvalue sbar-pos send
+
+	can /Retained get {[0]} {[]} ifelse /setvalue retained_check send
+
+	[scrollmode] /setvalue scrolling_set send
+
+	term_id /setvalue termident_text send
+
+	saved_lines /setvalue saved_lines_text send
+
+	/TextFont can send
+	dup /FontName get /Prop_Font exch def
+	fontscale /setvalue size_text send
+
+	[0 1 font_list length 1 sub {
+	    dup font_list exch get Prop_Font eq {
+		exit
+	    } {
+		pop
+	    } ifelse
+	} for] /setvalue list send
+	/value list send length 0 ne {
+	    /locatechoice list send
+	} if
+
+    } def
+
+    /apply_values {
+	can setcanvas
+
+	/pinned? prop_popup send not {
+	    /unmap prop_popup send
+	} if
+
+	/value list send dup length 1 ge {
+	    0 get font_list exch get cvn
+	} {
+	    Prop_Font cvn
+	} ifelse
+	findfont
+
+	/value fixed_set send 0 get 0 eq {
+	    false /set_autoscale can send
+
+	    % Font size changes
+	    /value size_text send
+	} {
+	    true /set_autoscale can send
+	    dup 1000 scalefont setfont
+	    /size can send pop
+	    /value columns_text send dup /set_cols can send
+	    (e) stringwidth pop 1000 div mul div
+	} ifelse
+
+	scalefont
+	/settextfont can send
+
+	/value retained_check send length 0 eq {
+	    can /Retained false put
+	} {
+	    can /Retained true put
+	} ifelse
+
+	/scrollmode /value scrolling_set send 0 get store
+	[0 scrollmode] /set_mode_tag can wiresend
+
+	/term_id /value termident_text send store
+	[1 term_id] /set_mode_tag can wiresend
+
+	/saved_lines /value saved_lines_text send store
+	[2 saved_lines] /set_mode_tag can wiresend
+
+	mark
+	/East /removeclient win send
+	/West /removeclient win send
+	cleartomark
+
+	/value sbar-pos send 0 get 0 eq {
+	    /West slider /addclient win send
+	} {
+	    /East slider /addclient win send
+	} ifelse
+
+	/damage can send
+    } def
+dictend
+definepackage pop

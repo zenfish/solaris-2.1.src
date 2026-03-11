@@ -1,0 +1,371 @@
+.\" @(#)rpc_clnt_calls.3n 1.25 92/10/05 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.\" ident	"@(#)svid_rs:rs_lib/rpc_clnt_calls	1.4"
+.\" @(#)rpc_clnt_calls 1.4 89/07/20 SMI;
+'\" macro stdmacro
+.\" Copyright (c) 1988 Sun Microsystems, Inc. - All Rights Reserved.
+.nr X
+.TH rpc_clnt_calls 3N "5 Oct 1992"
+.SH NAME
+rpc_clnt_calls, clnt_call, clnt_freeres, clnt_geterr, clnt_perrno, clnt_perror, clnt_sperrno, clnt_sperror, rpc_broadcast, rpc_broadcast_exp, rpc_call \- library routines for client side calls
+.SH DESCRIPTION
+.IX "RPC library routines for client side calls" "rpc_clnt_calls" "" "\(em \fLrpc_clnt_calls\fP"
+.IX "RPC library routines for client side calls" "clnt_calls" "" "\(em \fLclnt_calls\fP"
+.IX "RPC library routines for client side calls" "clnt_freeres" "" "\(em \fLclnt_freeres\fP"
+.IX "RPC library routines for client side calls" "clnt_geterr" "" "\(em \fLclnt_geterr\fP"
+.IX "RPC library routines for client side calls" "clnt_perrno" "" "\(em \fLclnt_perrno\fP"
+.IX "RPC library routines for client side calls" "clnt_perror" "" "\(em \fLclnt_perror\fP"
+.IX "RPC library routines for client side calls" "clnt_sperrno" "" "\(em \fLclnt_sperrno\fP"
+.IX "RPC library routines for client side calls" "clnt_sperror" "" "\(em \fLrpc_clnt_calls\fP"
+.IX "RPC library routines for client side calls" "rpc_broadcast" "" "\(em \fLrpc_broadcast\fP"
+.IX "RPC library routines for client side calls" "rpc_broadcast_exp" "" "\(em \fLrpc_broadcast_exp\fP"
+.IX "RPC library routines for client side calls" "rpc_calls" "" "\(em \fLrpc_calls\fP"
+.SM RPC
+library routines allow C language programs to make procedure
+calls on other machines across the network.
+First, the client calls a procedure to send a request to the server.
+Upon receipt of the request, the server calls a dispatch routine
+to perform the requested service, and then sends back a reply.
+.PP
+The
+.BR clnt_call(\|) ,
+.BR rpc_call(\|) ,
+and
+.B rpc_broadcast(\|)
+routines handle the client side of the procedure call.
+The remaining routines deal with error handling in the case of errors.
+.LP
+Some of the routines take a
+.SM CLIENT
+handle as one of the parameters.
+A
+.SM CLIENT
+handle can be created by an RPC creation routine such as
+.B clnt_create(\|)
+(see
+.BR rpc_clnt_create (3N)).
+.SS Routines
+See
+.BR rpc (3N)
+for the definition of the
+.SB CLIENT
+data structure.
+.sp
+.PP
+.B
+#include <rpc/rpc.h>
+.PP
+.BI "enum clnt_stat clnt_call(\s-1CLIENT\s+1 *" "clnt" ,
+.BI "const u_long " "procnum" ,
+.if n .ti +5n
+.BI "const xdrproc_t " "inproc" ,
+.if t .ti +5n
+.if n .ti +5n
+.BI "const caddr_t " "in" ,
+.BI "const xdrproc_t " "outproc" ,
+.BI "caddr_t " "out" ,
+.BI "const struct timeval " "tout" );
+.IP
+A function macro that calls the remote procedure
+.I procnum
+associated with the client handle,
+.IR clnt ,
+which is obtained with an
+.SM RPC
+client creation routine such as
+.B clnt_create(\|)
+(see
+.BR rpc_clnt_create (3N)).
+The parameter
+.I inproc
+is the XDR function used to encode the procedure's parameters, and
+.I outproc
+is the XDR function used to decode the procedure's results;
+.I in
+is the address of the procedure's argument(s), and
+.I out
+is the address of where to place the result(s).
+.I tout
+is the time allowed for results to be returned, which is over-ridden by
+a default time-out set by
+.B clnt_create(\|)
+or by
+.B clnt_create_vers(\|)
+or by a time-out set explicitly through
+.BR clnt_control(\|) ,
+see
+.BR rpc_clnt_create (3N).
+.IP
+If the remote call succeeds, the status returned is
+.BR \s-1RPC_SUCCESS\s+1 ,
+otherwise an appropriate status is returned.
+.sp
+.PP
+.BI "bool_t clnt_freeres(\s-1CLIENT\s+1 *" "clnt" ,
+.BI "const xdrproc_t " "outproc" ,
+.if n .ti +5n
+.BI "caddr_t " "out" );
+.IP
+A function macro that frees any data allocated by the
+.SM RPC/XDR
+system when it decoded the results of an RPC call.
+The parameter
+.I out
+is the address of the results, and
+.I outproc
+is the
+.SM XDR
+routine describing the results.
+This routine returns \f41\f1 if the results were successfully freed,
+and \f40\f1 otherwise.
+.sp
+.PP
+.BI "void clnt_geterr(const CLIENT *" "clnt" ,
+.BI "struct rpc_err *" "errp" );
+.IP
+A function macro that copies the error structure out of the client
+handle to the structure at address
+\f2errp\f1.
+.sp
+.PP
+.BI "void clnt_perrno(const enum clnt_stat " "stat" );
+.IP
+Print a message to standard error corresponding
+to the condition indicated by
+.IR stat .
+A newline is appended.
+Normally used after a procedure call fails for a routine
+for which a client handle is not needed, for instance
+.B rpc_call(\|).
+.sp
+.PP
+.BI "void clnt_perror(const CLIENT *" "clnt" ,
+.BI "const char *" "s" );
+.IP
+Print a message to the standard error indicating why an
+.SM RPC
+call failed;
+.I clnt
+is the handle used to do the call.
+The message is prepended with string
+.I s
+and a colon.
+A newline is appended.
+Normally used after a remote procedure call fails
+for a routine which requires a client handle,
+for instance
+.BR clnt_call(\|) .
+.sp
+.PP
+.BI "char *clnt_sperrno(const enum clnt_stat " "stat" );
+.IP
+Take the same arguments as
+.BR clnt_perrno(\|) ,
+but instead of sending a message to the standard error
+indicating why an
+.SM RPC
+call failed, return a pointer to a string which contains the message.
+.IP
+.B clnt_sperrno(\|)
+is normally used instead of
+.B clnt_perrno(\|)
+when the program does not have a standard error (as a program
+running as a server quite likely does not), or if the programmer
+does not want the message to be output with
+.B printf(\|)
+(see
+.BR printf (3S)),
+or if a message format different than that supported by
+.B clnt_perrno(\|)
+is to be used.
+Note:
+unlike
+.B clnt_sperror(\|)
+and
+.B clnt_spcreaterror(\|)
+(see
+.BR rpc_clnt_create (3N)),
+.B clnt_sperrno(\|)
+does not return pointer to static data so the
+result will not get overwritten on each call.
+.sp
+.PP
+.BI "char *clnt_sperror(const CLIENT *" "clnt" ,
+.BI "const char *" "s" );
+.IP
+Like
+.BR clnt_perror(\|) ,
+except that (like
+.BR clnt_sperrno(\|) )
+it returns a string instead of printing to standard error.
+However,
+.B clnt_sperror(\|)
+does not append a newline at the end of the message.
+.IP
+Warning:
+returns pointer to static data that is overwritten
+on each call.
+.sp
+.PP
+.BI "enum clnt_stat rpc_broadcast(const u_long " "prognum" ,
+.if n .ti +5n
+.BI "const u_long " "versnum" ,
+.if t .ti +5n
+.BI "const u_long " "procnum" ,
+.if n .ti +5n
+.BI "const xdrproc_t " "inproc" ,
+.BI "const caddr_t " "in" ,
+.if n .ti +5n
+.if t .ti +5n
+.BI "const xdrproc_t " "outproc" ,
+.BI "caddr_t " "out" ,
+.BI "const resultproc_t " "eachresult" ,
+.if n .ti +5n
+.if t .ti +5n
+.BI "const char *" "nettype" );
+.IP
+Like
+.BR rpc_call(\|) ,
+except the call message is broadcast to
+all the connectionless transports specified by
+.IR nettype .
+If
+.I nettype
+is
+.BR \s-1NULL\s+1 ,
+it defaults to
+.B ``netpath'' .
+Each time it receives a response,
+this routine calls
+.BR eachresult(\|) ,
+whose form is:
+.IP
+.RS 10
+.BI "bool_t eachresult(caddr_t " "out" ,
+.BI "const struct netbuf *" "addr" ,
+.if t .ti +5n
+.BI "const struct netconfig *" "netconf" );
+.RE
+.IP
+where
+.I out
+is the same as
+.I out
+passed to
+.BR rpc_broadcast(\|) ,
+except that the remote procedure's output is decoded there;
+.I addr
+points to the address of the machine that sent the results, and
+.I netconf
+is the netconfig structure of the transport on which the remote
+server responded.
+If
+.B eachresult(\|)
+returns \f40\f1,
+.B rpc_broadcast(\|)
+waits for more replies;
+otherwise it returns with appropriate status.
+.IP
+Warning:
+broadcast file descriptors are limited in size to the
+maximum transfer size of that transport.
+For Ethernet, this value is 1500 bytes.
+.B rpc_broadcast(\|)
+uses
+SB AUTH_SYS
+credentials by default (see
+.BR rpc_clnt_auth (3N)).
+.sp
+.PP
+.BI "enum clnt_stat rpc_broadcast_exp(const u_long " "prognum" ,
+.if n .ti +5n
+.BI "const u_long " "versnum" ,
+.if t .ti +5n
+.BI "const u_long " "procnum" ,
+.if n .ti +5n
+.BI "const xdrproc_t " "xargs" ,
+.BI "caddr_t " "argsp" ,
+.if n .ti +5n
+.if t .ti +5n
+.BI "const xdrproc_t " "xresults" ,
+.BI "caddr_t " "resultsp" ,
+.if n .ti +5n
+.BI "const int " "inittime" ,
+.BI "const int " "waittime" ,
+.if n .ti +5n
+.if t .ti +5n
+.BI "const resultproc_t " "eachresult" ,
+.BI "const char *" "nettype" );
+);
+.IP
+Like
+.BR rpc_broadcast(\|) ,
+except that the initial timeout,
+.I inittime
+and the maximum timeout,
+.I waittime
+are specified in milliseconds.
+.IP
+.I inittime
+is the initial time that
+.B rpc_broadcast_exp(\|)
+waits before resending the request.
+After the first resend, the re-transmission interval
+increases exponentially until it exceeds
+.IR waittime .
+.PP
+.\" this routine was originally callrpc_cots, then callrpc_nt
+.BI "enum clnt_stat rpc_call(const char *" "host" ,
+.BI "const u_long " "prognum" ,
+.if n .ti +5n
+.BI "const u_long " "versnum" ,
+.if t .ti +5n
+.BI "const u_long " "procnum" ,
+.if n .ti +5n
+.BI "const xdrproc_t " "inproc" ,
+.BI "const char *" "in" , 
+.if t .ti +5n
+.if n .ti +5n
+.BI "const xdrproc_t " "outproc" ,
+.BI "char *" "out" ,
+.BI "const char *" "nettype" );
+.IP
+Call the remote procedure associated with
+.IR prognum ,
+.IR versnum ,
+and
+.I procnum
+on the machine,
+.IR host .
+The parameter
+.I inproc
+is used to encode the procedure's parameters, and
+.I outproc
+is used to decode the procedure's results;
+.I in
+is the address of the procedure's argument(s), and
+.I out
+is the address of where to place the result(s).
+.I nettype
+can be any of the values listed on
+.BR rpc (3N).
+This routine returns \s-1RPC_SUCCESS\s+1 if it succeeds,
+or an appropriate status is returned.
+Use the
+.B clnt_perrno(\|)
+routine to translate failure status into error messages.
+.IP
+Warning:
+.B rpc_call(\|)
+uses the first available transport belonging
+to the class
+.IR nettype ,
+on which it can create a connection.
+You do not have control of timeouts or authentication
+using this routine.
+.SH SEE ALSO
+.BR printf (3S),
+.BR rpc (3N),
+.BR rpc_clnt_auth (3N),
+.BR rpc_clnt_create (3N)

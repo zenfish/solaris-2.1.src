@@ -1,0 +1,97 @@
+% Copyright (c) 1989, Sun Microsystems, Inc.  RESTRICTED RIGHTS LEGEND:
+% Use, duplication, or disclosure by the Government is subject to
+% restrictions as set forth in subparagraph (c)(1)(ii) of the Rights in
+% Technical Data and Computer Software clause at DFARS 52.227-7013 and
+% in similar clauses in the FAR and NASA FAR Supplement.
+%     @(#)Xfocus.ps 23.3 92/05/06
+%
+%	Xfocus.ps
+%
+% Implements the redistribution semantics for X11 style focus management.
+%
+%
+
+% Distributer is an exclusive pre-child interest which uses ALL keycodes
+% for it's name field so that ANY key will match the interest.  Then the
+% Action field calls the XFocusHandler code above to handle the X11
+% focus semantic.
+
+/ClassXFocusDistributer ClassDependentInterest [
+]
+classbegin
+
+/newinit { % notifyinterest  =>  --
+    null exch					%  any Nint
+    null					%  any Nint canvas
+    4 dict dup begin
+	/DownTransition	Xcompat_private /deliverXkbdevent get def
+	/UpTransition	Xcompat_private /deliverXkbdevent get def
+    	end					%  any Nint canvas action
+    /XNoTransDict ClassXInputMgr send		%  any Nint canvas action name
+    /newinit super send				%  --
+    % Priority 3 puts it just below the global input handler
+    % and just above the writeXevent post-child interest.
+    /Priority 3 def
+    /Exclusivity true def
+    /IsPreChild true def
+} def
+
+/activate { % event =>  --
+    dup /ClientData get			%  event cv
+    dup //Xcompat_private		%  event canvas canvas dict
+	/setXinterpfocus get exec	%  event canvas
+    dup framebuffer ne			%  event canvas bool
+    exch XCanvas? and {			%  event
+	/activate super send		%  --
+    } {
+	pop				%  --
+    } ifelse
+} def
+
+classend def
+
+
+
+% ConsumeHook is an exclusive post-child interest which uses ALL keycodes
+% for it's name field so that ANY key will match the interest.  Then the
+% Action field just eats the event so it won't propagate past the canvas
+% under the point.
+
+/ClassXFocusConsumer ClassDependentInterest [
+]
+classbegin
+
+/newinit { % notifyinterest  =>  --
+    null exch					%  any Nint
+    null					%  any Nint canvas
+    4 dict dup begin
+	/DownTransition /pop load def
+	/UpTransition   /pop load def
+    	end					%  and Nint canvas action
+    /XKeyNamesDict ClassXInputMgr send		%  and Nint canvas action name
+    /newinit super send				%  --
+    /Priority -1 def
+    /Exclusivity true def
+
+} def
+
+/activate { % event  =>  --
+    Active? {
+	/deactivate self send
+    } if
+    dup /ClientData get
+    dup framebuffer ne				%  event cv bool
+    1 index XCanvas? and {			%  event cv
+	/Canvas exch soften store
+	/activate super send
+    } {
+	pop pop
+    } ifelse
+} def
+
+/deactivate { % --  =>  --
+    /deactivate super send
+    /Canvas null store
+} def
+
+classend def

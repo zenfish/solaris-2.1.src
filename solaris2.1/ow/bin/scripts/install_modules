@@ -1,0 +1,162 @@
+#! /bin/sh
+# @(#)install_modules	1.7 92/02/11 install_modules SMI
+#
+#         Copyright (C) 1991  Sun Microsystems, Inc
+#                   All rights reserved.
+#           Notice of copyright on this source code
+#           product does not indicate publication.
+# 
+# RESTRICTED RIGHTS LEGEND: Use, duplication, or disclosure by 
+# the U.S. Government is subject to restrictions as set forth 
+# in subparagraph (c)(1)(ii) of the Rights in Technical Data
+# and Computer Software Clause at DFARS 252.227-7013 (Oct. 1988) 
+# and FAR 52.227-19 (c) (June 1987).
+#
+# Sun Microsystems, Inc.
+# 2550 Garcia Avenue
+# Mountain View, California 94043
+#
+
+#
+# This is the OpenWindows modules installation script.
+#
+# This script must be run as superuser
+
+TRUE=0
+FALSE=1
+DISKLESS=FALSE
+
+PATH=/usr/bin:/etc
+export PATH
+
+user_name ()
+{
+	# Split a string of the form "uid=11033(philr)" into two strings of the
+	# form "uid=11033" and "philr)".  Repeat to get the user name alone.
+
+	id | awk '
+		{
+			split( $1,        array1, "(" )
+			split( array1[2], array2, ")" )
+			print array2[1]
+		}'
+}
+
+
+echo
+echo install_modules:  Installing Openwindows Driver Modules.
+
+# Execute this script only if installing on a SunOS 4.1.x system.
+
+case `uname -r` in
+        4.1.*)	break ;;
+        *)      echo
+                echo install_modules:  The files which install_modules installs
+                echo are applicable only to SunOS 4.1.1*.  Your machine is
+                echo running `uname -r`.
+                echo
+                echo The Openwindows driver modules were not installed.
+                echo
+                break ;;
+esac
+
+
+# Basic error/sanity checking.
+
+if [ "sparc" != `uname -p` ]; then
+	echo
+	echo install_modules:  The machine you are trying to configure does not
+	echo use a Sparc cpu.  This configuration script is only for Sparc
+	echo systems.
+	echo
+	echo The Openwindows driver modules were not installed.
+	echo
+	exit 1
+fi
+
+if [ "root" != `user_name` ]; then
+	echo
+	echo install_modules:  You must be root to run this program.  Please
+	echo switch user to root and then rerun this script.
+	echo
+	echo The Openwindows driver modules were not installed.
+	echo
+	exit 1
+fi
+
+if [ -z "$OPENWINHOME" ]; then
+	echo
+	echo install_modules:  The OPENWINHOME environment variable is not set.
+	echo It should be set to the location of "(path to)" OpenWindows.
+	echo Please set it and then rerun this script.
+	echo
+	echo The Openwindows driver modules were not installed.
+	echo
+	exit 1
+fi
+
+if [ ! -d $OPENWINHOME/modules ]; then
+	echo
+	echo install_modules:  The Openwindows driver modules were not installed
+	echo because the directory $OPENWINHOME/modules
+	echo does not exist.  Your version of OpenWindows may not be complete.
+	echo Please ensure that you have installed and mounted OpenWindows
+	echo correctly.  Please ensure that the OPENWINHOME environment variable
+	echo is set correctly.
+	echo
+	echo The Openwindows driver modules were not installed.
+	echo
+	echo Rerun install_modules after verifing the above.
+	echo
+	exit 1
+fi
+
+
+# Diskless?
+
+if [ -d /sys/`uname -m`/OBJ" -a ! -w "/sys/`uname -m`/OBJ ]; then #Yes, diskless
+
+	# Modules installed on boot server?
+
+	if [ ! -f "/sys/`uname -m`/OBJ/evqmod-sun4c.o" ]; then # Not installed.
+		echo
+		echo install_modules:  The directory /usr/sys/`uname -m`/OBJ is
+		echo not writable and the OpenWindows modules are not installed.
+		echo We are assuming that this means that you are a diskless
+		echo client and that the OpenWindows modules have not been
+		echo installed on your boot server.  Please ensure that the
+		echo OpenWindows install_modules script is run on your boot
+		echo server.  There is no need to rerun the installation on this
+		echo machine.
+	fi
+	
+	DISKLESS=TRUE
+fi
+
+if [ $DISKLESS -eq $FALSE ]; then
+	# Create an OBJ directory for each arch. if it does not exist,
+	# then install the modules.
+	for i in /export/exec/kvm/sun4*sunos.4.1.*; do
+		ARCH=`echo $i | sed -e "s;/export/exec/kvm/;;" | \
+		      awk -F. '{print $1}'`
+		if [ ! -d ${i}/sys/${ARCH}/OBJ ]; then
+			mkdir -p ${i}/sys/${ARCH}/OBJ
+		fi
+		
+		cp $OPENWINHOME/modules/*${ARCH}.o ${i}/sys/${ARCH}/OBJ
+		echo ". \c"
+	done
+fi
+
+if [ ! -d "/etc/openwin/modules" ]; then
+	mkdir -p /etc/openwin/modules
+	chmod -R 755 /etc/openwin
+fi
+
+cp $OPENWINHOME/modules/*load /etc/openwin/modules
+
+echo
+echo Finished Openwindows Driver Modules installation.
+echo
+
+exit 0

@@ -1,0 +1,137 @@
+.\" @(#)decimal_to_floating.3b 1.23 92/05/21 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright (c) 1988 Sun Microsystems, Inc. - All Rights Reserved.
+.\"
+.nr X
+.TH decimal_to_floating 3B "5 Jul 1990"
+.SH NAME
+decimal_to_floating, decimal_to_single, decimal_to_double, decimal_to_extended \- convert decimal record to floating-point value
+.SH SYNOPSIS
+.LP
+.B /usr/ucb/cc
+.RI "[ " "flag" " \|.\|.\|. ] " "file" " \|.\|.\|."
+.LP
+.B
+#include <floatingpoint.h>
+.LP
+.BI "void decimal_to_single(single *" "px" ,
+.BI "decimal_mode *" "pm" ,
+.if n .ti +5n
+.BI "decimal_record *" "pd" ,
+.if t .ti +5n
+.BI "fp_exception_field_type *" "ps" );
+.LP
+.BI "void decimal_to_double(double *" "px" ,
+.BI "decimal_mode *" "pm" ,
+.if n .ti +5n
+.BI "decimal_record *" "pd" ,
+.if t .ti +5n
+.BI "fp_exception_field_type *" "ps" );
+.LP
+.BI "void decimal_to_extended(long double *" "px" ,
+.BI "decimal_mode *" "pm" ,
+.if n .ti +5n
+.BI "decimal_record *" "pd" ,
+.if t .ti +5n
+.BI "fp_exception_field_type *" "ps" );
+.SH DESCRIPTION
+.IX "decimal_to_floating" "" "\fLdecimal_to_floating\fP \(em convert decimal record to floating-point value"
+.IX "decimal_to_single" "" "\fLdecimal_to_single\fP \(em convert decimal record to single precision floating point value"
+.IX "decimal_to_double" "" "\fLdecimal_to_double\fP \(em convert decimal record to double precision floating point value"
+.IX "decimal_to_extended" "" "\fLdecimal_to_extended\fP \(em convert decimal record to extended floating point value"
+.IX "IEEE arithmetic" "convert decimal record to floating point value" "" "convert decimal record to floating point value \(em \fLdecimal_to_floating\fP"
+.LP
+The
+.B decimal_to_floating(\|)
+functions convert the decimal record at
+.I *pd
+into a floating-point value at
+.IR *px ,
+observing the modes specified in
+.I *pm
+and setting exceptions in
+.IR *ps .
+If there are no
+.SM IEEE
+exceptions,
+.I *ps
+will be zero.
+.LP
+.I pd\(->sign
+and
+.I pd\(->fpclass
+are always taken into account.
+.I pd\(->exponent
+and
+.I pd\(->ds
+are used when
+.nh
+.I pd\(->fpclass
+.hy
+is
+.I fp_normal
+or
+.IR fp_subnormal .
+In these cases
+.I pd\(->ds
+must contain one or more
+.SM ASCII
+digits followed by a
+.BR \s-1NULL\s0 .
+.I *px
+is set to a correctly rounded approximation to
+.IP
+\f4(pd\(->sign)*(pd\(->ds)*10**(pd\(->exponent)\f1
+.LP
+Thus if
+.I pd\(->exponent
+== \-2 and
+.I pd\(->ds
+== "1234",
+.I *px
+will get 12.34 rounded
+to storage precision.
+.nh
+.I pd\(->ds
+.hy
+cannot have more than
+.SB DECIMAL_STRING_LENGTH \-1
+significant digits
+because one character is used to terminate the string with a
+.BR \s-1NULL\s0 .
+If
+.IR pd\(->more != 0
+on input then additional nonzero digits follow those in
+.IR pd\(->ds "; " fp_inexact
+is set accordingly on output in
+.IR *ps .
+.LP
+.I *px
+is correctly rounded according to the
+.SM IEEE
+rounding modes in
+.IR pm\(->rd .
+.I *ps
+is set to contain
+.IR fp_inexact ,
+.IR fp_underflow ,
+or
+.I fp_overflow
+if any of these arise.
+.LP
+.IR pd\(->ndigits ,
+.IR pm\(->df ,
+and
+.I pm\(->ndigits
+are not used.
+.LP
+.BR strtod (3C),
+.BR scanf (3S),
+.BR fscanf(\|) ,
+and
+.B sscanf(\|)
+all use
+.BR decimal_to_double(\|) .
+.SH SEE ALSO
+.BR scanf (3S),
+.BR strtod (3C)

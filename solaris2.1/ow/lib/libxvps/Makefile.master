@@ -1,0 +1,311 @@
+#
+#       @(#)Makefile.master  15.69     89/07/31 SMI
+#
+
+#
+#  4.0 build environment setup
+#
+AS	= ${BUILDENV}/bin/as
+CPP	= ${BUILDENV}/lib/cpp
+CC	= ${BUILDENV}/bin/cc 
+LD	= ld
+
+#
+# Commence XView stuff
+#
+SCCS_DIRS	= /windows/xview/3.0
+DESTDIR		= /windows/xview/3.0/sun3
+OTHER_INCLUDE	= ${MY_X_DIR}/usr/include \
+		  -I${BUILDENV}/include
+INCLUDE		= ${XVIEW_INCLUDE} \
+		  -I${OTHER_INCLUDE}
+XVIEW_INCLUDE	= ${DESTDIR}/usr_latest/include
+PRODINCLUDEDIR	= ${DESTDIR}/usr/include/${WHOAMI}
+#LINTLIBS	= ${DESTDIR}/usr/src/usr.lib/libpixrect/llib-lpixrect.ln \
+		  ${DESTDIR}/usr/src/usr.lib/lib${WHOAMI}/llib-l${WHOAMI}.ln \
+		  ${DESTDIR}/usr/src/usr.lib/lib${WHOAMI}/llib-l${WHOAMI}-private.ln
+AR		= ar
+AWK		= /bin/awk
+CTAGS		= /usr/ucb/ctags -w
+DBX		= 
+FULLPATH	= .
+INSTALL		= install -m 644
+LINT		= lint
+LINTFLAGS	= -C
+OBJSORT		= ./objsort
+RANLIB		= ranlib
+SED		= /bin/sed
+SORT		= /usr/bin/sort
+SV_DEBUG	= 
+SV2_INTERNAL	= 
+TAGFILE		= ./tags
+TOUCH		= touch -c
+
+BUILDENV-mc68020 = ${SCCS_DIRS}/buildenv-mc68020
+BUILDENV-sparc	 = ${SCCS_DIRS}/buildenv-sparc
+BUILDENV-i386	 = ${SCCS_DIRS}/buildenv-i386
+BUILDENV	 = $(BUILDENV$(TARGET_MACH))
+
+ASFLAGS-mc68010 += $(TARGET_MACH)
+ASFLAGS-mc68020 += $(TARGET_MACH)
+ASFLAGS-sparc 	+= $(TARGET_MACH)
+ASFLAGS-i386	+= $(TARGET_MACH)
+
+CFLAGS-mc68010 	+= $(TARGET_MACH)
+CFLAGS-mc68020 	+= $(TARGET_MACH)
+CFLAGS-sparc 	+= $(TARGET_MACH)
+CFLAGS-i386	+= $(TARGET_MACH)
+
+LIBS-mc68010	= lib${WHOAMI}.a lib${WHOAMI}_p.a lib${WHOAMI}.so 
+LIBS-mc68020	= $(LIBS-mc68010)
+LIBS-sparc	= $(LIBS-mc68010)
+LIBS-i386	= $(LIBS-mc68010)  
+LIBS		= $(LIBS$(TARGET_MACH))
+
+LIBS_SA-mc68010 = lib${WHOAMI}.sa
+LIBS_SA-mc68020 = $(LIBS_SA-mc68010)
+LIBS_SA-sparc	= $(LIBS_SA-mc68010)
+LIBS_SA-i386	= $(LIBS_SA-mc68010)
+LIBS_SA		= $(LIBS_SA$(TARGET_MACH))
+
+lib${WHOAMI}.a $(CFILESLIB:%.c=obj/%.o)		:=	VARIANT = obj
+lib${WHOAMI}_p.a $(CFILESLIB:%.c=obj_p/%.o)	:=	VARIANT = obj_p
+lib${WHOAMI}.so $(CFILESLIB:%.c=shared/%.o)	:=	VARIANT = shared
+
+lib${WHOAMI}.a 		:=	LIB = lib${WHOAMI}.a
+lib${WHOAMI}_p.a	:=	LIB = lib${WHOAMI}_p.a
+lib${WHOAMI}.so		:=	LIB = lib${WHOAMI}.so
+clean			:= 	LIB = clean
+clean_obj		:= 	LIB = clean_obj
+clean_obj_p		:= 	LIB = clean_obj_p
+clean_shared		:= 	LIB = clean_shared
+lint			:= 	LIB = lint
+
+lib${WHOAMI}.a		:=	LDFLAGS = -r -x
+lib${WHOAMI}_p.a	:=	LDFLAGS = -r -X
+lib${WHOAMI}.so		:=	LDFLAGS = -r -x
+
+lib${WHOAMI}_p.a $(CFILESLIB:%.c=obj_p/%.o)	:=	CPPFLAGS += -DGPROF
+lib${WHOAMI}.so $(CFILESLIB:%.c=shared/%.o)	:= 	CPPFLAGS += -DPIC
+
+ROI_DATA		=
+QPATH			= -Qpath ${BUILDENV}/bin -Qpath ${BUILDENV}/lib 
+CFLAGS			= $(DBX) $(QPATH) -O -I${INCLUDE} ${SV_DEBUG} ${MULTI}
+CFLAGS_NOT_OPTIMIZE	= $(DBX) $(QPATH) -I${INCLUDE} ${SV_DEBUG} ${MULTI}
+INCLUDE_SRC		= ../../lib${WHOAMI}
+
+lib${WHOAMI}_p.a $(CFILESLIB:%.c=obj_p/%.o)	:=	CFLAGS += -pg 
+lib${WHOAMI}.so $(CFILESLIB:%.c=shared/%.o)	:=	CFLAGS += -PIC
+
+lib${WHOAMI}.so 		:= 	ASFLAGS = -k
+
+$(SPCFILESLIB:%.c=obj/%.o) \
+	$(SPCFILESLIB:%.c=obj_p/%.o) \
+	$(SPCFILESLIB:%.c=shared/%.o)  :=  ROI_DATA =
+ 
+$(NO_XSTR_FILES:%.c=obj/%.o) \
+	$(NO_XSTR_FILES:%.c=obj_p/%.o) \
+	$(NO_XSTR_FILES:%.c=shared/%.o)  :=  NO_XSTR = ON
+
+LD_ACTION=
+	lib${WHOAMI}.a lib${WHOAMI}_p.a := LD_ACTION = ($(LD) $(LDFLAGS) $@; mv a.out $@ );
+
+	lint				:= 	LINT_FLAGS = "LINTFLAGS=huz"
+
+
+.cps.h:
+	${MY_X_DIR}/usr/bin/cps  -i $<
+
+
+$$(VARIANT)/%.o:	$$(ARCH)/%.s
+	$(CPP) $(CPPFLAGS) $(CPPFLAGS$(TARGET_MACH)) $< > tmp.s
+	$(AS) $(ASFLAGS) $(ASFLAGS$(TARGET_MACH)) -o $@ tmp.s
+	rm -f tmp.s
+	$(LD_ACTION)
+
+$$(VARIANT)/%.o:	$$(ARCH)/%.c
+	$(CC)  $(CFLAGS) $(ROI_DATA) $(CFLAGS$(TARGET_MACH)) -o $@ -c $<
+	$(LD_ACTION)
+
+$$(VARIANT)/%.o:	%.s
+	$(CPP) $(CPPFLAGS) $(CPPFLAGS$(TARGET_MACH)) $< > tmp.s
+	$(AS) $(ASFLAGS)  $(ASFLAGS$(TARGET_MACH)) -o $@ tmp.s
+	rm -f tmp.s
+	$(LD_ACTION)
+	
+$$(VARIANT)/%.o:	%.c
+	$(CC) $(CFLAGS) $(ROI_DATA) $(CFLAGS$(TARGET_MACH)) -o $@ -c $<; \
+	$(LD_ACTION) \
+
+COMMON_DIRS =	obj obj_p shared
+
+$(COMMON_DIRS):
+	test -d $@ || mkdir $@
+
+.KEEP_STATE:
+
+master.clean:
+	rm -fr $(COMMON_DIRS) *.a core errs *.o *.% *.BAK *.pg .make.state 
+
+master.clean_obj:
+	rm -fr obj .make.state
+
+master.clean_obj_p:
+	rm -fr obj_p .make.state
+
+master.clean_shared:
+	rm -fr shared .make.state
+
+clean_obj: master.clean_obj
+
+clean_obj_p: master.clean_obj_p
+
+clean_shared: master.clean_shared
+
+gprof:
+
+lint:: ${LINTFILESALL}
+	if [ ! -f llib-lsunwindow ]; then \
+                ln -s ${DESTDIR}/usr/src/usr.lib/libsunwindow/llib-lsunwindow .; \
+	fi
+	if [ ! -f llib-lsunwindow-private ]; then \
+                ln -s ${DESTDIR}/usr/src/usr.lib/libsunwindow/llib-lsunwindow-private .; \
+	fi 
+	if [ ! -f llib-lsuntool ]; then \
+                ln -s ${DESTDIR}/usr/src/usr.lib/lib${WHOAMI}/llib-lsuntool .; \
+	fi
+	if [ ! -f llib-lsuntool-private ]; then \
+                ln -s ${DESTDIR}/usr/src/usr.lib/lib${WHOAMI}/llib-lsuntool-private .; \
+	fi
+	if [ ! -f llib-lpixrect ]; then \
+                ln -s ${DESTDIR}/usr/src/usr.lib/libpixrect/llib-lpixrect .; \
+	fi 
+	if [ ! -f llib-lc ]; then \
+                ln -s /usr/lib/lint/llib-lc .; \
+	fi 
+	@echo
+	@echo 'IF YOU CHANGE THE INTERFACE, PLEASE CHANGE THE LINT LIBRARY TO REFLECT THAT.'
+	@echo
+ 
+tags::   ${CFILESLIB} ${HDRSALL}
+	-@if [ "${TAGFILESALL}" ]; then \
+		rm -f tags; \
+		echo -n "Running ctags ... "; \
+		${CTAGS} -t ${TAGFILESALL}; \
+		echo -n "remove old references to ${WHOAMI} ... "; \
+		${SED} "/\.\.\/${WHOAMI}/D" ${TAGFILE} > ${TAGFILE}- ; \
+		echo -n "recombining ... "; \
+	    	${SORT} -o ${TAGFILE} ${TAGFILE}- tags; \
+		echo "done."; \
+	fi;
+
+install_h:	$(HDRSPUBLIC) FRC
+	-@if [ ! -d ${PRODINCLUDEDIR} ]; then \
+		mkdir ${PRODINCLUDEDIR} && \
+		chown bin ${PRODINCLUDEDIR} && \
+		chmod 755 ${PRODINCLUDEDIR}; \
+	fi
+	-@if [ "${HDRSPUBLIC}"0 != 0 ]; then \
+	   ${MAKE} -s ${MFLAGS} FILES_TO_INSTALL="${HDRSPUBLIC}" \
+		INSTALL_DST="${PRODINCLUDEDIR}" \
+		INSTALL_SRC="." hdr_install; \
+	fi   
+
+hdr_install:    ${FILES_TO_INSTALL}
+	for i in ${FILES_TO_INSTALL}; do \
+		echo "installing $$i"; \
+		cmp -s ${INSTALL_SRC}/$$i ${INSTALL_DST}/$$i || \
+		${INSTALL} ${INSTALL_SRC}/$$i ${INSTALL_DST}/$$i; \
+	done
+
+usr_latest:
+	-mkdir -p ${DESTDIR}/usr_latest/include/${WHOAMI}
+	-mkdir -p ${DESTDIR}/usr_latest/include/${WHOAMI}_private
+	-@if [ "${HDRSPUBLIC}"0 != 0 ]; then \
+	    ${MAKE} -s ${MFLAGS} FILES_TO_LINK="${HDRSPUBLIC}" \
+ 		 LINK_DST="${XVIEW_INCLUDE}/${WHOAMI}" \
+		 LINK_SRC="../../../usr/src/usr.lib/lib${WHOAMI}" hdr_links; \
+	fi;
+	-@if [ "${HDRSPRIVATE}"0 != 0 ]; then \
+	    ${MAKE} -s ${MFLAGS} FILES_TO_LINK="${HDRSPRIVATE}" \
+ 		 LINK_DST="${XVIEW_INCLUDE}/${WHOAMI}_private" \
+		 LINK_SRC="../../../usr/src/usr.lib/lib${WHOAMI}" hdr_links; \
+	fi;
+
+DOING_USR_LATEST_INTERNAL =
+usr_latest_dev:=	DOING_USR_LATEST_INTERNAL=true
+usr_latest_dev:	usr_latest_dirs usr_latest_links
+	-@if [ -d attr ]; then \
+	    cd attr; ${ZMAKE} -s usr_latest_dirs; cd ..; \
+	    ${ZMAKE} -s for_subdirs "SUBDIRS=${SUBDIRS}" \
+		CMD_DISPLAY="make usr_latest_dev" \
+		'CMD=${ZMAKE} -s usr_latest_links'; \
+	    exit 0; \
+	fi;
+	
+usr_latest_dirs:
+#	Following test cannot have -@ because of exit 1 when it is true.
+	@if [ -r attr ]; then \
+	    if [ "${DOING_USR_LATEST_INTERNAL}" = "" ]; then \
+		echo "usr_latest_dirs must be run from a subdirectory."; \
+		exit 1; \
+	    fi; \
+	fi;
+	-@if [ ! -d ${XVIEW_INCLUDE} ]; then \
+	    mkdir ${XVIEW_INCLUDE}; \
+	fi;
+	-@if [ ! -h ${XVIEW_INCLUDE}/images ]; then \
+	    ln -s ${DESTDIR}/usr/src/usr.bin/xnews/images \
+		${XVIEW_INCLUDE}/images; \
+	fi;
+	-@if [ ! -h ${XVIEW_INCLUDE}/X11 ]; then \
+	    ln -s ${DESTDIR}/usr/include/X11 ${XVIEW_INCLUDE}/X11; \
+	fi;
+	-@if [ ! -d ${XVIEW_INCLUDE}/${WHOAMI} ]; then \
+	    mkdir ${XVIEW_INCLUDE}/${WHOAMI}; \
+	fi;
+	-@if [ ! -d ${XVIEW_INCLUDE}/${WHOAMI}_private ]; then \
+		mkdir ${XVIEW_INCLUDE}/${WHOAMI}_private; \
+	fi;
+
+hdr_links:	${FILES_TO_LINK}
+	-@for i in ${FILES_TO_LINK}; do \
+	    rm -f ${LINK_DST}/$$i; \
+	    ln -s ${LINK_SRC}/$$i ${LINK_DST}/$$i; \
+	done
+
+#
+# The following allows user to dump the value of one or more macros.
+#
+!TO_ECHO = ${ECHO}
+echo_macro:	FRC
+	@-echo ${TO_ECHO}
+
+usr_latest_links:
+	-@if [ "${HDRSPUBLIC}"0 != 0 ]; then \
+	    ${MAKE} -s ${MFLAGS} FILES_TO_LINK="${HDRSPUBLIC}" \
+ 		 LINK_DST="${XVIEW_INCLUDE}/${WHOAMI}" \
+		 LINK_SRC="${INCLUDE_SRC}" hdr_links; \
+	fi;
+	-@if [ "${HDRSPRIVATE}"0 != 0 ]; then \
+	    ${MAKE} -s ${MFLAGS} FILES_TO_LINK="${HDRSPRIVATE}" \
+ 		 LINK_DST="${XVIEW_INCLUDE}/${WHOAMI}_private" \
+		 LINK_SRC="${INCLUDE_SRC}" hdr_links; \
+	fi;
+
+
+isolate::
+	-mv SCCS SCCS-
+	
+connect::
+	-mv SCCS- SCCS
+
+FRC:
+
+do_cmd:
+	@-if [ "${CMD_DISPLAY}" = "" ]; then \
+	    echo "${CMD}"; \
+	else \
+	    echo "${CMD_DISPLAY}"; \
+	fi ; \
+	${CMD}

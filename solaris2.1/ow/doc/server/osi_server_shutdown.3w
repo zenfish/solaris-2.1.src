@@ -1,0 +1,128 @@
+.\"  ----------------------------------------------------------------- 
+.\"         Copyright (C) 1986,1991  Sun Microsystems, Inc
+.\"                     All rights reserved. 
+.\"           Notice of copyright on this source code 
+.\"           product does not indicate publication. 
+.\"  
+.\"                   RESTRICTED RIGHTS LEGEND: 
+.\"  Use, duplication, or disclosure by the Government is subject 
+.\"  to restrictions as set forth in subparagraph (c)(1)(ii) of 
+.\"  the Rights in Technical Data and Computer Software clause at 
+.\"  DFARS 52.227-7013 and in similar clauses in the FAR and NASA 
+.\"  FAR Supplement. 
+.\"  ----------------------------------------------------------------- 
+.TH OSI_SERVER_SHUTDOWN 3w "13 March 1991"
+.\" @(#)osi_server_shutdown.3w	1.2 91/05/15
+.SH NAME
+osi_server_shutdown \- Cleanly shut down the X11/NeWS server
+.SH SYNOPSIS
+.LP
+.nf
+.ft CW
+#include <server/osi_utils.h>
+void
+osi_server_shutdown(unsigned int priority, char *reason, char *fromwhere)
+.ft P
+.fi
+.SH DESCRIPTION
+.IX Cleanly "shutdown the X11/NeWS server"
+.IX "osi_server_shutdown function" "" "\fLosi_server_shutdown()\fR \(em Cleanly shutdown the X11/NeWS server"
+.LP
+.B osi_server_shutdown(\|)
+is used to cleanly shut down the
+.SM X11/NeWS
+server.
+It resets the keyboard and video hardware so that they are usable
+after the window system exits.
+.LP
+This function is a cleaner, more complete version of the
+.I CatastrophicSignalHandler(\|)
+function which is installed as the handler for all fatal signals.
+.B osi_server_shutdown
+should be used as the prefered way to shut down the server from all
+the other places within the server.
+.LP
+This function should also replace the use of the
+.I shutdownserver(\|)
+function, as it provides the same functionality with better features.
+.LP
+The arguments to 
+.B osi_server_shutdown(\|)
+are intended to be aids to the developer and to the customer.
+The
+.I priority
+value signifies how the server is to be shut down, while
+.I reason
+and
+.I fromwhere
+provide information about where and why the shutdown happening.
+.LP
+The
+.I reason
+parameter should be something that can be presented to the user
+when the system shuts down, while the
+.I fromwhere
+argument is used to provide a more specific error indication
+to developers doing non-production builds.
+.SH PRIORITIES
+The following priorities are defined in
+.I <osi_utils.h> :
+.LP
+.in +0.25i
+.sp 0.5
+.ti -0.25i
+.SM SHUTDOWN_NORMAL
+indicates that this is a normal server shutdown, like that caused 
+by a NeWS process invoking 
+.I shutdownserver .
+.sp 0.5
+.ti -0.25i
+.SM SHUTDOWN_FATAL
+is used when there is a fatal error condition within the server.  This 
+causes the server to exit with a diagnostic message, but without a core
+dump.
+.sp 0.5
+.ti -0.25i
+.SM SHUTDOWN_ABORT
+is similar to
+.SM SHUTDOWN_FATAL ,
+except that it also causes a core dump of the server to be performed.
+.SH RETURN VALUES
+.LP
+.B osi_server_shutdown(\|)
+is a void function and does not return a value.
+Furthermore, it should never return, because its job is to
+shut down the currently running process.
+.SH AUTHOR
+John Plocher
+.SH EXAMPLES
+This example is a bit contrived.  In particular,
+.B assert(\|)
+may be better suited for checks like this...
+.RS
+.nf
+.ft CW
+#include <server/osi_utils.h>
+.sp 0.25
+    ...
+.sp 0.25
+if ( numconnections < 0) {
+.RS
+.ft CW
+osi_server_shutdown(\s-1SHUTDOWN_ABORT\s+1,
+.RS
+.ft CW
+"Internal state is corrupted", "checkio() connection test");
+.RE
+.RE
+.ft CW
+}
+.ft R
+.fi
+.RE
+.SH "SEE ALSO"
+.BR shutdownserver (xnews),
+.BR CatastrophicSignalHandler (xnews),
+.BR exit (3)
+.SH BUGS
+

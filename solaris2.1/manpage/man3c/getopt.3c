@@ -1,0 +1,202 @@
+.\" @(#)getopt.3c 1.23 92/09/29 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.nr X
+.TH getopt 3C "13 Jul 1990"
+.SH NAME
+getopt \- get option letter from argument vector
+.SH SYNOPSIS
+.LP
+.B
+#include <stdlib.h>
+.LP
+.BI "int getopt(int " "argc" ,
+.BI "char * const *" "argv" ,
+.BI "const char *" "optstring" );
+.LP
+.nf
+.ft 3
+extern char *optarg;
+extern int optind, opterr, optopt;
+.ft
+.fi
+.SH DESCRIPTION
+.IX "getopt" "" "\fLgetopt\fP \(em get option letter from argument vector"
+.IX "command options" "get option letter from argument vector" "" "get option letter from argument vector \(em \fLgetopt\fP"
+.B getopt(\|)
+returns the next option letter in
+.I argv\^
+that matches a letter in
+.IR optstring .
+It supports all the rules of the command syntax standard
+(see
+.BR intro (1)).
+Since all new commands are intended to adhere to the command syntax standard,
+they should use
+.BR getopts (1),
+.BR getopt (3C) 
+or
+.BR getsubopt (3C)
+to parse positional parameters and check for options that are legal for that
+command.
+.PP
+.I optstring\^
+must contain the option letters the command using
+.B getopt(\|)
+will recognize; if a letter is followed by a colon, the option
+is expected to have an argument, or group of arguments,
+which may be separated from it by white space.
+.I optarg\^
+is set to point to the start of the option argument
+on return from
+.BR getopt(\|) .
+.PP
+.B getopt(\|)
+places in
+.I optind
+the
+.I argv\^
+index of the next argument to be processed.
+.I optind
+is external and is initialized to 1 before the first call to
+.BR getopt(\|) .
+When all options have been processed
+(that is, up to the first non-option argument),
+.B getopt(\|)
+returns
+.BR \s-1EOF\s+1 .
+The special option
+``\f4\-\^\-\f1'' (two hyphens)
+may be used to delimit the end of the options;
+when it is encountered,
+.SB EOF
+is returned and
+``\f4\-\^\-\f1''
+is skipped.  This is useful in delimiting
+non-option arguments that begin with ``\f4\-\f1'' (hyphen).
+.SH "RETURN VALUES"
+.B getopt(\|)
+prints an error message on the standard error
+and returns a
+``\f4?\f1''
+(question mark)
+when it encounters an option letter not included in
+.I optstring
+or no argument after an option that expects one.
+This error message may be disabled by setting 
+.B opterr
+to 0.
+The value of the character that caused the error is in
+.BR optopt .
+.SH EXAMPLE
+The following code fragment shows how one might process the arguments
+for a command that can take the mutually exclusive options
+.B a
+and
+.BR b ,
+and the option
+.BR o ,
+which requires an argument:
+.sp
+.nf
+.ss 18
+.ft 3
+#include <stdlib.h>
+#include <stdio.h>
+main (int argc, char \(**\(**argv)
+{
+	int c;
+	extern char \(**optarg;
+	extern int optind;
+	int aflg = 0;
+	int bflg = 0;
+	int errflg = 0;
+	char \(**ofile = NULL;
+
+	while ((c = getopt(argc, argv, "abo:")) != EOF)
+		switch (c) {
+		case 'a':
+			if (bflg)
+				errflg++;
+			else
+				aflg++;
+			break;
+		case 'b':
+			if (aflg)
+				errflg++;
+			else
+				bflg++;
+			break;
+		case 'o':
+			ofile = optarg;
+			(void)printf("ofile = %s\en", ofile);
+			break;
+		case '?':
+			errflg++;
+		}
+	if (errflg) {
+		(void)fprintf(stderr,
+			"usage: cmd [\-a|\-b] [\-o <file>] files\|.\|.\|.\en");
+		exit (2);
+	}
+	for ( ; optind < argc; optind++)
+		(void)printf("%s\en", argv[optind]);
+	return 0;
+}
+.ss 12
+.fi
+.ft 1
+.SH SEE ALSO
+.BR intro (1),
+.BR getopts (1),
+.BR getopt (3C),
+.BR gettext (3I),
+.BR getsubopt (3C),
+.BR setlocale (3C)
+.SH NOTES
+If the application is linked with
+.BR \-lintl ,
+then messages printed from this function
+are in the native language specified by the
+.B LC_MESSAGES
+locale category; see
+.BR setlocale (3C).
+.PP
+The library routine
+.B getopt(\|)
+does not fully check for mandatory arguments.
+That is, given an option
+string \f4a:b\f1 and the input \f4\-a \-b\f1,
+.B getopt(\|)
+assumes that \f4\-b\f1 is the mandatory argument to the
+.B \-a
+option
+and not that
+.B \-a
+is missing a mandatory argument.
+.PP
+It is a violation of the command syntax
+standard (see
+.BR intro (1))
+for options
+with arguments to be grouped with
+other options, as in
+\f4cmd \-abo xxx file\f1,
+where
+.B a
+and
+.B b
+are options, 
+.B o
+is an option that
+requires an argument,
+and
+.B xxx
+is the argument to
+.BR o .
+Although this syntax is permitted in the current implementation,
+it should not be used because it may not be supported in future releases. 
+The correct syntax is
+\f4cmd \-ab \-o xxx file\f1.
+.\"	@(#)getopt.3c	6.2 of 10/20/83
+.\".Ee

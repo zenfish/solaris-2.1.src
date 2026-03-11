@@ -1,0 +1,512 @@
+%	@(#) fontmgr.ps 1.15 92/08/26
+%
+%
+%       Copyright (c) 1990-91 Sun Microsystems, Inc.
+%
+
+% Replacement font manager.
+%
+% The font manager has 2 jobs.  One is to translate X font names
+% (such as read from the .xdefaults database) into a PostScript font
+% and scale, ie. simulate XLookupFont.  This is used by the
+% DefaultsService and could be used by other programs.
+%
+% The other job is to provide a "family tree" of fonts for jot
+% and any other program that wants to "modify" fonts with "facecodes"
+% This is done here by munging the font names to figure out relations.
+%
+% Originally both of these jobs were related, but they are completely
+% seperate now.
+%
+% FontManager is a true object now.  You can make many instances.
+% In fact, this might prove useful, you can manage different font
+% sets by promoting new values for FontDirectory and FaceCodeDirectory
+% into a new font manager.  Note that the string buffers are shared.
+
+/ClassFontManager ClassObject nullarray classbegin
+
+    /XLookupFontCache {
+	growabledict /XLookupFontCache 1 index promote
+    } def
+    /sbuf 255 string def
+    /sbuf1 255 string def
+
+% XLookupFont =========================================================
+
+    % Field number in the X font description:
+    /FOUNDERY	    0 def
+    /FAMILY	    1 def
+    /WEIGHT	    2 def
+    /SLANT	    3 def
+    /SET_WIDTH_NAME 4 def
+    /ADD_STYLE	    5 def
+    /PIXEL_SIZE	    6 def
+    /POINT_SIZE	    7 def
+
+    % private?
+    % Parse a font name, splitting it at the dashes.
+    % Leading - ignored, each * counts as one field.
+    /ParseXName { % string => [string...]
+	dup 0 get 45 eq { % remove leading - from string
+	    1 1 index length 1 sub getinterval
+	} if			% string
+	[ exch {		% mark string
+	    (-) search exch	% ... post (-) true pre | ... false pre
+	    mark exch {		% ... mark pre
+		(*) search not {exit} if % ... post (*) pre
+		dup length 0 eq {pop}{3 1 roll} ifelse
+		exch		% ... pre (*) post
+		dup length 0 eq {pop exit} if
+	    } loop	% ... post (-) true mark xxx | ... false mark xxx
+	    counttomark dup 2 add index {
+		4 add -4 roll pop pop pop
+	    }{
+		2 add -2 roll pop pop exit
+	    } ifelse
+	} loop
+	]
+    } def
+
+    % private:
+    % Get the pixel size out of parsed font name, return false if
+    % not possible or zero.
+
+    % Convert a field to int, return false if error, outside array, or 0:
+    /?getcvi { % array number => int true | false
+	{get} stopped {
+	    pop pop false
+	}{
+	    {cvi} stopped {
+		pop false
+	    }{
+		dup 0 ne {true}{pop false} ifelse
+	    } ifelse
+	} ifelse
+    } def
+
+    /GetXsize {	% [string...] => size true | false
+	dup PIXEL_SIZE ?getcvi {
+	    exch pop true
+	}{
+	    POINT_SIZE ?getcvi {
+		10 div true
+	    }{false} ifelse
+	} ifelse
+    } def
+
+    % public:
+    % Find and scale a PostScript font to match an X font name.
+    % This is done by searching the FontDirectory for a starname match
+    % and then scaling the result by the point size in the key.
+    % It also matches keys of the form <postscript name>-<size>
+    % and just <postscript name> (scaling them to 12 point).
+
+    /XLookupFont { % string => font true | false
+	dup cvn XLookupFontCache exch		% string name dict
+	2 copy known {
+	    get	exch pop	% [name size] | false
+	    dup false ne {aload pop exch findfont exch scalefont true} if
+	}{
+	    3 -1 roll		% dict name string
+	    /FieldsArray 1 index ParseXName promote
+	    FontDirectory 2 index known {
+		% font was named literally
+		pop [ 1 index FieldsArray GetXsize not {12} if] true
+	    }{
+		dup dup length			% dict name s s len
+		FieldsArray dup length 1 sub get % ...tail
+		dup {cvi} stopped {pop 0} if	% ...size
+		4 1 roll length sub 1 sub 0 max	% dict name s size s len
+		0 exch getinterval cvn		% dict name s size name
+		FontDirectory 1 index known	% dict name s size name known
+		2 index 0 ne and {		% dict name s size name
+		    exch 2 array astore exch pop true
+		}{
+		    pop pop			% dict name s
+		    false FontDirectory {
+			pop		% (name) false /fontname
+			dup sbuf cvs 3 index starmatch {
+			    [ exch
+				FieldsArray GetXsize not {
+				    sbuf ParseXName GetXsize not {12} if
+				} if
+			    ]
+			    exch pop exch pop
+			    true exit
+			}{pop} ifelse
+			pause
+		    } forall
+		} ifelse} ifelse
+	    % dict name [font size] true | dict name s false
+	    {dup 4 1 roll put
+		aload pop exch findfont exch scalefont true
+	    }{
+		pop false put false
+	    } ifelse
+	} ifelse
+    } def
+
+% Families ==============================================================
+
+% The previous FontManager relied on all fonts using X names.
+% This caused many of the available fonts to just not appear
+% at all.  This one uses *only* the PostScript names for the fonts and
+% thus it it impossible for it to miss any fonts.  In fact it returns
+% too many (see /families for the current kludge to limit them down).
+%
+% Fonts are identified at this level by name, which is a literal
+% key that you can do "findfont" on.
+%
+% A "family" and a "font" are the *SAME* thing!  A "facecode" is a
+% name for a path from one font to another, "locatefont" is a routine
+% for tracing such paths.  /Times-Roman points through /B at
+% /Times-Bold, and that points through /I at /Times-BoldItalic.
+% The entire set of available fonts is a directed graph, somewhat
+% forest-like.  Any font is a root of some sort of tree of fonts,
+% so any font can be considered a "family".
+%
+% /families returns the set of fonts that are not at the end of a link.
+% This guarantees that all fonts are reachable by adding a set of
+% facecodes to a font in /families.  But remember that you can do
+% locatefont on any font, including those not returned by families!
+
+    /Register nulldict def
+
+    /MyRegister {
+	Register growabledict copy /MyRegister 1 index promote
+    } def
+
+% You can define new facecodes using this dictionary.  The previous
+% versions of jot however does not understand any other than /B, /I,
+% and /BI, and adding new ones (because they will remove fonts from
+% /families) will make fonts inaccessible from jot.
+
+    /FaceCodeDirectory 10 dict dup begin
+
+	/B [(Bold) (Demi) (bold) (Black)] def
+
+	/I [(Italic) (Oblique)] def
+
+	/BI [(BoldOblique) (BoldItalic) (DemiOblique)
+	    (DemiItalic) (Black-Italic)] def
+
+%	The following are here mostly to reduce the size of /families,
+%	by removing "useless" variations of fonts but still allow
+%	them access throught unusual facecodes:
+
+	/Kana [(romankana)] def
+
+%%	/V [(V)] def % vertical version of Asian fonts
+
+%	The following three are for demonstration purposes:
+%	/Narrow [(Narrow)] def
+%	/Wide [(Wide)] def
+%	/Typewriter [(Typewriter)] def
+
+    end def
+
+    % private:
+    % Generate possible names for a facecodes and see if they exist.
+    % Definition: "end" = first of:
+    %			end of string
+    %			first + sign
+    %			after the word "Roman"
+    %		"last word" = between last dash before end and end
+    % Currently it generates:
+    %	insert -X at end
+    %	insert X at end
+    %	insert X before last word
+    %	insert X- before last word
+    %	replace last word with X if different
+
+    /GenerateRegister { % font => dict
+	12 dict begin
+	    sbuf1 cvs /s exch def
+	    /len s length def
+
+	    /prefix
+	    s (+) search {exch pop exch pop} if
+	    (-Roman-) search {
+		length 6 add exch pop exch pop
+	    }{
+		length
+	    } ifelse def
+	    /suffix s dup length prefix sub
+	    dup /slen exch def
+	    prefix exch getinterval def
+
+	    /rprefix 0 def
+	    s 0 prefix getinterval {
+		(-) search not {pop exit} if
+		length 1 add rprefix add /rprefix exch def
+		pop
+	    } loop
+	    /rsuffix s dup length rprefix sub
+	    dup /rslen exch def
+	    rprefix exch getinterval def
+
+	    s sbuf copy pop
+	    FaceCodeDirectory dup length dict /r exch def {
+		false exch {
+		    dup /ins exch def /inslen exch length def
+		    s sbuf copy pop
+
+		    sbuf prefix
+		    2 copy 8#55 put 1 add
+		    2 copy ins putinterval inslen add
+		    2 copy suffix putinterval slen add
+		    0 exch getinterval cvn
+		    dup FontDirectory exch known {exch pop true exit} if pop
+
+		    sbuf prefix
+		    2 copy ins putinterval inslen add
+		    2 copy suffix putinterval slen add
+		    0 exch getinterval cvn
+		    dup FontDirectory exch known {exch pop true exit} if pop
+
+		    rprefix 0 gt {
+			sbuf rprefix
+			2 copy ins putinterval inslen add
+			2 copy rsuffix putinterval rslen add
+			0 exch getinterval cvn
+			dup FontDirectory exch known{exch pop true exit} if pop
+
+			sbuf rprefix inslen add
+			2 copy (-) putinterval 1 add
+			2 copy rsuffix putinterval rslen add
+			0 exch getinterval cvn
+			dup FontDirectory exch known{exch pop true exit} if pop
+
+			sbuf rprefix inslen add
+			2 copy suffix putinterval slen add
+			0 exch getinterval cvn
+			dup FontDirectory exch known{exch pop true exit} if pop
+
+		    } if
+		} forall {r 3 1 roll put}{pop} ifelse
+	    } forall
+	    r dup length 0 eq {pop nulldict} if
+	end
+    } def
+
+    % private: return cache dictionary of reachable fonts:
+    /GetRegister { % fontname => dict
+	MyRegister exch 2 copy known {
+	    get
+	}{	% dict name
+	    dup GenerateRegister	% dict name dict
+	    dup 4 1 roll put
+	} ifelse
+    } def
+
+    % public:
+    % Follow a link from one font to another, or return false if
+    % that link does not exist.  /R is emulated for compatability
+    % with the old FontManager, it does nothing.
+    /lookupfont { % facecode fontname => fontname true | false
+	/R 2 index eq {exch pop true}{
+	    GetRegister exch 2 copy known {get true}{pop pop false} ifelse
+	} ifelse
+    } def
+
+    % I have (I hope) provided several methods so that subclasses
+    % can alter the set of families they return.  A subclass may want
+    % to override /Families, /IsAFont?, or /FontSet, rather than
+    % overriding /families itself.  All of these are *undocumented*
+    % interfaces!
+
+    % private:
+    % Dictionary to override what fonts are returned by /families.
+    % null means that *font* will not appear.
+    % false means that *family* will not appear.
+    % true means that font *will* appear even if reachable.
+    %
+    % i.e. if there are two fonts: /Foo and /Foo-Bold, then:
+    %
+    % entry in dict:		returned by /families:
+    %  <none>			[/Foo]
+    % /Foo	null def	[/Foo-Bold]
+    % /Foo	false def	[]
+    % /Foo-Bold	true def	[/Foo /Foo-Bold]
+    %
+    % null entries are faster than false if font has no facecodes.
+
+    /Families dictbegin
+	/Circles null def
+	/MakerFont null def
+	/MakerTempFont null def
+	/NeWSCursor null def
+	/StippleFont null def
+	/NotDefFont null def
+    dictend def
+
+    % private:
+    % Given a font name, return whether or not you think it is a
+    % useful font.  This version requires them to start with a digit
+    % or with an uppercase letter followed by a lowercase one.
+
+    /IsAFont? {	% name => boolean
+	sbuf cvs
+	dup length 0 eq {false}{
+	    dup 0 get dup
+	    16#40 lt {
+		16#30 ge
+	    }{
+		16#60 lt {
+		    sbuf 1 get 16#61 ge
+		}{false} ifelse
+	    } ifelse
+	} ifelse
+    % For Asian, eliminate fonts with a period in their name but
+    % no + sign, or with "-Supp" in their names... (ugh)
+%%	{dup (+) search {pop pop pop true}
+%%	    {(.) search {pop pop pop false}
+%%		{(-Supp) search {pop pop pop false}{pop true} ifelse
+%%		} ifelse
+%%	    } ifelse
+%%	}{false} ifelse
+	exch pop
+    } def
+
+    % private:
+    % Return a dictionary of fonts from which the families will be
+    % culled.  This deletes "alias" font names, then uses /Families
+    % and IsAFont? to limit down the set.
+    % The values in the dictionary are either true or false.  False
+    % means that font will not be returned by /families but it will
+    % still "knock out" fonts reachable from it.  Thus a false entry
+    % is used to delete an entire family.
+%%	The commented out portion really removes the base fonts that	%%
+%%	composite fonts are made out of.  Unfortunately it is *very*	%%
+%%	slow.  So instead this is guessed at in IsAFont? above.		%%
+
+    /FontSet { % - => dictionary
+	dictbegin
+%%	    /-remove-these growabledict def				%%
+	    FontDirectory {
+		type /nametype eq % ignore alias font names
+%%		dup null eq or	% REMOVE when bug fixed in Asian Mars!	%%
+		{pop}{
+		    Families 1 index 2 copy known {get}{
+			exch pop
+%%			-remove-these 1 index known {pop null}{		%%
+			    IsAFont? {true}{null} ifelse
+%%			} ifelse					%%
+		    } ifelse			% name value
+		    dup null eq {pop pop}{
+%%			dup { mark {					%%
+%%			    FontDirectory 3 index get			%%
+%%			    dup type /stringtype eq {			%%
+%%				dup dup length 3 sub 3			%%
+%%				getinterval (.ps) eq {			%%
+%%				    pop 2 index findfont		%%
+%%				} if					%%
+%%			    } if					%%
+%%			    % remove destination fonts:			%%
+%%			    /FDepVector get {				%%
+%%				/FontName get				%%
+%%				-remove-these exch true put		%%
+%%			    } forall					%%
+%%			} stopped cleartomark } if			%%
+			def
+		    } ifelse
+		} ifelse
+		pause
+	    } forall
+%%	    -remove-these {						%%
+%%		pop							%%
+%%		Families 1 index known {				%%
+%%		    pop							%%
+%%		}{							%%
+%%		    currentdict exch undef				%%
+%%		} ifelse						%%
+%%	    } forall							%%
+%%	    currentdict /-remove-these undef				%%
+	dictend
+    } def
+
+    % public:
+    % Return a list of all the "family" fonts, those that cannot
+    % be reached by lookupfont from another font.
+    % This is done by searching through FontSet and setting false
+    % all the entries reachable from another entry using lookupfont,
+    % then turning back on the true entries in FamilyDict.
+    % Warning: this algorithim does not work if there are loops in
+    % the font links!
+    /families {
+	/FontSet self send dup {
+	    pop
+	    GetRegister {
+		2 index exch 2 copy known {
+		    Families 1 index known {pop pop}{false put} ifelse
+		}{
+		    pop pop
+		} ifelse
+		pop
+	    } forall
+	    pause
+	} forall
+	dup length array 0 3 -1 roll {	% array index font bool
+	    {
+		3 copy put
+		pop 1 add
+	    }{
+		pop
+	    } ifelse
+	} forall
+	0 exch getinterval
+	{sbuf cvs exch sbuf1 cvs le} quicksort
+	/families 1 index promote
+    } def
+
+    % public:
+    % for a given font return all the facecodes that work.
+    % Always adds /R for compatability.
+    /facecodes {	% font => [ facecodes ]
+	[ /R 3 -1 roll GetRegister {pop} forall ]
+    } def
+
+    % public:
+    % You must call this if the FontDirectory changes!
+    /invalidate {
+	/families unpromote
+	/MyRegister unpromote
+	/XLookupFontCache unpromote
+    } def
+
+    % public:
+    % if this returns false, then /families will take a long time:
+    /valid? {/families promoted?} def
+
+    % public:
+    % you might want to call this while idle if you expect to do /families:
+    /validate {/families self send pop} def
+
+    % public:
+    % Directly specify a dictionary of facecode to font links for a font:
+    /register { % fontname dict => -
+	/Register promoted? not {
+	    /Register growabledict promote
+	} if
+	Register 3 1 roll put
+	/invalidate self send
+    } def
+
+    % For compatability with earlier Asian code (do not use):
+    /registerfont { % family fn fn-i fn-b fn-bi (all strings) => -
+	3 dict begin
+	    3 1 roll % put them in the order of other facecodes
+	    /B exch cvn def
+	    /I exch cvn def
+	    /BI exch cvn def
+	    pop % throw away /R definition
+	    currentdict
+	end				% family dict
+	exch cvn exch			% name dict
+	/register self send
+    } def
+
+classend def
+
+/FontManager /new ClassFontManager send def
+

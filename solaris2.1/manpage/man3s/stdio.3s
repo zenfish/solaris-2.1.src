@@ -1,0 +1,377 @@
+.\" @(#)stdio.3s 1.25 92/09/18 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.nr X
+.TH stdio 3S "5 Dec 1991"
+.SH NAME
+stdio \- standard buffered input/output package
+.SH SYNOPSIS
+.LP
+.B
+#include <stdio.h>
+.LP
+extern
+.SB FILE
+.B *stdin;
+.LP
+extern
+.SB FILE
+.B *stdout;
+.LP
+extern
+.SB FILE
+.B *stderr;
+.SH DESCRIPTION
+.IX "stdio" "" "\fLstdio\fP \(em standard buffered input/output package"
+.IX "input/output package" "standard buffered I/O" "" "standard buffered I/O \(em \fLstdio\fP"
+.IX "I/O package" "standard buffered I/O" "" "standard buffered I/O \(em \fLstdio\fP"
+The functions described in the entries of section 3S of this
+manual constitute an efficient, user-level
+.SM I/O
+buffering scheme.
+The in-line macros
+.B getc(\|)
+and
+.B putc(\|)
+handle characters quickly.
+The macros
+.B getchar(\|)
+and
+.BR putchar(\|) ,
+and
+the higher-level routines
+.BR fgetc(\|) ,
+.BR fgets(\|) ,
+.BR fprintf(\|) ,
+.BR fputc(\|) ,
+.BR fputs(\|) ,
+.BR fread(\|) ,
+.BR fscanf(\|) ,
+.BR fwrite(\|) ,
+.BR gets(\|) ,
+.BR getw(\|) ,
+.BR printf(\|) ,
+.BR puts(\|) ,
+.BR putw(\|) ,
+and
+.B scanf(\|)
+all use or act as if they use
+.B getc(\|)
+and
+.BR putc(\|) ;
+they can be freely intermixed.
+.PP
+A file with associated buffering is called a
+.I stream\^
+(see
+.BR intro (3))
+and is declared to be a pointer to a defined type
+.BR \s-1FILE\s+1 .
+.B fopen(\|)
+creates certain descriptive data for a stream
+and returns a pointer to designate the stream in all
+further transactions.
+Normally, there are three open streams with constant
+pointers declared in
+the \f4<stdio.h>\fP header and associated with the standard open files:
+.RS
+.PP
+.PD 0
+.TP 10
+.B stdin
+standard input file
+.TP
+.B stdout
+standard output file
+.TP
+.B stderr
+standard error file
+.RE
+.PD
+.PP
+The following symbolic values in \f4<unistd.h>\fP define the file descriptors
+that will be associated with the C-language \f2stdin\f1, \f2stdout\f1 and
+\f2stderr\f1 when the application is started:
+.LP
+.ta .5i +20n +25n +5n 
+.nf
+	\s-1STDIN_FILENO\s+1	Standard input value	0	\f3stdin\fP
+	\s-1STDOUT_FILENO\s+1	Standard output value	1	\f3stdout\fP
+	\s-1STDERR_FILENO\s+1	Standard error value	2	\f3stderr\fP
+.fi
+.LP
+The constant
+.SB NULL
+designates a null pointer.
+.PP
+The integer-constant
+.SB EOF
+is returned upon end-of-file or error by most integer functions that
+deal with streams (see the individual descriptions for details).
+.PP
+The integer constant
+.SB BUFSIZ
+specifies the size of the buffers used by the particular implementation.
+.PP
+The integer constant
+.SB FILENAME_MAX
+specifies the number of bytes needed to hold the longest pathname of a file
+allowed by the implementation.  If the system does not impose a maximum limit,
+this value is the recommended size for a buffer intended to hold a file's
+pathname.
+.PP
+The integer constant
+.SB FOPEN_MAX
+specifies the minimum number of files that the implementation guarantees
+can be open simultaneously.
+Note that no more than 255 files may be opened using
+.BR fopen(\|) ,
+and only file descriptors 0 through 255 can be used in a stream.
+.PP
+The functions and constants mentioned in the entries of section 3S
+of this manual are declared in that header
+and need no further declaration.
+The constants and the following ``functions'' are
+implemented as macros (redeclaration of these names is perilous):
+.BR getc(\|) ,
+.BR getchar(\|) ,
+.BR putc(\|) ,
+.BR putchar(\|) ,
+.BR ferror(\|) ,
+.BR feof(\|) ,
+.BR clearerr(\|) ,
+and
+.BR fileno(\|) .
+There are also function versions of
+.BR getc(\|) ,
+.BR getchar(\|) ,
+.BR putc(\|) ,
+.BR putchar(\|) ,
+.BR ferror\fP,
+.BR feof(\|) ,
+.BR clearerr(\|) ,
+and
+.BR fileno(\|) .
+.PP
+Output streams, with the exception of the standard error stream
+.BR stderr ,
+are by default buffered if the output refers to a file
+and line-buffered if the output refers to a terminal.
+The standard error output stream
+.B stderr
+is by default unbuffered, but use of
+.B freopen(\|)
+(see
+.BR fopen (3S))
+will cause it to become buffered or line-buffered.
+When an output stream is unbuffered, information is queued
+for writing on the destination file or terminal as soon as written;
+when it is buffered, many characters are saved up and written as a block.
+When it is line-buffered,
+each line of output is queued for writing on the
+destination terminal as soon as the line is completed
+(that is, as soon as a new-line character is written
+or terminal input is requested).
+.B setbuf(\|)
+or
+.B setvbuf(\|)
+(both described in
+.BR setbuf (3S))
+may be used to change the
+stream's buffering strategy.
+.SS Interactions of Other FILE-Type C Functions
+.LP
+A single open file description can be accessed both through streams and through
+file descriptors.  Either a file descriptor or a stream will be called a
+\f2handle\fP on the open file description to which it refers; an open file description
+may have several handles.
+.LP
+Handles can be created or destroyed by user action without affecting the underlying
+open file description.  Some of the ways to create them include 
+.B fcntl(\|),
+.B dup(\|),
+.B fdopen(\|),
+.B fileno(\|),
+and
+.B fork(\|)
+(which duplicates existing ones into new processes).
+They can be destroyed by at least
+.B fclose(\|),
+.B close(\|),
+and the 
+.B exec
+functions (which close some file descriptors and destroy streams).
+.LP
+A file descriptor that is never used in an operation, that could affect the file offset
+(for example
+.BR read (\|),
+.BR write (\|),
+or 
+.BR lseek (\|))
+is not considered a handle in this discussion, but could give rise
+to one (as a consequence of 
+.BR fdopen (\|),
+.BR dup (\|),
+or 
+.BR fork (\|),
+for example).
+This exception does include the file descriptor underlying a stream,
+whether created with 
+.BR fopen (\|)
+or
+.BR fdopen (\|),
+as long as it is not used directly by the application
+to affect the file offset.  (The
+.BR read (\|)
+and
+.BR write (\|)
+functions implicitly affect the file offset; 
+.BR lseek (\|)
+explicitly affects it.)
+.LP
+If two or more handles are used, and any one of them is a stream, their actions
+shall be coordinated as described below.  If this is not done, the result is undefined.
+.LP
+A handle that is a stream is considered to be closed when either an
+.BR fclose (\|)
+or
+.BR freopen (\|)
+is executed on it (the result of 
+.BR freopen (\|)
+is a new stream for this discussion,
+which cannot be a handle on the same open file description as its
+previous value)
+or when the process owning that stream terminates the
+.BR exit (\|)
+or
+.BR abort(\|).
+A file descriptor is closed by
+.BR close (\|),
+.BR _exit (\|),
+or by one of the
+.B exec
+functions when
+.SM FD_CLOEXEC
+is set on that file descriptor.
+.LP
+For a handle to become the active handle, the actions below must be performed
+between the last other user of the first handle (the current active handle)
+and the first other user of the second handle (the future active handle).
+The second handle then becomes the active handle.
+All activity by the application affecting the file offset on the first
+handle shall be suspended until it again becomes the active handle.
+(If a stream function has as an underlying function that affects the file offset,
+the stream function will be considered to affect the file offset.  The underlying
+functions are described below.)
+.LP
+The handles need not be in the same process for these rules to apply.
+Note that after a
+.BR fork (\|),
+two handles exist where one existed before.  The application shall
+assure that, if both handles will ever be accessed, that they will
+both be in a state where the other could become the active handle first.
+The application shall prepare for a
+.BR fork (\|)
+exactly as if it were a change of active handle.  (If the only
+action performed by one of the processes is one of the 
+.B exec
+functions or
+.BR _exit (\|),
+the handle is never accessed in that process.)
+.IP (1)
+For the first handle, the first applicable condition below shall apply.
+After the actions required below are taken, the handle may
+be closed if it is still open.
+.RS
+.IP (a)
+If it is a file descriptor, no action is required.
+.IP (b)
+If the only further action to be performed on any handle to this
+open file description is to close it, no action need be taken.
+.IP (c)
+If it is a stream that is unbuffered, no action need be taken.
+.IP (d)
+If it is a stream that is line-buffered and the last character
+written to the stream was a newline (that is, as if a
+.B putc('\en')
+was the most recent operation on that stream), no action need be taken.
+.IP (e)
+If it is a stream that is open for writing or append (but not also open
+for reading), either an
+.BR fflush (\|)
+shall occur or the stream shall be closed.
+.IP (f)
+If the stream is open for reading and it is at the end of the file
+(\c
+.BR feof (\|)
+is true), no action need be taken.
+.IP (g)
+If the stream is open with a mode that allows reading and the underlying
+open file description refers to a device that is capable of seeking, either an
+.BR fflush (\|)
+shall occur or the stream shall be closed.
+.IP (h)
+Otherwise, the result is undefined.
+.RE
+.IP (2)
+For the second handle: if any previous active handle has called a function that
+explicitly changed the file offset, except as required above for the first handle,
+the application shall perform an
+.BR lseek (\|)
+or an
+.BR fseek (\|)
+(as appropriate to the type of the handle)
+to an appropriate location.
+.IP (3)
+If the active handle ceases to be accessible before the requirements on the
+first handle above have been met, the state of the open file description
+becomes undefined.  This might occur, for example, during a 
+.BR fork (\|)
+or an
+.BR _exit (\|).
+.IP (4)
+The
+.B exec
+functions shall be considered to make inaccessible all streams
+that are open at the time they are called, independent of what streams
+or file descriptors may be available to the new process image.
+.IP (5)
+Implementation shall assure that an application, even one consisting
+of several processes, shall yield correct results (no data is lost or duplicated
+when writing, all data is written in order, except as requested by seeks)
+when the rules above are followed, regardless of the sequence of handles
+used.  If the rules above are not followed, the result is unspecified.
+When these rules are followed, it is implementation defined whether, and
+under what conditions, all input is seen exactly once.
+.SH "RETURN VALUES"
+Invalid stream pointers usually cause grave disorder,
+possibly including program termination.
+Individual function descriptions describe the possible error conditions.
+.SH SEE ALSO
+.BR close (2),
+.BR lseek (2),
+.BR open (2),
+.BR pipe (2),
+.BR read (2),
+.BR write (2),
+.BR ctermid (3S),
+.BR cuserid (3S),
+.BR fclose (3S),
+.BR ferror (3S),
+.BR fopen (3S),
+.BR fread (3S),
+.BR fseek (3S),
+.BR getc (3S),
+.BR gets (3S),
+.BR popen (3S),
+.BR printf (3S),
+.BR putc (3S),
+.BR puts (3S),
+.BR scanf (3S),
+.BR setbuf (3S),
+.BR system (3S),
+.BR tmpfile (3S),
+.BR tmpnam (3S),
+.BR ungetc (3S)
+.\"	@(#)stdio.3s	6.2 of 10/20/83
+.\" .Ee

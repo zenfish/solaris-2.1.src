@@ -1,0 +1,554 @@
+.\" @(#)automount.1m 1.16 91/10/14 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.nr X
+.TH automount 1M "5 Jul 1990"
+.SH NAME
+automount \- automatically mount NFS file systems
+.SH SYNOPSIS
+.B automount
+[
+.B \-nTv
+] [
+.B \-D
+.IR name = value
+] [
+.BI \-f " mastermap"
+] 
+.if n .ti +5n
+[
+.BI \-M " mount-directory"
+] 
+.if t .ti +.5i
+[
+.BI \-t " sub-options"
+]
+.if n .ti +5n
+[
+.I directory map 
+[
+.I \-mount-options
+] ] .\|.\|.
+.LP
+.B /usr/lib/nfs/automount
+.SH DESCRIPTION
+.IX "automount command" "" "\fLautomount\fP \(em automatically mount NFS file systems" "" PAGE START
+.IX "NFS" "automatically mount file systems" "" "automatically mount file systems \(em \fLautomount\fP"
+.LP
+\f3automount\f1
+is a daemon that automatically and transparently mounts an
+.SM NFS
+file system as needed.
+It monitors attempts to access
+directories that are associated with \f3automount\f1 maps,
+as well as any directories or files that reside under them.
+When such an access is made, the daemon mounts the appropriate
+.SM NFS
+file system if necessary.
+You can assign a map to a directory using an entry in
+the 
+.B /etc/auto_master 
+map or a direct map, or by
+arguments to the \f3automount\f1 command line.
+.LP
+.B automount
+uses a map to locate an appropriate
+.SM NFS
+file server,
+exported file system, and mount options.
+It then mounts the file system in a temporary location,
+and replaces the file system entry for the directory
+or subdirectory with a symbolic link to the temporary location.
+If the file system is not accessed within
+an appropriate interval (five minutes by default),
+the daemon unmounts the file system and removes the symbolic link.
+If the indicated directory has not already been created,
+the daemon creates it, and then removes it upon exiting.
+.LP
+If you specify the dummy directory (/\-),
+.B automount
+treats the
+.I map
+argument that follows as the name of a direct map.
+In a direct map, each entry associates the full pathname of a
+mount point with a remote file system to mount.
+.LP
+If the 
+.I directory
+argument is a pathname, the
+.I map
+argument refers to an indirect map.
+Each entry in an indirect map corresponds to a name
+within the indicated directory.
+The
+.I map
+argument can be the name of a name service map or the
+full pathname of a local file.
+.LP
+The
+.BI \- mount-options
+argument, when supplied, is a comma-separated list of
+.BR mount (1M)
+options, preceded by a hyphen (\-).
+If mount options are specified in the indicated map, however,
+those in the map take precedence.
+.LP
+.SH OPTIONS
+.TP
+.B \-n
+Disable dynamic mounts.
+With this option,
+references through the
+.B automount
+daemon succeed only when the target file system has been
+previously mounted.
+This can be used to prevent
+.SM NFS
+servers from cross-mounting each other.
+.TP
+.B \-T
+Trace.  Expand each
+.SM NFS
+call and display it on the standard output.
+.TP
+.B \-v
+Verbose.  Log status messages to the console.
+.TP
+.BI \-D " name" = value
+Assign
+.I value
+to the indicated
+.B automount
+(environment) variable.
+.TP
+.BI \-f " masterfile"
+Use a name service map or local file (if a full pathname)
+as the master map.
+.TP
+.BI \-M " mount-directory"
+Mount temporary file systems in the named directory,
+instead of
+.BR /tmp_mnt .
+.br
+.ne 3
+.TP
+.BI \-t " sub-options"
+Specify 
+.I sub-options 
+as a comma-separated list that
+contains any combination of the following:
+.RS
+.TP
+.BI l " duration"
+Specify a
+.IR duration ,
+in seconds,
+that a file system is to remain mounted when not in use.
+The default is 5 minutes.
+.TP
+.BI m " timeout"
+Specify an
+.IR timeout ,
+in seconds, for attempts to mount a file system.
+The default is 30 seconds.
+.br
+.ne 5
+.TP
+.BI w " interval"
+Specify an
+.IR interval ,
+in seconds,
+between attempts to unmount
+file systems that have exceeded their cached times.
+The default is 1 minute.
+.RE
+.SH USAGE
+.SS Map Entry Format
+.LP
+A simple map entry (mapping) takes the form:
+.IP
+.B key
+[
+.BI \- mount-options
+]
+.IR location " . . ."
+.LP
+where
+.B key
+is the full pathname of the directory to mount
+when used in a direct map, 
+or the simple name of a subdirectory in an indirect map.
+.I mount-options
+is a comma-separated list of
+.B mount
+options, and
+.I location
+specifies a remote file system from which the
+directory may be mounted.
+In the simple case,
+.I location
+takes the form:
+.IP
+.IB host : pathname
+.LP
+.I host
+is the name of the host from which to mount the file system,
+and
+.I pathname
+is the pathname of the directory to mount.
+.LP
+.SS Replicated Filesystems
+Multiple
+.I location
+fields can be specified for replicated filesystems, in which case
+.B automount
+sends multiple
+.B mount
+requests;
+.B automount
+mounts the file system from the first server that replies to the
+.B mount
+request.
+This request is first made to any servers on the local net or subnet.
+If there is no response, the request is sent to all named servers.
+.LP
+If each
+.I location
+in the list shares the same
+.I pathname
+then a single
+.I location
+may be used with a
+comma-separated list of hostnames:
+.IP
+.IB hostname , hostname\|.\|.\|.\| : pathname
+.LP
+Requests for a server may be weighted, with the weighting factor
+appended to the server name as an integer in parenthesis. 
+Servers without a weighting are assumed to have a value of zero
+(most likely to be selected).  Progressively higher values
+decrease the chance of being selected. 
+In the example,
+.IP
+.B able \-ro alpha,bravo,charlie(1),delta(4):/usr/man
+.LP
+hosts
+.B alpha
+and
+.B bravo
+have the highest priority; host
+.BR delta ,
+the lowest.
+.LP
+Note:  Server proximity takes priority in the selection
+process.  In the example above, if the server
+.B delta
+is on the
+same network segment as the client, but the others are on a
+different network segments, then
+.B delta
+will be selected \(em the
+weighting value is ignored.  The weighting has effect only when
+selecting between servers with the same network proximity.
+.LP
+In cases where each server has a different export point, you can
+still apply the weighting.  For example:
+.IP
+.B able \-ro alpha:/usr/man bravo,charlie(1):/usr/share/man delta(3):/export/man
+.LP
+A mapping can be continued across input lines by escaping the
+.SM NEWLINE
+with a backslash.
+Comments begin with a
+.B #
+and end at the subsequent
+.SM NEWLINE\s0.
+.br
+.ne 7
+.SS Map Key Substitution
+.LP
+The
+.B &
+character is expanded to the value of the
+.B key
+field for the entry in which it occurs.
+In this case:
+.LP
+.IP
+.B able	homeboy:/home:&
+.LP
+the
+.B &
+expands to
+.BR able .
+.br
+.ne 7
+.SS Wildcard Key
+.LP
+The
+.B *
+character, when supplied as the
+.B key
+field, is recognized as the catch-all entry.
+Such an entry will match any key not previously matched.
+For instance,
+if the following entry appeared in the indirect map for
+.BR /src :
+.IP
+.B *	&:/export/src/&
+.LP
+this would allow automatic mounts in
+.B /src
+of any remote file system whose location could be specified as:
+.IP
+.IB hostname :/export/src/ hostname
+.br
+.ne 6
+.br
+.SS Environment Variable Substitution
+.LP
+Environment variables can be used within an
+.B automount
+map.
+For instance, if
+.SB $HOSTNAME
+appeared within a map,
+.B automount
+would expand it to its current value for the
+.SB HOSTNAME
+variable.  
+Environment variables are expanded only for the
+automounter's environment \(em not for the environment of a user
+using the automounter's services.
+.LP
+The special reference to
+.SB ARCH
+is predefined to be
+the output of the
+.B arch
+command, for example,
+"sun4".
+.LP
+If a reference needs to be protected from affixed characters,
+you can surround the variable name with curly braces
+.RB ( {} ). 
+.SS Multiple Mounts
+.LP
+A multiple mount entry takes the form:
+.LP
+.RS
+.B key
+.RI [ \-mount-options ]
+\f1[\|[\f2mountpoint\fP]\|
+.RI [ \-mount-options ]
+.IR location .\|.\|.\|]\|.\|.\|.
+.RE
+.LP
+The initial
+\f3/\f1[\f2mountpoint\|\f1]
+is optional for the first mount and mandatory for all
+subsequent mounts.
+The optional
+.I mountpoint
+is taken as a pathname relative to the
+destination of the symbolic link for \f3key\fP.
+If
+.I mountpoint
+is omitted in the first occurrence, a \f2mountpoint\f1 of 
+\f3/\f1
+is implied.
+.LP
+Given the direct map entry:
+.LP
+.nf
+.ft 3
+/arch/src\ \-ro,intr\ \e
+.ta +5n +15n +15n 
+	/	arch,alt:/arch/src\ \ \ \e
+	/1.0	arch,alt:/arch/src/1.0\ \ \ \e
+	/1.0/man	arch,alt:/arch/src/1.0/man
+.ft 1
+.fi
+.LP
+.B automount
+would automatically mount
+.BR /arch/src ,
+.B /arch/src/1.0
+and
+.BR /arch/src/1.0/man ,
+as needed, from either
+.B arch
+or
+.BR alt ,
+whichever host responded first.
+.SS Direct Maps
+.LP
+A direct map contains mappings for any number of directories.
+Each directory that is listed as a key in the map is automatically
+mounted as needed.
+The direct map as a whole is not associated with any
+single directory.
+.SS Indirect Maps
+.LP
+An indirect map allows you to specify mappings for the
+subdirectories you wish to mount under the
+.B directory
+indicated on the command line.
+In an indirect map, each
+.B key
+consists of a simple name that refers to one or
+more filesystems that are to be mounted as needed.
+.SS Included Maps
+.LP
+The contents of another map can be included within a map
+with an entry of the form
+.IP
+.BI + mapname
+.LP
+where
+.I mapname
+is assumed to be the name of a name service map, or the full
+pathname of a local file, or one of the special maps
+described below.  
+The name service is determined by the
+name service switch entry for the automounter in
+.BR /etc/nsswitch.conf .
+If the name service is
+.B files
+then
+the name is assumed to be that of a local file in
+.BR /etc .
+If the name begins with a slash (\f3/\f1), then it is assumed to
+be the full path to a local file no matter what the name service
+is.
+If the key being searched for is not found in the included
+map, the search continues with the next entry. 
+.SS Special Maps
+.LP
+There are two special maps available: \f3\-hosts\f1 and \f3\-null\f1.
+The \f3\-hosts\f1 map invokes
+.B netdir_getbyname (\|)
+to locate a remote host when the hostname is specified.  This map
+specifies mounts of all exported file systems from any host.
+For instance, if the following 
+\f3automount\f1 
+command is already in effect:
+.IP
+\f3automount /net  \-hosts\f1
+.LP
+then a reference to \f3/net/hermes/usr\f1 would initiate an
+automatic mount of all file systems from \f3hermes\f1 that
+\f3automount\f1 
+can mount; references to a directory under
+\f3/net/hermes\f1 will refer to the corresponding directory
+relative to \f3hermes\f1 root.
+.LP
+The
+\f3\-null\f1
+map, when indicated on the command line,
+cancels a previous map for the directory indicated.
+This is most useful in the \f3/etc/auto_master\f1 for cancelling
+entries that would otherwise be inherited from the
+\f3+auto_master\f1 include entry. To be effective, the \f3\-null\f1
+entries must be inserted before the included map entry.
+.SS Configuration and the auto_master Map
+When initiated without arguments,
+\f3automount\f1 
+normally consults the \f3/etc/auto_master\f1 map for a list
+of initial \f3automount\f1 maps, and sets up automatic mounts
+for them in addition to those given on the command line.
+You can use the \f3\-f\f1 option to 
+specify an alternative to \f3/etc/auto_master\f1. 
+If there are duplications, the command-line
+arguments take precedence over the master map.
+.SH FILES
+.PD 0
+.TP 20
+.B /tmp_mnt
+parent directory for dynamically mounted file systems.
+.TP 20
+.B /etc/auto_master
+master automount map.
+.TP 20
+.B /etc/auto_home
+map to support automounted home directories.
+.PD
+.SH "SEE ALSO"
+.BR mount (1M),
+.BR environ (5)
+.SH NOTES
+The \f3\-hosts\f1 map must mount all the exported filesystems from
+a server.  If frequent access to just a single filesystem
+is required, it is more efficient to access the filesystem
+with a map entry that is tailored to mount just the
+filesystem of interest.
+.LP
+When it receives signal number 1 (\s-1\f3SIGHUP\s+1\f1),
+\f3automount\f1 rereads the \f3/etc/mnttab\f1
+file to update its internal record of currently-mounted file
+systems. 
+If a file system mounted with \f3automount\f1 is unmounted by a
+\f3umount\f1 command,
+\f3automount\f1 should be forced to reread the file.
+.LP
+Mount points for a single automounter must not be hierarchically  related.  
+\f3automount\f1 does not allow an automount
+mount point to be created within an automounted filesystem.
+.LP
+\f3automount\f1 
+must not be terminated with the
+\s-1\f3SIGKILL\s+1\f1 signal
+(\f3kill \-9\f1).   Without an opportunity to unmount itself, the
+automount mount points will appear to the kernel to
+belong to a non-responding NFS server.  The recommended way
+to terminate automount services is to send a 
+\s-1\f3SIGTERM\s+1\f1 (\f3kill \-15\f1)
+signal to the daemon. This allows the automounter to catch
+the signal and unmount not only its daemon but also any
+mounts in \f3/tmp_mnt\f1.
+Mounts in \f3/tmp_mnt\f1 that are busy will
+not be unmounted.
+.LP
+Since each direct map entry results in a separate mount for
+the mount daemon, such maps should be kept short.  Entries
+added to a direct map will have no effect until the automounter
+is restarted.
+.LP
+Since
+\f3automount\f1
+is single-threaded, any request that is delayed by a slow or
+non-responding NFS server or name service will delay all
+subsequent automounted mount requests until it completes. 
+.LP
+Programs that read \f3/etc/mnttab\f1
+and then touch files that reside under direct mount points will
+introduce further entries to the file.
+Similarly, if a directory contains any direct map mountpoints
+then an \f3ls \-l\f1 in the directory will force all the
+direct map mounts to occur.
+This is not a problem for indirect maps.
+.LP
+Entries in both direct and indirect maps can be modified at any time.
+The new information is used when \f3automount\f1 
+next uses the map entry to do a mount.  
+\f3automount\f1 does not cache map entries. 
+.LP
+New entries added to a master map or direct map will not be
+acknowledged by \f3automount\f1 until it is restarted.
+New entries added to an indirect map may be used immediately.
+.LP
+The directory associated with an indirect map shows only 
+currently-mounted entries.  This is a deliberate policy to
+avoid inadvertent mounting of every entry in a map via an 
+\f3ls\0\-l\f1 of the directory.
+.LP
+The multiple location feature allows the automounter to
+choose the most appropriate server at mount time.
+While such a mount is in effect, the automounter does
+not monitor the status of the server.  If the server
+crashes, the automounter will not select an alternative
+server from the list.
+.LP
+The Network Information Service (NIS) was formerly known  as Sun
+Yellow Pages (YP).  The functionality of the two remains the same.
+.IX "automount command" "" "\fLautomount\fP \(em automatically mount NFS file systems" "" PAGE END

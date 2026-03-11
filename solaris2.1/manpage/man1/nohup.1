@@ -1,0 +1,229 @@
+.\" @(#)nohup.1 1.24 92/09/14 SMI; from SVr4
+.\" Copyright 1989 AT&T
+.TH nohup 1 "14 Sep 1992"
+.SH NAME
+nohup \- run a command immune to hangups and quits
+.SH SYNOPSIS
+.LP
+\f4/usr/bin/nohup\f1
+\f2command\f1 [ \f2arguments\f1 ]
+.SH AVAILABILITY
+.LP
+SUNWcsu
+.SH DESCRIPTION
+.LP
+.IX  "nohup command"  ""  "\fLnohup\fP \(em run command immune to hangup"
+.IX  "commands"   "run immune to hangup"  ""  "run immune to hangup \(em \fLnohup\fP"
+There are three distinct versions of
+.BR nohup :
+it is built in to the C shell and is an executable program
+available in
+.B /usr/bin/nohup
+when using the Bourne shell.
+.LP
+The Bourne shell version of
+.B nohup
+executes
+.I command
+such that it is immune to
+.SM HUP
+(hangup)
+and
+.SM TERM
+(terminate)
+signals.
+If the standard output is a terminal, it is redirected to the file
+.BR nohup.out .
+The standard error is redirected to follow the standard output.
+.LP
+The priority is incremented by 5.
+.B nohup
+should be invoked from the shell with
+.RB ` & '
+in order to
+prevent it from responding to interrupts
+or input from the next user.
+.\"The following is the information contained in this
+.\"DESCRIPTION before the 4.1.1 buyback:
+.\"\f4nohup\fP executes
+.\".I command\^
+.\"with hangups and quits ignored.
+.\"If output is not re-directed by the user, both
+.\"standard output and standard error are sent to \f4nohup.out\f1.
+.\"If \f4nohup.out\f1 is not writable in the current directory,
+.\"output is redirected to \f4\s-1$HOME\s+1/nohup.out\f1.
+.SH SYSTEM V DESCRIPTON
+Processes run by
+.B nohup
+are immune to
+.SM HUP
+(hangup)
+and
+.SM QUIT
+(quit)
+signals;
+.B nohup
+does not arrange to make them immune to a
+.SM TERM
+(terminate) signal, so unless they arrange to be immune to a
+.SM TERM
+signal, or the shell makes them immune to a
+.SM TERM
+signal, they will receive that signal.
+If
+.B nohup.out
+is not writable in the current directory,
+output is redirected to
+.BR $\s-1HOME\s+1/nohup.out .
+If the standard error is a terminal,
+it is redirected to the standard output, otherwise it is not redirected.
+The priority of the process run by
+.B nohup
+is not altered.
+.SH EXAMPLES
+It is frequently desirable to apply 
+\f4nohup\fP
+to pipelines or lists of commands.
+This can be done only by placing pipelines and command lists in a 
+single file, called a shell procedure.
+One can then issue:
+.sp
+.RS
+\f4example% nohup sh\f1 \f2filename\f1
+.RE
+.sp
+and the 
+\f4nohup\fP
+applies to everything in 
+.IR filename .
+If the shell procedure
+.I filename
+is to be executed often, 
+then the need to type  
+\f4sh\fP
+can be eliminated by giving
+.IR filename
+execute permission.
+Add an ampersand and the contents of
+.I filename
+are run in the background with interrupts also ignored (see 
+.BR sh (1)):
+.sp
+.RS
+\f4example% nohup\f1 \f2filename\f1 \f4&\f1
+.RE
+.sp
+An example of what the contents of 
+.IR filename
+could be is:
+.sp
+.RS
+\f4example% sort ofilename > nfilename\f1
+.RE
+.br
+.ne 10
+.SH ENVIRONMENT
+.LP
+If any of the 
+.SB LC_* 
+variables (
+.SB "LC_CTYPE, LC_MESSAGES, LC_TIME, LC_COLLATE, LC_NUMERIC," 
+and 
+.SB LC_MONETARY
+) (see 
+.BR environ (5))
+are not set in the environment, the operational behavior of
+.B nohup
+for each corresponding locale category is determined by 
+the value of the 
+.SB LANG
+environment variable.  If
+.SB LC_ALL
+is set, its contents are used to override both the 
+.SB LANG
+and the other
+.SB LC_* 
+variables.  If none of the
+above variables is set in the environment, the "C"  (U.S. style)
+locale determines how
+.B nohup
+behaves.
+.TP
+.SB LC_CTYPE
+Determines how 
+.B nohup
+handles characters. When 
+.SB LC_CTYPE
+is set to a valid value, 
+.B nohup
+can display and handle text and
+filenames containing valid characters for that locale.  
+.B nohup 
+can display and handle Extended Unix Code (EUC) characters where any individual 
+character can be 1, 2, or 3 bytes wide. 
+.B nohup
+can also handle 
+EUC characters of 1, 2, or more column widths. In the 
+"C" locale, only characters from ISO 8859-1 are valid.
+.TP
+.SB LC_MESSAGES
+Determines how diagnostic and informative messages
+are presented. This includes the language and style of the messages,
+and the correct form of affirmative and negative responses.  In
+the "C" locale, the messages are presented in the default form
+found in the program itself (in most cases, U.S. English).
+.SH SEE ALSO
+.BR chmod (1),
+.BR csh (1),
+.BR nice (1),
+.BR sh (1),
+.BR signal (2),
+.BR environ (5)
+.SH NOTES
+.LP
+If you use
+.BR csh (1),
+then commands executed with
+.RB ` & '
+are automatically immune to
+.SM HUP
+signals while in the background.
+.LP 
+There is a C shell built-in command
+.B nohup
+that provides immunity from terminate, but does not
+redirect output to
+.BR nohup.out .
+.LP
+.B nohup
+does not recognize command sequences.
+In the case of the following command
+.sp
+.RS
+\f4example% nohup command1; command2\f1
+.RE
+.sp
+\f4nohup\fP
+applies only to
+\f4command1\f1.
+The command
+.sp
+.RS
+\f4example% nohup (command1; command2)\f1
+.RE
+.sp
+is syntactically incorrect.
+.\"Be careful of where standard error is redirected.
+.\"The following command may put error messages on tape,
+.\"making it unreadable:
+.\".sp
+.\"		nohup cpio -o <list >/dev/rmt/1m&
+.\".br
+.\"while
+.\".br
+.\"		nohup cpio -o <list >/dev/rmt/1m 2>errors&
+.\".sp
+.\"puts the error messages into file
+.\".IR errors .
+.\"	@(#)nohup.1	6.4 of 4/2/84
+.\"	.Ee

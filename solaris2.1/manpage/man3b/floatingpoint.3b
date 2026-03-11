@@ -1,0 +1,234 @@
+.\" @(#)floatingpoint.3b 1.24 92/05/21 SMI; from SVr4
+.\" @(#)floatingpoint.3b 1.24 92/05/21 SMI;
+'\" macro stdmacro
+.\" Copyright (c) 1988 Sun Microsystems, Inc. - All Rights Reserved.
+.\"
+.nr X
+.TH floatingpoint 3B "5 Jul 1990"
+.SH NAME
+floatingpoint \- IEEE floating point definitions
+.SH SYNOPSIS
+.LP
+.B /usr/ucb/cc
+.RI "[ " "flag" " \|.\|.\|. ] " "file" " \|.\|.\|."
+.LP
+.nf
+.ft 3
+#include <sys/ieeefp.h>
+#include <fp.h>
+.ft
+.fi
+.SH DESCRIPTION
+.IX "floatingpoint" "" "\fLfloatingpoint\fP \(em IEEE floating point definitions"
+.IX "IEEE arithmetic" "floating point definitions" "" "floating point definitions \(em \fLfloatingpoint\fP"
+This file defines constants, types, variables,
+and functions used to implement standard floating point
+according to
+\s-1ANSI/IEEE\s0
+Std 754-1985.
+The variables and functions are implemented in
+\f4libucb.a\f1.
+The header file
+\f4<sys/ieeefp.h>\f1
+defines certain types of interest to the kernel.
+.LP
+\s-1IEEE\s0
+Rounding Modes:
+.TP 20
+\f4fp_direction_type\f1
+The type of the
+\s-1IEEE\s0
+rounding direction mode.
+Note: the order of enumeration varies according to hardware.
+.TP
+\f4fp_direction\f1
+The
+\s-1IEEE\s0
+rounding direction mode currently in force.
+This is a global variable that is intended to reflect the
+hardware state, so it should only be written indirectly
+through a function
+.\" like
+.\" \f4ieee_flags\f2("set","direction",\|.\|.\|.\|)\f1
+that also sets the hardware state.
+.TP
+\f4fp_precision_type\f1
+The type of the
+\s-1IEEE\s0
+rounding precision mode, which
+only applies on systems that support extended precision.
+.TP
+\f4fp_precision\f1
+The
+\s-1IEEE\s0
+rounding precision mode currently in force.
+This is a global variable that is intended to reflect the
+hardware state on systems with extended precision,
+so it should only be written indirectly.
+.\" through a function like
+.\" \f4ieee_flags\f2("set","precision",\|.\|.\|.\|)\f1.
+.LP
+.SB SIGFPE
+handling:
+.TP 20
+\f4sigfpe_code_type\f1
+The type of a
+.SB SIGFPE
+code.
+.TP
+\f4sigfpe_handler_type\f1
+The type of a user-definable
+.SB SIGFPE
+exception handler called to handle a particular
+.SB SIGFPE
+code.
+.TP
+.SB SIGFPE_DEFAULT
+A macro indicating the default
+.SB SIGFPE
+exception handling, namely
+to perform the exception handling specified by calls to
+.BR ieee_handler (|\),
+if any, and otherwise to dump core using
+.BR abort (3C).
+.TP
+.SB SIGFPE_IGNORE
+A macro indicating an alternate
+.SB SIGFPE
+exception handling, namely
+to ignore and continue execution.
+.TP
+.SB SIGFPE_ABORT
+A macro indicating an alternate
+.SB SIGFPE
+exception handling, namely
+to abort with a core dump.
+.br
+.ne 8
+.LP
+\s-1IEEE\s0
+Exception Handling:
+.TP 20
+.SB N_IEEE_EXCEPTION
+The number of distinct
+\s-1IEEE\s0
+floating-point exceptions.
+.TP
+\f4fp_exception_type\f1
+The type of the
+.SB N_IEEE_EXCEPTION
+exceptions.  Each exception is given a bit number.
+.TP
+\f4fp_exception_field_type\f1
+The type intended to hold at least
+.SB N_IEEE_EXCEPTION
+bits corresponding to the
+\s-1IEEE\s0
+exceptions numbered by
+\f4fp_exception_type\f1.
+Thus
+\f4fp_inexact\f1
+corresponds to the least significant bit and
+\f4fp_invalid\f1
+to the fifth least significant bit.
+Note: some operations may set more than one exception.
+.TP
+\f4fp_accrued_exceptions\f1
+The
+\s-1IEEE\s0
+exceptions between the time this global variable was last cleared,
+and the last time a function
+.\" like
+.\" \f4ieee_flags\f2("get","exception",\|.\|.\|.\|)\f1
+was called to update
+the variable by obtaining the hardware state.
+.TP
+\f4ieee_handlers\f1
+An array of user-specifiable signal handlers for use by the standard
+.SB SIGFPE
+handler for
+.SM IEEE
+arithmetic-related
+.SB SIGFPE
+codes.  Since
+.SM IEEE
+trapping modes correspond to hardware modes, elements of
+this array should only be modified with a function like
+.BR ieee_handler (|\)
+that performs the appropriate hardware mode update.
+If no
+\f4sigfpe_handler\f1
+has been declared for a particular
+\s-1IEEE\s0-related
+.SB SIGFPE
+code, then the related
+\f4ieee_handlers\f1
+will be invoked.
+.LP
+\s-1IEEE\s0
+Formats and Classification:
+.TP 20
+\f2single\f4;\f2extended\f1
+Definitions of
+\s-1IEEE\s0
+formats.
+.TP
+\f4fp_class_type\f1
+An enumeration of the various classes of
+\s-1IEEE\s0
+values and symbols.
+.LP
+\s-1IEEE\s0
+Base Conversion:
+.IP
+.\"The functions described under
+.\".BR floating_to_decimal (3)
+.\"and
+.\".BR decimal_to_floating (3)
+The
+.B decimal_to_floating(\|)
+and
+.B floating_to_decimal(\|)
+functions not only satisfy the
+.SM IEEE
+Standard, but also the stricter requirements
+of correct rounding for all arguments.
+.TP 20
+.SB DECIMAL_STRING_LENGTH
+The length of a
+\f4decimal_string\f1.
+.TP
+\f4decimal_string\f1
+The digit buffer in a
+\f4decimal_record\f1.
+.TP
+\f4decimal_record\f1
+The canonical form for representing an unpacked decimal floating-point number.
+.TP
+\f4decimal_form\f1
+The type used to specify fixed or floating binary to decimal conversion.
+.TP
+\f4decimal_mode\f1
+A struct that contains specifications for conversion between binary and decimal.
+.TP
+\f4decimal_string_form\f1
+An enumeration of possible valid character strings representing floating-point
+numbers, infinities, or NaNs.
+.SH FILES
+.PD 0
+.TP 20
+\f4/usr/include/sys/ieeefp.h\f1
+.TP
+\f4/usr/include/fp.h\f1
+.TP
+\f4/usr/ucblib/libucb.a\f1
+.PD
+.SH "SEE ALSO"
+.BR abort (3C),
+.BR econvert (3B),
+.\".BR ieee_handler (3M),
+.BR sigfpe (3B),
+.BR strtod (3C)
+.\".BR decimal_to_floating (3),
+.\".BR floating_to_decimal (3),
+.\".BR string_to_decimal (3)

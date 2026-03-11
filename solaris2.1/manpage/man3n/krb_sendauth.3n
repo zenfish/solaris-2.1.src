@@ -1,0 +1,389 @@
+.\" @(#)krb_sendauth.3n 1.8 92/05/21 SMI;
+.\" $Source: /mit/kerberos/src/man/RCS/krb_sendauth.3,v $
+.\" $Author: jtkohl $
+.\" $Header: krb_sendauth.3,v 4.1 89/01/23 11:10:58 jtkohl Exp $
+.\" Copyright 1988 by the Massachusetts Institute of Technology.
+.\"
+.\" For copying and distribution information,
+.\" please see the file <kerberos/mit-copyright.h>.
+.\"
+.TH krb_sendauth 3N "6 Jan 1992"
+.SH NAME
+krb_sendauth, krb_recvauth, krb_net_write, krb_net_read \- Kerberos routines for sending authentication via network stream sockets
+.SH SYNOPSIS
+.LP
+.B cc
+.RI "[ " "flag" " \|.\|.\|. ] " "file" " \|.\|.\|."
+.B \-lkrb
+.RI "[ " "library" " \|.\|.\|. ]"
+.LP
+.B #include <kerberos/krb.h>
+.br
+.B #include <netinet/in.h>
+.LP
+.BI "int krb_sendauth(const long " options ,
+.BI "const int " fd ,
+.BI "\s-1KTEXT\s+1 " ktext ,
+.BI "const char *" service ,
+.if t .ti +.5i
+.BI "const char *" inst ,
+.BI "const char *" realm ,
+.BI "const u_long " checksum,
+.if t .ti +.5i
+.BI "\s-1MSG_DATA\s+1 *" msg_data ,
+.BI "\s-1CREDENTIALS\s+1 *" cred ,
+.BI "Key_schedule " schedule ,
+.if t .ti +.5i
+.BI "const struct sockaddr_in *" laddr ,
+.BI "const struct sockaddr_in *" faddr ,
+.if t .ti +.5i
+.BI "const char *" version );
+.LP
+.BI "int krb_recvauth(const long "options ,
+.BI "const int " fd ,
+.BI "\s-1KTEXT\s+1 " ktext ,
+.BI "const char *" service ,
+.if t .ti +.5i
+.BI "char *" inst ,
+.BI "const struct sockaddr_in *" faddr ,
+.BI "const struct sockaddr_in *" laddr,
+.if t .ti +.5i
+.BI "\s-1AUTH_DAT\s+1 *" auth_data ,
+.BI "const char *" filename ,
+.BI "Key_version " schedule ,
+.if t .ti +.5i
+.BI "char *" version );
+.LP
+.BI "int krb_net_write(const int " fd ,
+.BI "const char *" buf ,
+.BI "const int " len );
+.LP
+.BI "int krb_net_read(const int " fd ,
+.BI "char *" buf ,
+.BI "const int " len );
+.SH DESCRIPTION
+.IX "Kerberos authentication routines via network stream sockets" "krb_sendauth" "" "\(em \fLkrb_sendauth\fP"
+.IX "Kerberos authentication routines via network stream sockets" "krb_recauth" "" "\(em \fLkrb_recauth\fP"
+.IX "Kerberos authentication routines via network stream sockets" "krb_net_write" "" "\(em \fLkrb_net_write\fP"
+.IX "Kerberos authentication routines via network stream sockets" "krb_net_read" "" "\(em \fLkrb_net_read\fP"
+.LP
+These functions, which are built on top of the core
+Kerberos library,
+provide a convenient means for client and server
+programs to send authentication messages
+to one another through network connections.
+.LP
+The
+.B krb_sendauth(\|)
+function sends an authenticated ticket from the client program to
+the server program by writing the ticket to a network socket.
+.LP
+The
+.B krb_recvauth(\|)
+function receives the ticket from the client by
+reading from a network socket.
+.SS \s+2krb_sendauth(\|)\s-2
+.LP
+This function writes the ticket to
+the network socket specified by the
+file descriptor
+.IR fd ,
+returning 
+\s-1KSUCCESS\s+1
+if the write proceeds successfully,
+and an error code if it does not.
+.PP
+The
+.I ktext
+argument should point to an allocated
+\s-1KTEXT_ST\s+1
+structure.
+The
+.IR service ,
+.IR inst ,
+and
+.I realm
+arguments specify the server program's Kerberos principal name,
+instance, and realm.
+If you are writing a client that uses the local realm exclusively,
+you can set the
+.I realm
+argument to
+\s-1NULL\s+1.
+.PP
+The
+.I version
+argument allows the client program to pass an application-specific
+version string that the server program can then match against
+its own version string.
+The
+.I version
+string can be up to 
+\s-1KSEND_VNO_LEN\s+1
+(see 
+.BR <kerberos/krb.h> )
+characters in length.
+.PP
+The
+.I checksum
+argument can be used to pass checksum information to the
+server program.
+The client program is responsible for specifying this information.
+This checksum information is difficult to corrupt because
+.B krb_sendauth(\|)
+passes it over the network in encrypted form.
+The
+.I checksum
+argument is passed as the checksum argument to
+.B krb_mk_req(\|)
+(see
+.BR kerberos (3N)).
+.PP
+You can set
+.BR krb_sendauth(\|) 's
+other arguments to
+\s-1NULL\s+1
+unless you want the
+client and server programs to mutually authenticate
+themselves.
+In the case of mutual authentication,
+the client authenticates itself to the server program,
+and demands that the server in turn authenticate itself to
+the client.
+.SS "\s+2krb_sendauth(\|)\s-2 and Mutual Authentication"
+.LP
+If you want mutual authentication,
+make sure that you read all pending data from the local socket
+before calling
+.BR krb_sendauth(\|) .
+Set
+.BR krb_sendauth(\|) 's
+.I options
+argument to
+\s-1KOPT_DO_MUTUAL\s+1
+(this macro is defined in
+.BR <kerberos/krb.h> );
+make sure that the
+.I laddr
+argument points to the address of the local socket,
+and that
+.I faddr
+points to the foreign socket's network address.
+.PP
+.B krb_sendauth(\|)
+fills in the other arguments \(em
+.IR msg_data ,
+.IR cred ,
+and
+.IR schedule
+\(em before
+sending the ticket to the server program.
+You must, however, allocate space for these arguments
+before calling the function.
+.PP
+.B krb_sendauth(\|)
+supports two other options:
+\s-1KOPT_DONT_MK_REQ\s+1
+and
+\s-1KOPT_DONT_CANON\s+1.
+If called with
+.I options
+set as 
+\s-1KOPT_DONT_MK_REQ\s+1,
+.B krb_sendauth(\|)
+will not use the
+.B krb_mk_req(\|)
+(see
+.BR kerberos (3N))
+function to retrieve the ticket from the Kerberos server.
+The
+.I ktext
+argument must point to an existing ticket and authenticator (such as
+would be created by 
+.BR krb_mk_req(\|) ),
+and the
+.IR service ,
+.IR inst ,
+and
+.I realm
+arguments can be set to 
+\s-1NULL\s+1.
+.PP
+If called with
+.I options
+set as 
+\s-1KOPT_DONT_CANON\s+1,
+.B krb_sendauth(\|)
+will not convert the service's instance to canonical form using 
+.B krb_get_phost(\|)
+(see
+.BR krb_realmofhost (3N)).
+.PP
+If you want to call
+.B krb_sendauth(\|)
+with a multiple
+.I options
+specification,
+construct
+.I options
+as a bitwise-OR of the options you want to specify.
+.SS \s+2krb_recvauth(\|)\s-2
+The
+.B krb_recvauth(\|)
+function
+reads a ticket/authenticator pair from the socket pointed to by the
+.I fd
+argument.
+Set the
+.I options
+argument
+as a bitwise-OR of the options desired.
+Currently only 
+\s-1KOPT_DO_MUTUAL\s+1
+is useful to the receiver.
+.PP
+The
+.I ktext
+argument should point to an allocated 
+\s-1KTEXT_ST\s+1
+structure.
+.B krb_recvauth(\|)
+fills
+.I ktext
+with the
+ticket/authenticator pair read from
+.IR fd ,
+then passes it to
+.B krb_rd_req(\|)
+(see
+.BR kerberos (3N)).
+.PP
+The
+.I service
+and
+.I inst
+arguments
+specify the expected service and instance for which the ticket was
+generated.
+They are also passed to
+.B krb_rd_req(\|)
+(see
+.BR kerberos (3N)).
+The
+.I inst
+argument may be set to "*" if the caller wishes
+.B krb_mk_req(\|)
+(see
+.BR kerberos (3N))
+to fill in the instance used (note that there must be space in the
+.I inst
+argument to hold a full instance name, see 
+.B krb_mk_req(\|)
+on
+.BR kerberos (3N)).
+.PP
+The
+.I faddr
+argument
+should point to the address of the peer which is presenting the ticket.
+It is also passed to
+.B krb_rd_req(\|)
+(see
+.BR kerberos (3N)).
+.PP
+If the client and server plan to mutually authenticate
+one another,
+the
+.I laddr
+argument
+should point to the local address of the file descriptor.
+Otherwise you can set this argument to 
+\s-1NULL\s+1.
+.PP
+The
+.I auth_data
+argument should point to an allocated 
+\s-1AUTH_DAT\s+1
+area.
+It is passed to and filled in by
+.B krb_rd_req(\|)
+(see
+.BR kerberos (3N)).
+The checksum passed to the corresponding
+.B krb_sendauth(\|)
+is available as part of the filled-in 
+\s-1AUTH_DAT\s+1
+area.
+.PP
+The
+.I filename
+argument specifies the filename
+which the service program should use to obtain its service key.
+.B krb_recvauth(\|)
+passes
+.I filename
+to the
+.B krb_rd_req(\|)
+function, see
+.BR kerberos (3N),
+If you set this argument to "\|",
+.B krb_rd_req(\|)
+looks for the service key in the file
+.BR /etc/srvtab .
+.PP
+If the client and server are performing mutual authentication,
+the
+.I schedule
+argument should point to an allocated Key_schedule.
+Otherwise it is ignored and may be 
+\s-1NULL\s+1.
+.PP
+The
+.I version
+argument should point to a character array of at least 
+\s-1KSEND_VNO_LEN\s+1
+characters.
+It is filled in with the version string passed by the client to
+.BR krb_sendauth(\|) .
+.SS "\s+2krb_net_write(\|)\s-2 and \s+2krb_net_read(\|)\s-2"
+The
+.B krb_net_write(\|)
+function
+emulates the
+.BR write (2)
+system call, but guarantees that all data
+specified is written to
+.I fd
+before returning, unless an error condition occurs.
+.PP
+The
+.B krb_net_read(\|)
+function emulates the
+.BR read (2)
+system call, but guarantees that the requested
+amount of data is read from
+.I fd
+before returning, unless an error condition occurs.
+.SH "SEE ALSO"
+.BR read (2),
+.BR write (2),
+.BR kerberos (3N),
+.BR kerberos_rpc (3N),
+.BR krb_realmofhost (3N)
+.SH BUGS
+.LP
+.BR krb_sendauth(\|) ,
+.BR krb_recvauth(\|) ,
+.BR krb_net_write(\|) ,
+and
+.B krb_net_read(\|)
+will not work properly on sockets set to non-blocking I/O mode.
+.SH AUTHOR
+.LP
+John T. Kohl, MIT Project Athena
+.SH RESTRICTIONS
+.LP
+Copyright 1988, Massachusetts Instititute of Technology.
+For copying and distribution information,
+please see the header 
+.B <kerberos/mit-copyright.h>.

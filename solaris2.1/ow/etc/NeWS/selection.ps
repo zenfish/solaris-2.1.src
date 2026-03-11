@@ -1,0 +1,1364 @@
+% Copyright (c) 1989, Sun Microsystems, Inc.  RESTRICTED RIGHTS LEGEND:
+% Use, duplication, or disclosure by the Government is subject to
+% restrictions as set forth in subparagraph (c)(1)(ii) of the Rights in
+% Technical Data and Computer Software clause at DFARS 52.227-7013 and
+% in similar clauses in the FAR and NASA FAR Supplement.
+%     @(#) selection.ps 23.32 92/08/28
+%	select.ps:	ClassSelection: semantic machinery for selections
+%       Copyright (c) 1989 Sun Microsystems, Inc.
+
+
+%   This class implements a database which may be used to look up a
+%   registered selection by rank.  Within the default NeWS/TNT system
+%   there is only a single instance of this class, and it is used to
+%   implement the ICCCM required global selection database used by
+%   both X11 and TNT applications.  However, an application (or group
+%   of applications) could instantiate it to maintain a private
+%   selection database.
+%
+%   REMIND: ClassSelection assumes a /Registered? sel is in the global database
+%   
+/ClassSelectionDatabase ClassObject dictbegin
+dictend
+classbegin
+    
+    % override
+    %	Initialize a new selection database
+    %
+    %	-  =>  -
+    /NewInit	{   %	-  =>  -
+	/Holders    growabledict    promote	%  holder: dict[ sel: sel ]
+	/Selections growabledict    promote	%  rank: selection
+    } def
+
+
+    % private
+    % 	Add a holder:selection mapping for the given selection
+    %
+    % 	selection  =>  -
+    /AddHolder {    % 	selection  =>  -
+	% stash for reaper; if Holder is null, it'll never get reaped
+	% but at least we won't crash
+	%
+	/Holder 1 index send soften     	    %  sel Holder
+	dup null ne {	    	        	    %  sel Holder
+	    Holders exch    	    		    %  sel Holders Holder
+	    2 copy known {			    %  sel Holders Holder
+		get				    %  sel dict
+	    } {					    %  sel Holders Holder
+		growabledict dup 4 1 roll put	    %  sel dict
+	    } ifelse				    %  sel dict
+	    exch dup put			    %  -
+	} {					    %  sel Holder
+	    pop pop				    %  -
+	} ifelse
+    } def
+
+    
+    % private
+    %	Remove a holder:selection mapping
+    %
+    %	selection  =>  -
+    /RemoveHolder { % selection => -
+	/Holder 1 index send dup null ne {  	    %  sel holder
+	    % If it wasn't registered, there may not be an entry
+	    % in the Holders array.
+	    %
+	    Holders 1 index null ?get  	    	    %  sel holder dict|null
+	    dup null ne {			    %  sel holder dict
+		dup 3 index undef		    %  sel holder dict
+		length 0 eq {			    %  sel holder
+		    Holders 1 index undef	    %  sel holder
+		} if				    %  sel holder
+		null				    %  sel holder null
+	    } if	    	    	    	    %  sel holder null
+	    pop					    %  sel holder
+	} if					    %  sel holder
+	pop pop					    %  -
+    } def
+
+
+    % public
+    %	Remove (and destroy) all selections held by the given object.
+    %	Called by the Selection Service when a client is removed.
+    %
+    %	holder  =>  -
+    /reapholder { % holder => -
+    	Holders exch 2 copy known { 	    	% Holders holder
+    	    2 copy get				% Holders holder dict
+
+	    %	We can't just do a forall because we will be deleting
+	    %	entries from the dict we are iterating over, and that
+	    %	doesn't work right...
+	    dup length dict copy {  	    	% Holders holder sel sel
+		/Rank get			% Holders holder sel rank
+		Selections 1 index undef	% Holders holder sel rank
+    	    	/clearselection self send	% Holders holder sel
+    	    	/destroy exch send		% Holders holder
+    	    } forall
+    	    undef				% -
+    	} {					% Holders holder
+	    pop pop				%  -
+	} ifelse				%  -
+    } def
+
+
+    % semi-public
+    %	Remove (and destroy) all X selections held by the given process.
+    %	Called when an X11 application closes it's connection.
+    %
+    %	process  =>  -
+    /reapprocess {  %	process  =>  -
+	%   We can't just `forall' across Selections because we will be
+	%   deleting keys from the dict we are iterating over; and that
+	%   doesn't work right.
+	Selections dup length dict copy {   	    %  proc rank sel
+	    exch pop	    	    	    	    %  proc sel
+	    dup /XSelection? known {	    	    %  proc sel
+		dup /Process get    	    	    %  proc sel proc'
+		2 index eq {	    	    	    %  proc sel
+		    /Rank 1 index send		    %  proc sel rank
+		    Selections exch undef	    %  proc sel
+		    dup /Registered? false put	    %  proc sel
+		    dup RemoveHolder self send	    %  proc sel
+		    /destroy 1 index send   	    %  proc sel
+		} if	    	    	    	    %  proc sel
+	    } if    	    	    	    	    %  proc sel
+	    
+	    pop	    	    	    	    	    %  proc
+	} forall    	    	    	    	%  proc
+
+	pop					%  -
+    } def
+
+
+    % public
+    % 	Change the holder of an existing selection
+    %
+    %	newholder selection  =>  -
+    /changeholder { %	newholder selection  =>  -
+	dup RemoveHolder    	    	    	        	%  new sel
+	dup /Holder 4 -1 roll put				%  sel
+	AddHolder						%  -
+    } def
+    
+
+    % public
+    %	Return the currently registered selection for the given rank.
+    %
+    %	rank  =>  selection
+    %	rank  =>  null
+    /getselection { %	rank  =>  selection|null
+	Selections exch null ?get
+    } def
+
+
+    % public
+    %	Remove a selection from the registry
+    %
+    %   This method may be executed from the X11 compatability code
+    %   in a very restrictive context.  To ensure that application
+    %   code will execute in an acceptable context, we will send
+    %   the /Deselect in a separate process when the current process
+    %   has the /InRecursiveParser? flag.  Since safely tracking
+    %   down an appropriate LEM could be difficult, we will just
+    %   fork off a new process to do it in.
+    %   
+    %   If we aren't in a special context, we may have to execute
+    %   the /Deselect syncronously to handle the case where we are
+    %   being executed from /setselection and both new and old
+    %   selections belong to the same client...
+    %
+    %	rank  =>  -
+    /clearselection {	%   rank  =>  -
+	dup getselection dup null ne {	    		    	    %  rank sel
+	    dup /Registered? false put				    %  rank sel
+	    dup /RemoveHolder self send				    %  rank sel
+	    Selections 3 -1 roll undef				    %  sel
+
+	    %	If it is an X selection, and it is owned by this client,
+	    %	we don't need (or want) to send a selection clear (deselect).
+	    %
+	    dup /XSelection? known  		  	    	    %  sel bool
+	    dup { pop dup /Process get currentprocess eq } if	    %  sel bool
+	    not {   				    	    	    %  sel
+		currentprocess /InRecursiveParser? known {
+		    {
+			%   Don't bother our parent if we die..
+			newprocessgroup
+			
+			%   This is just here to make debugging easier.
+			currentprocess /ProcessName (Deselect transient) put
+			currentprocess /ErrorDetailLevel 2		 put
+			currentprocess /Stdout console			 put
+			currentprocess /Stderr console			 put
+			
+			%   We won't be returning to any of these contexts...
+			clearsendcontexts
+			
+			%   Clear up anything we don't need from the stack.
+			1 dict begin
+			    /Selection exch def
+			    clear
+			    Selection
+			end
+			
+			%   Now send the /Deselect to the old selection.
+			/Deselect exch send
+		    } fork  	    	    	    	    	%  sel process
+		    pop 	    	    	    	    	%  sel
+		} {	    	    	    	    	    	%  sel
+		    mark 1 index				%  sel mark sel
+		    { /Deselect exch send } stopped pop		%  sel mark
+		    cleartomark					%  sel
+		} ifelse					%  sel
+	    } if    	    	    	    	    	    	%  sel
+	} { 	    					    	%  rank sel
+	    pop							%  rank
+	} ifelse						%  rank|sel
+	pop							%  -
+    } def
+
+
+    % public
+    %	Register a selection.
+    %
+    % 	rank selection  =>  -
+    /setselection { % 	rank selection  =>  -
+	1 index getselection dup null ne {  	    	%  rank sel sel'
+	    1 index ne {				%  rank sel
+		1 index clearselection
+	    } if	    	    	    	    	%  rank sel
+	} {						%  rank sel sel'
+	    pop						%  rank sel
+	} ifelse					%  rank sel
+		
+	dup /AddHolder self send    	    	    	%  rank sel
+	/Time 1 index send null eq {			%  rank sel
+	    dup /Time currenttime put			%  rank sel
+	} if						%  rank sel
+	dup /Rank 3 index put				%  rank sel
+	dup /Registered? true put			%  rank sel
+	Selections  3 1 roll  put   	    	    	%  -
+    } def
+
+classend def	    %-%	    ClassSelectionDatabase
+
+/SelectionRegistry  /new ClassSelectionDatabase send	def
+
+% override
+%   Send event when holder is changed
+%
+%   newholder  selection  =>  -
+/changeholder {	%   newholder  selection  =>  -
+    exch 1 index /changeholder super send   	   	    	%  sel
+
+    createevent dup begin	  	    	    	    	%  sel ev
+	/Name		    /SelectionChangedHolder	def	%  sel ev
+	/Action		    2 index /Rank get		def	%  sel ev
+	/ClientData	    2 index			def	%  sel ev
+    end sendevent		    				%  sel
+    pop								%  -
+} /installmethod SelectionRegistry send
+
+
+% override
+%   Send event when selection is removed from global registry.
+%
+%   rank  =>  -
+/clearselection {   %   rank  =>  -
+    dup getselection dup null ne {  	    	    	% rank sel
+	exch /clearselection super send			% sel
+	
+	%	Now create an event and send it
+	createevent dup begin  	    	    	    	%  sel ev
+	    /Name	    /SelectionCleared	def	%  sel ev
+	    /Action	    2 index /Rank get	def	%  sel ev
+	    /ClientData	    2 index		def	%  sel ev
+	end sendevent					%  sel
+    } {							%  rank sel
+	pop						%  sel
+    } ifelse						%  sel
+    pop							%  -
+} /installmethod SelectionRegistry send
+
+
+% override
+%   Generate an event when a selection is registered
+%
+%   rank selection  =>  -
+/setselection {
+    exch 1 index /setselection super send   	    	%  sel
+
+    createevent dup begin	    	    	    	%  sel event
+	/Name		    /SelectionSet	def	%  sel event
+	/Action		    2 index /Rank get	def	%  sel event
+	/ClientData	    3 -1 roll	    	def	%  event
+    end sendevent					%  -
+} /installmethod SelectionRegistry send
+
+
+% ---------------------------------------------------------------------------
+/ClassSelection ClassObject dictbegin
+    % public
+    %	Must recipient acknowledge receipt of D&D trigger message?
+    /AcknowledgeDrop?	    false   	    	def
+
+    % public
+    %	Should the source be deleted after transfer.  (D&D)
+    %	(Subtly different from /PendingDelete?)
+    /DeleteSource?  	    false    	    	def
+
+    % public
+    %	Identify the holder of a selection; normally by the canvas in
+    %	which it is made.  Selections which can be extended across more
+    %	than one canvas are recognized by having the same holder.
+    /Holder		    null	    	def
+
+    % public
+    %	Where should the insertion point be placed?
+    /InsertionPoint 	    /AtPoint        	def
+
+    % public
+    %	Indicate the size object being selected.  0 => empty;
+    %	1 => an atomic object (character, graphic point, ...)
+    %	2 => the next larger grouping (e.g. word), etc.
+    /Level		    1			def
+
+    % public
+    %	Should the selection contents be deleted if the next operation
+    %	inserts data in the selection's buffer?
+    %	(Subtly different from /DeleteSource?)
+    /PendingDelete?	    true		def
+
+    % public
+    %	Which end of the selection should remain fixed in an Adjust?
+    %	Value is one of {/LowEnd, /HighEnd, /NearEnd, /FarEnd, /AtPoint}.
+    /Pin		    /AtPoint	    	def
+
+    % public
+    %	Is selection still being defined by user?
+%    /Preview?		    true		def
+
+    % public
+    %	Is the selection Primary, Secondary, or what?
+    /Rank		    0		    	def
+
+    % public
+    %	Has the selection been set in the selection database?
+    /Registered?	    false		def
+
+    % public
+    %	Should the destination be selected after insertion?
+    /SelectResult?  	    false	    	def
+
+    % public
+    %	How should a selection be rendered?  Nearly, but not exactly,
+    %	redundant with PendingDelete? -- currently-known values are
+    %	/Default, /Invert, /Outline, /StrikeThru, /UnderScore
+    /Style		    /Default	    	def
+
+    % public
+    %	When was the selection first registered in the global database?
+    %
+    %	    	NO WRITEABLE COMPOUND INSTANCE VARIABLES !!
+    %		   Created and initialized in /NewInit
+    %
+    % /Time		    timeval	    	def
+
+    % public
+    %	Is this a transient selection which should be destroyed once the
+    %	transfer is complete?
+    /Transient?	    	    false   	    	def
+
+
+    %	Within a begintransfer/endtransfer this will point back to the
+    %	object to which the /Increment* methods should be sent.
+    /Target 	    	    null		def
+
+
+dictend 
+classbegin
+
+% Class variables and defaults
+
+    % Array of data transfer request-keys to which this class of selection
+    % can respond. Should be overridden by subclassers.
+    % /Canvas has been taken out of this because it can cause a reference
+    % to keep a dead application on the screen until a new shelf selection
+    % is made.
+    %
+    /CanRenderAs    	nulldict    	def
+
+
+    %	Cursors for feedback during Drag and Drop.
+    %	These are done as one-shot methods to keep from loading the
+    %	SharedCursors object unless TNT apps are being run.
+    % 
+    /NeutralMoveCursor	{
+	/move		/findcursor SharedCursors send
+	ClassSelection /NeutralMoveCursor 2 index put
+    } def
+    /NeutralCopyCursor	{
+	/copy		/findcursor SharedCursors send
+	ClassSelection /NeutralCopyCursor 2 index put
+    } def
+    /InsertMoveCursor	{
+	/insertdrop	/findcursor SharedCursors send
+	ClassSelection /InsertMoveCursor 2 index put
+    } def
+    /InsertCopyCursor	{
+	/insertdrop	/findcursor SharedCursors send
+	ClassSelection /InsertCopyCursor 2 index put
+    } def
+    /ReplaceMoveCursor	{
+	/drop		/findcursor SharedCursors send
+	ClassSelection /ReplaceMoveCursor 2 index put
+    } def
+    /ReplaceCopyCursor	{
+	/drop		/findcursor SharedCursors send
+	ClassSelection /ReplaceCopyCursor 2 index put
+    } def
+    /InvalidMoveCursor	{
+	/nodrop		/findcursor SharedCursors send
+	ClassSelection /InvalidMoveCursor 2 index put
+    } def
+    /InvalidCopyCursor	{
+	/nodrop		/findcursor SharedCursors send
+	ClassSelection /InvalidCopyCursor 2 index put
+    } def
+
+    
+    %	How should /setdragimage combine the given image with the D&D
+    %	target feedback glyphs.  Possible values are:
+    %	       /Boxed		    Put the image in a `flying punchcard'
+    %	       /SourceImage	    Center the image around the glyph
+    %
+    /DragCursorType  /Boxed  	    	    def
+
+
+
+    %	During extended transfer operations (LOAD, INCR, etc.) this
+    %	flag will be true to indicate that neither the selection nor
+    %	the selected data should be modified except through selection
+    %	requests.
+    /TransferInProgress?    false   def
+
+
+% Methods
+
+    /NewInit { % rank holder => -; initialize new instance
+	/NewInit super send
+	/Time	        timeval	    def
+	/Holder		exch soften def
+	/Rank		exch	    def
+	/Registered?	false	    def
+    } def
+
+    /Deselect { % - => -
+	Holder isinstance? {
+	    self {
+		/Deselect understands? { Deselect } { pop } ifelse
+	    } Holder send
+	} {
+	    /Deselect SubClassResponsibility
+	} ifelse
+    } def
+
+    /destroy { % - => -
+	Registered? { Rank /clearselection SelectionRegistry send } if
+	/Holder null def
+	/destroy super send
+    } def
+
+    /request { %  request  =>  response
+    	dup dup {				% dict dict key oldval
+    	    1 index dup /RequestSequence eq {	% dict dict /RS seq /RS
+    	    	self send			% dict dict /RS seq'
+    	    } {
+    	    	/SingleRequest self send	% dict dict key newval
+    	    } ifelse
+    	    put dup				% dict dict
+    	} forall
+    	pop
+    } def
+    
+    /RequestSequence { %  seq => seq'
+    	[
+	    true 3 -1 roll {			    	% mark ... odd? key/val
+		exch {				    	% mark ... key
+		    false
+		} {					% mark ... key oldval
+		    1 index dup /RequestSequence eq {	% mark ... /RS seq /RS
+			self send
+		    } {
+			/SingleRequest self send	% mark ... key newval
+		    } ifelse
+		    true
+		} ifelse
+	    } forall				% mark key1 newval1 ... bool
+	    pop
+	]
+    } def
+    
+    % This method is actually a subclass responsibility, but ClassSelection
+    % provides a backstop implementation for compatibility with clients of
+    % an older interface, who override /request instead of /SingleRequest.
+    % The backstop method tests to catch subclassers who fail to override
+    % EITHER method.
+    %
+    /SingleRequest { %  oldval key  =>  newval
+    	/SingleRequest where pop
+    	/request where not {dup} if
+    	eq {
+	    % /SingleRequest SubClassResponsibility
+
+	    %	Look for the key in AllRequests.  If it is not found,
+	    %	return /UnknownRequest.  If it is found, and the result
+	    %	is executable, execute it with the form `oldval key =>
+	    %	newval'; otherwise simply return the value.
+	    %
+	    /AllRequests self send  	    	    	%  oldval key dict
+	    exch /UnknownRequest ?get			%  oldval key val
+	    dup xcheck {				%  oldval key val
+		exec					%  newval
+	    } {						%  oldval key val
+		3 1 roll pop pop			%  val
+	    } ifelse
+	} {
+	    dictbegin dup 3 -1 roll def dictend		% key rdict
+	    /request self send				% key rdict'
+	    exch get					% val
+	} ifelse
+    } def
+
+    % Process a request for a single key (such as /ContentsAscii).
+    % Returns the value and true, unless the value is /UnknownRequest,
+    % in which case it returns just false.
+    %
+    %	key  =>  value  true
+    %	key  =>  false
+    /query { %  key => value true   ||  false
+    	null exch /SingleRequest self send		% val
+    	dup /UnknownRequest eq { pop false } { true } ifelse
+    } def
+
+
+    % SubClasser
+    % 	Return a dict containing -all- requests that this selection will
+    % 	respond to.  (This is a superset of /CanRenderAs.)
+    %
+    % 	SubClassers may implement this as a class or instance variable
+    % 	instead of a method.  It is a method here to provide a backstop
+    % 	for those who don't implement it at all.  In these cases, it
+    % 	probably won't actually list all of the requests responded to...
+    %
+    % 	-  =>  dict
+    /AllRequests {  % 	-  =>  dict
+	/CanRenderAs self send
+	dup length 1 add dict copy
+	dup /RequestSequence null ?put
+    } def
+
+    
+    /setselection { % - => -
+	Rank self /setselection SelectionRegistry send
+    } def
+
+    /unsetselection { % - => -
+	Rank /getselection SelectionRegistry send self eq {
+	    Rank /clearselection SelectionRegistry send
+	} if
+    } def
+
+
+    %	Return whether the third arg is closer to the 2nd than to the 1st.
+    %
+    /PastMidPoint? { % first last current => first last bool
+	2 index 2 index add 2 div ge
+    } def
+
+
+    %	Given first, last, and current positions, and a desired
+    %	position-name, return the appropriate position
+    %
+    /ComputeNamedPosition { % first last current positionname =>  pos
+	{					%  first last cur
+	    /LowEnd     { pop pop }
+	    /HighEnd    { pop exch pop }
+	    /NearEnd    { PastMidPoint? {exch} if pop }
+	    /FarEnd     { PastMidPoint? not {exch} if pop }
+	    /AtPoint
+	    /Default    { 3 1 roll pop pop }
+	} case
+    } def
+
+
+    % Compute the pinned position given first, last, and current positions,
+    % using the /Pin in the selection.  Returns the pinned position and also
+    % stores it in the selection instance.  If the /Pin is not a name, it
+    % is assumed to be a previously-saved pinned position and is unchanged.
+    %
+    /computepin { % first last current => pin-point
+    	Pin dup type /nametype eq {
+    	    ComputeNamedPosition
+    	    /Pin 1 index store
+    	} {
+    	    4 1 roll pop pop pop
+    	} ifelse
+    } def
+
+
+    % Same as /computepin (q.v.), but returns the pinned position and the
+    % current position, in sorted order.
+    %
+    /computerange { % first last current => newfirst newlast
+    	dup 4 1 roll			% curr first last curr
+    	/computepin self send		% curr pinpt
+    	2 copy gt {exch} if
+    } def
+
+
+% REMIND:   The static selection mechanism will not work with the X11
+%   	    clipboard application under development.  This renders
+%   	    /checkpoint (and /CheckPoint) effectively obsolete.  They are 
+%   	    retained for V2 Beta for the NeWS based clipboard, but should 
+%   	    not be used by any application code.
+%
+     % Make a static copy of this selection.  The default implementation
+     % copies all of the values listed in the /CanRenderAs class var.
+     % Cleverer subclasses can try to avoid copying data until such time
+     % as the original data is about to become invalid.  The only rules are
+     % that the selection returned by /checkpoint (a) must respond to all
+     % requests for its value the same as the original selection does, and
+     % (b) must continue to respond with the checkpointed values even if
+     % the original selection subsequently changes.
+     %
+     /checkpoint { % rank => selection
+     	/Checkpoint self send
+     } def
+     
+     % Do the actual work of /checkpoint.  Subclassers should generally
+     % override /checkpoint, leaving /Checkpoint available as a means of
+     % subsequently creating a static snapshot if the data is about to be
+     % modified.
+     %
+    /Checkpoint { % rank => selection
+	%   We need an object to pass to the /begintransfer.  This
+	%   object only needs to handle the /Increment* methods.
+	%   
+	1 dict dup begin
+	    %	size  target  selection  =>  /FailedReception false
+	    /IncrementStart {
+		%   For now, we aren't trying to figure out what to do about
+		%   cacheing large selection values, we will simply reject
+		%   the transfer
+		%
+		pop pop pop
+		/FailedReception false
+	    } def
+	end /begintransfer self send
+	
+	CanRenderAs dictbegin { pop null def } forall dictend
+
+	%   We don't want to ask for /LengthAsType because it really
+	%   needs to be asked separatly for each type.  (And it takes
+	%   a parameter.)
+	dup /LengthAsType undef
+
+	/request self send			% rank valuedict
+	exch null /new ClassStaticSelection send
+
+	true /endtransfer self send
+    } def
+    
+    % Send this selection to a canvas via a /TransferSelection event.  The
+    % selection need not be registered with the global manager.  The optional
+    % bool says whether the selection should be deleted after the transfer.
+    % (Default is false.)  The canvas can be null to send the event to the
+    % canvas(es) currently under the pointer.
+    %
+    /sendtocanvas { % canvas [delete?] => -
+	dup type /booleantype ne {false} if	%  cv bool
+	/DeleteSource? exch promote 	    	%  cv
+	createevent begin
+	    /Name /TransferSelection def
+	    /Action self def
+	    /Canvas exch def
+	    currentdict
+	end
+	sendevent
+    } def
+
+
+    % subclass method
+    %	This message will be sent to clone this selection into
+    %	the given rank for Drag and Drop or Clipboard.
+    %
+    %	rank  =>  new-selection
+    /CopySelection {	    %	rank  =>  new-selection
+	growabledict self 1 index copy	    %  rank  new-selection
+	dup /Rank 4 -1 roll def	    	    %  new-selection
+    } def
+
+
+    %  CLASS METHOD
+    /getselection { %  rank  =>  dict | null
+	/getselection SelectionRegistry send
+    } def
+
+
+    % Private
+    % 	Build a set of source-image drag&drop cursors by combining the
+    % 	given images with the target feedback glypns.
+    % 
+    % 	cursorimage  maskimage  =>  -
+    /BuildSourceCursors {   % 	cursorimage  maskimage  =>  -
+	15 dict begin
+	    /MaskImage   exch def    	    	    	%  cursorimage
+	    /CursorImage exch def			%  -
+
+	    %	First, find out how big the image is
+	    MaskImage   false getbbox 4 2 roll pop pop	% w h
+
+	    %	Then make sure that it is at least as big as one of our
+	    %	target feedback glyphs.  Unfortunatly, the cursorfont
+	    %	doesn't provide enough info to let us determine this
+	    %	dynamically; so we just use constant size and offset
+	    %	values...
+	    %
+	    %	Note: Most of the target feedback cursors fit in 16x16,
+	    %	But the Move and Copy cursors have the hot point in the
+	    %	upper left instead of the center, so they extend a bit
+	    %	further down and right.  Since we center the hotpoint
+	    %	we have to make the minimum size much larger.
+	    %
+	    2 copy 40 40 xymax 	    	    	    	    	% w h W H
+	    /TotalHeight    exch    def				% w h W
+	    /TotalWidth	    exch    def				% w h
+	    TotalHeight exch sub 2 div cvi /ImageY exch def	% w
+	    TotalWidth exch sub 2 div cvi /ImageX exch def	% -
+
+	    %	Now calculate the hot point (the center of the image)
+	    /HotX TotalWidth 2 div cvi def			% -
+	    /HotY TotalHeight 2 div cvi def			% -
+	    
+	    %	Next, create appropriate orphan canvases for
+	    %	the cursor and the mask; and remember the hot
+	    %	points.
+	    TotalWidth TotalHeight  	    	    	% W H
+	    1 [ 1 0 0 -1 0  7 index ] null		% W H d m pr
+	    5 copy buildimage /CursorCanvas exch def	% W H d m pr
+	    5 copy buildimage /MaskCanvas exch def	% W H d m pr
+	    5 copy buildimage /ScratchCursor exch def	% W H d m pr
+	    buildimage /ScratchMask exch def		%
+	    
+	    
+	    %=%	Now render the data into the cursor bitmask
+	    
+	    CursorCanvas setcanvas erasepage	    	% W H
+	    0 setgray					% W H
+	    
+	    ImageX ImageY translate			% W H
+	    CursorImage imagecanvas			% W H
+	    ImageX neg ImageY neg translate		% W H
+	    
+	    MaskCanvas setcanvas erasepage	    	% W H
+	    0 setgray					% W H
+	    
+	    ImageX ImageY translate			% W H
+	    MaskImage imagecanvas			% W H
+	    ImageX neg ImageY neg translate		% W H
+	    
+	    %=%	Finally, update the cursors in the selection
+	    
+	    CursorCanvas setcanvas
+	    cursorfont setfont
+	    /Ch	    	1 string    	    	def
+	    /CopyBox	1 string dup 0 38 put	def
+	    [
+		[ false /NeutralMoveCursor	/move32	    ]
+		[ false /InvalidMoveCursor	/nodrop	    ]
+		[ false /ReplaceMoveCursor	/drop	    ]
+		[ false /InsertMoveCursor	/insertdrop ]
+		[ false /NeutralCopyCursor	/dupe32	    ]
+		[ true  /InvalidCopyCursor	/nodrop	    ]
+		[ true  /ReplaceCopyCursor	/drop	    ]
+		[ true  /InsertCopyCursor	/insertdrop ]
+	    ] {	    	    	    	    	    	% [ bool name cname...]
+		aload pop				% bool name cname
+		
+		ScratchCursor setcanvas 	    	% bool name cname
+		CursorCanvas imagecanvas		% bool name cname
+		
+		cursordict exch get			% bool name int
+		Ch 0 3 -1 roll put			% bool name
+		HotX HotY moveto Ch show		% bool name
+		
+		1 index {	    	    	    	    	% name
+		    HotX 8 add  HotY 8 sub moveto	% name
+		    CopyBox show			% name
+		} if					% name
+		
+
+		ScratchMask setcanvas   	    	% bool name
+		MaskCanvas imagecanvas			% bool name
+		
+		Ch   0   Ch 0 get  1 add   put    	% bool name
+		HotX HotY moveto Ch show		% bool name
+
+		exch {	    	    	    	    	% name
+		    HotX 8 add  HotY 8 sub moveto	% name
+		    CopyBox show			% name
+		} if					% name
+		
+		
+		HotX HotY ScratchCursor ScratchMask newcursor
+		promote				% -
+	    } forall	    
+	end
+    } def
+
+
+    % Private
+    % 	Build the `flying punchcard' cursors with the given image in them.
+    %
+    % 	cursorimage  maskimage  =>  -
+    /BuildBoxCursors {	%   cursorimage  maskimage  =>  -
+	15 dict begin	    	    	    	    	% cursorimage maskimage
+	    /MaskImage exch def				% cursorimage
+	    /CursorImage exch def			% -
+	    
+	    %	First, find out how big the image is
+	    MaskImage   false getbbox 4 2 roll pop pop	% W H
+	    
+	    %	Next, create appropriate orphan canvases for
+	    %	the cursor and the mask; and remember the hot
+	    %	points.  Make the cursor canvases big enough
+	    %	to allow for the target feedback glyph in the
+	    %	upper left corner, and the `copy' bar in the
+	    %	lower right.
+	    2 copy 20 20 xyadd	    	    	    	% W H W' H'
+	    /BoxW 2 index def				% W H W' H'
+	    /BoxH 1 index def				% W H W' H'
+	    /HotX   9	    	    def	    	    	% W H W' H'
+	    /HotY   1 index 9 sub   def			% W H W' H'
+	    1 [ 1 0 0 -1 0  7 index ] null		% ... H' d m pr
+	    5 copy buildimage /CursorCanvas exch def	% ... H' d m pr
+	    5 copy buildimage /MaskCanvas exch def	% ..  H' d m pr
+	    5 copy buildimage /ScratchCursor exch def	% ... H' d m pr
+	    buildimage /ScratchMask exch def		% W H
+	    
+	    
+	    %=%	Now render the data into the cursor bitmask
+	    
+	    CursorCanvas setcanvas erasepage	    	% W H
+	    0 setgray					% W H
+	    
+	    16 3 translate				% W H
+	    CursorImage imagecanvas			% W H
+	    -16 -3 translate				% W H
+	    
+	    MaskCanvas setcanvas erasepage	    	% W H
+	    0 setgray					% W H
+	    
+	    16 3 translate				% W H
+	    MaskImage imagecanvas			% W H
+	    -16 -3 translate				% W H
+	    
+	    %   Offset to bottom left corner of the
+	    %   flying punchcard.
+	    16.5 3.5  4 2 roll	    	    	    	% x y W H
+	    
+	    [ CursorCanvas MaskCanvas ] {		% x y W H can
+		setcanvas				% x y W H
+		
+		%	Draw the box
+		3 index 3 index  moveto			% W H x y
+		dup 4 sub 0 exch rlineto		% x y W H
+		4 4 rlineto				% x y W H
+		1 index 4 sub 0 rlineto			% x y W H
+		0 1 index neg rlineto			% x y W H
+		closepath stroke			% x y W H
+		
+		%   Widen the line for the mask
+		3 setlinewidth	    	    	    	% x y W H
+	    } forall					% x y W H
+	    0 setlinewidth				% x y W H
+	    pop pop pop pop				% -
+	    
+	    %=%	Finally, update the cursors in the selection
+	    
+	    CursorCanvas setcanvas
+	    cursorfont setfont
+	    /Ch 1 string def
+	    [
+		[
+		    [ /NeutralMoveCursor	/drag_stem  	    ]
+		    [ /InvalidMoveCursor	/nodrop_stem	    ]
+		    [ /ReplaceMoveCursor	/drop_stem	    ]
+		    [ /InsertMoveCursor		/insertdrop_stem    ]
+		]
+		[
+		    [ /NeutralCopyCursor	/drag_stem  	    ]
+		    [ /InvalidCopyCursor	/nodrop_stem	    ]
+		    [ /ReplaceCopyCursor	/drop_stem	    ]
+		    [ /InsertCopyCursor		/insertdrop_stem    ]
+		]
+	    ] {	    	    	    	    	    	% [ ar ... ar ]
+		{		    	    	    	% array
+		    aload pop				% name cname
+		    
+		    ScratchCursor setcanvas
+		    CursorCanvas imagecanvas
+		    
+		    cursordict exch get			% name int
+		    Ch 0 3 -1 roll put			% name string
+		    HotX HotY moveto Ch show		% name
+		    
+		    ScratchMask setcanvas
+		    MaskCanvas imagecanvas
+		    
+		    Ch   0   Ch 0 get  1 add   put    	% name
+		    HotX HotY moveto Ch show		% name
+		    
+		    HotX HotY ScratchCursor ScratchMask newcursor
+		    promote				% -
+		} forall      	    	    	    	% -
+		
+		%   Add the stripe for the second set.
+		CursorCanvas setcanvas		    	% -
+		
+		2 {
+		    %	The `.5' in these positions is to account for the
+		    %	NeWS/PostScript pixel coloring algorithm.
+		    %
+		    18.5 1.5 moveto			% -
+		    BoxW 0 rlineto			% -
+		    0 BoxH rlineto			% -
+		    stroke				% -
+		    
+		    MaskCanvas setcanvas		% -
+		    3 setlinewidth			% -
+		} repeat
+		0 setlinewidth
+	    } forall	    
+	end
+    } def
+
+
+    % public
+    % 	Create a set of Drag&Drop cursors for this selection which embody
+    % 	the given image.  /DragCursorType dictates whether the image will
+    % 	be inserted into a `flying punchcard' or centered around the target
+    % 	feedback glyphs.
+    %
+    % 	The parameters are 1bit deep canvases.  Both must be given, but
+    % 	they may be the same canvas.
+    %
+    % 	cursorimage  maskimage  =>  -
+    /setdragimage {  %	cursorimage  maskimage  =>  -
+	/DragCursorType self send {
+	    /SourceImage	{   /BuildSourceCursors self send   }
+	    
+	    /Boxed
+	    /Default    	{   /BuildBoxCursors self send	    }
+	} case
+    } def
+    
+
+    %	Set the cursor to indicate whether the dragged object is
+    %	over neutral area, a valid drop site, or an invalid drop
+    %	site.  A null parameter indicates neutral area, a canvas
+    %	parameter will always be Receptible.
+    %
+    %	This is done in ClassSelection so that subclasses can
+    %	easily override the specific cursor changes involved.
+    %	I.e. The UI specifies a different neutral drag cursor
+    %	for text.
+    %
+    %	event canvas  =>  -
+    %	event null    =>  -
+    /SetDragCursor {	%   event  canvas|null  =>  -
+	dup null eq {	    	    	    	    	    %  event  null
+	    pop pop
+	    { NeutralMoveCursor } { NeutralCopyCursor }
+	} { 	    	    	    	    	    	    %  event  canvas
+	    self /DropTargetType 3 -1 roll send {
+		/Invalid    { { InvalidMoveCursor } { InvalidCopyCursor } }
+		/Replace    { { ReplaceMoveCursor } { ReplaceCopyCursor } }
+		/Insert	    { { InsertMoveCursor  } { InsertCopyCursor  } }
+	    } case
+	} ifelse	    	    	    	    	    %  {} {}
+        DeleteSource? 3 1 roll ifelse grabcursor
+    } def
+
+
+    % public
+    %	Return a boolean indicating whether there is a dtat transfer
+    %	transaction sequence currently in progress.
+    %
+    %	-  =>  bool
+    /transferinprogress? {
+	/TransferInProgress? self send
+    } def
+		
+
+    % public
+    %	This method is invoked to acknowledge that the selection
+    %	transfer request has been received.  No action is required.
+    %
+    %	This is mostly for X11 D&D compatability.
+    %
+    %	-  =>  -
+    /acknowledgedrop {	%   -  =>  -
+	/AcknowledgeDrop? false promote
+    } def
+
+
+    % public
+    % 	Indicate that a data transfer sequence is starting.
+    %
+    %	object  =>  -
+    /begintransfer {	%   object  =>  -
+	unblockinputqueue
+	dup isobject? 1 index type /dicttype eq or /typecheck assert
+	soften /Target exch store
+	/TransferInProgress? true promote
+	AcknowledgeDrop? { acknowledgedrop } if
+    } def
+
+
+    % public
+    %	Handle cleanup after a selection transfer completes.
+    %	The bool indicates whether the transfer was successfull or not.
+    %
+    %	bool  =>  -
+    /endtransfer {	%   bool  =>  -
+	%   The /SelectionIsReadOnly? instance variable only exists if
+	%   the selection was dropped on an X11 canvas.  It is necessary
+	%   to circumvent an XView bug.  (XView ignores the delete flag
+	%   in the D&D trigger message, and sends a private request instead.
+	%
+	/SelectionIsReadOnly? unpromote
+
+	DeleteSource? and {
+	    /DeleteContents /query self send { pop } if
+	} if
+
+	%   We can't just send /destroy here because there are likely
+	%   to be references on the operand stack (or elsewhere) that
+	%   will be expected to respond to normal method sends; and
+	%   the /destroy would clean out the methods as well as the
+	%   instance variables.  So we send /unsetselection on the theory
+	%   that the only hard references to a Transient selection should
+	%   be on the stack or in the SelectionRegistry.  Once the stack
+	%   has been popped back far enough, normal obsolescence will
+	%   take effect.
+	%   
+	Transient? { /unsetselection self send } if
+
+	/Target null store
+	/TransferInProgress? unpromote
+    } def
+
+
+    % subclasser
+    % 	Send a method to the current reception target.
+    %	Note that Target is only valid between /begintransfer and /endtransfer
+    %
+    %	args  =>  results
+    /sendtarget {   %   args  =>  results
+	Target send
+    } def
+		
+classend def	% ClassSelection
+
+
+% ClassStaticSelection is a selection whose value never changes; it responds to
+% queries by looking up the queried keys in a constant dict.
+%
+/ClassStaticSelection ClassSelection [/Values] 
+classbegin
+
+% Methods
+
+    /NewInit { % valuedict rank holder => -
+	/NewInit super send
+	/Values exch def
+    } def
+    
+    /Deselect nullproc def
+
+    /destroy { % - => -
+	/Values null store
+    } def
+    
+    /SingleRequest { %  oldval key  =>  newval
+    	Values 1 index known {	    	    	    %  oldval key
+	    exch pop				    %  key
+    	    Values exch get			    %  val
+    	} {					    %  oldval key
+	    /LengthAsType eq {			    %  oldval
+		/Values exch null ?get		    %  Val
+		dup type {
+		    /stringtype	    { length }
+		    
+		    % REMIND:	Are there reasonable values for other types?
+		    
+		    /Default	    { pop /UnknownRequest }
+		} case
+	    } {					    %  oldval
+		pop /UnknownRequest		    %  /UR
+	    } ifelse				    %  val  
+    	} ifelse				    %  val
+    } def 
+
+    % Override class var with method.
+    %
+    /CanRenderAs { % - => dict
+	growabledict dup begin
+	    Values { pop null def } forall
+	end
+    } def
+    
+classend def	% ClassStaticSelection
+
+% ---------------------------------------------------------------------------
+
+% ClassStringSelection is a special case of ClassStaticSelection that
+% only knows how to render itself as ContentsAscii.  This is to make it
+% easy for clients to wrap a string inside a selection preparatory to
+% handing it to a canvas via a /TransferSelection request.  A
+% ClassStringSelection is intended to be created directly via /new
+% instead of via a Selectable's /newselection, and thus does not expect
+% rank/holder arguments.
+/ClassStringSelection ClassStaticSelection
+nullarray
+classbegin
+    %-%	    Class Variables and Defaults
+    
+    % 	Override cursor choices.  The text cursor is a composite of a
+    %	custom box with text in it and one of the valid/invalid/pointer
+    %	cursors.
+    %
+    %	Since these are -very- likely to be overridden by instance variables
+    %	with application/content specific glypns or text added; and since
+    %	cursor objects aren't free; we won't actually create these as class
+    %	variables intil they are referenced.
+    % 
+    /NeutralMoveCursor {
+	/textmove_drag 	    /findcursor SharedCursors send
+	ClassStringSelection /NeutralMoveCursor 2 index put
+    } def
+    /ReplaceMoveCursor {
+	/textmove_drop	    /findcursor SharedCursors send
+	ClassStringSelection /ReplaceMoveCursor 2 index put
+    } def
+    /InsertMoveCursor {
+	/textmove_insert    /findcursor SharedCursors send
+	ClassStringSelection /InsertMoveCursor 2 index put
+    } def
+    /InvalidMoveCursor {
+	/textmove_nodrop    /findcursor SharedCursors send
+	ClassStringSelection /InvalidMoveCursor 2 index put
+    } def
+    /NeutralCopyCursor {
+	/textdupe_drag	    /findcursor SharedCursors send
+	ClassStringSelection /NeutralCopyCursor 2 index put
+    } def
+    /ReplaceCopyCursor {
+	/textdupe_drop	    /findcursor SharedCursors send
+	ClassStringSelection /ReplaceCopyCursor 2 index put
+    } def
+    /InsertCopyCursor {
+	/textdupe_insert    /findcursor SharedCursors send
+	ClassStringSelection /InsertCopyCursor 2 index put
+    } def
+    /InvalidCopyCursor {
+	/textdupe_nodrop    /findcursor SharedCursors send
+	ClassStringSelection /InvalidCopyCursor 2 index put
+    } def
+
+
+    % override
+    %	Ensure that the default /DragCursorType will be /Boxed.
+    %
+    /DragCursorType 	/Boxed  	    def
+
+
+    %-%	    Methods
+
+
+    /NewInit { % string => -
+	dictbegin
+	    /SelectionObjsize	    1 index length  def
+	    /ContentsAscii  	    exch    	    def
+	dictend	    	    	    	    % valuedict
+	null null			    % valuedict rank holder
+	/NewInit super send		    % -
+    } def
+
+classend def	% ClassStringSelection
+
+
+% ---------------------------------------------------------------------------
+
+
+
+/ClassTextSelection  ClassSelection  nullarray
+classbegin
+    %-%	    Class Variables and Defaults
+    
+    % 	Override cursor choices.  The text cursor is a composite of a
+    %	custom box with text in it and one of the valid/invalid/pointer
+    %	cursors.
+    %
+    %	Since these are -very- likely to be overridden by instance variables
+    %	with application/content specific glypns or text added; and since
+    %	cursor objects aren't free; we won't actually create these as class
+    %	variables intil they are referenced.
+    % 
+    /NeutralMoveCursor {
+	/textmove_drag 	    /findcursor SharedCursors send
+	ClassTextSelection /NeutralMoveCursor 2 index put
+    } def
+    /ReplaceMoveCursor {
+	/textmove_drop	    /findcursor SharedCursors send
+	ClassTextSelection /ReplaceMoveCursor 2 index put
+    } def
+    /InsertMoveCursor {
+	/textmove_insert    /findcursor SharedCursors send
+	ClassTextSelection /InsertMoveCursor 2 index put
+    } def
+    /InvalidMoveCursor {
+	/textmove_nodrop    /findcursor SharedCursors send
+	ClassTextSelection /InvalidMoveCursor 2 index put
+    } def
+    /NeutralCopyCursor {
+	/textdupe_drag	    /findcursor SharedCursors send
+	ClassTextSelection /NeutralCopyCursor 2 index put
+    } def
+    /ReplaceCopyCursor {
+	/textdupe_drop	    /findcursor SharedCursors send
+	ClassTextSelection /ReplaceCopyCursor 2 index put
+    } def
+    /InsertCopyCursor {
+	/textdupe_insert    /findcursor SharedCursors send
+	ClassTextSelection /InsertCopyCursor 2 index put
+    } def
+    /InvalidCopyCursor {
+	/textdupe_nodrop    /findcursor SharedCursors send
+	ClassTextSelection /InvalidCopyCursor 2 index put
+    } def
+
+
+    % override
+    %	Ensure that the default /DragCursorType will be /Boxed.
+    %
+    /DragCursorType 	/Boxed  	    def
+
+
+    %-%	    Methods
+
+    %	Put the rendering procs into the CanRenderAs dict to make it easier
+    %	for applications (or subclasses of ClassTextField) to add different
+    %	interpretations (i.e. file name).
+    %
+    /CanRenderAs 10 dict dup begin
+	/ContentsAscii {   	%   oldval  =>  newval
+	    pop
+	    Rank /CurrentSelection Holder send
+	    dup length string copy
+	} def
+	
+    	/ContentsPostScript //ContentsAscii def
+	
+	/SelectionObjsize {   	%   oldval  =>  newval
+	    pop
+	    Rank /CurrentSelection Holder send
+	    length
+	} def
+    end def
+
+
+    %	Also provide a dict of action targets.
+    /ActionRequests 10 dict dup begin
+	/DeleteContents {   	%   oldval  =>  newval
+	    Rank /DeleteSelection Holder send
+	    /Level 0 store
+	} def
+
+	%   Ok, /Canvas is really a rendering request, but we don't want
+	%   it to be executed when copying to the clipboard (that might
+	%   leave a dangling reference to the canvas which would keep a
+	%   window hanging around on the screen after the application
+	%   exits.)  So we will pretend that it is an action request...
+	/Canvas	{   	    	%   oldval  =>  newval
+	    pop Holder
+	} def
+    end def
+
+
+% Methods
+
+    % override
+    %
+    %	-  =>  dict
+    /AllRequests {  %	-  =>  dict
+	/CanRenderAs self send	    	    	    % dict1
+	/ActionRequests self send		    % dict1 dict2
+	dup length 2 index length add dict	    % dict1 dict2 dict3
+	copy					    % dict1 dict3
+
+	%   We can't just do another copy because the NeWS 3.0 copy
+	%   operator is a level 1 implementation - the destination
+	%   dict must start out empty.
+	begin	    	    	    	    	    % dict1
+	    { def } forall			    % -
+	    currentdict				    % dict3
+	end					    % dict3
+    } def
+
+
+    % Override: Tell the field that the selection is going away.
+    %
+    /Deselect { % - => -
+	self /DeSelect Holder send
+    } def
+
+    % Override
+    %
+    /SingleRequest { % oldval key => newval
+	CanRenderAs exch {    	    	    	    	    %  oldval dict key
+	    ActionRequests 1 index {
+		% Extra braces because we want to return a proc...
+		{ pop /UnknownRequest }
+	    } ?get
+	} ?get	    	    	    	    	    	    % proc
+	exec	    	    	    	    	    	    % newvl
+    } def
+    
+classend def	    %-%	    ClassTextSelection
+
+
+% REMIND:   Remove this before the OW 3.1 release!
+%   	    This is a compatability hack - ClassTextSelection used to be
+%   	    an undocumented class named TextFieldSelection; but it was
+%	    useful for other text components (and applications), so it
+%	    was decided to normalize the name and document it.  This is
+%	    here to avoid breaking applications that were using it under
+%	    the old name.
+/TextFieldSelection ClassTextSelection def
+
+
+% ---------------------------------------------------------------------------
+%   Package utilities
+
+/clearselection { %  rank  =>  --
+    /clearselection SelectionRegistry send
+} def
+
+/getselection { %  rank  =>  dict | null
+    /getselection SelectionRegistry send
+} def

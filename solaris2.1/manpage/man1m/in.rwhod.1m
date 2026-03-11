@@ -1,0 +1,182 @@
+.\" @(#)in.rwhod.1m 1.23 92/09/18 SMI; from SVr4
+.\" Copyright 1989 AT&T
+.TH in.rwhod 1M "14 Sep 1992"
+.SH NAME
+in.rwhod \- system status server
+.SH SYNOPSIS
+.B /usr/sbin/in.rwhod
+[
+.B \-m
+[
+.I ttl
+] ]
+.SH AVAILABILITY
+.LP
+SUNWcsu
+.SH DESCRIPTION
+.IX  "in.rwhod command"  ""  "\fLin.rwhod\fP \(em system status server"
+.IX  "system status server"  ""  "system status server \(em \fLin.rwhod\fP"
+.IX  "Internet" "system status server" "" "system status server \(em \fLin.rwhod\fP"
+.IX  "servers"  "system status server" "" "system status server \(em \fLin.rwhod\fP"
+.LP
+\f4in.rwhod\f1
+is the server which maintains the database used by the
+.BR rwho (1)
+and
+.BR ruptime (1)
+programs.  Its operation is predicated on the ability to
+broadcast or multicast
+messages on a network.
+.LP
+\f4in.rwhod\f1
+operates as both a producer and consumer of status information.
+As a producer of information it periodically
+queries the state of the system and constructs
+status messages which are broadcast or multicast on a network.
+As a consumer of information, it listens for other
+\f4in.rwhod\f1
+servers' status messages, validating them, then recording
+them in a collection of files located in the directory
+\f4/var/spool/rwho\f1.
+.LP
+The
+\f4rwho\f1
+server transmits and receives messages at the port indicated
+in the \f4rwho\f1 service specification, see
+.BR services (4).
+The messages sent and received, are of the form:
+.RS
+.nf
+.ft 4
+struct	outmp {
+.RS
+.ft 4
+char	out_line[8];	/* tty name */
+char	out_name[8];	/* user id */
+long	out_time;	/* time on */
+.RE
+.ft 4
+};
+.sp
+.ft 4
+struct	whod {
+.RS
+.ft 4
+char	wd_vers;
+char	wd_type;
+char	wd_fill[2];
+int	wd_sendtime;
+int	wd_recvtime;
+char	wd_hostname[32];
+int	wd_loadav[3];
+int	wd_boottime;
+.RS
+.ft 4
+struct	whoent {
+.RS
+.ft 4
+struct	outmp we_utmp;
+int	we_idle;
+.RE
+.ft 4
+} wd_we[1024 / sizeof (struct whoent)];
+.RE
+.B };
+.fi
+.ft 1
+.RE
+.LP
+All fields are converted to network byte order prior to
+transmission.  The load averages are as calculated by the
+.BR w (1)
+program, and represent load averages over the 5, 10, and 15 minute
+intervals prior to a server's transmission.  The host name
+included is that returned by the
+.BR gethostname (3B)
+system call.
+The array at the end of the message contains information about
+the users who are logged in to the sending machine.  This information
+includes the contents of the
+.BR utmp (4)
+entry for each non-idle terminal line and a value indicating the
+time since a character was last received on the terminal line.
+.LP
+Messages received by the
+\f4rwho\f1
+server are discarded unless they originated at a
+\f4rwho\f1
+server's port.  In addition, if the host's name, as specified
+in the message, contains any unprintable
+.SM ASCII
+characters, the
+message is discarded.  Valid messages received by
+\f4in.rwhod\f1
+are placed in files named
+\f4whod.\f2hostname\f1
+in the directory
+\f4/var/spool/rwho\f1.
+These files contain only the most recent message, in the
+format described above.
+.LP
+Status messages are generated approximately once every
+60 seconds.
+\f4in.rwhod\f1
+performs an
+.BR nlist (3E)
+on
+\f4/kernel/unix\f1
+every 10 minutes to guard against
+the possibility that this file is not the system
+image currently operating.
+.SH OPTIONS
+.TP 15
+.B \-m
+Use the rwho 
+.SM IP
+multicast address (224.0.1.3) when transmitting. Receive
+announcements both on this multicast address and on the 
+.SM IP
+broadcast address.
+If 
+.I ttl
+is not specified 
+\f4in.rwhod\f1
+will multicast on all interfaces but with the 
+.SM IP 
+TimeToLive
+set to 1 (that is, packets will not be forwarded by multicast routers.)
+If 
+.I ttl
+is specified 
+\f4in.rwhod\f1
+will only transmit packets on one interface and setting the 
+.SM IP
+TimeToLive to
+the specified 
+.IR ttl .
+.SH FILES
+.PD 0
+.TP 20
+\f4/kernel/unix\f1
+system namelist
+.TP
+\f4/var/spool/rwho\f1
+.PD
+.SH "SEE ALSO"
+.BR ruptime (1),
+.BR rwho (1),
+.BR w (1),
+.BR gethostname (3B),
+.BR nlist (3E),
+.BR services (4),
+.BR utmp (4)
+.SH NOTES
+.LP
+This service takes up progressively more network bandwidth as
+the number of hosts on the local net increases.  For large
+networks, the cost becomes prohibitive.
+.LP
+\f4in.rwhod\f1
+should relay status information between networks.
+People often interpret the server dying
+as a machine going down.

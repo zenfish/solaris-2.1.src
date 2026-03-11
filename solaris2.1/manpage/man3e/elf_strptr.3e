@@ -1,0 +1,82 @@
+.\" @(#)elf_strptr.3e 1.24 92/05/21 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.\"#ident	"@(#)ci5-doc:req/libelf/strptr.man	1.3"
+.nr X
+.TH elf_strptr 3E "5 Jul 1990"
+.SH NAME
+elf_strptr \- make a string pointer
+.SH SYNOPSIS
+.LP
+.B cc
+.RI "[ " "flag" " \|.\|.\|. ] " "file" " \|.\|.\|."
+.B \-lelf
+.RI "[ " "library" " \|.\|.\|. ]"
+.LP
+.B
+#include <libelf.h>
+.LP
+.BI "char *elf_strptr(Elf *" "elf" ,
+.BI "size_t " "section" ,
+.BI "size_t " "offset" );
+.SH DESCRIPTION
+.IX "elf_strptr" "" "\fLelf_strptr\fP \(em make a string pointer"
+This function converts a string section
+.I offset
+to a string pointer.
+.I elf
+identifies the file in which the string section resides, and
+.I section
+identifies the section table index for the strings.
+.B elf_strptr(\|)
+normally returns a pointer to a string, but it
+returns a null pointer when
+.I elf
+is null,
+.I section
+is invalid or is not a section of type
+.BR \s-1SHT_STRTAB\s+1 ,
+the section data cannot be obtained,
+.I offset
+is invalid, or an error occurs.
+.SH EXAMPLE
+A prototype for retrieving section names appears below.
+The file header specifies the section name string table
+in the \f4e_shstrndx\fP member.
+The following code loops through the sections, printing
+their names.
+.P
+.RS .5i
+.DT
+.nf
+.ft 4
+.ta 5n +5n
+.ne 18
+/\(** handle the error \(**/
+if ((ehdr = elf32_getehdr(elf)) =\^= 0) {
+	return;
+}
+ndx = ehdr\(->e_shstrndx;
+scn = 0;
+while ((scn = elf_nextscn(elf, scn)) != 0) {
+	char	\(**name = 0;
+	if ((shdr = elf32_getshdr(scn)) != 0)
+		name = elf_strptr(elf, ndx, (size_t)shdr\(->sh_name);
+	printf("'%s'\en", name? name: "(null)");
+}
+.ft
+.fi
+.RE
+.SH "SEE ALSO"
+.BR elf (3E),
+.BR elf32_getshdr (3E),
+.BR elf32_xlatetof (3E),
+.BR elf_getdata (3E)
+.SH NOTES
+.LP
+A program may call
+.B elf_getdata(\|)
+to retrieve an entire string table section.
+For some applications, that would be both
+more efficient and more convenient than using
+.BR elf_strptr(\|) .

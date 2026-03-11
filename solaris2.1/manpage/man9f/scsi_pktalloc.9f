@@ -1,0 +1,207 @@
+.\" @(#)scsi_pktalloc.9f 1.18 92/09/18 SMI; from _source_
+.TH scsi_pktalloc 9F "17 Sep 1992"
+.SH NAME
+scsi_pktalloc, scsi_resalloc, scsi_pktfree, scsi_resfree  \- SCSI packet utility routines
+.SH SYNOPSIS
+.B #include <sys/scsi/scsi.h>
+.LP
+.BI "struct scsi_pkt \0*scsi_pktalloc(struct scsi_address\0*" ap ,
+.BI "int\0" cmdlen ,
+.BI "int\0" statuslen ,
+.if t .ti +5n
+.BI "int\0(*" callback ")(void));"
+.\".LP
+.\".BI "struct scsi_pkt \0*scsi_std_pktalloc(struct scsi_address\0*" ap ,
+.\".BI "int " cmdlen ,
+.\".BI "int " statuslen ,
+.\" .if t .ti +5n
+.\".BI "int\0 (*" callback ")());"
+.LP
+.BI "struct scsi_pkt \0*scsi_resalloc(struct scsi_address\0*" ap ,
+.BI "int\0" cmdlen  ,
+.BI "int\0" statuslen  ,
+.if t .ti +5n
+.BI "opaque_t\0" dmatoken ,
+.BI "int\0(*" callback ")(void));"
+.LP
+.BI "void\0scsi_pktfree(struct scsi_pkt\0*" pkt ");"
+.\".LP
+.\".BI "void\0scsi_std_pktfree(struct scsi_pkt\0*" pkt ")"
+.LP
+.BI "void\0scsi_resfree(struct scsi_pkt\0*" pkt ");"
+.SH ARGUMENTS 
+.TP  10
+.I "ap" 
+Pointer to a
+.B scsi_address
+structure. 
+.TP
+.I "cmdlen"
+The required length for the
+.SM SCSI
+command descriptor block (CDB) in bytes.
+.TP
+.I "statuslen"
+The required length for the 
+.SM SCSI
+status completion block (SCB) in bytes.
+.TP
+.I dmatoken
+Pointer to an implementation dependent object.
+.TP
+.I "callback"
+A pointer to a callback function, or 
+.SB NULL_FUNC 
+or 
+.SB SLEEP_FUNC.
+.TP
+.I pkt
+Pointer to a
+.BR scsi_pkt (9S)
+structure.
+.SH "INTERFACE LEVEL"
+.LP
+SPARC architecture specific (SPARC DDI).
+.SH DESCRIPTION
+.IX "SCSI packet utility routines" "scsi_pktalloc" "" "\(em \fLscsi_pktalloc\fP"
+.\".IX "SCSI packet utility routines" "scsi_std_pktalloc" "" "\(em \fLscsi_std_pktalloc\fP"
+.IX "SCSI packet utility routines" "scsi_resalloc" "" "\(em \fLscsi_resalloc\fP"
+.IX "SCSI packet utility routines" "scsi_pktfree" "" "\(em \fLscsi_pktfree\fP"
+.\".IX "SCSI packet utility routines" "scsi_std_pktfree" "" "\(em \fLscsi_std_pktfree\fP"
+.IX "SCSI packet utility routines" "scsi_resfree" "" "\(em \fLscsi_resfree\fP"
+.LP
+.B scsi_pktalloc(\|)
+requests the host adapter driver to allocate a command packet.
+For commands that have a data transfer associated with them,
+.B scsi_resalloc(\|)
+should be used.
+.LP
+.I ap
+is a pointer to a
+.B scsi_address
+structure. Allocator
+routines use it to determine the associated host adapter.
+.LP
+.I cmdlen
+is the required length for the
+.SM SCSI
+command descriptor block. This block is
+allocated such that a kernel virtual address is established in the
+.B pkt_cdbp
+field of the allocated 
+.B scsi_pkt
+structure.
+.LP
+.I statuslen
+is the required length for the
+.SM SCSI
+status completion block. This block is
+allocated such that a kernel virtual address is established in the
+.B pkt_scbp
+field of the allocated 
+.B scsi_pkt
+structure.
+.LP
+.I dmatoken
+is a pointer to an implementation dependent object which defines the length, direction,
+and address of the data transfer associated with this
+.SM SCSI
+packet (command). The
+.I dmatoken
+must be a pointer to a 
+.BR buf (9S)
+structure.
+If
+.I dmatoken
+is
+.SB NULL\c
+, no
+.SM DMA
+resources are required
+by this
+.SM SCSI
+command, so none are allocated.
+Only one transfer direction is allowed per command. If there is an 
+unexpected data transfer phase (either no data transfer phase expected,
+or the wrong direction encountered), the command is terminated with 
+the 
+.B pkt_reason
+set to
+.SB CMD_DMA_DERR.
+.I dmatoken
+provides the information to determine if the transfer count is correct.
+.br
+.ne 5
+.LP
+.I callback
+indicates what
+the allocator routines
+should do when
+.SM DMA
+resources are not available:
+.RS 3
+.TP 15
+.SB NULL_FUNC
+Do not wait for resources. Return a
+.SB NULL
+pointer.
+.TP
+.SB SLEEP_FUNC
+Wait indefinitely for resources.
+.TP
+Other Values
+.I callback
+points to a function which is called when resources may become available.
+.I callback
+.B must
+return either
+.B 0
+(indicating that it attempted to allocate
+a
+.SM DMA
+mapping but failed to do so, again), in which case
+it is put back on a list to be called again later, or
+.B 1
+indicating either success
+in allocating
+.SM DMA
+resources or indicating that it no longer
+cares for a retry.
+.RE
+.LP
+.B scsi_pktfree(\|)
+frees the packet.
+.LP
+.B scsi_resfree(\|)
+free all resources held by the packet and the packet itself.
+.\".LP
+.\".B scsi_std_pktalloc(\|)
+.\"and
+.\".B scsi_std_pktfree(\|) 
+.\"are the default packet allocator and deallocator routines for host adapter drivers. If you are
+.\"writing a host adapter driver, you may supply your own routines.
+.SH "RETURN VALUES"
+.LP
+Both allocation routines return a pointer to a 
+.B scsi_pkt 
+structure on success, or
+.SB NULL
+on failure.
+.SH "CONTEXT"
+.LP
+Both allocation routines
+can be called from user or interrupt context except when
+.I callback
+is set to a value other than
+.SB NULL_FUNC,
+in which case they can be called from user context only.
+.LP
+Both deallocation routines
+can be called from user or interrupt context.
+.SH SEE ALSO
+.BR scsi_dmafree (9F),
+.BR scsi_dmaget (9F),
+.BR buf (9S),
+.BR scsi_pkt (9S)
+.LP
+.TZ DRIVER

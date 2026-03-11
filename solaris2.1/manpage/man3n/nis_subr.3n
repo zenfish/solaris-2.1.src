@@ -1,0 +1,177 @@
+.\" @(#)nis_subr.3n 1.11 92/10/06 SMI; new for SunOS 5.0
+.TH nis_subr 3N "6 Oct 1992"
+.SH NAME
+nis_subr, nis_leaf_of, nis_name_of, nis_domain_of, nis_dir_cmp, nis_clone_object, nis_destroy_object, nis_print_object \- NIS+ subroutines
+.SH SYNOPSIS
+.LP
+.B #include <rpcsvc/nis.h>
+.LP
+.BI "nis_name nis_leaf_of(const nis_name " name );
+.LP
+.BI "nis_name nis_name_of(const nis_name " name );
+.LP
+.BI "nis_name nis_domain_of(const nis_name " name );
+.LP
+.BI "name_pos nis_dir_cmp(const nis_name " n1 ,
+.if n .ti +5n
+.BI "const nis_name " n2 );
+.LP
+.BI "nis_object *nis_clone_object(const nis_object *" src ,
+.if n .ti +5n
+.BI "nis_object *" dest );
+.LP
+.BI "void nis_destroy_object(nis_object *" obj );
+.LP
+.BI "void nis_print_object(const nis_object *" obj );
+.SH DESCRIPTION
+.IX "NIS+ subroutines" "nis_subr" "" "\(em \fLnis_subr\fP"
+.IX "NIS+ subroutines" "nis_leaf_of" "" "\(em \fLnis_leaf_of\fP"
+.IX "NIS+ subroutines" "nis_name_of" "" "\(em \fLnis_name_of\fP"
+.IX "NIS+ subroutines" "nis_domain_of" "" "\(em \fLnis_domain_of\fP"
+.IX "NIS+ subroutines" "nis_dir_cmp" "" "\(em \fLnis_dir_cmp\fP"
+.IX "NIS+ subroutines" "nis_clone_object" "" "\(em \fLnis_clone_object\fP"
+.IX "NIS+ subroutines" "nis_destroy_object" "" "\(em \fLnis_destroy_object\fP"
+.IX "NIS+ subroutines" "nis_print_object" "" "\(em \fLnis_print_object\fP"
+.LP
+These subroutines are provided to assist in the development of
+.SM NIS+
+applications.
+They provide several useful operations on both
+.SM NIS+
+names and objects.
+.LP
+The first group, 
+.BR nis_leaf_of(\|) ,
+.BR nis_domain_of(\|) ,
+and
+.B nis_name_of(\|)
+provide the functions for parsing
+.SM NIS+
+names. 
+.B nis_leaf_of(\|)
+will return the first label in an
+.SM NIS+
+name.
+It takes into account the double quote character `"' which can
+be used to protect embedded `.' (dot) characters in object names.
+Note that the name returned will never have a trailing dot character.
+If passed the global root directory name ".",
+it will return the null string.
+.LP
+.B nis_domain_of(\|)
+returns the name of the
+.SM NIS+
+domain in which an object resides.
+This name will always be a fully qualified
+.SM NIS+
+name and ends with a dot.
+By iteratively calling 
+.B nis_leaf_of(\|)
+and 
+.B nis_domain_of(\|)
+it is possible to break a
+.SM NIS+
+name into its individual components.
+.LP
+.B nis_name_of(\|)
+is used to extract the unique part of a 
+.SM NIS+
+name. 
+This function removes from the tail portion of the name all
+labels that are in common with the local domain.
+Thus if a machine were in domain 
+.B foo.bar.baz.
+and
+.B nis_name_of(\|)
+were passed a name
+.B bob.friends.foo.bar.baz.
+Then 
+.B nis_name_of(\|)
+would return the unique part, 
+.BR bob.friends .
+If the name passed to this function is not
+in either the local domain or one
+of its children, this function will return null.
+.LP
+Though
+.B nis_dir_cmp(\|)
+can be used to compare any two
+.SM NIS+
+names, it is used primarily to compare domain names.
+This comparison is done in a case independent fashion, and the
+results are an enum of type 
+.BR name_pos .
+When the names passed to this function are identical, the function 
+returns a value of
+.SM SAME_NAME\s0.
+If the name 
+.I n1
+is a direct ancestor of name 
+.IR n2 ,
+then this function returns the result
+.SM HIGHER_NAME\s0.
+Similarly, if the name 
+.I n1
+is a direct descendant of name 
+.IR n2 ,
+then this function returns the result
+.SM LOWER_NAME\s0.
+When the name 
+.I n1
+is neither a direct ancestor nor a direct descendant of  
+.IR n2 ,
+as it would be if the two names were siblings in separate portions
+of the namespace, then this function returns the result
+.SM NOT_SEQUENTIAL\s0.
+Finally, if either name cannot be parsed as a legitimate name then
+this function returns the value 
+.SM BAD_NAME\s0.
+.LP
+.br
+.ne 6
+The second set of functions are used for manipulating objects. 
+.B nis_clone_object(\|)
+creates an exact duplicate of the 
+.SM NIS+
+object 
+.IR src .
+If the value of
+.I dest
+is non-null, it creates the clone of the object into
+this object structure and allocate the necessary memory for the variable
+length arrays.
+If this parameter is null, a pointer to the cloned
+object is returned. 
+Refer to
+.BR nis_objects (3N)
+for a description of the 
+.B nis_object
+structure.
+.LP
+.B nis_destroy_object(\|)
+can be used to destroy an object created by
+.BR nis_clone_object(\|) .
+This will free up all memory
+associated with the object and free the pointer passed.
+If the object was cloned into an array (using the 
+.I dest
+parameter to 
+.BR nis_clone_object(\|) )
+then the object 
+.I cannot
+be freed with this function.
+Instead, the function
+.BI "xdr_free(xdr_nis_object," " dest" ")"
+must be used.
+.LP
+.B nis_print_object(\|)
+prints out the contents of a
+.SM NIS+
+object structure on the standard output.
+Its primary use is for debugging
+.SM NIS+
+programs.
+.SH "SEE ALSO"
+.BR nis_names (3N),
+.BR nis_objects (3N),
+.BR nis_tables (3N)

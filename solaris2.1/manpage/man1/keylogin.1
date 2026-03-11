@@ -1,0 +1,96 @@
+.\" @(#)keylogin.1 1.20 92/09/14 SMI; from SVr4
+.\" Copyright 1989 AT&T
+.\" Copyright (c) 1988 Sun Microsystems, Inc. - All Rights Reserved.
+.nr X
+.TH keylogin 1 "14 Sep 1992"
+.SH NAME
+keylogin \- decrypt and store secret key
+.SH SYNOPSIS
+.B /usr/bin/keylogin
+[
+.B \-r
+]
+.SH AVAILABILITY
+.LP
+SUNWcsu
+.SH DESCRIPTION
+.IX "keylogin" "" "\fLkeylogin\fP \(em decrypt and store secret key"
+.IX "RPC, secure" "decrypt and store secret key" "" "decrypt and store secret key \(em \fLkeylogin\fP"
+.IX "NFS, secure" "decrypt and store secret key" "" "decrypt and store secret key \(em \fLkeylogin\fP"
+.LP
+The
+.B keylogin
+command prompts for a password, and uses it to decrypt
+the user's secret key. The key may be  stored in the
+.B /etc/publickey
+file (see
+.BR publickey (4))
+or the 
+.SM NIS
+map ``publickey.byname'' or the 
+.SM NIS\s0+
+table ``cred.org_dir'' in the user's home domain.
+The sources and their lookup order
+are specified in the
+.B /etc/nsswitch.conf
+file (see
+.BR nsswitch.conf (4)).
+Once decrypted, the user's secret key is stored by the local
+key server process,
+.BR keyserv (1M).
+This stored key is used when issuing requests to any secure RPC services,
+such as
+.SM NFS
+or
+.SM NIS\s0+.
+The program
+.BR keylogout (1)
+can be used to delete the key stored by
+.B keyserv.
+.LP
+.B keylogin
+will fail if it cannot find the caller's
+key. For a new user or host,
+a new key can be added using 
+.BR newkey (1M)
+or
+.BR nisaddcred (1).
+.SH OPTIONS
+.TP
+.B \-r
+Update the
+.B /etc/.rootkey
+file.
+This file holds the unencrypted secret key of the super-user.
+Only the super-user may use this option.
+It is used so that processes running as super-user can issue
+authenticated requests without requiring that the administrator explicitly run
+.B keylogin
+as super-user at system startup time (see
+.BR keyserv (1M)).
+The
+.B \-r
+option should be used by the administrator when the host's entry in the
+publickey database has changed, and the
+.B /etc/.rootkey
+file has become out-of-date with 
+respect to the actual key pair stored in the publickey database.
+The permissions on the
+.B /etc/.rootkey
+file are such that it may be read and written by the
+super-user but by no other user on the system.  
+.SH FILES
+.PD 0
+.TP 20
+.B /etc/.rootkey
+super-user's secret key
+.PD
+.SH "SEE ALSO"
+.BR chkey (1),
+.BR keylogout (1),
+.BR login (1),
+.BR nisaddcred (1),
+.BR keyserv (1M),
+.BR newkey (1M),
+.BR publickey (4),
+.BR nsswitch.conf (4)

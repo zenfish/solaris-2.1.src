@@ -1,0 +1,54 @@
+#
+# @(#)Makefile.common 1.11 91/12/16 SMI
+#
+
+GRP	= bin
+CC	= cc
+HFILES	= $(MACHINC)/sgs.h $(MACHINC)/rel_common.h $(MACHINC)/rel_date.h
+INSTALL = install
+LIBELF	= -lelf
+LINT	= lint
+LINTFLAGS=
+MACHINC	= ../../inc/common/sys
+OBJECTS	= nm.o
+OWN	= bin
+PRODUCTS= nm
+SOURCES	= $(SRC)/nm.c
+SRC	= ../src
+STRIP	= strip
+
+ARFORMAT= PORTAR
+DEFLIST	= -D$(ARFORMAT) -DELF
+INCLIST	= -I$(MACHINC) -I../../c++/demangler/src
+CC_CMD	= $(CC) $(CFLAGS) $(DEFLIST) $(INCLIST)
+
+
+all:	nm
+
+nm: 	$(OBJECTS) $(LIBMANGLE)
+	$(CC) $(CFLAGS) $(OBJECTS) -o nm $(LIBELF) $(LIBMANGLE) 
+
+nm.o: 	$(HFILES) $(SRC)/nm.c
+	$(CC_CMD) -c $(SRC)/nm.c 
+
+$(LIBMANGLE): always
+	cd ../../c++/demangler/$(CPU);  \
+	make CC=$(CC) COPTS="$(COPTS)" dem.o
+
+
+install_unbundled install:	all
+	install -d $(DESTDIR)/tools
+	$(STRIP) nm
+	$(INSTALL) -f $(DESTDIR)/tools nm
+
+lintit:	$(HFILES) $(SOURCES)
+	$(LINT) $(LINTFLAGS) $(DEFLIST) $(INCLIST) $(SOURCES)
+
+clean:
+	-rm -f $(OBJECTS) a.out core
+
+clobber: clean
+	-rm -f $(PRODUCTS)
+
+always:
+

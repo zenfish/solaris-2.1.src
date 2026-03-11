@@ -1,0 +1,599 @@
+% Copyright (c) 1989, 1990, Sun Microsystems, Inc.  RESTRICTED RIGHTS LEGEND:
+% Use, duplication, or disclosure by the Government is subject to
+% restrictions as set forth in subparagraph (c)(1)(ii) of the Rights in
+% Technical Data and Computer Software clause at DFARS 52.227-7013 and
+% in similar clauses in the FAR and NASA FAR Supplement.
+%    @(#)track.ps	1.19 92/07/23
+%	track.ps:   the suite of interests that constitute a vanilla tracker
+%
+%		    this file also defines interests for mouse-motion/crossings
+%		    independent of whether a mouse button is pressed
+
+%   ClassTrackInterest
+%
+%   A Track interest is a Notify interest triggered by a button down,
+%   which then activates some [sub]set of dependents interested in
+%   motion, button up, crossings, shift events, and timers.
+
+/ClassTrackInterest [ ClassNotifyInterest ClassFullScreenInterest ]
+dictbegin
+    /StopWanted?  true  def	% true if client wants to be called in untrigger
+    /TimerSet?    false def	% true if timer event has been queued
+    /LastCoords	  null  def	% 4-element array created in /NewInit
+    /ClickCount   0     def	% number of consecutive clicks
+dictend
+classbegin
+
+    %  Sets of dependents clients can request by name
+    %
+    /BuiltIn dictbegin
+	/Default [/TrackCrossing /TrackStop /TrackMotion] def
+		% no /TrackShift or /TrackTimer
+    dictend def
+
+% Class variables:
+
+%	Useful values for the Name and/or Action of the Notify and
+%	dependent interests:
+
+    %	The default Name for a Track notify interest:
+    %
+    /DefaultTrackName [
+	/LeftMouseButton /MiddleMouseButton /RightMouseButton
+    ] def
+
+    %	The canonical NotifyInterest Action for a tracker:
+    %
+    /DefaultTrackAction 1 dict dup begin
+	/DownTransition { % event => -
+	    /multitrigger /SendInContext 2 index /Interest get send
+	} def
+    end def
+
+%	Name dicts for the known dependent interests:
+
+    %	Pointer in or out of the client canvas' subtree.
+    /CrossingName 2 dict dup begin
+	/EnterEvent { % event => -
+	    /TrackCrossing 1 index /Canvas get send
+	}				def
+	/ExitEvent	//EnterEvent	def
+    end def
+
+    %	Button-up which concludes this transaction.
+    /EndAction 1 dict dup begin
+	/UpTransition { % event => -
+	    /untrigger 1 index /Interest get /NotifyInterest get send
+	} def
+    end def
+
+   % REMIND: Here and elsewhere (in this file and in KeyService) there is code
+   % to ignore events that arrive after CurrentClient is set to null.  In
+   % theory, this should never happen; the event that nulls out CurrentClient
+   % is matched by a synchronous interest, so no further events should be
+   % distributed until after the dependents have been deactivated.  In V2
+   % a problem could arise because /untrigger ran in the GEM and might run
+   % before the LEM had finished with all the preceding events; in V3 this
+   % shouldn't arise because everything is in the LEM.  However, in practice,
+   % we're still getting reports of it happening.  We can't reproduce the
+   % behavior, but are including null tests as a safety measure.  Note: Two
+   % ways the error MIGHT arise are (1) /CancelNotify from a different
+   % process racing against a backlog of queued events in a sluggish LEM,
+   % (2) a LEM taking so long to process queued events that the queue lock
+   % for the /untriggering event times out and lets later events get queued.
+   % However, neither of these could actually be reproduced either.  Mumble.
+   % If we ever figure this symptom out, we should remove the REMINDs (and
+   % if appropriate, the workaround code) scattered thru the two files.
+   
+   %   Any pointer motion.
+    /MotionName 1 dict dup begin
+        /MouseDragged { % event => -
+            /TrackMotion 1 index /Interest get /NotifyInterest get
+            /CurrentClient get dup null eq {pop pop pop} {send} ifelse
+        } def
+    end def
+
+    %	Shift-key transitions.
+
+    /ShiftName /Shift /buildmap ClassKeyboard send def
+    
+    /FixShiftName { % event => -
+    	/Action get /KeySymMap eq {
+    	    /Shift /buildmap ClassKeyboard send
+    	    ShiftName dup cleanoutdict begin {def} forall end
+    	} if
+    } def
+    
+    /ShiftAction 2 dict dup begin
+    	/DownTransition { % event => -	% REMIND: See comment above MotionName
+    	    /TrackShift 1 index /Interest get /NotifyInterest get
+            /CurrentClient get dup null eq {pop pop pop} {send} ifelse
+    	} def
+    	/UpTransition //DownTransition def
+    end def
+
+    %	Timeout events.  Use Action rather than Name so ClassTimerInterest
+    %   can use the Name to set up the next event before we consume the
+    %   current one on the stack.
+    /TimerAction 1 dict dup begin
+	/TrackTimer {  % event => -	% REMIND: See comment above MotionName
+	    /TrackTimer 1 index /Interest get /NotifyInterest get
+            /CurrentClient get dup null eq {pop pop pop} {send} ifelse
+	} def
+    end def
+
+    %	Pointer enters a framebuffer
+    /TrackScreenName 2 dict dup begin
+	/EnterEvent { % event => -	% REMIND: See comment above MotionName
+	    /TrackScreen 1 index /Interest get /NotifyInterest get
+            /CurrentClient get dup null eq {pop pop pop} {send} ifelse
+	} def
+    end def
+
+% Methods:
+
+    %	initialize the track-interest; create & install its dependents
+    %
+    /NewInit { % canvas action name  =>  -
+	dup /Default eq {
+	    pop DefaultTrackName
+	} if 3 1 roll			%  nm cv act
+	dup /Default eq {
+	    pop DefaultTrackAction
+	} if 3 1 roll			%  act nm cv
+	dup /Default eq {
+	    pop growabledict
+	} if 3 1 roll			%  cv act nm
+	/NewInit super send		%  Nint
+	/LastCoords [-1000 -1000 timeval null] def
+	% [X Y time name]; initial value precludes multiclick on first click
+	/Exclusivity true def
+	/Priority TrackPriority def
+	CreateDependents
+    } def
+
+    %	Routines that deal with LastCoords, the cache of coordinates
+    %	from the last interesting event, which is used for deciding
+    %	whether to multi-click.
+ 
+    /LastXYCoords { % - => X Y
+	LastCoords dup 0 get exch 1 get
+    } def
+
+    %	2 routines to inquire UserProfile values
+
+    /DragThresh { % - => int
+	UserProfile /DragThresh get
+    } def
+
+    /MultiClickThresh { % - => int
+	UserProfile /MultiClickThresh get
+    } def
+
+    %	Extract a point from an event in (some) framebuffer coordinates.
+    %
+    /FBEventCoords { % event => x y
+	gsave
+	    rootcanvases 0 get setcanvas
+	    begin XLocation YLocation end
+	grestore
+    } def
+
+    %	Cache the X, Y, Time, and Name of this event
+    %
+    /NoteCoords { % event => -
+	dup FBEventCoords			% ev x y
+	2 index /TimeStamp get			% ev x y time
+	3 index /Canvas get  /TrackService.LastClickTime  2 index  put
+	4 -1 roll /Name get			% x y time name
+	LastCoords astore pop
+    } def
+
+    %	Decide whether this click arrived on the same button,
+    %	and soon enough, to be a multi-click.
+    %
+    %	The /TrackService.LastClickTime variable stashed in the client
+    %	is to detect the case where the pointer was near the edge of the
+    %	object, and has actually moved to another object without exceeding
+    %	DragThresh or MultiClickThresh.  (We could just keep around a
+    %	reference to the previous client, but then we'd need an /Obsolete
+    %	handler, etc.)
+    %
+    /MultiClick? { % event => bool
+	dup /Canvas get /TrackService.LastClickTime timeval ?get
+	LastCoords 2 get cmptimeval 0 eq
+	1 index /Name get LastCoords 3 get eq and {	%  ev
+	    dup FBEventCoords LastXYCoords xysub	%  ev dx dy
+	    abs exch abs max DragThresh lt  	    	%  ev bool
+	    exch    	    	    	    	    	%  bool ev
+
+	    /TimeStamp get LastCoords 2 get 		%  bool evtime lastime
+	    timeval subtimeval MultiClickThresh
+	    cmptimeval 1 ne			    	%  bool bool
+
+	    and	    	    	    	    	    	%  bool
+	} {						%  ev
+	    pop false					%  bool
+	} ifelse					%  bool
+    } def
+
+    %	Store a zero timeval into the timestamp field of LastCoords to
+    %	prevent a subsequent down from being taken as a multi-click
+    %
+    /PreventMultiClick { % - => -
+	LastCoords 2 timeval put
+    } def
+
+    %	/trigger is inherited intact from NotifyInterest.  SelectUI
+    %	depends on this fact; if TrackInterest ever needs its own
+    %	/trigger, SelectUI will have to be changed not to do a super send.
+
+    %	Given the above, and that we want to insert multi-click counting
+    %	before giving SelectUI a crack at the event (so it can share the
+    %	multiclick code), the interest sends /multitrigger, which updates
+    %	the multiclick count and then calls /trigger.
+    %
+    /multitrigger { % event => -
+    	dup /MultiClick? self send {ClickCount 1 add} {1} ifelse
+    	/ClickCount exch def
+    	dup NoteCoords
+    	/trigger self send
+    } def
+
+    %	Ask the client which dependents to activate.
+    %	NOTE:  this code is quite fragile!
+    %
+    /ActivateDependents { % event  =>  -
+	dup /TrackStart CurrentClient send {	  %  ev name  | ev [labels...]
+	    /activatefullscreen self send
+	    dup type /nametype eq {		  %  ev name
+		BuiltIn exch get
+	    } if				  %  ev [labels...]
+
+	    % make up-interest only match the same button as went down
+	    Dependents /TrackStop get
+	    /Name 3 index /Name get put
+
+	    false exch
+	    {   Dependents 1 index get exch	  %  ev stop? Dint label
+	    	dup /TrackStop eq {
+	    	    3 -1 roll pop true 3 1 roll
+	    	} if				  %  ev stop? Dint label
+		dup /TrackCrossing eq
+		exch /TrackTimer eq or {	  %  ev stop? Dint
+		    dup /Canvas CurrentClient put
+		} if
+		2 index /activate 3 -1 roll send  %  ev stop?
+	    } forall				  %  ev stop?
+	    
+	    % Activate TrackStop even if client didn't ask for it; it's needed
+	    % to know when to turn off fullscreen and any other dependents.
+	    /StopWanted? exch def		  % ev
+	    StopWanted? not {
+	    	/activate Dependents /TrackStop get send
+	    } {
+	    	pop
+	    } ifelse				  %
+	} {					  %  ev
+    	    /CancelNotify self send
+	    dup /Canvas null put
+	    % Let event continue to other interests on this canvas and then
+	    % up the canvas tree; the Canvas field got set to this particular
+	    % canvas when it was distributed to it so we must clear it again.
+	    % REMIND: Do we need to be hairy like the ReceptionService and
+	    % avoid having modified the Canvas field in the first place (to
+	    % avoid marking the event as /Synthetic)?
+	    redistributeevent
+	} ifelse
+    } def
+
+    % remove CurrentClient from all interests
+    %
+    /untrigger { % event => -
+    	{
+	    /deactivatefullscreen self send
+	    TimerSet? {
+		/stoptimer self send
+		/TimerSet? false def
+	    } if
+	    StopWanted? {
+		CurrentClient null ne {	% REMIND: See comment above MotionName
+		    dup /TrackStop CurrentClient send
+		} if
+	    } if
+	    /untrigger super send
+	} stopped {/CurrentClient null def Unwind} if
+    } def
+
+    % Override: remove CurrentClient from all interests
+    %
+    /DeactivateDependents { % - => -
+    	/DeactivateDependents super send
+    	{/TrackCrossing /TrackTimer} {
+	    Dependents exch 2 copy known {
+		 get /Canvas null put
+	    } {
+		 pop pop
+	    } ifelse
+	} forall
+    } def
+    
+    % Override: send TrackCancel if client is still able to respond to it.
+    %
+    /CancelNotify { % - => -
+	TimerSet? {
+	    /stoptimer self send
+	    /TimerSet? false def
+	} if
+    	Triggered? {
+    	    /deactivatefullscreen self send
+    	    CurrentClient dup null ne {/alive? 1 index send} {false} ifelse
+    	    {nullevent /TrackCancel 3 -1 roll send} {pop} ifelse
+    	} if
+    	/CancelNotify super send
+    } def
+
+    %	Create a set of dependent interests for this Notify.
+    %
+    /CreateDependents { % - => -
+	/TrackCrossing
+	    null SubTreeAction CrossingName DepCreate
+	    pop
+	/TrackStop
+	    null EndAction false DepCreate
+	    dup /Synchronous true put
+	    /Exclusivity true put
+	/TrackMotion
+	    null null MotionName DepCreate
+	    /Exclusivity true put
+	/TrackShift
+	    null ShiftAction ShiftName DepCreate
+	    /Priority FunctionKeyPriority put
+	    % must be higher than X's key interest so we can see shift
+	    % transitions while tracking ClassXCanvas instances (like windows)
+	/TrackTimer
+	    self null TimerAction /new ClassTimerInterest send
+	    pop
+        /TrackScreen
+%	    /children globalroot send SubTreeAction TrackScreenName DepCreate
+	    rootcanvases SubTreeAction TrackScreenName DepCreate
+	    pop
+    } def
+
+    % Glue to connect clients with the timer interest.
+    %
+    /starttimer { % initial repeat => -
+    	/starttimer Dependents /TrackTimer get send
+    	/TimerSet? true def
+    } def
+    
+    /stoptimer { % - => -
+    	/stoptimer Dependents /TrackTimer get send
+    	/TimerSet? false def
+    } def
+
+classend def	%%  ClassTrackInterest
+
+ClassTrackInterest /FixShiftName /addnotifier ClassKeyboard send
+
+
+
+% ClassTimerInterest - An interest in timer events, used by Trackers.
+% The TimerInterest itself provides methods for generating the timer
+% events to which it responds.  ClassTrackInterest provides some glue
+% so that clients don't have to have a handle on the TrackService's
+% dependent timer-interest.
+
+/ClassTimerInterest ClassDependentInterest [
+	/Event			% timer event used by this instance
+	/Interval		% time between one event and the next
+	/Pending?		% has Event been sent but not received?
+]
+classbegin
+
+% Class Variables:
+
+    /TimerName dictbegin
+    	/TimerEvent { % event => event	(leave event for Action to consume)
+    	    dup /Interest get /NextEvent exch send
+    	} def
+    dictend def
+
+% Methods:
+
+    % Override: Create the event template, and force the Name field
+    % to be an executable match that sets up the next event.  (Clients
+    % should use the Action field to perform their own executable
+    % matches.
+    %
+    /NewInit { % canvas action => -
+    	TimerName
+    	/NewInit super send
+    	Action dup type {
+    	    /arraytype /packedarraytype {0 get}
+    	    /dicttype {{pop exit} forall}
+    	} case					% action-key
+    	createevent begin
+    	    /Action exch def
+    	    /Name /TimerEvent def
+    	currentdict end
+    	/Event exch def
+    	/Pending? false def
+    } def
+
+    % Send a timer event for "initial" minutes from now.  When it
+    % arrives, subsequent events will be generated every "repeat"
+    % minutes (unless repeat<=0).
+    %
+    /starttimer { % [initialwsec initialfsec]  [repeatwsec repeatfsec] => -
+    	Pending? {Event recallevent} if    	    
+    	/Interval exch def		    % [initial]
+	Event
+	/TimeStamp currenttime 4 -1 roll    % Event /TimeStamp [ctime] [initial]
+	timeval addtimeval put
+	Event /Canvas CurrentClient put
+	Event sendevent
+	/Pending? true def
+    } def
+
+    % Recall any pending timer event.
+    %
+    /stoptimer { % - => -
+    	Pending? {
+    	    Event recallevent
+    	    /Pending? false def
+    	} if
+    	Event /Canvas null put
+    } def
+    
+    % This is the method called by the executable match when a timer event
+    % is received.  It sends the next timer event.  If Pending? is false,
+    % we assume there was a race condition with a timer event arriving while
+    % we were trying to deactivate the interest, so we ignore it.
+    %
+    /NextEvent { % - => -
+    	Pending? {
+    	    Interval timeval cmptimeval 1 eq {
+    	    	  % could base new event off of lasteventtime, but then lots
+    	    	  % of events can get backlogged, so we'll use currenttime
+	    	Event /TimeStamp currenttime Interval timeval addtimeval put
+	    	Event sendevent
+	    }{
+	    	/Pending? false def
+	    	Event /Canvas null put
+	    } ifelse
+	} if
+    } def
+    
+classend def	    %%	ClassTimerInterest
+
+
+%   ClassMotionService: reporting mouse motion and crossing events regardless
+%			of whether any buttons are pressed
+%
+% REMIND: Currently tracks mouse motion while inside a /Crossing-only client,
+% discarding the unwanted motion events.  If this proves too costly, we can
+% split the service into two interests, one for crossings and one for motion.
+% (But still with a single /addclient method.)  Actually it would be one for
+% just crossings and one for crossings-plus-motion.
+
+/ClassMotionService ClassInterest []
+classbegin
+
+% Class variables:
+    
+    % Clients with mode /All, for whom we've expressed global tracking
+    % interests in the respective LEMs instead of using a shared interest.
+    % The dict keys are canvases (softened); the values are the interests.
+    %
+    /GlobalClients growabledict def
+
+    % Name dict shared among all the global tracking interests.
+    %
+    /GlobalName dictbegin
+    	/MouseDragged { % event => -
+    	    /HandleMotion 1 index /Interest get /ClientData get send
+    	} def
+    dictend def
+
+    % Name dict for shared interest in local motion & crossings.
+    % Note nested proc; executable match in Canvas field executes
+    % the proc after putting more stuff on the stack.  This is so
+    % we can redistribute the event, which doesn't work well if a
+    % non-executable match has filled in the /Canvas field.
+    %
+    /LocalName dictbegin
+    	/MouseDragged { {	% ev cv mode => -
+    	    /NotifyClient 3 index /Interest get send
+    	} } def
+    	/EnterEvent //MouseDragged def
+    	/ExitEvent //MouseDragged def
+    dictend def
+
+% Methods:
+
+    % Override.  The service itself is a shared interest in crossings and
+    % motion for all client canvases.  Global-motion clients get their own
+    % interests in their LEMs, since there oughtn't be many of them and
+    % they probably need high performance.
+    %
+    /NewInit { % - => -
+    	growabledict null LocalName
+    	/NewInit super send
+    } def
+    
+    % Override to include client's mode.  Also take extra steps to ensure
+    % that a second call to /addclient for the same canvas overrides the
+    % previous call (not an issue in services that simply add the client
+    % to a /Canvas dictionary). 
+    %
+    /addclient { % mode canvas => -
+    	Canvas 1 index known
+    	GlobalClients 2 index known or {
+    	    dup /removeclient self send
+    	} if
+    	soften exch dup /All eq {				% cv /All
+    	    pop
+    	    null null GlobalName /new ClassInterest send	% cv int
+    	    dup /ClientData 3 index put				% cv int
+    	    dup /Priority TrackPriority 0.1 add put
+    	    dup /addclient /eventmgr 4 index send send		% cv int
+    	    GlobalClients 3 1 roll put
+    	} {					% cv mode
+    	    1 index exch			% cv cv mode
+    	    {3 -1 roll exec} aload		% cv cv mode 3 -1 roll exec {}
+    	    length 2 add packedarray cvx	% cv {cv mode 3 -1 roll exec}
+    	    Canvas 3 1 roll put
+    	} ifelse
+    } def
+
+    % Override to remove from both types of clientude.
+    %
+    /removeclient { % canvas => -
+    	GlobalClients 1 index known {
+    	    GlobalClients 1 index 2 copy get		% cv GlCl cv int
+    	    /deactivate exch send			% cv GlCl cv
+    	    undef					% cv
+    	} if
+    	Canvas exch undef
+    } def
+
+    % Handle canvas-specific motion or crossing.
+    %
+    /NotifyClient { % event canvas mode => -
+    	/Crossing eq					% ev cv xingOnly?
+    	2 index /Action get dup 2 eq	 		% ev cv xing? action b1
+    	3 1 roll null eq and				% ev cv b1 b2
+    	or {
+    	    % crossing between client and descendant, or
+    	    % non-crossing for /Crossing mode
+    	    pop						% ev
+    	} {						% ev cv
+    	    2 copy /eventmgr exch send			% ev cv ev emgr
+    	    dup null ne dup {
+    	    	pop dup /State get /zombie ne		% ev cv ev emgr alive?
+    	    } if
+    	    {
+    	    	4 2 roll				% ev emgr ev cv
+    	    	/HandleMotion exch 3 array astore	% ev emgr [ev /HM cv]
+    	    	/sendmanager 3 -1 roll send		% ev
+    	    } {
+    	    	pop pop pop				% ev
+    	    } ifelse
+    	} ifelse					% ev
+    	% redistribute motion events to let parent canvases see them also
+    	dup /Name get /MouseDragged eq {redistributeevent} {pop} ifelse
+    } def
+
+classend def	    	%% ClassMotionService
+
+% Create a generic tracking service here.  Other services such as Selection
+% and Menu may use separate instances of (and/or subclass) ClassTrackInterest.
+
+/TrackService growabledict /Default [PointButton AdjustButton]
+    /new ClassTrackInterest send def
+{triggered? {CancelNotify} if} TrackService /addclient StopService send
+
+/MotionService /new ClassMotionService send def
+
+[TrackService MotionService] /addclients GlobalEventMgr send

@@ -1,0 +1,201 @@
+.\" @(#)krb_realmofhost.3n 1.7 92/05/21 SMI;
+.\" $Source: /mit/kerberos/src/man/RCS/krb_realmofhost.3,v $
+.\" $Author: jtkohl $
+.\" $Header: krb_realmofhost.3,v 4.1 89/01/23 11:10:47 jtkohl Exp $
+.\" Copyright 1989 by the Massachusetts Institute of Technology.
+.\"
+.\" For copying and distribution information,
+.\" please see the file <kerberos/mit-copyright.h>.
+.\"
+.TH krb_realmofhost 3N "6 Jan 1992"
+.SH NAME
+krb_realmofhost, krb_get_phost, krb_get_krbhst, krb_get_admhst, krb_get_lrealm \- additional Kerberos utility routines
+.SH SYNOPSIS
+.LP
+.B cc
+.RI "[ " "flag" " \|.\|.\|. ] " "file" " \|.\|.\|."
+.B \-lkrb
+.RI "[ " "library" " \|.\|.\|. ]"
+.LP
+.B #include <kerberos/krb.h>
+.br
+.B #include <netinet/in.h>
+.LP
+.BI "char *krb_realmofhost(const char *" host );
+.LP
+.BI "char *krb_get_phost(const char *" alias );
+.LP
+.BI "int krb_get_krbhst(char *" host ,
+.BI "const char *" realm ,
+.BI "const int " n );
+.LP
+.BI "int krb_get_admhst(char *" host ,
+.BI "const char *" realm ,
+.BI "const int " n );
+.LP
+.BI "int krb_get_lrealm(char *" realm ,
+.BI "const int " n );
+.SH DESCRIPTION
+.IX "Kerberos utility routines" "krb_realmofhost" "" "\(em \fLkrb_realmofhost\fP"
+.IX "Kerberos utility routines" "krb_get_phost" "" "\(em \fLkrb_get_phost\fP"
+.IX "Kerberos utility routines" "krb_get_krbhst" "" "\(em \fLkrb_get_krbhst\fP"
+.IX "Kerberos utility routines" "krb_get_admhst" "" "\(em \fLkrb_get_admhst\fP"
+.IX "Kerberos utility routines" "krb_get_lrealm" "" "\(em \fLkrb_get_lrealm\fP"
+.LP
+.B krb_realmofhost(\|)
+returns the Kerberos realm of the host
+.IR host ,
+as determined by the translation table
+.BR /etc/krb.realms .
+.I host
+should be the fully-qualified domain-style primary host name of the host
+in question.
+In order to prevent certain security attacks, this routine
+must either have a prior
+knowledge of a host's realm, or obtain such information securely.
+.PP
+The format of the translation file is described by 
+.BR krb.realms (5).
+If
+.I host
+exactly matches a host_name line, the corresponding realm
+is returned.
+Otherwise, if the domain portion of
+.I host
+matches a domain_name line, the corresponding realm
+is returned.
+If
+.I host
+contains a domain, but no translation is found,
+.IR host 's
+domain is converted to upper-case and returned.
+If 
+.I host
+contains no discernible domain, or an error occurs,
+the local realm name, as supplied by 
+.BR krb_get_lrealm(\|) ,
+is returned.
+.PP
+.B krb_get_phost(\|)
+converts the hostname
+.I alias
+(which can be either an official name or an alias) into the instance
+name to be used in obtaining Kerberos tickets for most services,
+including the Berkeley rcmd suite (rlogin, rcp, rsh).
+The current convention is to return the first segment of the official
+domain-style name after conversion to lower case.
+.PP
+.B krb_get_krbhst(\|)
+fills in
+.I host
+with the hostname of the
+.IR n th
+host running a Kerberos key distribution center (KDC)
+for realm
+.IR realm ,
+as specified in the configuration file
+.RB ( /etc/krb.conf
+or
+.B krb.conf
+NIS map).
+The configuration format is described by 
+.BR krb.conf (5).
+If the host is successfully filled in, the routine
+returns
+\s-1KSUCCESS\s+1.
+If the file (or NIS map) cannot be accessed, and
+.I n
+equals 1, then the hostname
+.B kerberos
+is filled in, and 
+\s-1KSUCCESS\s+1
+is returned.
+If there are fewer than
+.I n
+hosts running a Kerberos KDC for the requested realm, or the
+configuration file is malformed, the routine returns 
+\s-1KFAILURE\s+1.
+.PP
+When there is both a local
+.B /etc/krb.conf
+and a
+.B krb.conf
+NIS map, then the entries are counted starting first with the
+local file, then continuing with the NIS map.
+For example, if the local
+.B /etc/krb.conf
+file contains two entries which match
+.IR realm ,
+and the NIS map contains one matching entry, then there are
+three possible matches that
+.B krb_get_krbhst(\|)
+can return.
+The first two (for
+.I n
+values 1 and 2) come from the file, and the third (for
+.I n
+equal to 3) comes from the map.
+.PP
+.B krb_get_admhst(\|)
+fills in
+.I host
+with the hostname of the
+.IR n th
+host running a Kerberos KDC database administration server
+for realm
+.IR realm ,
+as specified in
+.BR /etc/krb.conf .
+If the file cannot be opened or is malformed, or there are fewer than
+.I n
+hosts running a Kerberos KDC database administration server,
+the routine returns
+\s-1KFAILURE\s+1.
+.PP
+The character arrays used as return values for
+.B krb_get_krbhst(\|)
+and
+.B krb_get_admhst(\|)
+should be large enough to hold any hostname.
+.PP
+.B krb_get_lrealm(\|)
+fills in
+.I realm
+with the
+.IR n th
+realm of the local host, as specified in the configuration file.
+.I realm
+should be at least 
+\s-1REALM_SZ\s+1
+(from
+.BR <kerberos/krb.h> )
+characters long.
+The return value is either
+.SM KSUCCESS
+or
+.SM KFAILURE\s0.
+.PP
+.SH "SEE ALSO"
+.BR kerberos (3N),
+.BR krb.conf (5),
+.BR krb.realms (5)
+.SH FILES
+.PD 0
+.TP 20
+.B /etc/krb.realms
+translation file for host-to-realm mapping.
+.TP
+.B /etc/krb.conf
+local realm-name and realm/server configuration file.
+.PD
+.SH BUGS
+.LP
+The current convention for instance names is too limited; the full
+domain name should be used.
+.PP
+.B krb_get_lrealm(\|)
+currently only supports 
+.I n
+equal to 1.
+It should really consult the user's ticket cache to determine the
+user's current realm, rather than consulting a file on the host.

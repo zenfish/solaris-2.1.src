@@ -1,0 +1,286 @@
+/*      Copyright (c) 1991 Sun Microsystems, Inc.  All Rights Reserved.
+        Sun considers its source code as an unpublished, proprietary
+        trade secret, and it is available only under strict license
+        provisions.  This copyright notice is placed here only to protect
+        Sun in the event the source is deemed a published work.  Dissassembly,
+        decompilation, or other means of reducing the object code to human
+        readable form is prohibited by the license agreement under which
+        this code is provided to the user or company in possession of this
+        copy.
+
+        RESTRICTED RIGHTS LEGEND: Use, duplication, or disclosure by the 
+        Government is subject to restrictions as set forth in subparagraph 
+        (c)(1)(ii) of the Rights in Technical Data and Computer Software 
+        clause at DFARS 52.227-7013 and in similar clauses in the FAR and 
+        NASA FAR Supplement.
+ */
+
+#ident	"@(#).del-ife.c-Aug-27-92 1.42 92/04/27"
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <fcntl.h>
+#include <errno.h>
+#include <sys/types.h>
+#include <sys/procset.h>
+#include <sys/socket.h>
+#include <sys/wait.h>
+#include <sys/stat.h>
+#include <sys/utsname.h>
+#include <string.h>
+#include <netdb.h>
+#include <unistd.h>
+#include <sys/param.h>
+#include "ife_strings.h"
+#include "ife_2_ibe_fw.h"
+#include "ibe_defines.h"
+
+#define PATHNAMELENGTH	2048
+#ifndef TRUE
+#define TRUE (1==1)
+#endif /* TRUE */
+#ifndef FALSE
+#define FALSE (1==0)
+#endif /* FALSE */
+
+short		simple_tty_install = FALSE;
+
+char		hostname[MAXHOSTNAMELEN+1];
+char		summary_file_name[PATHNAMELENGTH+1];
+
+char		*exit_errors[] = {EXIT_OK_STR,EXIT_FAIL_STR,EXIT_NO_INIT_STR,
+				EXIT_NO_STAT_STR,EXIT_NO_ARGS_STR,
+				EXIT_BAD_EXIT_STR, EXIT_WARNING_STR, 
+				EXIT_NO_CMD_STR, 
+				EXIT_LAST_EXIT_CODE_STR/*Must be the last one*/};
+
+FILE		*summary_file;
+
+int		mkdir(const char *path, mode_t mode);
+void 		usage(const char *p);
+void 		message(char *err);
+int 		setup_and_run_method(char *data_dir);
+
+
+int
+main(int argc, char *argv[])
+{
+int	i;
+int	pid;
+int	status;
+int	return_val;
+char	*data_dir;
+char	status_dir[PATHNAMELENGTH+1];
+char    sum_msg[PATHNAMELENGTH+100];
+struct utsname  n;
+
+#ifdef DEBUG
+(void)fprintf(stderr,"Starting IFE\n");
+#endif /* DEBUG */	
+	if ( (argc > 2) && (strcmp("ttinstall", argv[2]) == 0)) 
+		simple_tty_install = TRUE;
+	uname(&n);
+	strcpy(hostname,n.nodename);
+	if (argc < 2) usage(argv[0]);
+	data_dir = argv[1];
+	/*
+	 * Remove a trailing slashes
+	 */
+	if (data_dir[strlen(data_dir)] == SLASH) {
+		data_dir[strlen(data_dir)] = NULL_CHAR;
+	}
+	if (data_dir[0] != SLASH) {
+		(void)fprintf(stderr,BAD_ARGV,data_dir);
+		exit(1);
+	}
+
+	/*
+	 * Create the status directory
+	 */
+	(void)sprintf(status_dir,"%s/%s",data_dir,STATUS_DIR);
+	if (access(status_dir,F_OK) < 0) {
+		if (mkdir(status_dir,(mode_t)0777) < 0) {
+			(void)fprintf(stderr,NO_STATUS_DIR);
+			exit(1);    
+		}
+		if (chmod(status_dir,(mode_t)0777) < 0) {
+			(void)fprintf(stderr,NO_STATUS_DIR);
+			exit(1);    
+		}
+	}
+
+	/*
+	 * Open the summary file.
+	 */
+	(void)sprintf(summary_file_name,"%s/%s/%s",data_dir,STATUS_DIR,SUMMARY_FILE);
+	if ((summary_file=fopen(summary_file_name,"a")) == (FILE *)NULL) {
+		(void)fprintf(stderr,CANT_OPEN_FILE,summary_file_name);
+		exit(1);
+	}
+	if (chmod(summary_file_name,(mode_t)0777) < 0) {
+		(void)fprintf(stderr,CHMOD_777_FAILED);
+	}
+
+	/* 
+	 * We need to close the file because the back end will
+	 * be writting to the same file we do.
+	 */
+	(void)fclose(summary_file);
+
+#ifdef DEBUG
+		(void)fprintf(stderr,"Running local install\n");
+#endif /* DEBUG */
+	return_val=setup_and_run_method(data_dir);
+
+#ifdef DEBUG
+	(void)fprintf(stderr,"Back from local install - return=%d\n",return_val);
+#endif /* DEBUG */
+	if ((summary_file=fopen(summary_file_name,"a")) == (FILE *)NULL) {
+		(void)fprintf(stderr,CANT_OPEN_FILE,summary_file_name);
+		exit(1);
+	}
+	if (return_val >= EXIT_LAST_EXIT_CODE) {
+		/*
+		 * We got a wierd exit value back from a shell
+		 * lets just report that as a shell error
+		 */
+		return_val = EXIT_LAST_EXIT_CODE;
+	}
+	message(exit_errors[return_val]-EXIT_BASE);
+	(void)sprintf(sum_msg,SUM_MSG,summary_file_name);
+	(void)fprintf(summary_file,"%s\n",sum_msg);
+	(void)fclose(summary_file);
+	exit(return_val);
+}
+void 
+usage(const char *p)
+{
+	(void)fprintf(stderr,USAGE1,p);
+	(void)fprintf(stderr,USAGE2);
+	exit(1);
+}
+
+/*
+ * Prints messages to the summary file.
+ */
+void 
+message(char *err)
+{
+	(void)fprintf(summary_file, "%s: %s: %s\n",hostname, 
+					      summary_file_name, err);
+}
+
+/*
+ * Sets up the frame work and calls the method.  Once the method returns, it
+ * will get the status file and rename it to our name.  We must pick the name
+ * on this end because, if more than one front end are running at the same
+ * time, we need unique names.  The remote method can not pick a unique name
+ * for this system.
+ *
+ * The return code of the method is returned by this routine.
+ */
+int 
+setup_and_run_method(char *data_dir)
+{
+char		ibe_cmd[1000];
+int		n = 0;
+int		pid;
+int		wpid;
+int		wstatus;
+#ifdef IBE_DEBUG
+char		*l;
+#endif /*IBE_DEBUG */
+char		*c;
+char		*env;
+char		env_str[PATHNAMELENGTH];
+char		nfs_data_dir[PATHNAMELENGTH];
+static int	return_exit_code;
+
+	return_exit_code = EXIT_FAIL;
+	(void)sprintf(nfs_data_dir,"%s%c%s", hostname, COLON ,data_dir);
+
+	/*
+	 * Assume environment is set if it is initial install.  If its not
+	 * set, report an error and exit.
+	 */
+	if ((env=getenv(INSTMNTDIR)) == (char *)NULL) {
+		if (INITIAL_INSTALL) {
+			message(INSTMNTDIR_NOT_SET);
+			env = SLASH_A;
+		} else {
+			env = SLASH_STR;
+		}
+	}
+	(void)sprintf(env_str,"%s=%s",INSTMNTDIR,env);
+
+	/*
+	 * Pick which method to run.  We know we have a good value for action
+	 * because we checked it earlier
+	 */
+	c = strrchr(summary_file_name,SLASH);
+	if (!c) {
+		c = summary_file_name;
+	}
+	c++;
+#ifdef IBE_DEBUG
+	l = getenv("IBEDEBUG");
+	if ((l) && (strcmp(l,"ibedebug") == 0)) {
+		    
+		(void)sprintf(ibe_cmd,IBE_DEBUG_CMD,getenv("HOME"));
+		(void)fprintf(stderr,"IBECMD: '%s'\n",ibe_cmd);
+	} else {
+		(void)strcpy(ibe_cmd,IBE_CMD);
+	}
+#else /* IBE_DEBUG */
+	(void)strcpy(ibe_cmd,IBE_CMD);
+#endif /* IBE_DEBUG */
+	if (simple_tty_install) {
+		/* fork child to run ibe */
+		pid = fork();
+		if (pid < 0) {
+			do {
+				sleep (n);
+				pid = fork();
+			} while((pid < 0) && (n++ < 5));
+		}
+
+		switch (pid) {
+	  	case 0:		/* Child process */
+			execl(ibe_cmd, ibe_cmd, nfs_data_dir, c, env_str, NULL);
+			exit(EXIT_NO_CMD);
+			/*NOTREACHED*/
+	
+	  	case -1:  /* Too many processes */
+			return (EXIT_NO_CMD);
+
+		default:  /* Parent process */
+			for (;;) {
+				wpid = wait(&wstatus);
+				if (wpid < 0) {
+					if (errno == EINTR)
+						continue;
+					break;
+				}
+				if (wpid != pid) {
+					continue;
+				}
+				if ((wstatus & 0xff) == 0) {
+					wstatus = (wstatus >> 8) & 0xff;
+				}
+				break;
+			}
+		}
+		return_exit_code = wstatus;
+	}
+
+
+	/*
+	 * If we exited with one of the following errors, we may have layed
+	 * down enough data for suninstall to complete.  So we will return
+	 * a 0 exit status so that suninstall will at least try to finish.
+	 */
+	if((return_exit_code==EXIT_WARNING) || (return_exit_code==EXIT_FAIL)) {
+		return(EXIT_OK);
+	} 
+	return(return_exit_code);
+}

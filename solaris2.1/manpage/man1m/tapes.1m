@@ -1,0 +1,105 @@
+.\" @(#)tapes.1m 1.10 92/09/14 SMI; new for 5.0
+.\" Copyright 1991 SMI
+.TH tapes 1M "14 Sep 1992"
+.SH NAME
+tapes \- adds /dev entries for tape drives attached to the system
+.SH SYNOPSIS
+.B /usr/sbin/tapes
+[
+.BI \-r " rootdir"
+]
+.SH AVAILABILITY
+.LP
+SUNWcsu
+.SH DESCRIPTION
+.LP
+.IX "tapes" "" "\fLtapes\fP \(em adds /dev entries for tape drives attached to the system"
+.IX "devices" "adds /dev entries for tape drives attached to the system" "" "adds /dev entries for tape drives attached to the system \(em \fLtapes\fP"
+.B tapes
+creates symbolic links from the
+.B /dev/rmt
+directory to the actual tape device nodes under the
+.B /devices
+directory tree.
+.B tapes
+searches the kernel 
+.B devinfo 
+structure to see what tapes are
+attached to the system.
+For each equipped tape drive, the following steps are performed:
+.TP 4
+1.
+The
+.B /dev/rmt
+directory is searched for a
+.BI /dev/rmt/ n
+entry that is a symbolic link to the
+.B /device
+special node of the current tape drive.
+If one is found, this determines the logical controller number of the
+tape drive.
+.TP
+2.
+The rest of the special devices associated with the drive are then
+checked, and incorrect symbolic links are removed and necessary ones
+added.
+.TP
+3.
+If none are found, a new logical controller number is assigned (the
+lowest-unused number), and new symbolic links are created for all the
+special devices associated with the drive.
+.PP
+.B tapes
+does not remove unneeded tape drive links; these must be
+removed by hand.
+.PP
+.B tapes
+is called each time the system is reconfiguration-booted.
+.B tapes
+can only be run after
+.BR drvconfig (1M)
+is run, since
+.B drvconfig
+builds the kernel data structures and the
+.B /devices
+tree.
+.SH OPTIONS
+.TP 12
+.BI \-r " rootdir"
+.B tapes
+presumes that the
+.B /dev/rmt
+and
+.B /devices
+directories are found under
+.IR rootdir ,
+not directly under
+.BR / .
+.SH ERRORS
+.LP
+If
+.B tapes
+finds entries of a particular logical
+controller linked to different physical controllers,
+it prints an error message and exits without making any changes to
+the
+.B /dev
+directory,
+since it cannot determine which of the two alternative logical to
+physical mappings is correct.
+The links should be manually corrected or removed
+before another reconfiguration boot is performed.
+.SH FILES
+.PD 0
+.TP 20
+.B /dev/rmt/\(**
+entries for the tape drive for general use
+.TP
+.B /devices/\(**
+device nodes
+.PD
+.SH SEE ALSO
+.BR devlinks (1M),
+.BR disks (1M),
+.BR drvconfig (1M),
+.BR ports (1M)

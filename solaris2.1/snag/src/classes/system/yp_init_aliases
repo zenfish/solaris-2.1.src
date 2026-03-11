@@ -1,0 +1,107 @@
+#!/sbin/sh
+#	Copyright (c) 1984, 1986, 1987, 1988, 1989 AT&T
+#	  All Rights Reserved
+
+#	THIS IS UNPUBLISHED PROPRIETARY SOURCE CODE OF AT&T
+#	The copyright notice above does not evidence any
+#	actual or intended publication of such source code.
+
+#+++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+#	PROPRIETARY NOTICE (Combined)
+#
+# This source code is unpublished proprietary information
+# constituting, or derived under license from AT&T's UNIX(r) System V.
+# In addition, portions of such source code were derived from Berkeley
+# 4.3 BSD under license from the Regents of the University of
+# California.
+#
+#
+#
+#	Copyright Notice 
+#
+# Notice of copyright on this source code product does not indicate 
+#  publication.
+#
+#	(c) 1986,1987,1988,1989,1990,1991  Sun Microsystems, Inc
+#	(c) 1983,1984,1985,1986,1987,1988,1989  AT&T.
+#          All rights reserved.
+#
+
+#
+# yp_init_aliases:
+#
+# Initialize the YP aliases file.  This method takes one argument: the
+# name of the client's YP domain.
+#
+
+#ident	"@(#)yp_init_aliases	1.3	92/01/28 SMI"
+
+yproot_dir=/var/yp
+yproot_exe=/usr/sbin/yp
+hf=/tmp/ypaliases.$$
+hf2=/tmp/ypaliases2.$$
+
+def_dom=""
+
+PATH=/bin:/usr/bin:/usr/etc:/usr/sbin:$yproot_exe:$PATH
+export PATH 
+
+case $# in
+0)	echo "Missing domain name specification." >&2
+	exit 1;;
+1)	;;
+*)	echo "Too many arguments." >&2
+	exit 1;;
+esac
+
+def_dom=$1
+real_def_dom=$def_dom
+ypservers_map=`ypalias ypservers`
+
+if [ ! -d $yproot_dir -o -f $yproot_dir ]
+then
+    echo "The directory $yproot_dir doesn't exist.  Restore it from the distribution." >&2
+	exit 1
+fi
+
+# add domainname and ypservers aliases to aliases file
+
+err=`cp "$yproot_dir"/aliases "$hf" 2>&1`
+if [ $? -ne 0 ]
+then
+	echo "Unable to create working alias file "$hf": "$err >&2
+	exit 1
+fi
+
+echo ypservers $ypservers_map >> $hf
+if [ $? -ne 0 ]
+then
+	echo "Unable to write to working aliases file "$hf >&2
+	exit 1
+fi
+echo $real_def_dom $def_dom >> $hf
+if [ $? -ne 0 ]
+then
+	echo "Unable to write to working aliases file "$hf >&2
+	exit 1
+fi
+sort $hf | uniq > $hf2
+if [ $? -ne 0 ]
+then
+	echo "Unable to create final working file "$hf2 >&2
+	exit 1
+fi
+rm $hf
+
+err=`mv "$hf2" "$yproot_dir"/aliases 2>&1`
+if [ $? -ne 0 ]
+then
+	echo "Unable to install new aliases file "$yproot_dir"/aliases: "$err >&2
+	rm $hf2
+	exit 1
+fi
+
+chmod 644 $yproot_dir"/aliases"
+
+exit 0
+

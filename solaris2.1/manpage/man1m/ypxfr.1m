@@ -1,0 +1,194 @@
+.\" @(#)ypxfr.1m 1.27 92/09/19 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.\" @(#)ypxfr.8 1.11 89/09/28 SMI;
+.\" Copyright (c) 1988 Sun Microsystems, Inc. - All Rights Reserved.
+.nr X
+.TH ypxfr 1M "5 Jul 1990"
+.SH NAME
+ypxfr \- transfer NIS map from a NIS server to host
+.SH SYNOPSIS
+.LP
+.B /usr/lib/netsvc/yp/ypxfr
+[
+.B \-c
+] [
+.B \-f
+]
+.if n .ti +5n
+[
+.BI \-C " tid prog server"
+]
+[
+.BI \-d " ypdomain"
+] 
+[
+.BI \-h " host"
+] 
+.if n .ti +5n
+.if t .ti +5n
+[
+.BI \-s " ypdomain"
+]
+.I mapname
+.SH DESCRIPTION
+.IX "ypxfr" "" "\fLypxfr\fP \(em transfer NIS map from a NIS server to host"
+.IX "NIS" "transfer NIS map from a NIS server to host" "" "transfer NIS map from a NIS server to host \(em \fLypxfr\fP"
+.LP
+The
+\f3ypxfr\f1
+command moves a
+\s-1NIS\s0
+map in the default domain for the local host
+to the local host by making use of normal
+\s-1NIS\s0
+services.
+It creates a temporary map in the directory
+\f3/var/yp/\f2ypdomain\f1
+(this directory must already exist;
+\f2ypdomain\f1
+is the default domain for the local host),
+fills it by enumerating the map's entries,
+fetches the map parameters (master and order number),
+and loads them.
+It then deletes any old versions of the map and moves the
+temporary map to the real
+\f2mapname\f1.
+.LP
+If run interactively,
+\f3ypxfr\f1
+writes its output to the terminal.
+However, if it is started without a controlling terminal,
+and if the log file
+\f3/var/yp/ypxfr.log\f1
+exists, it appends all its output to that file. 
+Since
+\f3ypxfr\f1
+is most often run from the privileged user's
+\f3crontab\f1
+file, or by
+\f3ypserv\f1,
+the log file can be used to retain a record
+of what was attempted, and what the results were.
+.LP
+For consistency between servers,
+\f3ypxfr\f1
+should be run periodically for every map in the
+\s-1NIS\s0
+data base.
+Different maps change
+at different rates: a
+map may not change for months at a time,
+for instance, and may
+therefore be checked only once a day.
+Some maps may change several times per day.
+In such a case, you may want to check hourly
+for updates.
+A
+.BR crontab (1)
+entry can be used to perform periodic updates automatically.
+Rather than having a separate
+\f3crontab\f1
+entry for each map,
+you can group commands to update several maps in a shell script.
+Examples (mnemonically named) are in
+\f3/usr/sbin/yp\f1:
+\f3ypxfr_1perday\f1,
+and
+\f3ypxfr_1perhour\f1.
+They can serve as reasonable first cuts.
+.LP
+Refer to
+.BR ypfiles (4)
+for an overview of the NIS
+name service.
+.SH OPTIONS
+.TP 15
+\f3\-c\f1
+Do not send a \(lqClear current map\(rq request to the local
+\f3ypserv\f1
+process. 
+Use this flag if
+\f3ypserv\f1
+is not running locally at the time you are running
+\f3ypxfr\f1.
+Otherwise,
+\f3ypxfr\f1
+complains that it cannot talk to the local
+\f3ypserv\f1,
+and the transfer fails.
+.TP
+\f3\-f\f1
+Force the transfer to occur even if the version at the master is not
+more recent than the local version.
+.TP
+\f3\-C \f2tid prog server\f1
+This option is
+\f2only\f1
+for use by
+\f3ypserv\f1.
+When
+\f3ypserv\f1
+starts
+\f3ypxfr\f1,
+it specifies that
+\f3ypxfr\f1
+should call back a
+\f3yppush\f1
+process at the host
+\f2server\f1,
+registered as program number
+\f2prog\f1,
+and waiting for a response to transaction
+\f2tid\f1.
+.TP
+\f3\-d \f2ypdomain\f1
+Specify a domain other than the default domain.
+.TP
+\f3\-h \f2host\f1
+Get the map from
+\f2host\f1,
+regardless of what the map says the master is. 
+If
+\f2host\f1
+is not specified,
+\f3ypxfr\f1
+asks the
+\s-1NIS\s0
+service for the name of the master, and try to get the
+map from there.
+\f2host\f1
+must be a name.
+.TP
+\f3\-s \f2ypdomain\f1
+Specify a source domain from which to
+transfer a map that should be the same
+across domains.
+.SH FILES
+.TP 2.25i
+\f3/var/yp/ypxfr.log\f1
+log file
+.TP
+\f3/usr/sbin/yp/ypxfr_1perday\f1
+script to run one transfer per day, for use with
+.BR cron (1M)
+.br
+.ne 5
+.TP
+\f3/usr/sbin/yp/ypxfr_1perhour\f1
+script for hourly transfers of volatile maps
+.TP
+\f3/var/yp/\f2ypdomain\f1
+\s-1NIS\s0
+domain
+.TP
+\f3/usr/spool/cron/crontabs/root\f1
+privileged user's 
+\f3crontab\f1
+file
+.SH "SEE ALSO"
+.BR crontab (1),
+.BR cron (1M),
+.\".BR ypserv (1M),
+.\".BR yppush (1M),
+.BR ypfiles (4)

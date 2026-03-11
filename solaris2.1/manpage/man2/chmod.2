@@ -1,0 +1,236 @@
+.\" @(#)chmod.2 1.24 92/05/21 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.nr X
+.TH chmod 2 "29 Jul 1991"
+.SH NAME
+chmod, fchmod \- change access permission mode of file
+.SH SYNOPSIS
+.LP
+.nf
+.ft 3
+#include <sys/types.h>
+#include <sys/stat.h>
+.ft
+.fi
+.LP
+.BI "int chmod(const char *" "path" ,
+.BI "mode_t " "mode" );
+.LP
+.BI "int fchmod(int " "fildes" ,
+.BI "mode_t " "mode" );
+.SH DESCRIPTION
+.IX "chmod" "" "\fLchmod\fP \(em change access permission mode of file"
+.IX "fchmod" "" "\fLfchmod\fP \(em change access permission mode of file"
+.IX "files" "change access permission mode of file" "" "change access permission mode of file \(em \fLchmod\fP"
+.IX "access permission mode of file" "change" "" "change \(em \fLchmod\fP"
+.B chmod(\|)
+and
+.B fchmod(\|)
+set the access permission portion of the mode of
+the file whose name is given by 
+.I path 
+or referenced by the open file descriptor
+.I fildes
+to the bit pattern contained in 
+.IR mode .
+Access permission bits are interpreted as follows:
+.PP
+.if n .ig IG
+.RS
+.IG
+.nf
+.ta 12n +9n
+
+\f3S_ISUID\f1	04000	Set user \s-1ID\s0 on execution.
+\f3S_ISGID\f1	020#0	Set group \s-1ID\s0 on execution
+		if # is \f47\f1, \f45\f1, \f43\f1, or \f41\f1.
+		Enable mandatory file/record locking
+		if # is \f46\f1, \f44\f1, \f42\f1, or \f40\f1.
+\f3S_ISVTX\f1	01000	Save text image  after execution.
+\f3S_IRWXU\f1	00700	Read, write, execute by owner.
+\f3S_IRUSR\f1	00400	Read by owner.
+\f3S_IWUSR\f1	00200	Write by owner.
+\f3S_IXUSR\f1	00100	Execute (search if a directory) by owner.
+\f3S_IRWXG\f1	00070	Read, write, execute by group.
+\f3S_IRGRP\f1	00040	Read by group.
+\f3S_IWGRP\f1	00020	Write by group.
+\f3S_IXGRP\f1	00010	Execute by group.
+\f3S_IRWXO\f1	00007	Read, write, execute (search) by others.
+\f3S_IROTH\f1	00004	Read by others.
+\f3S_IWOTH\f1	00002	Write by others
+\f3S_IXOTH\f1	00001	Execute by others.
+
+.DT
+.fi
+.if n .ig IG
+.RE
+.IG
+.PP
+Modes are constructed by
+\f4OR\fP'ing the access permission bits.
+.PP
+The effective user 
+.SM ID
+of the process must match the owner of the file or the
+process must have the appropriate privilege to change the mode of a file.
+.PP
+If the process is not a privileged process
+and the file is not a directory,
+mode bit 01000 (save text image on execution) is cleared.
+.PP
+If neither the process
+nor a member of the supplementary group list is privileged,
+and the effective group
+.SM ID
+of the process does not match the
+group
+.SM ID
+of the file,
+mode bit 02000 (set group
+.SM ID
+on execution)
+is cleared.
+.PP
+.br
+.ne 5
+If a directory is writable and has the sticky
+bit set, files within that directory can be removed or renamed only
+if one or more of the following is true (see
+.BR unlink (2)
+and
+.BR rename (2)):
+.nf
+
+	the user owns the file
+	the user owns the directory
+	the file is writable by the user
+	the user is a privileged user
+
+.fi
+.PP
+If the mode bit 02000 (set group \s-1ID\s0 on execution) is set and the
+mode bit 00010 (execute or search by group) is not set, mandatory
+file/record locking will exist on a regular file. This may affect
+future calls to
+.BR open (2),
+.BR creat (2),
+.BR read (2),
+and
+.BR write (2)
+on this file.
+.PP
+Upon successful completion,
+.B chmod(\|)
+and
+.B fchmod(\|)
+mark for update
+the \f4st_ctime\fP field of the file.
+.SH "RETURN VALUES"
+Upon successful completion, a value of 0 is returned.
+Otherwise, a value of \-1 is returned and
+\f4errno\fP
+is set to indicate the error.
+.SH ERRORS
+.PP
+.B chmod(\|)
+will fail and the file mode will be unchanged
+if one or more of the following are true:
+.TP 20
+\f4EACCES\fP
+Search permission is denied on a component of the path prefix of
+.IR path .
+.TP 20
+\f4EFAULT\fP
+.I path
+points to an illegal address.
+.TP 20
+\f4EINTR\fP
+A signal was caught during execution of the function.
+.TP 20
+\f4EIO\fP
+An I/O error occurred while reading from or writing to the file system.
+.TP 20
+\f4ELOOP\fP
+Too many symbolic links were encountered in translating
+.IR path .
+.TP 20
+\f4EMULTIHOP\fP 
+Components of
+.I path
+require hopping to multiple remote machines
+and file system type does not allow it.
+.TP 20
+\f4ENAMETOOLONG\fP
+The length of the \f2path\f1 argument exceeds {\f4PATH_MAX\fP}, or the
+length of a \f2path\f1 component exceeds {\f4NAME_MAX\fP} while
+{\f4_POSIX_NO_TRUNC\fP} is in effect.
+.TP 20
+\f4ENOENT\fP
+Either a component of the path prefix, or the file referred to by
+.I path
+does not exist or is a null pathname.
+.TP 20
+\f4ENOLINK\fP 
+.I fildes
+points to a remote machine and the link to that machine is no longer
+active.
+.TP 20
+\f4ENOTDIR\fP
+A component of the prefix of
+.I path
+is not a directory.
+.TP 20
+\f4EPERM\fP
+The effective user \s-1ID\s0 does not match the owner of the file
+and is not super-user.
+.TP 20
+\f4EROFS\fP
+The file referred to by
+.I path
+resides on a read-only file system.
+.LP
+.B fchmod(\|)
+will fail and the file mode will be unchanged if:
+.TP 20
+\f4EBADF\fP
+.I fildes
+is not an open file descriptor
+.TP 20
+\f4EIO\fP
+An I/O error occurred while reading from or writing to the file system.
+.TP 20
+\f4EINTR\fP
+A signal was caught during execution of the
+.B fchmod(\|)
+function.
+.TP 20
+\f4ENOLINK\fP 
+.I path 
+points to a remote machine and the link to that machine is no longer
+active.
+.TP 20
+\f4EPERM\fP
+The effective user \s-1ID\s0 does not match the owner of the file and the
+process does not have appropriate privilege.
+.TP 20
+\f4EROFS\fP
+The file referred to by
+.I fildes
+resides on a read-only file system.
+.SH "SEE ALSO"
+.BR chmod (1),
+.BR chown (2),
+.BR creat (2),
+.BR fcntl (2),
+.BR mknod (2),
+.BR open (2),
+.BR read (2),
+.BR stat (2),
+.BR write (2),
+.BR mkfifo (3C),
+.BR stat (5)
+.LP
+.TZ SS
+.\"The "File and Record Locking" chapter in the
+.\".IR "Application Programmer's Guide" .

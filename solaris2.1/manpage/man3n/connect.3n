@@ -1,0 +1,190 @@
+.\" @(#)connect.3n 1.22 92/05/21 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.nr X
+.TH connect 3N "3 Jul 1990"
+.SH NAME
+connect \- initiate a connection on a socket
+.SH SYNOPSIS
+.LP
+.nf
+.ft 3
+#include <sys/types.h>
+#include <sys/socket.h>
+.ft
+.fi
+.LP
+.BI "int connect(int " "s" ,
+.BI "struct sockaddr *" "name" ,
+.BI "int " "namelen" );
+.SH DESCRIPTION
+.IX "connect" "" "\fLconnect\fP \(em initiate a connection on socket"
+.IX "socket" "initiate a connection" "" "initiate a connection \(em \fLconnect\fP"
+.IX "STREAMS" "initiate a connection on a socket" "" "initiate a connection on a socket \(em \fLconnect\fP"
+.IX "communications" "initiate a connection on a socket" "" "initiate a connection on a socket \(em \fLconnect\fP"
+.LP
+The parameter
+.I s
+is a socket.
+If it is of type
+.BR \s-1SOCK_DGRAM\s+1 ,
+.B connect(\|)
+specifies the peer
+with which the socket is to be associated; this address is the address
+to which datagrams are to be sent if a receiver is not explicitly
+designated; it is the only address from which datagrams are to be received.
+If the socket \f2s\f1 is of type
+.BR \s-1SOCK_STREAM\s+1 ,
+.B connect(\|)
+attempts to make a connection to another socket.
+The other socket is specified by \f2name\f1\h'-.03c'.
+.I name
+is an address in the communication space of the socket.
+Each communication space interprets the
+.I name
+parameter in its own way. If
+.I s
+is not bound, then it will be bound to an address selected by the
+underlying transport provider.
+Generally, stream sockets may successfully
+.B connect(\|)
+only once; datagram sockets may use
+.B connect(\|)
+multiple times to change their association.
+Datagram sockets may dissolve the association
+by connecting to a null address.
+.SH "RETURN VALUES"
+If the connection or binding succeeds, then
+0 is returned.
+Otherwise a \-1 is returned and sets
+.B errno
+to indicate the error.
+.SH ERRORS
+The call fails if:
+.TP 20
+.SB EACCES
+Search permission is denied for a component of the path prefix of the
+pathname in
+.IR name .
+.TP
+.SB EADDRINUSE
+The address is already in use.
+.TP
+.SB EADDRNOTAVAIL
+The specified address is not available on the remote machine.
+.TP
+.SB EAFNOSUPPORT
+Addresses in the specified address family cannot be used with this socket.
+.TP
+.SB EALREADY
+The socket is non-blocking
+and a previous connection attempt
+has not yet been completed.
+.TP
+.SB EBADF
+.I s
+is not a valid descriptor.
+.TP
+.SB ECONNREFUSED
+The attempt to connect was forcefully rejected.
+The calling program should
+.BR close (2)
+the socket descriptor, and issue another
+.BR socket (3N)
+call to obtain a new descriptor before attempting another
+.B connect(\|)
+call.
+.TP
+.SB EINPROGRESS
+The socket is non-blocking and the connection cannot be completed
+immediately.
+It is possible to
+.BR select (3C)
+for completion by selecting the
+socket for writing.
+However, this is only possible if the socket \s-1STREAMS\s+1 module
+is the topmost module on the protocol stack with a write service
+procedure.
+This will be the normal case.
+.br
+.ne 3
+.TP
+.SB EINTR
+The connection attempt was interrupted before
+any data arrived by the delivery of a signal.
+.TP
+.SB EINVAL
+.I namelen
+is not the size of a valid address for the specified address family.
+.TP
+.SB EIO
+An I/O error occurred while reading from or writing to the file system.
+.TP
+.SB EISCONN
+The socket is already connected.
+.TP
+.SB ELOOP
+Too many symbolic links were encountered in translating the pathname in
+.IR name .
+.TP
+.SB ENETUNREACH
+The network is not reachable from this host.
+.TP
+.SB ENOENT
+A component of the path prefix of the pathname in
+.I name
+does not exist.
+.TP
+.SB ENOENT
+The socket referred to by the pathname in
+.I name
+does not exist.
+.TP
+.SB ENOSR
+There were insufficient
+.SB STREAMS
+resources available to complete
+the operation.
+.LP
+The following errors are specific to connecting names in the
+.SM UNIX
+domain. 
+These errors may not apply in future versions of the
+.SM UNIX IPC
+domain.
+.TP 20
+.SB ENOTDIR
+A component of the path prefix of the pathname in
+.I name
+is not a directory.
+.TP
+.SB ENOTSOCK
+.I s
+is not a socket.
+.TP
+.SB ENOTSOCK
+.I name
+is not a socket.
+.TP
+.SB EPROTOTYPE
+The file referred to by
+.I name
+is a socket of a type other than type
+.I s
+(for example,
+.I s
+is a
+.SB SOCK_DGRAM
+socket, while
+.I name
+refers to a
+.SB SOCK_STREAM
+socket).
+.TP
+.SB ETIMEDOUT
+Connection establishment timed out without establishing a connection.
+.SH SEE ALSO
+.BR accept (3N),
+.BR connect (3N),
+.BR getsockname (3N),
+.BR socket (3N)

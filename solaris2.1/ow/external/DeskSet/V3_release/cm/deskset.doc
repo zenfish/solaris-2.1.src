@@ -1,0 +1,310 @@
+
+			Deskset Build Procedures
+			SunView OpenLook Version 1.1
+				09/26/90
+			       Steve Cavin
+
+
+LOCATION
+
+	The DeskSet source, object, and build areas are located within
+a self-contained directory tree.  The base of this directory tree is:
+
+		jans:/export2/DeskSet/SVOL/V2
+
+which will be referred to as (BASE) for the remainder of this document.
+All editing, building, and testing of any of the DeskSet products should
+be done within this directory structure.
+
+
+SOURCES
+
+	All sources are SCCS controlled.  The sun3, sun4, and sun386
+source trees each have symbolic links back to a common SCCS source
+directory for each subdirectory.  For example:
+
+		(BASE)/sun3/src/cm/SCCS
+
+is a symbolic link to:
+
+		(BASE)/SCCS_DIRECTORIES/src/cm/SCCS
+and
+	
+		(BASE)/sun4/src/cm/SCCS
+
+is also a symbolic link to:
+
+		(BASE)/SCCS_DIRECTORIES/src/cm/SCCS
+
+This means that editing a file in one of the source areas affects only
+that architecture (sun3/sun4/sun386), but when the modified source file
+is checked back into SCCS, the change will affect all three architectures
+the next time they are built.  For this reason, changes should be built
+and tested in one directory first before checking them into SCCS.
+
+BUILDS
+
+	All builds have makefiles to control compilation, dependencies,
+and the like.  The makefiles for DeskSet occur at three levels: arch,
+src, and application.  Makes can be performed at any of the three levels,
+since at any level the makefiles refer back to a file called:
+
+		Makefile.include
+
+which contains a complex but general build sieve which provides all the
+correct arguments to the lower level makefiles.  Care must be taken to
+understand the scope of the make at each of the three levels:
+
+		arch level (e.g. (BASE)/sun3)
+			build entire deskset
+
+		src level (e.g. (BASE)/sun3/src)
+			build applications listed in Makefile
+
+		application level (e.g. (BASE)/sun3/src/cm)
+			build just this application/library
+
+builds at any of the three levels affect only the named architecture.
+User must be logged in to a machine of the correct architecture and OS
+for the given build to be successful.
+
+	No specific arguments are required for the build.  The line:
+
+		make
+
+is sufficient, as the Makefile.include file will fill in the necessary
+arguments.  However, the line:
+
+		make >& make.report &
+
+is preferred as it keeps an audit trail of the results of the build and
+also will complete without user intervention or remaining logged in to
+the build machine.  To install the deskset executables into the correct
+directories, use the line:
+
+		make install >& make.report &
+
+This will install the binary, library, and script files into the arch
+directory for the given architecture.  The user must be root to do a
+"make install".
+
+	Unlike most makefiles, the makefiles in the Deskset do not
+completely clean the build directories during a "make clean".  To
+get a cleaner build use:
+
+		make pure
+
+This not only removes the objects but forces SCCS to get fresh copies
+of the sources as well.  It is not perfect, but it's the best we've got!
+A "make install" following a "make pure" takes from 4 to 6 hours, so don't
+do it if you don't need it.  This make can be done at the application
+level Makefile to clean just that application's build.
+
+
+ENVIRONMENT
+
+	Objects must be built on a host system of the matching architecture
+and proper OS.  The (BASE)/sun4 must be built on sun4 machine, as a non-sun4
+machine will produce code which is unintelligible at the binary level.
+Most DeskSet applications use one or more shared libraries.  Care must be
+taken to choose a machine which has the lowest OS revision (minor) possible.
+An application built on OS 4.0 will run on OS 4.1, but not vice versa.
+This applies only to the minor (4.x) number, as applications compiled under
+OS 3.x are useless on an OS 4.x machine.  Currently the builds take place on:
+
+		daelab2 (sun3/OS 4.0.3)	in DAE lab
+
+		contract (sun4/OS 4.0.3) in office 256
+
+		ahah (sun386/OS 4.0.1) in DAE lab
+
+Each build machine must NFS mount the (BASE) directory on "jans", since
+the actual build must take place on each target architecture.  Since
+"make install" requires root privelege, the user must "su" to "root"
+before attempting a build.  However, NFS does not normally allow "root"
+priveleges across machines.  To solve this problem, special entries have
+been made in:
+
+		jans:/etc/export
+
+The line for /export2/DeskSet reads:
+
+		/export2/DeskSet	-access=engineering:jake:flight23:\
+					clary.EBay.Sun.COM,\
+					root=hammer:contract:ahah:daelab2\
+					#need root access for each arch
+
+This line allows access to the source/build directories to the above groups
+but allows ROOT access to hammer,contract,ahah, and daelab2.  This solves
+the root permissions problem, and any machine used to build the deskset
+will have to be added to the list.
+
+
+MAKING TAPES
+
+	A special build area has been established in:
+
+		(BASE)/release
+
+for placing all of the scripts, binaries, and libraries which comprise
+the SVOL DeskSet tape.  To install all files to this directory first:
+
+		rm -rf (BASE)/release
+		mkdir release
+
+then cd to the appropriate arch directory for each architecture.  For
+the sake of example, we'll show sun4:
+
+		cd (BASE)/sun4
+
+Now build/install the objects using:
+
+		make -e DESTDIR=(BASE)/release install >& make.report &
+
+This will build any files which have been changed and then copy the
+scripts, binaries, and libraries to the correct subdirectories in
+(BASE)/release.  When a build/install has been completed for all 3
+architectures, you may insert a tape (daelab2 has a 1/4" tape drive)
+and type:
+
+		cd (BASE)/release
+		chmod 755 mk_release
+		mk_release
+
+This will start an automated build script to build the tape.  You will
+need to answer a few questions
+
+		Create tape for Deskset [y,n] y
+
+		Enter full path to start tape creation from:
+		(BASE)/release
+
+		Enter name of copyright file (including full path) :
+		(BASE)/release/+install/copyright.q
+
+
+
+The script will build 6 volumes on the tape:
+		1) Copyright stamp (copyright.q)
+		2) Installation script (install.unbundled)
+		3) Common files
+		4) Sun3 specific files (bin.sun3 and lib.sun3)
+		5) Sun4 specific files (bin.sun4 and lib.sun4)
+		6) Sun5 specific files (bin.sun5 and lib.sun5)
+
+
+Script will notify you when build is done.
+
+
+INSTALLING DESKSET FROM TAPE
+
+	To install the Deskset from tape, you must first create a
+Deskset directory.  A common choice is:
+
+		/home/deskset
+
+Once this directory has been created, you should also set the environmental
+variable before attempting installation:
+
+		setenv DESKSET /home/deskset
+
+There is a target directory set up to verify tape installation:
+
+		(BASE)/alpha
+
+To actually begin installation become root user.  Then:
+
+		cd (BASE)
+		extract_unbundled
+
+The "extract_unbundled" script is a common script used to install most
+Sun unbundled software products.  It will display the copyright notice,
+extract the installation script, and then run the script.  The script
+(install_unbundled) will extract the common files and write them into
+the DESKSET area.  NOTE: it is important that the user not begin an
+"extract_unbundled" from the target directory.
+
+	Once the common files have been extracted, you will be asked
+if which architecture you'd like to install.  Answer sun3, sun4, or sun386.
+When the given architecture has been extracted, you will be asked if
+you wish to install any other architectures.  Be sure to answer "y" (yes)
+or "n" (no).  You will then be asked which architecture to install, again.
+Answer as before, either sun3, sun4, or sun386.  When you have installed
+all desired architectures, answer "n".  You will be asked if you wish to
+run "install_deskset".  It is almost always a good idea to run install_deskset
+as this calls "install_cmgr" and "upgrade_cm", which are vital to correct
+functioning of calendar manager.
+
+
+QUIRKS, TRAPS, and TROUBLES
+
+	The "libsol" library is unlike the rest of the DeskSet.  It
+was accepted as is from outside the group and has several strange quirks
+and weird dependencies within its own directory system.  Treat it
+as a "black box" and try to avoid changing any of its Makefiles.  It
+has a special build conditions for sun386 involving the "memops"
+object due to deficiencies in earlier versions of the OS and differences
+in the libpixrect.a library for sun3,sun4,and sun386.
+
+	The Makefiles at the application level for each product in
+the Deskset assume the presence of a Makefile.include file at the
+arch level (two levels up).  This "Makefile.include" contains many
+assumptions about build arguments, naming conventions, and build
+dependencies which are difficult to follow.  The best course is to
+get an existing Makefile from one of the other applications, and see
+how its labels are defined and how the dependencies are layed out.
+Mike Bundschuh is familiar with the significance of the labels and
+their extensions.  A fair picture of what's going on can be obtained
+by comparing the Makefiles at the arch, src, and application levels
+to see how they interact using Makefile.include.
+
+	If a build fails or is stopped for any reason while still in
+progress, it can leave nasty remnants which must be dealt with.  Often
+this means removing a .make.lock.state file.  This shows up as a
+problem during subsequent "make"s when the make locks in a loop and
+complains about ".make.lock". Look at the directory the make is currently
+in, cd to that directory and type:
+
+		rm .make.lock.state
+
+You will need to be root to do this.  Also, many of the Makefiles produce
+intermediate files using "xstring" to optimize text space by condensing
+duplicate strings.  Unfortunately, these xstring files are not removed
+after a build, and can interfere with the next build if the source files
+have removed several strings from the code.  Doing:
+
+		make pure
+
+in the affected directory is an expensive but reliable way to avoid
+these problems.
+
+
+DIRECTORY DIAGRAM
+
+			jans:
+			  |
+			export2			LEGEND:
+			  |			   |  = subdirectory
+			DeskSet 		   _  = directory member
+			  |
+			SVOL			   -> = sybolic link
+			  |
+			 V2
+(BASE)	 _________________|_____________________
+	|	|	|	|	|	|
+	sun3	sun4	sun386	release	alpha	SCCS_DIRECTORIES
+(arch)	|_______________________ 	 _______|
+	|       |	|	|	|	|
+	src  bin.sun3 lib.sun3  SCCS ->	SCCS	src
+(src)	|_______________________	 _______|_______________
+	|	|	|	|	|	|	|	|
+	cm    filemgr libsol... SCCS -> SCCS	cm   filemgr  libsol...
+(app)	|_______________________	 _______|
+	|          |		|	|	       
+	Makefile editor.c...	SCCS -> SCCS
+	
+
+NOTE:	Not all subdirectories are shown, just enough to represent
+	the general case.  The "libsol" directory has one extra layer
+	between the application level and the actual source files.
+

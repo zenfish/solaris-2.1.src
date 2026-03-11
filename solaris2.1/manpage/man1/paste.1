@@ -1,0 +1,206 @@
+.\" @(#)paste.1 1.23 92/09/30 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.nr X
+.TH paste 1 "14 Sep 1992"
+.SH NAME
+paste \- merge same lines of several files or subsequent lines of one file
+.SH SYNOPSIS
+.B paste
+.IR "filename1 filename2" .\|.\|.
+.br
+.B paste \-d 
+.IR "list filename1 filename2" .\|.\|.
+.br
+.B paste \-s
+[
+.BI \-d " list"
+]
+.IR "filename1 filename2" .\|.\|.
+.SH AVAILABILITY
+.LP
+SUNWesu
+.SH DESCRIPTION
+.IX "paste" "" "\fLpaste\fP \(em merge same lines of several files or subsequent lines of one file"
+.IX "files" "merge same lines of several files or subsequent lines of one file" "" "merge same lines of several files or subsequent lines of one file \(em \fLpaste\fP"
+In the first two forms,
+\f3paste\fP
+concatenates corresponding lines of the given input
+files
+.IR filename1 ,
+.IR filename2 ,
+and so forth.
+It treats each file as a column or columns
+of a table and pastes them together horizontally
+(parallel merging).
+If you will, it is
+the counterpart of
+.BR cat (1)
+which concatenates vertically, that is,
+one file after the other.
+In the last form above,
+\f3paste\fP
+replaces the function of an older command with the same name
+by combining subsequent lines of the input file (serial merging).
+In all cases,
+lines are glued together with the
+.I tab\^
+character,
+or with characters from an optionally specified
+.IR list .
+Output is to the standard output, so it can be used as
+the start of a pipe,
+or as a filter,
+if \f3\-\fP is used in place of a file name.
+.SH OPTIONS
+.TP 10
+.BI \-d " list"
+Without this option,
+the new-line characters of each but the last file
+(or last line in case of the
+\f3\-s\f1
+option)
+are replaced
+by a
+.I tab\^
+character.
+This option allows replacing the
+.I tab\^
+character by one or more alternate characters (see below).
+.IP
+One or more characters immediately following
+\f3\-d\f1
+replace the default
+.I tab\^
+as the line concatenation character.
+The list is used circularly, that is, when exhausted, it is reused.
+In parallel merging (that is, no
+\f3\-s\f1
+option),
+the lines from the last file are always terminated with a new-line character,
+not from the
+.IR list .
+The list may contain the special escape sequences:
+\f3\en\f1
+(new-line),
+\f3\et\f1
+(tab),
+\f3\e\e\f1
+(backslash), and
+\f3\e0\f1
+(empty string, not a null character).
+Quoting may be necessary, if characters have special meaning to the shell
+(for instance, to get one backslash, use
+.I \-d\|"\e\e\e\e\^"
+).
+.TP
+.B \-s
+Merge subsequent lines rather than one from each input file.
+Use
+.I tab\^
+for concatenation, unless a
+.I list\^
+is specified
+with
+.B \-d
+option.
+Regardless of the
+.IR list ,
+the very last character of the file is forced to be a new-line.
+.TP
+.B \-
+May be used in place of any file name,
+to read a line from the standard input.
+(There is no prompting).
+.SH EXAMPLES
+.LP
+The first example will list a directory in
+one column.
+.LP
+.RS
+\f3ls \|\(bv\| paste \|\-d" " \|\-\f1
+.RE
+.LP
+The second example will list a directory in
+four columns.
+.LP
+.RS
+\f3ls \|\(bv\| paste \|\- \|\- \|\- \|\-\f1
+.RE
+.br
+.ne 5
+.LP
+The next example will combine pairs of lines
+into lines.
+.LP
+.RS
+\f3paste \|\-s \|\-d"\e\|t\e\|n" \|file\f1
+.RE
+.SH ENVIRONMENT
+.LP
+If any of the 
+.SB LC_* 
+variables (
+.SB "LC_CTYPE, LC_MESSAGES, LC_TIME, LC_COLLATE, LC_NUMERIC," 
+and 
+.SB LC_MONETARY
+) (see 
+.BR environ (5))
+are not set in the environment, the operational behavior of
+.B paste
+for each corresponding locale category is determined by 
+the value of the 
+.SB LANG
+environment variable.  If
+.SB LC_ALL
+is set, its contents are used to override both the 
+.SB LANG
+and the other
+.SB LC_* 
+variables.  If none of the
+above variables is set in the environment, the "C"  (U.S. style)
+locale determines how
+.B paste
+behaves.
+.br
+.ne 9
+.TP
+.SB LC_CTYPE
+Determines how 
+.B paste
+handles characters. When 
+.SB LC_CTYPE
+is set to a valid value, 
+.B paste
+can display and handle text and
+filenames containing valid characters for that locale.  
+.B paste 
+can display and handle Extended Unix Code (EUC) characters where any individual 
+character can be 1, 2, or 3 bytes wide. 
+.B paste
+can also handle 
+EUC characters of 1, 2, or more column widths. In the 
+"C" locale, only characters from ISO 8859-1 are valid.
+.TP
+.SB LC_MESSAGES
+Determines how diagnostic and informative messages
+are presented. This includes the language and style of the messages,
+and the correct form of affirmative and negative responses.  In
+the "C" locale, the messages are presented in the default form
+found in the program itself (in most cases, U.S. English).
+.SH "SEE ALSO"
+.BR cut (1),
+.BR grep (1),
+.BR pr (1),
+.BR environ (5)
+.SH DIAGNOSTICS
+.TP 18
+\f3"line too long\^"\f1
+Output lines are restricted to 511 characters.
+.TP
+\f3"too many files\^"\f1
+Except for
+\f3\-s\f1
+option, no more than 12 input files may be specified.
+.\"	@(#)paste.1	6.2 of 9/2/83
+.\"	.Ee

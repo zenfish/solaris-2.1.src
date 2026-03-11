@@ -1,0 +1,189 @@
+#!/bin/sh
+#
+#ident	"@(#)makeacls	1.15	92/08/04 SMI"
+#
+# Copyright (c) 1991 by Sun Microsystems, Inc.
+#
+
+# for debugging
+#set -v
+#set -x
+
+PROGNAME=`basename $0`
+
+# README
+if [ $# != 1 -o "$1"x != "nomsg"x ]; then
+	echo 'This is a utility script to create the binary .acl files'
+	echo 'that will be included in the SNAG distribution.'
+	echo ''
+	echo 'The .acl files that are in the source tree are pre-built'
+	echo 'binary files.  They are copied and packaged but _not_'
+	echo '(re)created during a build.'
+	echo ''
+	echo 'If you need to change the .acl files SNAG distributes, then'
+	echo ' 1) check out the old .acl files from the source trees'
+	echo '     (in effect throw them away)'
+	echo ' 2) edit this script and the template_* files in this directory'
+	echo ' 3) cd to the directory that contains the template_* files'
+	echo ' 4) run this script, which will overwrite the .acl files in'
+	echo '    ADMINPATH (e.g. /usr/snadm/classes/....'
+	echo ' 5) copy the new .acl files from ADMINPATH to your parallel'
+	echo '    workspace'
+	echo ' 6) check in the new .acl files you just created'
+	echo '     (these will completely overwrite the older version)'
+	echo ''
+	echo 'Before you try to execute this script be sure that:'
+	echo ' a) The /etc/group file on the system you run this script on'
+	echo '    _must_ define every username->uid and groupname->gid '
+	echo '    referenced anywhere inside any of the template_* files.'
+	echo ' b) you run it with the effective uid of root'
+	echo ' c) the admsec command exists and can be found in your path' 
+	echo ''
+	echo 'All uid and gid information is stored in the .acl files as'
+	echo 'numbers.  There are no usernames or groupnames in the files.'
+	echo 'So conveying the recommended usernames and groupnames and their'
+	echo 'associations to uids and gids to end users is entirely'
+	echo "up to the documentation."
+	echo ""
+	echo ""
+fi
+
+MYID=`id`
+MYID=`expr "$MYID" : '[^=]*=\([0-9]*\)'`
+
+if [ "$MYID" != "0" ]; then
+	echo "sorry, you must be superuser to execute this script"
+	exit 1
+fi
+
+if [ ! -f template_default ] ; then
+	echo "sorry, you must cd to the directory where the template files are stored before executing this"
+	echo "(try cd <workspace>/src/cmd/mkacls)"
+	exit 1
+fi
+
+PROG=`type admsec`
+PROG=`expr "$PROG" : '[^ ]* \([^ ]*\)'`
+if [ $PROG = not ] ; then
+	echo "sorry, executable 'admsec' not found in your path"
+	echo "(try adding /usr/sbin to your path)"
+	exit 1
+fi
+
+CLASSDIR=${ADMINPATH:=/usr/snadm}/classes
+
+TEMPLATEDIR=`pwd`
+
+
+CLASS=object
+cd ${CLASSDIR}/${CLASS}
+if [ -f .acl ] ; then
+	mv .acl .acl.back
+fi
+if [ $# != 1 -o "$1"x != "nomsg"x ]; then
+	echo "${PROGNAME}: creating binary templates from ascii template masters"
+fi
+admsec set -c ${CLASS} -m template_default -f ${TEMPLATEDIR}/template_default
+admsec set -c ${CLASS} -m template_display -f ${TEMPLATEDIR}/template_display
+admsec set -c ${CLASS} -m template_any -f ${TEMPLATEDIR}/template_any
+admsec set -c ${CLASS} -m template_any_root -f ${TEMPLATEDIR}/template_any_root
+admsec set -c ${CLASS} -m template_read -f ${TEMPLATEDIR}/template_read
+admsec set -c ${CLASS} -m template_write -f ${TEMPLATEDIR}/template_write
+admsec set -c ${CLASS} -m template_read_root -f ${TEMPLATEDIR}/template_read_root
+admsec set -c ${CLASS} -m template_write_root -f ${TEMPLATEDIR}/template_write_root
+
+TEMPLATECLASS=object
+
+if [ $# != 1 -o "$1"x != "nomsg"x ]; then
+	echo "${PROGNAME}: creating method-specific ACLs for class ${CLASS}"
+fi
+admsec set -c ${CLASS} -d -use -c ${TEMPLATECLASS} -m template_default
+
+for x in `ls *display 2>/dev/null 2>/dev/null`; do
+	admsec set -c ${CLASS} -m $x -use -c ${TEMPLATECLASS} -m template_display; done
+
+admsec set -c ${CLASS} -m listclasspath -use -c ${TEMPLATECLASS} -m template_read_root
+
+
+CLASS=system
+if [ $# != 1 -o "$1"x != "nomsg"x ]; then
+	echo "${PROGNAME}: creating method-specific ACLs for class ${CLASS}"
+fi
+cd ${CLASSDIR}/${CLASS}
+if [ -f .acl ] ; then
+	mv .acl .acl.back
+fi
+admsec set -c ${CLASS} -d -use -c ${TEMPLATECLASS} -m template_default
+
+for x in `ls *display *tellabout 2>/dev/null`; do
+	admsec set -c ${CLASS} -m $x -use -c ${TEMPLATECLASS} -m template_display; done
+
+for x in `ls get_* list_* show_* find_* 2>/dev/null`; do
+	admsec set -c ${CLASS} -m $x -use -c ${TEMPLATECLASS} -m template_read; done
+
+for x in `ls set_* add_* remove_* 2>/dev/null` addclient rmclient config_system unconfig_system; do
+	admsec set -c ${CLASS} -m $x -use -c ${TEMPLATECLASS} -m template_write; done
+
+for x in create_client_env create_install_client_env customize_client_env customize_4xclient_env customize_install_client_env check_server_status check_install_hierarchy setup_server_info rm_client_env rm_server_info mountfs sharefs unsharefs config_nsswitch; do
+	admsec set -c ${CLASS} -m $x -use -c ${TEMPLATECLASS} -m template_write_root; done
+
+for x in get_best_net_if; do
+	admsec set -c ${CLASS} -m $x -use -c ${TEMPLATECLASS} -m template_read_root; done
+
+
+CLASS=database.2.0
+if [ $# != 1 -o "$1"x != "nomsg"x ]; then
+	echo "${PROGNAME}: creating method-specific ACLs for class ${CLASS}"
+fi
+cd ${CLASSDIR}/${CLASS}
+if [ -f .acl ] ; then
+	mv .acl .acl.back
+fi
+admsec set -c ${CLASS} -d -use -c ${TEMPLATECLASS} -m template_default
+
+for x in `ls *display *tellabout 2>/dev/null`; do
+	admsec set -c ${CLASS} -m $x -use -c ${TEMPLATECLASS} -m template_display; done
+
+# Following two admsec loops must be done in this order
+for x in `ls get_* list_* 2>/dev/null`; do
+	admsec set -c ${CLASS} -m $x -use -c ${TEMPLATECLASS} -m template_read; done
+	
+for x in get_passwd_entry list_passwd; do
+	admsec set -c ${CLASS} -m $x -use -c ${TEMPLATECLASS} -m template_write_root; done
+
+for x in `ls set_* remove_* 2>/dev/null`; do
+	admsec set -c ${CLASS} -m $x -use -c ${TEMPLATECLASS} -m template_write_root; done
+
+
+CLASS=printer
+if [ $# != 1 -o "$1"x != "nomsg"x ]; then
+	echo "${PROGNAME}: creating method-specific ACLs for class ${CLASS}"
+fi
+cd ${CLASSDIR}/${CLASS}
+if [ -f .acl ] ; then
+	mv .acl .acl.back
+fi
+admsec set -c ${CLASS} -d -use -c ${TEMPLATECLASS} -m template_default
+
+for x in `ls *display *tellabout 2>/dev/null`; do
+	admsec set -c ${CLASS} -m $x -use -c ${TEMPLATECLASS} -m template_display; done
+
+admsec set -c ${CLASS} -m do_lpsystem -use -c ${TEMPLATECLASS} -m template_any_root
+
+for x in `ls list_* 2>/dev/null`; do
+	admsec set -c ${CLASS} -m $x -use -c ${TEMPLATECLASS} -m template_read; done
+
+for x in `ls view_* 2>/dev/null`; do
+	admsec set -c ${CLASS} -m $x -use -c ${TEMPLATECLASS} -m template_read_root; done
+
+for x in `ls get* modify_printer remove_printer setup_print_* 2>/dev/null`; do
+	admsec set -c ${CLASS} -m $x -use -c ${TEMPLATECLASS} -m template_write; done
+
+for x in `ls *configure* modify_local_printer modify_print_client setup_local_printer 2>/dev/null`; do
+	admsec set -c ${CLASS} -m $x -use -c ${TEMPLATECLASS} -m template_write_root; done
+
+
+if [ $# != 1 -o "$1"x != "nomsg"x ]; then
+	echo "${PROGNAME}: all done, exiting"
+fi
+exit 0

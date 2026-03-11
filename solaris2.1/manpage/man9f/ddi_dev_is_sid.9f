@@ -1,0 +1,76 @@
+.\" @(#)ddi_dev_is_sid.9f 1.1 91/11/04 SMI; from 5.0/Jupiter
+.TH ddi_dev_is_sid  9F "24 Oct 1991"
+.SH NAME
+ddi_dev_is_sid \- tell whether a device is self-identifying
+.SH SYNOPSIS
+.LP
+.nf
+.ft 4
+#include <sys/conf.h>
+.br
+#include <sys/ddi.h>
+.br
+#include <sys/sunddi.h>
+.sp .5v
+.BI "int\0ddi_dev_is_sid(dev_info_t " *dip )
+.ft 1
+.fi
+.SH "INTERFACE LEVEL"
+SPARC architecture specific (SPARC DDI).
+.SH DESCRIPTION
+.IX "DDI self identifying devices" "tell whether a device is self-identifying" "" "tell whether a device is self-identifying \(em \fLddi_dev_is_sid\fP"
+.LP
+.BR ddi_dev_is_sid (\|)
+tells the caller whether the device described
+by
+.I dip
+is self-identifying, that is, a device that can unequivocally tell the system
+that it exists. This is useful for drivers that support both
+a self-identifying as well as a non-self-identifying variants
+of a device (and therefore must be probed).
+.SH "ARGUMENTS"
+.TP 10
+.I dip
+A pointer to the device's
+.B dev_info
+structure.
+.SH "RETURN VALUES"
+.TP 15
+.SB DDI_SUCCESS
+Device is
+self-identifying.
+.TP
+.SB DDI_FAILURE
+Device is not self-identifying.
+.SH "CONTEXT"
+.BR ddi_dev_is_sid (\|)
+can be called from user or interrupt context.
+.SH "EXAMPLE"
+.LP
+.RS
+.nf
+.ft 4
+ 1  \&...
+ 2  int
+ 3  bz_probe(dev_info_t *dip)
+ 4  {
+ 5          \&...
+ 6          if (ddi_dev_is_sid(dip) == DDI_SUCCESS) {
+ 7                  /*
+ 8                   * This is the self-identifying version (OpenBoot).
+ 9                   * No need to probe for it because we know it is there.
+10                   * The existence of dip && ddi_dev_is_sid() proves this.
+11                   */
+12                  return (DDI_PROBE_DONTCARE);
+13          }
+14          /*
+15           * Not a self-identifying variant of the device. Now we have to
+16           * do some work to see whether it is really attached to the
+17           * system.
+18           */
+19  \&...
+.fi
+.ft
+.RE
+.SH "SEE ALSO"
+.BR probe (9E)

@@ -1,0 +1,673 @@
+.\" @(#)sccs-get.1 1.43 92/05/21 SMI; from SVr4
+.TH sccs-get 1 "30 Sep 1991"
+.SH NAME
+sccs-get, get \- retrieve a version of an SCCS file
+.SH SYNOPSIS
+.B /usr/ccs/bin/get
+[
+.B \-begkmnpst
+] [
+.BR \-l \|[\| p \|]\|] 
+[
+.BI \-a sequence
+]
+.if n .ti +5
+[
+.BI \-c date-time
+]
+[
+.BI \-G g-file
+]
+.if t .ti +.5i
+[
+.BI \-i sid-list
+]
+[
+.BI \-r sid
+]
+.if n .ti +5
+[
+.BI \-x sid-list
+] 
+.I s.filename
+\&.\|.\|.
+.SH DESCRIPTION
+.IX "sccs-get" "" "\fLsccs-get\fP \(em retrieve a version of an SCCS file"
+.IX "SCCS commands"  "get command"  ""  "\fLget\fP \(em retrieve a version of an SCCS file"
+.IX "SCCS files" "retrieve a version of a file" " " "retrieve a version of a file \(em \fLsccs-get\fP"
+.LP
+.B get
+retrieves a working copy from the 
+.SM SCCS
+history file,
+according to the specified options.
+.LP
+For each
+.I s.filename
+argument,
+.B get
+displays the 
+.SM SCCS
+delta
+.SM ID
+(\s-1SID\s0)
+and number of lines retrieved.
+.LP
+If a directory name is used in place of the
+.I s.filename
+argument, the
+.B get
+command applies to all
+.BR s. files
+in that directory.
+Unreadable
+.BR s. files
+produce an error; processing continues with the next file (if
+any).
+The
+use of
+.RB ` \- '
+as the
+.I s.filename
+argument indicates that the names of files are to be read from the
+standard input, one
+.BR s. file
+per line.
+.LP
+The retrieved file normally has the same filename base as the
+.BR s. file,
+less the prefix, and is  referred to as the
+.BR g- file.
+.LP
+For each file processed,
+.B get
+responds (on the standard output) with the
+.SM SID
+being accessed, and with the number of lines retrieved from the
+.BR s. file.
+.SH OPTIONS
+.TP
+.B \-b
+Create a new branch.  Used with the
+.B \-e
+option to indicate that the new delta should have an
+.SM SID
+in a new branch.  Instead of incrementing the
+level for version to be checked in,
+.B get
+indicates in the
+.BR p. file
+that the delta to be checked in should either initialize a new
+branch and sequence (if there is no existing branch at the
+current level), or increment the branch component of the
+.SM SID\s0.
+If the
+.B b
+flag is not set in the
+.BR s. file,
+this option is ignored.
+.TP
+.B \-e
+Retrieve a version for editing.
+With this option,
+.B get
+places a lock on the
+.BR s. file,
+so that no one else can check in changes to the version 
+you have checked out.
+If the
+.B j
+flag is set in the
+.BR s. file,
+the lock is advisory:
+.BR get
+issues a warning message.
+Concurrent use of
+.RB ` "get  \-e" '
+for different
+.SM SID\s0s
+is allowed, however,
+.BR get
+will not check out a version of the file if a writable version
+is present in the directory.  All
+.SM SCCS
+file protections stored in the
+.BR s. file,
+including the release ceiling, floor, and authorized user list,
+are honored by
+.RB ` "get \-e" '.
+.TP
+.B \-g
+Get the
+.SM SCCS
+version ID, without retrieving the version itself.
+Used to verify the existence of a particular
+.SM SID\s0.
+.TP
+.B \-k
+Suppress expansion of ID keywords.
+.B \-k
+is implied by the
+.BR \-e .
+.TP
+.B \-m
+Precede each retrieved line with the
+.SM SID
+of the delta in which it was added to the file.  The
+.SM SID
+is separated from the line with a
+.SM TAB\s0.
+.TP
+.B \-n
+Precede each line with the
+.B %\&M%
+ID keyword and a
+.SM TAB\s0.
+When both the
+.B \-m
+and
+.B \-n
+options are used, the ID keyword
+precedes the
+.SM SID\s0,
+and the line of text.
+.TP
+.B \-p
+Write the text of the retrieved version to the standard output.
+All messages that normally go to the standard output are written
+to the standard error instead.
+.br
+.ne 2
+.TP
+.B \-s
+Suppress all output normally written on the standard output.
+However, fatal error messages (which always go to the standard error)
+remain unaffected.
+.br
+.ne 5
+.TP
+.B \-t
+Retrieve the most recently created (top) delta in a given release
+(for example:
+.BR \-r1 ).
+.TP
+.BR \-l \|[\| p \|]
+Retrieve a summary of the delta table (version log) and write it to a
+listing file, with the
+.RB ` l. '
+prefix (called
+.RB ` l. file').
+When
+.B \-lp
+is used, write the summary onto the standard output.
+.TP
+.BI \-a " sequence"
+Retrieve the version corresponding to the indicated delta sequence
+number.  This option is used primarily by the
+.SM SCCS
+.B comb
+command (see
+.BR sccs-comb (1));
+for users,
+.B \-r
+is an easier way to specify a version.
+.B \-a
+supersedes
+.BR \-r
+when both are used.
+.TP
+.BI \-c date-time
+Retrieve the latest version checked in prior to the date and time
+indicated by the
+.I date-time
+argument.
+.I date-time
+takes the form:
+.IR yy [ mm [ dd [\c
+.IR hh [ mm [ ss ]\|]\|]\|]\|].
+Units omitted from the indicated date and time default to their maximum
+possible values; that is
+.B \-c7502
+is equivalent to
+.BR \-c750228235959 .
+Any number of non-numeric characters may separate
+the various 2 digit components.  If white-space characters occur, the
+.I date-time
+specification must be quoted.
+.TP 
+.BI \-G newname
+Use
+.I newname
+as the name of the retrieved version.
+.TP
+.BI \-i sid-list
+Specify a list of deltas to include in the retrieved version.
+The included deltas are noted in the standard output message.
+.I sid-list
+is a comma-separated list of
+.SM SID\s0s.
+To specify a range of deltas, use a 
+.RB ` \- ' 
+separator instead of a comma, between two 
+.SM SID\s0s 
+in the list.
+.TP
+.BI \-r sid
+Retrieve the version corresponding to the indicated
+.SM SID
+(delta).
+.IP
+The
+.SM SID
+for a given delta is a number, in Dewey decimal format, composed
+of two or four fields: the
+.I release
+and
+.IR level
+fields, and for branch deltas, the
+.IR branch
+and
+.IR sequence
+fields.  For instance, if
+.BR 1.2
+is the
+.SM SID\s0,
+.B 1
+is the release,
+and
+.B 2
+is the level number.  If
+.BR 1.2.3.4
+is the
+.SM SID\s0,
+.B 3
+is the branch and
+.B 4
+is the sequence number.
+.IP
+You need not specify the entire
+.SM SID
+to retrieve a version with
+.BR get .
+When you omit
+.B \-r
+altogether, or when you omit both release and level,
+.B get
+normally retrieves the highest release and level.  If the
+.B d
+flag is set to an
+.SM SID
+in the
+.BR s. file
+and you omit the
+.SM SID\s0,
+.B get
+retrieves the default version indicated by that flag.
+.IP
+When you specify a release but omit the level,
+.B get
+retrieves the highest level in that release.  If that release
+does not exist,
+.BR get
+retrieves highest level from the next-highest existing release.
+.IP
+Similarly with branches, if you specify a release, level and
+branch,
+.B get
+retrieves the highest sequence in that branch.
+.br
+.ne 2
+.TP 
+.BI \-x sid-list
+Exclude the indicated deltas from the retrieved version.
+The excluded deltas are noted in the standard output message.
+.I sid-list
+is a comma-separated list of
+.SM SID\s0s.
+To specify a range of deltas, use a 
+.RB ` - ' 
+separator instead of a comma, between two 
+.SM SID\s0s 
+in the list.
+.SH USAGE
+.SS ID Keywords
+.LP
+In the absence of
+.B \-e
+or
+.BR \-k ,
+.B get
+expands the following ID keywords by replacing them with the
+indicated values in the text of the retrieved source.
+.PD 0
+.TP 12
+.I Keyword
+.I Value
+.sp .5
+.TP
+.B %\&A%
+Shorthand notation for an
+.SM ID
+line with data for
+.BR what (1):
+.B %\&\s-1Z\s0%%\&\s-1Y\s0%\ %\&\s-1M\s0%\ %\&\s-1I\s0%%\&\s-1Z\s0%
+.TP
+.B %\&B%
+.SM SID
+branch component
+.TP
+.B %\&C%
+Current line number.
+Intended for identifying messages
+output by the program such as
+.RI `` "this shouldn't have happened" ''
+type errors.  It is
+.I not
+intended to be used on every line to provide sequence numbers.
+.TP
+.B %\&D%
+Current date:
+.IB yy / mm / dd
+.TP
+.B %\&E%
+Date newest applied delta was created:
+.IB yy / mm / dd
+.TP
+.B %\&F%
+.SM SCCS
+.BR s. file
+name
+.TP
+.B %\&G%
+Date newest applied delta was created:
+.IB mm / dd / yy
+.TP
+.B %\&H%
+Current date:
+.IB mm / dd / yy
+.TP
+.B %\&I%
+.SM SID
+of the retrieved version:
+.B %\&\s-1R\s0%.%\&\s-1L\s0%.%\&\s-1B\s0%.%\&\s-1S\s0%
+.TP
+.B %\&L%
+.SM SID
+level component
+.TP
+.B %\&M%
+Module name: either the value of the
+.B m
+flag in the
+.BR s. file
+(see
+.BR sccs-admin (1)),
+or the name of the
+.BR s. file
+less the prefix
+.TP
+.B %\&P%
+Fully qualified
+.BR s. file
+name
+.TP
+.B %\&Q%
+Value of the
+.B q
+flag in the
+.BR s. file
+.TP
+.B %\&R%
+.SM SID
+Release component
+.TP
+.B %\&S%
+.SM SID
+Sequence component
+.TP
+.B %\&T%
+Current time:
+.IB hh : mm : ss
+.TP
+.B %\&U%
+Time the newest applied delta was created:
+.IB hh : mm : ss
+.TP
+.B %\&W%
+Shorthand notation for an
+.SM ID
+line with data for
+.BR what :
+.B %\&\s-1Z\s0%%\&\s-1M\s0%\ \ \ \ \ \ \ \ %\&\s-1I\s0%
+.TP
+.B %\&Y%
+Module type: value of the
+.B t
+flag in the
+.BR s. file
+.TP
+.B %\&Z%
+4-character string:
+.RB ` @(#) ',
+recognized by
+.BR what .
+.PD
+.SS ID String
+.LP
+The table below explains how the SCCS identification string is 
+determined for retrieving and creating deltas.
+.\" =========== begin troff version of table =================
+.br
+.if n .ig IG
+.ne 50
+.LP
+.TS
+box ;
+c | s | s | s | s
+c | c | c | c | c
+c | c | c | c | c
+l | l | l | l | l .
+Determination of \s-1SCCS\s+1 Identification String
+_
+\s-1SID\s+1*	\f3\-b\fP Option	Other	\s-1SID\s+1	\s-1SID\s+1 of Delta
+Specified	Used\(dg	Conditions	Retrieved	to be Created
+=
+none\(dd	no	R defaults to mR	mR.mL	mR.(mL\^+1)
+.sp 5p
+none\(dd	yes	R defaults to mR	mR.mL	mR.mL.(mB\^+1).1
+.sp 1.5p
+R	no	R > mR	mR.mL	R.1***
+.sp 5p
+R	no	R = mR	mR.mL	mR.(mL\^+1)
+.sp 5p
+R	yes	R > mR	mR.mL	mR.mL.(mB\^+1).1
+.sp 5p
+R	yes	R = mR	mR.mL	mR.mL.(mB\^+1).1
+.sp 5p
+R	\-	R < mR and	hR.mL**	hR.mL.(mB\^+1).1
+\^	\^	R does \f2not\fP exist	\^	\^
+.sp 5p
+R	\-	Trunk succ.#	R.mL	R.mL.(mB\^+1).1
+\^	\^	in release > R	\^	\^
+\^	\^	and R exists	\^	\^
+.sp 1.5p
+R.L	no	No trunk succ.	R.L	R.(L\^+1)
+.sp 5p
+R.L	yes	No trunk succ.	R.L	R.L.(mB\^+1).1
+.sp 5p
+R.L	\-	Trunk succ.	R.L	R.L.(mB\^+1).1
+\^	\^	in release \(>= R	\^	\^
+.sp 1.5p
+R.L.B	no	No branch succ.	R.L.B.mS	R.L.B.(mS\^+1)
+.sp 5p
+R.L.B	yes	No branch succ.	R.L.B.mS	R.L.(mB\^+1).1
+.sp 1.5p
+R.L.B.S	no	No branch succ.	R.L.B.S	R.L.B.(S\^+1)
+.sp 5p
+R.L.B.S	yes	No branch succ.	R.L.B.S	R.L.(mB\^+1).1
+.sp 5p
+R.L.B.S	\-	Branch succ.	R.L.B.S	R.L.(mB\^+1).1
+.sp 1.5p
+.TE
+.IG
+.\" ================ end troff version of table ==============
+.\" ================ begin nroff version of table ============
+.br
+.if t .ig IG
+.ne 50
+.LP
+.nf
+.ce 
+Determination of \s-1SCCS\s+1 Identification String
+.LP
+.ta \w'R.L.B.S'u+4n +\w'\f3\-b\fP Option'u+2n +\w'R Defaults to mR'u+2n +\w'R.L.B.mS'u+2n
+.LP
+\s-1SID\s+1*	\f3\-b\fP Option	Other	\s-1SID\s+1	\s-1SID\s+1 of Delta
+Specified	Used\(dg	Conditions	Retrieved	to be Created
+.LP
+none\(dd	no	R defaults to mR	mR.mL	mR.(mL\^+1)
+.LP
+none\(dd	yes	R defaults to mR	mR.mL	mR.mL.(mB\^+1).1
+.LP
+R	no	R > mR	mR.mL	R.1***
+.LP
+R	no	R = mR	mR.mL	mR.(mL\^+1)
+.LP
+R	yes	R > mR	mR.mL	mR.mL.(mB\^+1).1
+.LP
+R	yes	R = mR	mR.mL	mR.mL.(mB\^+1).1
+.LP
+R	\-	R < mR and	hR.mL**	hR.mL.(mB\^+1).1
+\^	\^	R does \f2not\fP exist	\^	\^
+.LP
+R	\-	Trunk succ.#	R.mL	R.mL.(mB\^+1).1
+\^	\^	in release > R	\^	\^
+\^	\^	and R exists	\^	\^
+.LP
+R.L	no	No trunk succ.	R.L	R.(L\^+1)
+.LP
+R.L	yes	No trunk succ.	R.L	R.L.(mB\^+1).1
+.LP
+R.L	\-	Trunk succ.	R.L	R.L.(mB\^+1).1
+\^	\^	in release \(>= R	\^	\^
+.LP
+R.L.B	no	No branch succ.	R.L.B.mS	R.L.B.(mS\^+1)
+.LP
+R.L.B	yes	No branch succ.	R.L.B.mS	R.L.(mB\^+1).1
+.LP
+R.L.B.S	no	No branch succ.	R.L.B.S	R.L.B.(S\^+1)
+.LP
+R.L.B.S	yes	No branch succ.	R.L.B.S	R.L.(mB\^+1).1
+.LP
+R.L.B.S	\-	Branch succ.	R.L.B.S	R.L.(mB\^+1).1
+.fi
+.LP
+.IG
+.\" ============== end nroff version of table =========
+.DT
+.PD 0
+.TP
+*
+`R', `L', `B', and `S' are the `release', `level', `branch', and `sequence'
+components of the
+.SM \s-1SID\s0,
+respectively; `m' means `maximum'.
+Thus, for example, `R.mL' means `the maximum level number within release R';
+`R.L.(mB+1).1' means `the first sequence number on the
+.I new
+branch (that is, maximum branch number plus one) of level L within release R'.
+Note: if the
+.SM SID
+specified is of the form `R.L',
+`R.L.B', or `R.L.B.S', each of the specified components
+.I must
+exist.
+.TP
+**
+`hR' is the highest
+.I existing
+release that is lower than the specified,
+.IR nonexistent ,
+release R.
+.TP
+***
+Forces creation of the
+.I first
+delta in a
+.I new
+release.
+.TP
+#
+Successor.
+.TP
+\(dg
+The
+.B \-b
+option is effective only if the
+.B b
+flag
+is present in the file.  An entry of
+.RB ` \- '
+means `irrelevant'.
+.TP
+\(dd
+This case applies if the
+.B d
+(default
+.SM SID\s0)
+flag is
+.I not
+present in the file.  If the
+.B d
+flag
+.I is
+present in the file, the
+.SM SID
+obtained from the
+.B d
+flag is interpreted as if it had been specified on the command line.
+Thus, one of the other cases in this table applies.
+.PD
+.SH FILES
+.PD 0
+.TP 20
+``g-file''
+version retrieved by
+.B get
+.TP
+.BI l. file
+file containing extracted delta table info
+.TP
+.BI p. file
+permissions (lock) file
+.TP
+.BI z. file
+temporary copy of
+.BI s. file
+.PD
+.SH "SEE ALSO"
+.BR sccs (1),
+.BR sccs-admin (1),
+.BR sccs-delta (1),
+.BR sccs-help (1),
+.BR sccs-prs (1),
+.BR sccs-prt (1),
+.BR sccs-sact (1),
+.BR sccs-unget (1),
+.BR what (1),
+.BR sccsfile (4)
+.LP
+.TZ PROGUTILS
+.SH DIAGNOSTICS
+Use the
+.SM SCCS
+.B help
+command for explanations
+(see
+.BR sccs-help (1)).
+.SH BUGS
+If the effective user has write permission (either explicitly or
+implicitly) in the directory containing the
+.SM SCCS
+files, but the real user does not, only one file may be named when using
+.BR \-e .

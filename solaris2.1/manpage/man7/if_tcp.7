@@ -1,0 +1,206 @@
+.\" @(#)if_tcp.7 1.23 92/09/18 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.nr X
+.TH if_tcp 7 "3 Jul 1990"
+.SH NAME
+if_tcp \- general properties of Internet Protocol network interfaces
+.SH DESCRIPTION
+.IX "Internet Protocol network interfaces" "general properties" "" "general properties \(em \fLif_tcp\fP"	
+.LP
+A network interface is a device for sending and receiving packets
+on a network.
+A network interface is usually a hardware device, although
+one may be implemented in software.
+Network interfaces used by the Internet Protocol
+(\s-1IP\s0) must be
+.SM STREAMS
+devices conforming to the Datalink Provider Interface
+(\s-1DLPI\s0).
+.LP
+An interface becomes available to
+.SM IP
+when it is opened and the
+.SM IP
+module is pushed onto the stream with the
+.SM
+\f4I_PUSH\f1
+\f4ioctl(\|)\f1
+call.
+This may be initiated by the kernel at boot time 
+or by a user program some time after the system
+is running.
+Each interface must be assigned an
+.SM IP
+address with the
+\f4SIOCSIFADDR\f1
+\f4ioctl(\|)\f1
+before it can be used.
+On interfaces where
+the network-to-link layer address mapping is static, only the
+network number is taken from the
+\f4ioctl(\|)\f1
+request; the remainder is found
+in a hardware specific manner.
+On interfaces which provide
+dynamic network-to-link layer address mapping facilities (for example,
+10Mb/s Ethernets using
+.BR arp (7)),
+the entire address specified in the
+\f4ioctl(\|)\f1
+is used.
+A routing table entry for
+destinations on the network of the interface
+is installed automatically when an interface's address is set.
+.SH IOCTLS
+.LP
+The following
+\f4ioctl(\|)\f1
+calls may be used to manipulate
+.SM IP
+network interfaces.
+Unless
+specified otherwise, the request takes an
+\f4ifreq\f1
+structure as its parameter.
+This structure has the form:
+.LP
+.RS
+.ps -1
+.vs -1
+.nf
+.ft 3
+/* Interface request structure used for socket ioctl's.  All */
+/* interface ioctl's must have parameter definitions which */
+/* begin with ifr_name.  The remainder may be interface specific. */
+.sp .5
+struct  ifreq {
+#define	IFNAMSIZ	16
+	char	ifr_name[IFNAMSIZ];			/* if name, for example */
+							/* "emd1" */
+	union {
+		struct	sockaddr	ifru_addr;
+		struct	sockaddr	ifru_dstaddr;
+		char	ifru_oname[IFNAMSIZ];		/* other if name */
+		struct	sockaddr	ifru_broadaddr;
+		short	ifru_flags;
+		int	ifru_metric;
+		char	ifru_data[1];			/* interface dependent data */
+		char	ifru_enaddr[6];
+	} ifr_ifru;
+#define	ifr_addr		ifr_ifru.ifru_addr			/* address */
+#define	ifr_dstaddr	ifr_ifru.ifru_dstaddr		/* other end of p-to-p link */
+#define	ifr_oname	ifr_ifru.ifru_oname		/* other if name */
+#define	ifr_broadaddr	ifr_ifru.ifru_broadaddr		/* broadcast address */
+#define	ifr_flags		ifr_ifru.ifru_flags		
+							/* flags */
+.br
+.ne 5
+#define	ifr_metric	ifr_ifru.ifru_metric		/* metric */
+#define	ifr_data		ifr_ifru.ifru_data			/* for use by interface */
+#define	ifr_enaddr	ifr_ifru.ifru_enaddr		/* ethernet address */
+};
+.ft 1
+.fi
+.RE
+.ps +1
+.vs +1
+.LP
+.TP 20
+\f4SIOCSIFADDR\f1
+Set interface address.
+Following the address
+assignment, the \(lqinitialization\(rq routine for
+the interface is called.
+.TP
+\f4SIOCGIFADDR\f1
+Get interface address.
+.TP
+\f4SIOCSIFDSTADDR\f1
+Set point to point address for interface.
+.TP
+\f4SIOCGIFDSTADDR\f1
+Get point to point address for interface.
+.TP
+\f4SIOCSIFFLAGS\f1
+Set interface flags field.
+If the interface is marked down,
+any processes currently routing packets through the interface
+are notified.
+.TP
+\f4SIOCGIFFLAGS\f1
+Get interface flags.
+.TP
+\f4SIOCGIFCONF\f1
+Get interface configuration list.
+This request takes an
+\f4ifconf\f1
+structure (see below) as a value-result parameter.
+The
+\f4ifc_len\f1
+field should be initially set to the size of the buffer
+pointed to by
+\f4ifc_buf\f1.
+On return it will contain the length, in bytes, of the
+configuration list.
+.TP
+\f4SIOGIFNUM\f1
+Get number of interfaces.
+This request returns an integer which is the number of 
+interface descriptions (struct ifreq) that will be returned by the
+\f4SIOCGIFCONF\f1
+ioctl; that is it gives an indication of how large 
+\f4ifc_len\f1
+has to be.
+.TP
+\f4SIOCSIFMTU\f1
+Set the maximum transmission unit size for interface. 
+The mtu has to be smaller than physical mtu limitation 
+(which is reported in the DLPI info ack message).
+.TP
+\f4SIOCGIFMTU\f1
+Get the maximum transmission unit size for interface.
+.TP
+\f4SIOCSIFMETRIC\f1
+Set the metric associated with the interface. 
+The metric is used by routine daemons such as
+.BR in.routed (1M).
+.TP
+\f4SIOCGIFMETRIC\f1
+Get the metric associated with the interface.
+.LP
+The
+\f4ifconf\f1
+structure has the form:
+.P
+.RS
+.ft 3
+.ps -1
+.vs -1
+.nf
+/*
+ * Structure used in SIOCGIFCONF request.
+ * Used to retrieve interface configuration
+ * for machine (useful for programs which
+ * must know all networks accessible).
+ */
+struct	ifconf {
+	int	ifc_len;					/* size of associated buffer */
+	union {
+		caddr_t	ifcu_buf;
+		struct	ifreq	*ifcu_req;
+	} ifc_ifcu;
+#define	ifc_buf	ifc_ifcu.ifcu_buf				/* buffer address */
+#define	ifc_req ifc_ifcu.ifcu_req				/* array of structures returned */
+};
+.ft 1
+.fi
+.ps +1
+.vs +1
+.RE
+.SH SEE ALSO
+.BR arp (7),
+.BR ip (7),
+.BR ifconfig (1M),
+.BR in.routed (1M)
+.\".BR lo (7)

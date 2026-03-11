@@ -1,0 +1,295 @@
+'\" t
+.\" @(#)ddi_prop_op.9f 1.6 90/12/21 SMI; from _source_
+.TH ddi_prop_op 9F "24 Feb 1992"
+.SH NAME
+ddi_prop_op, ddi_getprop, ddi_getlongprop, ddi_getlongprop_buf, ddi_getproplen \- get property information for leaf device drivers
+.SH SYNOPSIS
+.LP
+.nf
+.ft 3
+#include <sys/types.h>
+.br
+#include <sys/ddi.h>
+.br
+#include <sys/sunddi.h>
+.\"
+.\" Note that these most of these prototypes will probably fit onto
+.\" one line of typset output - suggest .if t needs doing here..
+.\"
+.sp .5v
+.BI "int ddi_prop_op(dev_t " dev ", dev_info_t *" dip ", ddi_prop_op_t " prop_op "
+.BI "     int " flags ", "\c
+.BI "char *" name ", caddr_t " valuep ", int *" lengthp\c
+.BI ")"
+.sp .5v
+.BI "int ddi_getprop(dev_t " dev ", dev_info_t *" dip ", int " flags\c
+.BI ","
+.BI "     char *" name ", int " defvalue\c
+.BI ")"
+.sp .5v
+.BI "int ddi_getlongprop(dev_t " dev ", dev_info_t *" dip ", int " flags\c
+.BI ","
+.BI "     char *" name ", caddr_t " valuep ", int *" lengthp\c
+.BI ")"
+.sp .5v
+.BI "int ddi_getlongprop_buf(dev_t " dev ", dev_info_t *" dip ", int " flags\c
+.BI ",
+.BI "     char *" name ", caddr_t " valuep ", int *" lengthp\c
+.BI ")"
+.sp .5v
+.BI "int ddi_getproplen(dev_t " dev ", dev_info_t *" dip ", int " flags\c
+.BI ","
+.BI "     char *" name  ", int *" lengthp ")"
+.sp .5v
+.ft 1
+.fi
+.LP
+.SH ARGUMENTS
+.TP 15
+.I dev
+Device number associated with property or
+.B DDI_DEV_T_ANY
+as the
+.I wildcard
+device number.
+.TP 15
+.I dip
+Pointer to a device info node.
+.TP 15
+.I prop_op
+Property operator.
+.TP 15
+.I flags
+Possible flag values are:
+.B DDI_PROP_DONTPASS
+- do not pass request to parent device information node if property not found,
+and
+.B DDI_PROP_CANSLEEP
+- the routine may sleep while allocating memory.
+.TP 15
+.I name
+String containing the name of the property.
+.TP 15
+.I valuep
+If
+.I prop_op
+is
+.B PROP_LEN_AND_VAL_BUF,
+this should be a pointer to the users buffer.  If
+.I prop_op
+is
+.B PROP_LEN_AND_VAL_ALLOC,
+this should be
+the
+.I address
+of a pointer.
+.TP 15
+.I lengthp
+On exit,
+.I *lengthp
+will contain the property length.  If
+.I prop_op
+is
+.B PROP_LEN_AND_VAL_BUF
+then before calling
+.BR ddi_prop_op (\|),
+.I lengthp
+should point to an
+.B int
+that contains the length of callers buffer.
+.SH "INTERFACE LEVEL"
+.LP
+SPARC architecture specific (SPARC DDI).
+.SH DESCRIPTION
+.IX "DDI property management" "ddi_prop_op" "" "\(em \fLddi_prop_op\fP"
+.IX "DDI property management" "ddi_getprop" "" "\(em \fLddi_getprop\fP"
+.IX "DDI property management" "ddi_getlongprop" "" "\(em \fLddi_getlongprop\fP"
+.IX "DDI property management" "ddi_getlongprop_buf" "" "\(em \fLddi_getlongprop_buf\fP"
+.IX "DDI property management" "ddi_getproplen" "" "\(em \fLddi_getproplen\fP"
+.LP
+.BR ddi_prop_op (\|)
+gets arbitrary-size properties for leaf devices.
+The routine searches the device's property list.
+If it does not find the property at the device level, it examines the
+.I flags
+argument, and if
+.B DDI_PROP_DONTPASS
+is set, then
+.BR ddi_prop_op (\|)
+returns
+.B DDI_PROP_NOT_FOUND.
+Otherwise, it passes the request to the next level of the device info tree.
+If it does find the property, but the property has been explicitly undefined,
+it returns
+.B DDI_PROP_UNDEFINED.
+Otherwise it returns either the property length, or
+both the length and value of the property to the caller via the
+.IR valuep " and " lengthp
+pointers, depending on the value of
+.IR prop_op ,
+as described below, and returns
+.B DDI_PROP_SUCCESS.
+If a property cannot be found at all,
+.B DDI_PROP_NOT_FOUND
+is returned.
+.LP
+Usually, the
+.I dev
+argument should be set to the actual device number that this property
+applies to.  However, if the \f2dev\fP argument is
+.B DDI_DEV_T_ANY,
+the \f2wildcard dev\fP, then
+.BR ddi_prop_op (\|)
+will match the request based on
+.I name
+only (regardless of the actual
+.I dev
+the property was created with).
+This property/dev match is done according to the property search order which is
+to first search software properties created by the driver in
+\f2last-in, first-out\fP (LIFO) order, next search software properties
+created by the \f2system\fP in LIFO order, then search PROM properties
+if they exist in the system architecture.
+.LP
+Property operations are specified by the
+.I prop_op
+argument. If
+.I prop_op
+is
+.B PROP_LEN,
+then
+.BR ddi_prop_op (\|)
+just sets the callers length,
+.I *lengthp,
+to the property length and returns the value
+.B DDI_PROP_SUCCESS
+to the caller. The
+.I valuep
+argument is not used in this case.  Property lengths are
+.B 0
+for boolean properties,
+.\"
+.\" cstyle does this..
+.\"
+.B sizeof\|(int)
+for integer properties, and size in bytes for long (variable size) properties.
+.LP
+If
+.I prop_op
+is
+.B PROP_LEN_AND_VAL_BUF,
+then
+.I valuep
+should be a pointer to a user-supplied buffer whose length should be
+givin in
+.I *lengthp
+by the caller.  If the requested property exists,
+.BR ddi_prop_op (\|)
+first sets
+.I *lengthp
+to the property length.  It then examines the size of
+the buffer supplied by the caller, and if it is large enough,
+copies the property value into that buffer, and returns
+.B DDI_PROP_SUCCESS.
+If the named property exists but the buffer supplied
+is too small to hold it, it returns
+.B DDI_PROP_BUF_TOO_SMALL.
+.LP
+If
+.I prop_op
+is
+.B PROP_LEN_AND_VAL_ALLOC,
+and the property is found,
+.BR ddi_prop_op (\|)
+sets
+.I *lengthp
+to the property length.
+It then attempts to allocate a buffer to return to the caller using the
+.BR kmem_alloc (9F),
+routine so that memory can be later recycled using
+.BR kmem_free (9F).
+If the allocation is successful, it sets
+.I *valuep
+to point to the allocated buffer, copies the property value into
+the buffer and returns
+.B DDI_PROP_SUCCESS.
+Otherwise, it returns
+.B DDI_PROP_NO_MEMORY.
+Note that the
+.I flags
+argument may affect the behavior of memory allocation in
+.BR ddi_prop_op (\|).
+In particular, if
+.B DDI_PROP_CANSLEEP
+is set, then the routine will wait until
+memory is available to copy the requested property.
+.LP
+.BR ddi_getprop (\|)
+returns boolean and integer-size properties.  It is a convenience wrapper for
+.BR ddi_prop_op (\|)
+with
+.I prop_op
+set to
+.B PROP_LEN_AND_VAL_BUF,
+and the buffer is provided by the wrapper.
+By convention, this function returns a
+.B 1
+for boolean (zero-length) properties.
+.LP
+.BR ddi_getlongprop (\|)
+returns arbitrary-size properties.  It is a convenience wrapper for
+.BR ddi_prop_op (\|)
+with
+.I prop_op
+set to
+.B PROP_LEN_AND_VAL_ALLOC,
+so that the routine will allocate space to hold the buffer that will
+be returned to the caller via
+.IR *valuep .
+.LP
+.BR ddi_getlongprop_buf (\|)
+returns arbitrary-size properties.  It is a convenience wrapper for
+.BR ddi_prop_op (\|)
+with
+.I prop_op
+set to
+.B PROP_LEN_AND_VAL_BUF
+so the user must supply a buffer.
+.LP
+.BR ddi_getproplen (\|)
+returns the length of a given property.  It is a convenience wrapper for
+.BR ddi_prop_op (\|)
+with
+.I prop_op
+set to
+.B PROP_LEN.
+.SH "RETURN VALUES"
+.TP 28
+.B DDI_PROP_SUCCESS
+Property found and returned.
+.TP 28
+.B DDI_PROP_NOT_FOUND
+Property not found.
+.TP 28
+.B DDI_PROP_UNDEFINED
+Property already explicitly undefined.
+.TP 28
+.B DDI_PROP_NO_MEMORY
+Property found, but unable to allocate memory.
+.I lengthp
+points to the correct property length.
+.TP 28
+.B DDI_PROP_BUF_TOO_SMALL
+Property found, but the supplied buffer is too small.
+.I lengthp
+points to the correct property length.
+.SH CONTEXT
+.LP
+These functions can be called from user or interrupt context, provided
+.B DDI_PROP_CANSLEEP
+is not set; if it is set, they can be called from user context only.
+.SH "SEE ALSO"
+.LP
+.BR ddi_prop_create (9F),
+.BR kmem_alloc (9F),
+.BR kmem_free (9F)

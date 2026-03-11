@@ -1,0 +1,355 @@
+.\" @(#)xnews.1 23.33 92/09/28 Copyright 1990 Sun Micro
+.TH xnews 1 "24 March 1992"
+.ds Ps P\s-2OST\s+2S\s-2CRIPT\s+2
+.ds Sd \s-2Ne\h'-0.2n'WS\s+2
+.ds Xn \s-2X11/N\s+2e\h'-0.2n'\s-2WS\s+2
+.ds Pm \*(Sd Programmer's Guide
+.IX xnews#(1) "" "\fLxnews\fP(1)"
+.SH NAME
+xnews \- window system server
+.SH SYNOPSIS
+.B xnews
+[
+.I :display
+]
+[
+.I serveroptions
+]
+[ [
+.B -dev
+.I device
+]
+.if n .ti +0.5i
+[
+.I deviceoptions
+] ].\|.\|.
+.IX xnews#(1) ""  "\fLxnews\fP(1) \(em \*(Xn server program"
+.SH DESCRIPTION
+The \fBxnews\fP command starts the \*(Xn window system server.
+The server supports both the X11 and \*(Sd protocols.
+Clients connect to the server by opening the socket appropriate to
+the protocol they use.  The X11 protocol is described in the
+\fIX Window System Protocol\fP, Version 11, from MIT.
+The C language binding to the X11 protocol is described in
+\fIXlib - C Language X Interface\fP, Version 11, also from \s-1MIT\s+1.
+.LP
+The \*(Sd protocol is a superset of the \*(Ps page description language,
+described in the
+\fI\*(Ps Language Reference Manual\fP
+by Adobe Systems, Inc.
+\*(Sd extensions to the \*(Ps language are described in
+.IR NeWS\ 3.1\ Programmer's\ Guide .
+The C client interface is also described there.
+.SH SERVER OPTIONS
+.TP
+[ :\fIdisplay\fP ]
+The server will listen for X11 and NeWS connections on sockets indexed by
+\fIdisplay\fP.  This allows you to run multiple servers on the same machine
+and still connect to a specific \fIdisplay\fP.
+.TP
+[ \-auth \fIauthorization-file\fP ]
+Specifies a file which contains a collection of authorization records used
+to authenticate access. This option is normally used by 
+.BR openwin (1)
+to
+initialize the server's authorization mechanism. Using this option
+will initialize the server's host-based access list to empty. Connecting
+client programs must send correct authorization information to the server at
+connection time or they will be rejected. This is transparently
+handled by libX for X11 clients or by libcps for NeWS clients. Older versions
+of libX and libcps may not send authorization information, so older clients
+may not be able to connect to a server started with this option unless the client
+programs are relinked. See \fIChapter 8, Security Issues, \fP in
+.TZ OWPG
+for more information about the various authentication protocols supported by the
+window server.
+.TP
+[ \-cubesize small | large ]
+This determines the size of the color cube contained in the StaticColor colormap,
+which is the default colormap used by NeWS programs.  \fIsmall\fP is the 
+default cube size value
+since it leaves the most room for X11 clients to allocate colors without 
+conflicting with NeWS colors.  \fIlarge\fP will generate better looking NeWS rendering,
+but will increase the chance of conflicts between X11 and NeWS colors.
+.sp
+\fIsmall\fP provides a color cube with 5 colors along the red axis, 5 along
+the green axis, and 5 along the blue axis.  It also provides 15 additional shades of
+gray above and beyond the grays contained in the color cube.  This can be described by 
+the syntax: 5x5x5+15.  This gives a total of 140 colors).  
+The \fIlarge\fP cube size, on the other hand, provides a color 
+cube of the form 5x9x5+15.  It has a total size of 240 colors.
+.TP
+[ \-escape ]
+This option enables the user to forcibly exit the server. This is
+accomplished by holding down the following sequence of keys: L1-Alt-Delete.
+If your keyboard lacks these keys, the escape sequence will contain keys
+in similar positions. Keyboards lacking the L1 key use the Pause key instead.
+.TP
+[ \-defeateventsecurity ]
+This tells
+\fBxnews\fP to disable the security feature that detects synthetically
+created events.  Any event distributed by the server, even if it was
+created by a client program, will have a synthetic field with value
+false.  NeWS events will see this as a false value in the /Synthetic
+field of events.  X11 events will all lack the synthetic bit in the 
+type field.  This flag allows clients which need to generated synthetic
+events, such as the journalling demo, to run correctly.
+\fIRunning the X11/NeWS server with this option enabled exposes your
+workstation to many security risks.  It is not recommended that this
+option be enabled except when explicitly needed.\fP
+.TP
+[ \-favorstatic ]
+This option increases the chances of NeWS colors being displayed on the
+screen.  It is intended for users who use a lot of NeWS applications.
+When \fBxnews\fP installs a software colormap into the hardware,
+it must decide what to do for color cells in that software colormap
+which have not been allocated.  What it usually does is to look
+in the default colormap for an allocated cell and load this value.  
+Next, if the cell in the default colormap is not allocated either, it just
+leaves the hardware alone for that cell.  What this option does
+is to force \fBxnews\fP to look in the StaticColor map for an
+allocated cell immediately after the the examination of the default colormap 
+has failed.  Thus, if this option is used, colors from the StaticColor
+will get loaded into the hardware more often.
+.TP
+[ \-fp \fIpath\fP,... ]
+This option sets the default font path to the directories given in the
+path argument.  The directories are interpreted by the server, not by
+the client, and are server-dependent.  Directories that do not contain
+font databases created by 
+.BR bldfamily (1)
+will be ignored by the server.
+The \-fp option takes precedence over the \fBFONTPATH\fP environment variable.
+.TP
+[ \-help ]
+This option will print out the Usage line for the xnews server.
+.TP
+[ \-init '\*(Ps-code' ]
+The server interprets this \*(Ps language code to initialize the server.
+If this option is not specified,
+\fBxnews\fP  executes the following:
+.sp
+	\fB(NeWS/init.ps) (r) file cvx exec\fP
+.sp
+This code fragment sets up the \*(Xn server for its normal use.
+When specifying this argument, putting single quotes around the
+\fI\*(Ps-code\fP will protect it from premature interpretation
+by the shell.  Also, look at the \fI-nodev\fP option for more information.
+.TP
+[ \-nobanner ]
+This option will prevent the display of the OpenWindows banner screen at
+startup, slightly decreasing the amount of time needed to start the server.
+This is the default.
+.TP
+[ \-banner ]
+This option will display the OpenWindows banner screen at startup, slightly
+increasing the amount of time needed to start the server.
+.TP
+[ \-nominexp ]
+This option is used to disable "minimized exposure", which is only used by
+multi-planegroup devices such as gt, cg12 and cg8.  "Minimized Exposure"
+means that the server will not send  expose events to windows in one
+planegroup that are exposed by windows in another planegroup.
+.TP
+[ \-sunview_border_width width ]
+This option allows a user to specify the width, in units of pixels, of
+the border surrounding each SunView window.  A border is created around
+all SunView windows as a cleansing zone for the mouse cursor image.  On
+some framebuffers where we still use a software cursor, residual of the
+cursor image can be left on the screen when moving between SunView
+windows and OpenWindows.  The default border width is 11 pixels.
+.TP
+[ \-iobuffersize size ]
+This option allows a user to request that the server use network
+input/output buffers of a specific size.  The argument should be
+specified in units of kilobytes.  This is a device and network
+dependent option, and there is no guarantee that the server can
+actually configure the network buffers to the requested size.
+.TP
+[ \-sharedretainedpath directory_path ]
+This option is currently supported only for Sun internal software APIs.
+.SH DEVICE OPTIONS
+.TP
+[ \-nodev ]
+This is used to start up the server without touching any of the input
+devices or framebuffers.  Can be used in conjunction with the -init option 
+to use the server as a \*(Ps interpreter without grabbing a framebuffer:
+.sp
+eg.  \fBxnews\fP -nodev -init '\*(Ps-code'
+.TP
+[ \-dev \fBframebuffer\fP ]
+This specifies the framebuffer device which the server should use for display.
+If this option is not set, the default is \fB/dev/fb\fP.  Subsequent uses of
+this option indicate multiple displays on the same server.  After each -dev
+option a list of modifiers changes the behavior of the named device.
+.RS
+.TP
+[ grayvis ]
+This device modifier tells
+\fBxnews\fP to use the GrayScale or StaticGray visual as the default visual
+depending on the state of the \fIstaticvis\fP device modifier.  If this
+option is selected, the server no longer supports StaticColor and PseudoColor
+visuals. Both visual types are not reported in response to a call to
+XGetVisualInfo. The default is to use the PseudoColor or GrayScale visual.
+.TP
+[ staticvis ]
+This device modifier tells
+\fBxnews\fP to use a StaticColor or StaticGray visual as the default visual
+depending on the state of the \fIgrayvis\fP device modifier.
+The default is to use the PseudoColor or GrayScale visual.
+.TP
+[ directvis ]
+This device modifier tells
+\fBxnews\fP to use a DirectColor visual as the default visual,
+depending on the state of the \fIdefdepth\fP device modifier.
+If the specified device supports a DirectColor visual of the depth
+specified by the \fIdefdepth\fP device modifier, then it will be selected as
+the default visual.
+.TP
+[ defdepth \fIn\fP ]
+This device modifier tells \fBxnews\fP that a visual of the given depth should
+be the default visual.   The class of the default visual will be the
+same as the built-in default, unless staticvis and/or grayvis or directvis
+are also present on the command line.  If the visual requested is not
+a supported visual of the device, or is not allowed to be the default, 
+an error message is generated.   For a list of
+allowable default visuals and other information about using this device modifier,
+refer to the \fIGraphics Device Support\fP chapter of the
+.TZ OWPG \&.
+.TP
+[ left ][ right ][ top ][ bottom ]
+This indicates where you would like a given screen in relation to the
+previous one on the command line.
+.TP
+[ pos x y ]
+This indicates where you would like a given screen as an absolute coordinate
+on the global root.
+.RE
+.SH ENVIRONMENT VARIABLES
+.LP
+The \*(Xn server recognizes the following environment variables:
+.TP
+.SB DISPLAY
+Before starting an X11 application, you can set this environment variable
+to tell the application which server to connect to.
+If unset, you must specify the server on the application's command line
+with the \fB-display\fP option.
+It is of the following form:
+.sp
+	\fIhostname\fP:\fIdisplay\fP.\fIscreen\fP
+.sp
+Here, \fIhostname\fP may be the name of a host, \fBunix\fP, or \fBlocalhost\fP.
+The \fIdisplay\fP argument is normally 0.
+The \fI.screen\fP argument is optional.
+.TP
+.SB FONTPATH
+A list of directories, separated by semicolons, telling the server
+where to look for fonts (if the default font path has not already
+been set by the \-fp option).
+If unset, it defaults to \fB\s-1$OPENWINHOME\s+1/lib/fonts\fR.
+.TP
+.SB LD_LIBRARY_PATH
+This variable is used by the shared library linker to determine
+which directories to examine for shared libraries.
+It should normally be set to 
+\fB\s-1$OPENWINHOME\s+1/lib:/usr/lib\fR.
+.TP
+.SB NEWSSERVER
+Before starting a \*(Sd application, you can set this environment variable
+to tell the application which server to connect to.
+If unset, the application will default to the local server,
+socket 2000.  (For information on how to set this
+environment variable, see the manual page for \fBnewsserverstr\fP.)
+.TP
+.SB OPENWINHOME
+Should be set to the directory in which the server's directory hierarchy
+is installed, for instance "/usr/local/openwin".  Below this directory are
+the binaries, libraries, fonts, man pages and demos.  If this is not set
+the default is "/usr/openwin".
+.SH "FILES"
+.TP
+\fB\s-1$OPENWINHOME\s+1/etc/\s-1N\s+1e\s-1WS\s+1/*.ps\fP
+Startup \*(Ps language code.
+.TP
+\fB\s-1$OPENWINHOME\s+1/lib/fonts/*\fP
+Font library.
+.TP
+\fB\s-1$OPENWINHOME\s+1/bin/xnews\fP
+The server.
+.TP
+\fB~/.startup.ps\fP
+User-definable server customizations, loaded before other system \fB*.ps\fP
+files.
+.TP
+\fB~/.user.ps\fP
+User-definable server customizations, loaded after other system \fB*.ps\fP
+files
+.SH X11 PROPERTIES
+\fBxnews\fP creates the following X11 Standard Colormap property on the root window
+of each configured 8-bit indexed color screen:
+.sp
+	Name Atom: 	XA_RGB_DEFAULT_MAP
+.br
+	Type Atom:	XA_RGB_COLOR_MAP
+.br
+	Format:		32
+.br
+	Contents Type:	XStandardColormap
+.sp
+These atoms are predefined and are declared in <X11/Xatom.h>.  The XStandardColormap 
+struct is defined in <X11/Xutil.h>.
+.sp
+The value of this property is a single XStandardColormap which contains
+a description of the NeWS color cube in the StaticColor colormap.  Only the color 
+portion of the StaticColor colormap is described; the gray ramp portion is not
+described.
+.sp
+The information contained in this property will vary depending on whether
+the \fIstaticvis\fP device modifier is used.
+.sp
+Refer to the Xlib C Language X Interface for more information on Standard Colormaps.
+Refer to the X11/NeWS Server Guide for more information on the StaticColor 
+colormap.
+.SH "SEE ALSO"
+.BR kbd_mode (1),
+.BR newsserverstr (1),
+.BR olwm (1),
+.BR openwin (1), 
+.BR psh (1)
+.LP
+.I NeWS\ 3.1\ Programmer's\ Guide
+.LP
+.TZ OWPG
+.LP
+.I "\*(Ps Language Reference Manual, Adobe Systems Inc., Addison-Wesley"
+.LP
+.I "X Window System Protocol, Version 11, MIT"
+.LP
+.I "Xlib - C Language X Interface, Version 11, MIT"
+.SH BUGS
+.LP
+Some parts of the \*(Ps language have yet to be implemented.
+See the appendix in the
+.IR NeWS\ 3.1\ Programmer's\ Guide .
+.LP
+The server is not yet completely robust when it runs out of memory.
+This out-of-memory condition occurs because swap space has been
+used up.
+Swap space is a resource that is shared by all the processes
+running on your machine.
+.LP
+When running SunView 1 programs, you may see
+\fBWindow display lock broken...\fP messages.
+.LP
+If you do not have a console window, messages to the console
+disrupt the entire window system display.
+.LP
+Anyone who can gain access (legitimately or otherwise) to
+the system on which the server is running, or to any system
+allowed to access the server, has, through either the X11
+or the \*(Sd protocol, unrestricted access to the resources of
+the server.  They can monitor the keyboard and the mouse,
+read information from the screen, and interfere with the
+operation of other clients.
+.SH TRADEMARK
+\*(Ps is a registered trademark of Adobe Systems Inc.

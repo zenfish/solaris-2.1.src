@@ -1,0 +1,228 @@
+.\" @(#)audiorecord.1	1.16	92/09/18 SMI
+.TH audiorecord 1 "27 Jul 1992"
+.SH NAME
+audiorecord \- record an audio file
+.SH SYNOPSIS
+.B audiorecord 
+[
+.B \-af
+] [
+.BI \-v " vol"
+] [
+.BI \-b " bal"
+] [
+.BI \-m " monvol"
+] [
+.B \-p
+.IR mic \||\| line
+] [
+.BI \-c " channels"
+]
+.if t .ti +5n
+[
+.BI \-s " rate"
+] [
+.BI \-e " encoding"
+] [
+.BI \-t " time"
+] [
+.BI \-i " info"
+] [
+.BI \-d " dev"
+] [
+.IR file
+]
+.SH DESCRIPTION
+.IX "audiorecord" "" "\fLaudiorecord\fP \(em record an audio file"
+.IX "audio files" "record" "" "record \(em \fLaudiorecord\fP"
+.LP
+.B audiorecord
+copies audio data from the audio device to a named audio file
+(or the standard output if no filename is present).
+If no output file is specified and standard output is a tty,
+the volume, balance, monitor volume, port, and audio format settings
+specified on the command line will be applied and the program will exit.
+.LP
+By default, monaural audio data will be recorded at 8 kHz and encoded in
+.IR u -law
+format.  If the audio device supports additional configurations, the 
+.BR \-c ,
+.BR \-s ,
+and
+.B \-e
+options may be used to specify the data format.
+The output file is prefixed by an audio file header that identifies
+the format of the data encoded in the file.
+.LP
+Recording begins immediately and continues until a
+.SB SIGINT
+signal (for example, 
+.SM CTRL-C\s0)
+is received.  
+If the
+.B \-t
+option is specified,
+.B audiorecord
+stops when the specified quantity of data has been recorded.
+.LP
+If the audio device is unavailable (that is, another process currently has
+read access),
+.B audiorecord
+prints an error message and exits immediately.
+.SH OPTIONS
+.TP 10
+.B \-a
+.IR Append :
+Append the data on the end of the named audio file.
+The audio device must support the audio data format of the existing file.
+.TP
+.B \-f
+.IR Force :
+When the
+.B \-a
+flag is specified, the sample rate of the audio device must match
+the sample rate at which the original file was recorded.
+If the
+.B \-f
+flag is also specified, sample rate differences are ignored, with a warning
+message printed on the standard error.
+.TP
+.BI \-v " vol"
+.IR Volume :
+The recording gain is set to the specified value before recording begins,
+and is reset to its previous level when
+.B audiorecord
+exits.
+The
+.I vol
+argument is an integer value between 0 and 100, inclusive.
+If this argument is not specified, the input volume will remain at the
+level most recently set by any process.
+.TP
+.BI \-b " bal"
+.IR Balance :
+The recording balance is set to the specified value before recording begins,
+and is reset to its previous level when
+.B audiorecord
+exits.
+The
+.I bal
+argument is an integer value between -100 and 100, inclusive.
+A value of -100 indicates left balance, 0 middle, and 100 right. 
+If this argument is not specified, the input balance will remain at the
+level most recently set by any process.
+.TP
+.BI \-m " monvol"
+.IR "Monitor Volume" :
+The input monitor volume is set to the specified value before recording begins,
+and is reset to its previous level when
+.B audiorecord
+exits.
+The
+.I monval
+argument is an integer value between 0 and 100, inclusive.
+A non-zero value allows a directly connected input source to be heard
+on the output speaker while recording is in-progress.
+If this argument is not specified, the monitor volume will remain at the
+level most recently set by any process.
+.TP
+.BI \-p " mic\f1\||\|\f2line\f1"
+.IR "Input Port" :
+Select the
+.B mic
+or
+.B line
+input as the source of the audio output signal.
+If this argument is not specified, the input port will remain unchanged.
+.ft 2
+Some SPARC systems support only one input port.
+If the named port does not exist, this option is ignored.
+.ft 1
+.TP
+.BI \-c " channels"
+.IR Channels :
+Specify the number of audio channels (1 or 2). The value may be specified
+as an integer or as the string
+.B mono
+or
+.BR stereo .
+The default value is
+.BR mono .
+.TP
+.BI \-s " rate"
+.IR "Sample Rate" :
+Specify the sample rate, in samples per second.
+If a number is followed by the letter
+.BR k ,
+it is multiplied by 1000 (for example, 44.1k = 44100).
+The default sample rate is 8 kHz.
+.TP
+.BI \-e " encoding"
+.IR Encoding :
+Specify the audio data encoding.  This value may be one of
+.BR ulaw ,
+.BR alaw ,
+or
+.BR pcm .
+The default encoding is
+.BR ulaw .
+.TP
+.BI \-t " time"
+.IR Time :
+The
+.I time
+argument specifies the maximum length of time to record.  
+Time can be specified as a floating-point value, indicating the
+number of seconds, or in the form:
+.IR hh:mm:ss.dd ,
+where the hour and minute specifications are optional.
+.TP
+.BI \-i " info"
+.IR Information :
+The `information' field of the output file header is set to the string
+specified by the
+.I info
+argument.
+This option cannot be specified in conjunction with the
+.B \-a
+argument.
+.TP
+.BI \-d " dev"
+.IR Device :
+The
+.I dev
+argument specifies an alternate audio device from which input should be
+taken.
+If the
+.B \-d
+option is not specified, the
+.SB AUDIODEV
+environment variable is consulted (see below). Otherwise,
+.B /dev/audio
+is used as the default audio device.
+.TP
+.B file
+.IR "File Specification" :
+The named audio file is rewritten (or appended).
+If no filename is present (and standard output is not a tty), or if the
+special filename `\-' is specified, output is directed to the
+the standard output. 
+.TP
+.B \-?
+.IR Help :
+Print a command line usage message.
+.SH "ENVIRONMENT"
+.TP
+.B AUDIODEV
+The full path name of the audio device to record from,
+if no \-d argument is supplied. If the
+.SB AUDIODEV
+variable is not set,
+.B /dev/audio
+is used.
+.SH "SEE ALSO"
+.BR audioconvert (1),
+.BR audioplay (1),
+.BR audio (7),
+.BR audioamd (7),
+.BR dbri (7)

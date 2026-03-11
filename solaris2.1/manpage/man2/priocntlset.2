@@ -1,0 +1,162 @@
+.\" @(#)priocntlset.2 1.19 92/05/21 SMI; from SVr4
+'\"!  tbl | mmdoc
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.nr X
+.TH priocntlset 2 "29 Jul 1991"
+.SH NAME
+priocntlset \- generalized process scheduler control
+.SH SYNOPSIS
+.LP
+.nf
+.ft 3
+#include <sys/types.h>
+#include <sys/procset.h>
+#include <sys/priocntl.h>
+#include <sys/rtpriocntl.h>
+#include <sys/tspriocntl.h>
+.fi
+.ft
+.LP
+.BI "long priocntlset(procset_t *" "psp" ,
+.BI "int " "cmd" ,
+.BI "/* " "arg" " */ \|.\|.\|.);"
+.SH DESCRIPTION
+.IX "priocntlset" "" "\fLpriocntlset\fP \(em generalized process scheduler control"
+.IX "processes" "generalized scheduler control" "" "generalized scheduler control \(em \fLpriocntlset\fP"
+.IX "process scheduler" "generalized control" "" "generalized control \(em \fLpriocntlset\fP"
+.B priocntlset(\|)
+changes the scheduling properties of running processes.
+.B priocntlset(\|)
+has the same functions as the
+.B priocntl(\|)
+function,
+but a more general way of specifying the set of processes whose
+scheduling properties are to be changed.
+.P
+.I cmd
+specifies the function to be performed.
+.I arg
+is a pointer to a structure whose type depends on
+.IR cmd .
+See
+.BR priocntl (2)
+for the valid values of
+.I cmd
+and the corresponding
+.I arg
+structures.
+.P
+.I psp
+is a pointer to a
+\f4procset\f1
+structure, which
+.B priocntlset(\|)
+uses to specify the set
+of processes whose scheduling properties are to be changed.
+The \f4procset\f1 structure contains the following members:
+.P
+.RS 2n
+.ft 4
+.ta .5i +.75i +.75i
+.nf
+.\"typedef struct procset {
+	idop_t	p_op;	/* operator connecting left/right sets */
+	idtype_t	p_lidtype;	/* left set ID type */
+	id_t	p_lid;	/* left set ID */
+	idtype_t	p_ridtype;	/* right set ID type */
+	id_t	p_rid;	/* right set ID */
+.\"} procset_t;
+.fi
+.ft 1
+.RE
+.P
+\f4p_lidtype\f1
+and
+\f4p_lid\f1
+specify the \s-1ID\s0 type and \s-1ID\s0 of one (\*(lqleft\*(rq) set of processes;
+\f4p_ridtype\f1
+and
+\f4p_rid\f1
+specify the \s-1ID\s0 type and \s-1ID\s0 of a second (\*(lqright\*(rq) set of processes.
+\s-1ID\s0 types and \s-1ID\s0s are specified just as for the
+.B priocntl(\|)
+function.
+\f4p_op\f1
+specifies the operation to be performed on the two sets of processes to get
+the set of processes the function is to apply to.
+The valid values for
+\f4p_op\f1
+and the processes they specify are:
+.RS 2n
+.TP 14n
+\f4POP_DIFF\f1
+set difference: processes in left set and not in right set
+.TP
+\f4POP_AND\f1
+set intersection: processes in both left and right sets
+.TP
+\f4POP_OR\f1
+set union: processes in either left or right sets or both
+.TP
+\f4POP_XOR\f1
+set exclusive-or: processes in left or right set but not in both
+.RE
+.P
+The following macro, which is defined in
+\f4procset.h\f1,
+offers a convenient way to initialize a
+\f4procset\f1
+structure:
+.P
+.RS 2n
+.nf
+.ft 4
+#define	setprocset(psp, op, ltype, lid, rtype, rid) \e
+(psp)\(->p_op       = (op), \e
+(psp)\(->p_lidtype  = (ltype), \e
+(psp)\(->p_lid      = (lid), \e
+(psp)\(->p_ridtype  = (rtype), \e
+(psp)\(->p_rid      = (rid),
+.ft 1
+.fi
+.RE
+.SH "RETURN VALUES"
+Unless otherwise noted above,
+.B priocntlset(\|)
+returns a value of 0 on success.
+.B priocntlset(\|)
+returns \-1 on failure and sets \f4errno\f1 to indicate the error.
+.SH ERRORS
+.B priocntlset(\|)
+fails if one or more of the following are true :
+.TP 15
+\f4EAGAIN\f1
+An attempt to change the class of a process failed because of
+insufficient resources other than memory (for example, class-specific
+kernel data structures).
+.TP
+\f4EFAULT\f1
+One of the arguments
+points to an illegal address.
+.TP
+\f4EINVAL\f1
+The argument \f2cmd\f1 was invalid, an invalid or unconfigured
+class was specified, or one of the parameters specified
+was invalid.
+.TP
+\f4ENOMEM\f1
+An attempt to change the class of a process failed because of
+insufficient memory.
+.TP
+\f4EPERM\f1
+The effective user of the calling process is not super-user.
+.TP
+\f4ERANGE\f1
+The requested time quantum is out of range.
+.TP
+\f4ESRCH\f1
+None of the specified processes exist.
+.SH "SEE ALSO"
+.BR priocntl (1),
+.BR priocntl (2)

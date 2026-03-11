@@ -1,0 +1,67 @@
+.\" @(#)vsyslog.3 1.15 92/05/21 SMI
+.TH vsyslog 3 "29 May 1991"
+.SH NAME
+vsyslog \- log message with a varargs argument list
+.SH SYNOPSIS
+.LP
+.nf
+.ft 3
+#include <syslog.h>
+#include <varargs.h>
+.ft
+.fi
+.LP
+.BI "int vsyslog(int " "priority" ,
+.BI "const char *" "message" ,
+.BI "va_list " "ap" );
+.SH DESCRIPTION
+.IX vsyslog() "" "\fLvsyslog()\f1 \(em log message with variable argument list"
+.IX "system log" "log message with variable argument list" "" "log message with variable argument list \(em \fLvsyslog\fP"
+.LP
+.B vsyslog(\|)
+is the same as
+.BR syslog (3)
+except that instead of being called with a variable number of
+arguments, it is called with an argument list as defined by
+.BR varargs (5).
+.SH EXAMPLE
+The following demonstrates how
+.B vsyslog(\|)
+could be used to write an error routine.
+.RS
+.nf
+.ft 3
+#include <syslog.h>
+#include <varargs.h>
+\&.\|.\|.
+	/*
+	 * error should be called like:
+	 * 	error(pri, function_name, format, arg1, arg2.\|.\|.);
+	 * Note that pri, function_name, and format cannot be declared
+	 * separately because of the definition of varargs.
+	 */
+.sp .5v
+/*\s-1VARARGS\s00*/
+void
+error(va_alist)
+	va_dcl;	{
+	va_list args;
+	int pri;
+	char *message;
+
+	va_start(args);
+	pri = va_arg(args, int);
+	/* log name of function causing error */
+	(void) syslog(pri, "\s-1ERROR\s0 in %s", va_arg(args, char *));
+	message = va_arg(args, char *);
+	/* log remainder of message */
+	(void) vsyslog(pri, msg, args);
+	va_end(args);
+	(void) abort(\|);
+}
+.fi
+.ft 1
+.RE
+.SH SEE ALSO
+.BR syslog (3),
+.BR varargs (5)

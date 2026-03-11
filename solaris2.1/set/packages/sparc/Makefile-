@@ -1,0 +1,41 @@
+#
+# @(#)Makefile- 1.3 91/04/09 SMI
+#
+
+AUDIT	= /net/rat/pkg_audit/jupiter/bin/dev_audit
+DESTDIR	=
+PACKAGES= cc ubtools btools
+PKGDIR  = setpkgdir
+PKGRM   = pkgrm
+
+all: $(PACKAGES)
+
+$(PACKAGES): FRC
+	cd $@; $(MAKE) DESTDIR=$(DESTDIR)
+
+audit: FRC
+	@if [ ! -d $(PKGDIR) ] ; \
+	then \
+		mkdir $(PKGDIR) ; \
+	fi 
+	@cd $(PKGDIR) ; \
+	if [ ! -h ubtools ]  ; then ln -s ../ubtools/ubtools ubtools ; fi  ; \
+	if [ ! -h cc ] ; then ln -s ../cc/cc cc  ; fi ; \
+	if [ ! -h btools ] ; then ln -s ../btools/btools btools ; fi
+	$(AUDIT)  $(PKGDIR)
+
+# Install these packages on a 5.0 machine, after removing them first.
+install:	FRC
+	@$(PKGRM) $(PACKAGES)
+	@for i in $(PACKAGES) ;\
+	do \
+		(cd $$i ; $(MAKE) install) ;\
+	done
+
+clean clobber: FRC
+	for i in $(PACKAGES) ; \
+	do \
+		(cd $$i; $(MAKE) $@) ; \
+	done
+
+FRC:

@@ -1,0 +1,267 @@
+.\" @(#)ucblinks.1b 1.13 92/09/18 SMI; new for 5.0
+.\" Copyright 1991 SMI
+.TH ucblinks 1B "14 Sep 1992"
+.SH NAME
+ucblinks \- adds /dev entries to give SunOS 4.0 compatible names to SunOS 5.0 devices
+.SH SYNOPSIS
+.B /usr/ucb/ucblinks
+.\"[
+.\".B \-d
+.\"] 
+[
+.BI \-e " rulebase"
+] [
+.BI \-r " rootdir"
+]
+.SH AVAILABILITY
+.LP
+SUNWscpu
+.SH DESCRIPTION
+.LP
+.B ucblinks
+creates symbolic links under
+.B /dev
+directory for devices whose SunOS 5.0
+names differ from their SunOS 4.1 names.
+Where possible, these symbolic links point to the device's
+SunOS 5.0 name rather than to the actual
+.B /devices
+entry.
+.PP
+.B ucblinks
+uses a rule-base to construct the SunOS 4.1 compatible names.
+This rule-base is normally found in
+.BR /usr/ucblib/ucblinks.awk ,
+though this can be overridden by specifying a different rule-base
+with the
+.B \-e
+option.
+This rule-base consists of
+.BR nawk (1)
+pattern-action pairs.
+The patterns are applied to a table constructed from a list of all the
+device nodes under
+.B /devices
+and the actions are calls to an
+.B nawk
+function
+.IR out (),
+passing the name of the compatibility link to be created
+and the name of a subdirectory under
+.B /dev
+which should contain the real SunOS 5.0
+device link.
+.PP
+.B ucblinks
+does not remove unneeded compatibility links; these must be
+removed by hand.
+.PP
+.B ucblinks
+should be called each time the system is reconfiguration-booted,
+after any new SunOS 5.0 links that are needed have been created,
+since the reconfiguration may have resulted in more compatibility
+names being needed.
+.SS "Table File Format"
+.PP
+Records in the table passed to this
+.B nawk
+script have 5 fields:
+.TP 18
+.I driver-name
+The driver name associated with this special file.
+This is the name of the driver owning the major number
+as reported by the
+.B getmajor (\|)
+command.
+.TP
+.I minor-number
+The minor number of the special file found.
+.TP
+.I "Special file type"
+This is
+.B b
+or
+.B c
+depending on whether the special file belongs to a
+.I block
+or
+.I character
+device.
+.TP
+.I "Special file name"
+The name of this special file int the
+.B /devices
+directory, given as a pathname relative to the
+.B /dev
+directory.
+That is, all names start with
+.RI \*(lq ../devices/ \*(rq.
+.TP
+.I "First minor subfield"
+The first subfield of the
+.I minor
+field in the
+.IR "Special file name" .
+This component is particularly useful as it often used to construct
+the SunOS 5.0
+.BI /dev/ name\f1,
+and in a number of drivers it can also be used to construct the
+.I "binary compatibility package"
+name.
+.br
+.ne 5
+.PP
+Since this rule-base contains rules which are simply inverted from the
+SunOS 4.1
+.SB MAKEDEV
+script it is relatively easy to convert between the two different rule
+systems.
+(The
+.SB MAKEDEV
+script specifies to which device-type, major- and
+minor-numbers a particular
+.BI /dev/ name
+should be mapped, while this rule-base specifies to which
+.BI /dev/ name
+a particular device-type, major-driver-name and minor-number should be
+linked.)
+.SH OPTIONS
+.TP 12
+.\".B \-d
+.\"To Be Supplied.
+.\".TP
+.BI \-e " rulebase"
+Specify
+.I rulebase
+as the file containing
+.BR nawk (1)
+pattern-action statements.
+This defaults to
+.BR /usr/ucblib/ucblinks.awk .
+.TP
+.BI \-r " rootdir"
+Specify
+.I rootdir
+as the directory under which
+.B dev
+and
+.B devices
+will be found, rather than the standard root directory
+.BR / .
+.SH EXAMPLES
+.LP
+The
+.B sun4c
+SunOS 4.1.1
+.SB MAKEDEV
+script has the following lines for
+.SM SCSI
+disk drives:
+.PP
+.ft 3
+.nf
+sd*|xd*|xy*)
+	case $i in
+	sd*) name=sd blk=7  chr=17 ;;
+	xd*) name=xd blk=10 chr=42 ;;
+	xy*) name=xy blk=3  chr=9  ;;
+	esac
+	minor=`expr $unit '*' 8`
+	mk ${name}${unit}a	b $blk `expr $minor + 0` 640 operator
+	mk ${name}${unit}b	b $blk `expr $minor + 1` 640 operator
+		\f1...\fP
+	mk ${name}${unit}h	b $blk `expr $minor + 7` 640 operator
+	mk r${name}${unit}a	c $chr `expr $minor + 0` 640 operator
+	mk r${name}${unit}b	c $chr `expr $minor + 1` 640 operator
+		\f1...\fP
+	mk r${name}${unit}h	c $chr `expr $minor + 7` 640 operator
+	;;
+.fi
+.ft P
+.PP
+The above shell-script fragment is changed to a
+.B bcpdev.tbl
+entry by taking the above rules which construct unit numbers given
+device names (minor is ``(unit * 8) + partition-no'') and changing
+them to generate a name from a minor number.
+These Sun-supplied drivers have the same driver name (as reported by
+.B getmajor (\|)
+as used in the above
+.SB MAKEDEV
+script entry.
+.PP
+Taking into account the differences in syntax of
+.BR nawk (1)
+instead of the shell,
+and of the complications introduced by the above rules working for
+three different types of devices, gives us:
+.PP
+.ft 3
+.nf
+#
+# Standard disks (all bar IPI)
+#
+# Note special-case coding for sd; where, in SunOS 5.0,
+# minors 32 thru 39 are used for sr drive.
+#
+.br
+.ne 3
+$3 == "b" && ($1 == "sd" && $2 < 32) || $1 == "xd" || $1 == "xy"	{
+	out(sprintf("%s%d%s", $1, $2/8, $5), "dsk/");
+	}
+.br
+.ne 3
+$3 == "c" && ($1 == "sd" && $2 < 32) || $1 == "xd" || $1 == "xy"	{
+	out(sprintf("r%s%d%s", $1, $2/8, $5), "rdsk/");
+	}
+.fi
+.ft 1
+.PP
+This script has two rules; one for block and one for character
+devices, distinguished by the third field in the input file.
+It applies to
+.BR sd (7),
+.\".BR xd (7),
+and
+.\".BR xy (7)
+drivers,
+as specified in the first field of the input file.
+.PP
+In each case the action-part of the rule is a single
+.B out(\|)
+function call.
+The first parameter passed to this call the compatibility link name,
+created by a
+.B sprintf(\|)
+function call.
+The name is constructed from the driver name,
+the minor number (field 2)
+and the first subcomponent of the
+.B minor
+component of the devfs name,
+which is the partition letter for disk drives.
+The second parameter to the
+.B out(\|)
+function is the name of the directory in which the
+SunOS 5.0 links should be found \(em either 
+.B dsk
+or
+.BR rdsk .
+.SH ERRORS
+.LP
+If an entry in the rule-base file is incorrectly formatted a
+.BR nawk (1)
+error message is issued and the
+.B ucblinks
+command exits.
+.SH FILES
+.PD 0
+.TP 25
+.B /usr/ucblib/ucblinks.awk
+default rule-base for compatibility link
+.PD
+.SH SEE ALSO
+.BR devlinks (1M),
+.BR disks (1M),
+.BR ports (1M),
+.BR tapes (1M)

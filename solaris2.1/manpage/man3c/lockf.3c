@@ -1,0 +1,205 @@
+.\" @(#)lockf.3c 1.20 92/05/21 SMI; from SVr4
+'\"! tbl | mmdoc
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.nr X
+.TH lockf 3C "13 Jul 1990"
+.SH NAME
+lockf \- record locking on files
+.SH SYNOPSIS
+.LP
+.B
+#include <unistd.h>
+.LP
+.BI "int lockf(int " "fildes" ,
+.BI "int " "function" ,
+.BI "long " "size" );
+.SH DESCRIPTION
+.IX "lockf" "" "\fLlockf\fP \(em allows sections of file to be locked"
+.IX "files" "allows sections of file to be locked" "" "allows sections of file to be locked \(em \fLlockf\fP" 
+.B lockf(\|)
+allows sections of a file
+to be locked; advisory or mandatory write locks depending 
+on the mode bits of the file (see
+.BR chmod (2)).
+Locking calls from other processes that attempt to lock the locked file section
+will either return an error value or be put to sleep until the resource becomes unlocked.
+All the locks for a process are removed when the process terminates.
+(See
+.BR fcntl (2)
+for more information about record locking.)
+.PP
+\f2fildes\f1 is an open file descriptor.
+The file descriptor must have
+.SB O_WRONLY
+or
+.SB O_RDWR
+permission in order to establish locks with this function call.
+.PP
+.I function
+is a control value that specifies the action to be taken.
+The permissible values for \f2function\f1 are defined in \f4<unistd.h>\f1
+as follows:
+.PP
+.nf
+.if n .ig IG
+.ta 11n +12n +5n
+.IG
+.if t .ig IG
+.ta 9n +9n +3n
+.IG
+.ft 3
+
+#define	F_ULOCK	0	/\(** unlock previously locked section \(**/
+#define	F_LOCK	1	/\(** lock section for exclusive use \(**/
+#define	F_TLOCK	2	/\(** test & lock section for exclusive use \(**/
+#define	F_TEST	3	/\(** test section for other locks \(**/
+
+.DT
+.fi
+.ft 1
+All other values of \f2function\f1 are reserved for future extensions and will
+result in an error return if not implemented.
+.PP
+.SB F_TEST
+is used to detect if a lock by another process is
+present on the specified section.
+.SB F_LOCK
+and
+.SB F_TLOCK
+both lock a section of a file if the section is available.
+.SB F_ULOCK
+removes locks from a section of the file.
+.PP
+\f2size\f1 is the number of contiguous bytes to be locked or unlocked.
+The resource to be locked or unlocked
+starts at the current offset in the file and extends forward
+for a positive size and backward for a negative size (the preceding bytes up to but
+not including the current offset).
+If \f2size\f1 is zero, the section from the current offset through the largest file
+offset is locked (that is, from the current offset through the
+present or any future end-of-file).
+An area need not be allocated to the file in order to be locked as such locks
+may exist past the end-of-file.
+.PP
+The sections locked with
+.SB F_LOCK
+or
+.SB F_TLOCK
+may, in whole or in part, contain or be contained by a previously locked section
+for the same process.  Locked sections will be unlocked starting at the the point
+of the offset through
+\f2size\f1
+bytes or to the end of file if
+\f2size\f1
+is (\f4off_t\f1) 0.
+When this situation occurs, or if this situation occurs in adjacent sections,
+the sections are combined into a single section.
+If the request requires that a new element be added to the table of active
+locks and this table is already full, an error is returned,
+and the new section is not locked.
+.PP
+.br
+.ne 5
+.SB F_LOCK
+and
+.SB F_TLOCK
+requests differ only by the action taken if the resource
+is not available.
+.SB F_LOCK
+will cause the calling process to sleep until the resource is available.
+.SB F_TLOCK
+will cause the function to return a \-1 and set
+\f4errno\f1 to
+.SB EAGAIN 
+if the section is already locked by another process.
+.PP
+.SB F_ULOCK
+requests may, in whole or in part,
+release one or more locked sections controlled by the process.
+When sections are not fully released,
+the remaining sections are still locked by the process.
+Releasing the center section of a locked section
+requires an additional element in the table
+of active locks.
+If this table is full, an
+\f4errno\fP
+is set to
+.SB ENOLK
+and the requested section is not released.
+.PP
+A potential for deadlock occurs if a process controlling a locked
+resource is put to sleep by requesting another process's locked resource.
+Thus calls to
+.B lockf(\|)
+or
+.B fcntl(\|)
+scan for a deadlock prior to sleeping on a locked resource.
+An error return is made if sleeping on the locked resource would cause a deadlock.
+.PP
+Sleeping on a resource is interrupted with any signal.
+The
+.B alarm(\|)
+function may be used to provide a timeout facility
+in applications that require this facility.
+.SH "RETURN VALUES"
+Upon successful completion, a value of 0 is returned.
+Otherwise, a value of \-1 is returned and \f4errno\f1 is set to
+indicate the error.
+.SH ERRORS
+.PP
+.B lockf(\|)
+will fail if one or more of the following are true:
+.TP .75i
+.SB EAGAIN
+\f2cmd\f1 is
+.SB F_TLOCK
+or
+.SB F_TEST
+and the section is already locked by another process.
+.TP .75i
+.SB EBADF
+\f2fildes\f1 is not a valid open descriptor.
+.TP .75i
+.SB ECOMM
+\f2fildes\f1 is on a remote machine and the link
+to that machine is no longer active.
+.TP .75i
+.SB EDEADLK
+\f2cmd\f1 is
+.SB F_LOCK
+and a deadlock occurred.
+.TP .75i
+.SB ENOLK
+\f2cmd\f1 is
+.BR \s-1F_LOCK\s+1 ,
+.BR \s-1F_TLOCK\s+1 ,
+or
+.SB F_ULOCK
+and the number of entries in the lock table
+exceeded the number allocated on the system.
+.SH SEE ALSO
+.BR intro (2),
+.BR alarm (2),
+.BR chmod (2),
+.BR close (2),
+.BR creat (2),
+.BR fcntl (2),
+.BR open (2),
+.BR read (2),
+.BR write (2)
+.SH NOTES
+Unexpected results may occur in processes that do buffering
+in the user address space.
+The process may later read/write data that is/was locked.
+The standard \s-1I/O\s+1 package is the most common source of
+unexpected buffering.
+.PP
+In the past, the variable \f4errno\f1 was 
+set to 
+.SB EACCES
+rather than
+.SB EAGAIN\s0.
+When a section of a file is already locked by another process,
+portable application programs should expect and test for either value.
+.\".Ee

@@ -1,0 +1,32 @@
+#ident	"@(#)imm_attr	1.4	92/07/14 SMI"       /* SVr4.0 1.1 */
+
+# DIR must be sent to the pathname of the partition you want to check
+# for.
+
+# produces output in /var/tmp/c_attr$$ of the form:
+# RES pathname authentication "description"
+
+rm -f /var/tmp/nfs_found$$
+/usr/sbin/share -F nfs | \
+	while read RES SDIR OPTS DESCR
+	do
+		if [ "${SDIR}" = "${DIR}" ]
+		then
+			touch /var/tmp/nfs_found$$
+			if [ `echo ${OPTS} | grep -c ',secure,'` -eq 0 ]
+			then
+				AUTH="default"
+			else
+				AUTH="secure"
+			fi
+			echo "$RES" "$SDIR" "$AUTH" "$DESCR" > /var/tmp/c_attr$$ 
+		fi
+	done
+
+if [ ! -f /var/tmp/nfs_found$$ ]
+then
+	echo "This resource is not shared currently" >/var/tmp/cmsg_$$
+fi
+
+rm -f /var/tmp/nfs_found$$
+echo $$

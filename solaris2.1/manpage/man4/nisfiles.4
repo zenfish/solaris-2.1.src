@@ -1,0 +1,193 @@
+.\" @(#)nisfiles.4 1.9 92/09/26 SMI; new for 5.0
+.TH nisfiles 4 "26 Sep 1992"
+.SH NAME
+nisfiles \- NIS+ database files and directory structure
+.SH SYNOPSIS
+.B /var/nis
+.SH DESCRIPTION
+.IX "nisfiles" "" "\fLnisfiles\fP \(em NIS+ database files and directory structure" 
+.LP
+The Network Information Service Plus (\s-1NIS+\s0)
+uses a memory based, replicated database.
+This database uses a set of files in the
+.B /var/nis
+directory for checkpointing to stable storage and for maintaining a 
+transaction log.
+Additionally, the
+.SM NIS+
+server and client use files in this directory to store binding
+and state information.
+.LP
+The
+.SM NIS+
+service implements an authentication and authorization system that is
+built upon Secure RPC.
+In this implementation, the service uses a table named
+.BI "cred.org_dir." "domain-name"
+to store the public and private keys of principals that are authorized
+to access the
+.SM NIS+ 
+namespace.
+It stores group access information in the subdomain
+.BI "groups_dir." "domain-name"
+as 
+.I group
+objects.
+These two tables appear as files in the
+.BI /var/nis/ hostname
+directory on the
+.SM NIS+
+server.
+.LP
+Unlike the previous versions of the network information service the
+In
+.SM NIS+,
+the information in the tables
+is initially loaded into the service from the 
+.SM ASCII
+files on the server and then updated using
+.SM NIS+
+utilities
+.RB ( "nistbladm \-D" ).
+Some sites may wish to periodically regenerate the 
+.SM ASCII
+files for archival purposes.
+To do this, a script chould be added in the crontab of the server
+that lists these tables and creates the 
+.SM ASCII
+file from the result.
+.LP
+Note: Except for the
+.SM NIS_COLDSTART
+and
+.SB NIS_SHARED_DIRCACHE
+file,
+no other files should be manipulated by commands such as
+.BR cp (1),
+.BR mv (1)
+or
+.BR rm (1).
+The transaction log file keeps logs of all changes made, and
+hence the files cannot be manipulated independently.
+.LP
+The files described below are stored in the
+.B /var/nis
+directory:
+.TP 10
+.B NIS_COLDSTART 
+This file contains 
+.SM NIS+
+directory objects that are to be preloaded into the
+.SM NIS+
+cache at startup time.
+This file is usually created at
+.SM NIS+
+installation time.
+See
+.BR nisinit (1M).
+.TP
+.B NIS_SHARED_DIRCACHE
+This file contains the current cache of
+.SM NIS+
+bindings being maintained by the cache manager.
+The contents can be viewed with
+.BR nisshowcache (1M).
+.TP
+.IB "hostname" ".log"
+This file contains a transaction log that is maintained by the
+.SM NIS+
+service.
+It can be viewed using the 
+.BR nislog (1M)
+command.
+This file contains holes.
+Its apparent size may be a lot higer than its actual size.
+there is only one transaction log per server.
+.TP
+.IB "hostname" ".dict"
+This file is a dictionary that is used by the
+.SM NIS+
+database to locate
+its files.
+It is created by the default
+.SM NIS+
+database package.
+There is no log file for the dictionary.
+.TP
+.I "hostname"
+This directory contains databases that the server uses.
+.br
+.ne 4
+.TP
+.IB "hostname" "/root.object"
+On root servers, this file contains a directory object that
+describes the root of the name space.
+This file is created by the 
+.BR nisinit (1M)
+command.
+.br
+.ne 3
+.TP
+.IB "hostname" "/parent.object"
+On root servers this file contains a directory object that describes
+the parent namespace.
+This file is created by the 
+.BR nisinit (1M)
+command.
+If this is an isolated namespace, this file is not created.
+.TP
+.IB "hostname" "/" "table_name"
+For each table in the directory there will be a file with the same name
+that stores the information about that table.
+If there are subdirectories within this directory,
+the database for the table is stored in the file
+.IB table_name . subdirectory\f1.
+.TP
+.IB "hostname" "/" "table_name.log"
+This file contains the database log for the table 
+.IR table_name .
+The log file maintains the state of individual transactions to each
+database.
+When a database has been checkpointed
+(that is, all changes have been made to the 
+.IR hostname / table_name
+stable storage),
+this log file will have
+zero length.
+.IP
+Currently,
+.SM NIS+
+does not automatically do checkpointing.
+The system administrator may want to do
+.BR nisping (1M)
+operations periodically (such as, once a day)
+to checkpoint the log file.
+This can be done either through a
+.BR cron (1M)
+job, or manually.
+.TP
+.IB "hostname" "/root_dir"
+On root servers, this file stores the database associated with the root
+directory.
+It is similar to other table databases.
+The corresponding log file is called
+.BR root_dir.log .
+.TP
+.IB "hostname" "/cred.org_dir"
+This table contains the credentials of principals in this
+.SM NIS+
+domain.
+.TP
+.IB "hostname" "/groups_dir"
+This table contains the group authorization objects needed by
+.SM NIS+
+to authorize group access.
+.SH "SEE ALSO"
+.BR nis (1),
+.BR niscat (1),
+.BR nismatch (1),
+.BR nistbladm (1),
+.BR nisinit (1M),
+.BR nislog (1M),
+.BR nis_db (3N),
+.BR nis_objects (3N)

@@ -1,0 +1,538 @@
+/*      Copyright (c) 1991 Sun Microsystems, Inc.  All Rights Reserved.
+        Sun considers its source code as an unpublished, proprietary
+        trade secret, and it is available only under strict license
+        provisions.  This copyright notice is placed here only to protect
+        Sun in the event the source is deemed a published work.  Dissassembly,
+        decompilation, or other means of reducing the object code to human
+        readable form is prohibited by the license agreement under which
+        this code is provided to the user or company in possession of this
+        copy.
+
+        RESTRICTED RIGHTS LEGEND: Use, duplication, or disclosure by the
+        Government is subject to restrictions as set forth in subparagraph
+        (c)(1)(ii) of the Rights in Technical Data and Computer Software
+        clause at DFARS 52.227-7013 and in similar clauses in the FAR and
+        NASA FAR Supplement.
+ */
+
+#ident	 "@(#).del-diskless.c-Aug-10-92 1.3 92/04/16 SMI"
+
+/*
+ * Code taken from clientid/create_root.c
+ */
+
+#include	"software.h"
+#include	"ui.h"
+#include	"host.h"
+#include	"admin.h"
+#include	<stdio.h>
+#include	<string.h>
+#include	<signal.h>
+#include	<errno.h>
+#include	<unistd.h>
+#include	<stdlib.h>
+#include	<sys/stat.h>
+#include	<sys/types.h>
+#include	<fcntl.h>
+
+#ifdef DEBUG
+#define	DEBUGFILE               "/tmp/instb_debug"
+FILE	*Outfile;
+#endif DEBUG
+
+#define	ROOT_UID 0
+#define	SYS_GID 3
+
+
+/*
+ * Prototypes for locally defined functions
+ */
+#ifdef __STDC__
+static int	mkdir_chown(char *, char *, int, int, int);
+extern int	fchroot(int fildes);	/* broken unistd.h */
+#else
+static int	mkdir_chown();
+extern int	fchroot();
+#endif
+
+static char	*client_root_path; /* Path to destination directory */
+static int	rootfd;
+static char	client_mount[MAXPATHLEN];
+static char	root_mount[MAXPATHLEN];
+static char	admin_file_name[MAXPATHLEN];
+
+/*
+ * Well, this is what we came to the party for: to actually install something.
+ * This routine is given the directory into which to install the files and the
+ * location of where the files are spooled. This routine returns TRUE if the
+ * installation occurred error free; FALSE if anything went wrong.
+ *
+ * This version assumes that the spooled_root directory contains a package.
+ * The pkgadd utility is used to install the package.  Because of
+ *
+ */
+
+int
+diskless_exec(pkgname, pkgdir, func)
+	char	*pkgname;
+	char	*pkgdir;
+	Function func;
+{
+	char		cmd[BUFSIZ];
+	
+	if (func == INSTALL)
+		(void) sprintf(cmd,
+		    "/usr/sbin/pkgadd %s%s-d %s -a %s %s 2>&1",
+			get_showcr() ? " " : "-S ",
+			get_interactive() ? " " : "-n ",
+			pkgdir, admin_file_name, pkgname);
+	else
+		(void) sprintf(cmd,
+		    "/usr/sbin/pkgrm %s-a %s \"%s.*\" 2>&1",
+			get_interactive() ? " " : "-n ",
+			admin_file_name, pkgname);
+
+#ifdef DEMO
+	msg(1, "%s\n", cmd);
+	return (0);
+#else
+	return (system(cmd));
+#endif
+}
+
+#define	DID_START			0
+#define	DID_CREATE_ADMINFILE		1
+#define	DID_PUTENV_BASEDIR		2
+#define	DID_MKDIR_CLIENT_MOUNT		3
+#define	DID_MKDIR_ROOT_MOUNT		4
+#define	DID_MOUNT_CLIENT		5
+#define	DID_MOUNT_ROOT			6
+#define	DID_MOUNT_ROOT_CLIENT		7
+#define	DID_MOUNT_ROOT_VAR_SADM		8
+#define	DID_MOUNT_ROOT_TMP		9
+#define	DID_MOUNT_ROOT_EXPORT		10
+#define	DID_OPEN_ROOT			11
+#define	DID_CHROOT			12
+
+/*
+ * Set up the environment for the pkgadds:
+ *
+ * Because of limitations in pkgadd, a series of steps must be taken to
+ * set up an environment in which pkgadd can run.  The characteristics of
+ * this environment are as follows:
+ *
+ * 1.  For security reasons, the root directory must be read-only.  This
+ *     is accomplished by loopback mounting the real root at a mount point
+ *     created by this program.  The loopback mount is done with the
+ *     read-only option.
+ *
+ * 2.  The client's root file system directory must be mounted under the
+ *     read-only root, but must be mounted read-write.
+ *
+ * 3.  The client's /var/sadm directory must exist and must be mounted in
+ *     such a way that it appears to be the real /var/sadm.
+ *
+ * After doing a series of mkdirs and loopback mounts to set up this
+ * environment, a chroot is done to shut off access to the real root
+ * directory.  This is done for security reasons and also to make the
+ * newly created environment appear to be the real root.  The actual
+ * steps are as follows:
+ *
+ *    First, create the directories expected by pkgadd:
+ *
+ * 1.  mkdir /<client_root_directory>/var
+ * 2.  mkdir /<client_root_directory>/var/sadm
+ *
+ * 3.  create the admin file used during the pkgadd.  The default admin
+ *     is not sufficient because it requires interactive operation.  Also,
+ *     we need to set basedir in the admin file to override the default.
+ * 4.  set the environment variable CLIENT_BASEDIR to '/'.
+ *
+ *     Now, set up the virtual environment:
+ *
+ * 5.  mkdir /<client_name>
+ * 6.  mkdir /<virtual_root_mount_point>   , where <virtual_root_mount_point>
+ *     can be a randomly generated directory name.  For readability, assume
+ *     that the directory is called ROOT.  Thus:  mkdir /ROOT
+ * 7.  mount -F lofs -o rw /<client_root_directory> /<client>
+ * 8.  mount -F lofs -o ro / /ROOT
+ * 8a. mount -F lofs -o rw /tmp /ROOT/tmp
+ * 9.  mount -F lofs -o rw /<client> /ROOT/<client>
+ * 10. mount -F lofs -o rw /<client_root_directory>/var/sadm /ROOT/var/sadm
+ * 11. mount -F lofs -o ro /export /ROOT/export
+ *
+ *    Now chroot:
+ *
+ * 12. chroot /ROOT
+ *
+ * For each package:
+ *
+ * 13. Determine the BASEDIR in the pkginfo file for the package
+ * 14. Create a response file with the single entry
+ *             BASEDIR=/<client>/<previous BASEDIR>
+ * 15. Set environment variable CLIENT_BASEDIR to the original value
+ *     of BASEDIR.
+ * 16. execute pkgadd
+ */
+
+
+static int	howfar = DID_START;
+
+int
+diskless_setup(rootdir, basedir)
+	char	*rootdir;
+	char	*basedir;
+{
+	Admin		admin;
+	int		status;
+	char		mount_cmd[MAXPATHLEN*2 + 50];
+	char		tmpstr[MAXPATHLEN];
+
+	/*
+	 * Try like crazy to clean up after ourselves...
+	 */
+	(void) signal(SIGINT, diskless_undo);
+	(void) signal(SIGQUIT, diskless_undo);
+	(void) signal(SIGSEGV, diskless_undo);
+	(void) signal(SIGBUS, diskless_undo);
+	(void) signal(SIGTERM, diskless_undo);
+	(void) signal(SIGHUP, diskless_undo);
+
+	client_root_path = rootdir;
+   	/*
+ 	 * 1.  mkdir /<client_root_directory>/var
+	 */
+	if ((status = mkdir_chown(client_root_path, "/var",
+			0775, ROOT_UID, SYS_GID)) != 0) {
+		msg(1, "mkdir_chown /var failed:  %s\n", strerror(errno));
+		return (-1);
+	}
+
+   	/*
+ 	 * 2.  mkdir /<client_root_directory>/var/sadm
+	 */
+	if ((status = mkdir_chown(client_root_path, "/var/sadm",
+			0775, ROOT_UID, SYS_GID)) != 0) {
+		(void) sprintf(tmpstr, "%s%s", client_root_path, "/var");
+		(void) rmdir(tmpstr);
+		msg(1, "mkdir_chown /var/sadm failed:  %s\n", strerror(errno));
+		return (-1);
+	}
+
+   	/*
+ 	 * 2a.  mkdir /<client_root_directory>/usr
+	 */
+	if ((status = mkdir_chown(client_root_path, "/usr",
+			0775, ROOT_UID, SYS_GID)) != 0) {
+		(void) sprintf(tmpstr, "%s%s", client_root_path, "/var/sadm");
+		(void) rmdir(tmpstr);
+		(void) sprintf(tmpstr, "%s%s", client_root_path, "/var");
+		(void) rmdir(tmpstr);
+		msg(1, "mkdir_chown /usr failed:  %s\n", strerror(errno));
+		return (-1);
+	}
+
+	/*
+	 * create random names for the client and root mount points.
+	 */
+	(void) sprintf(client_mount, "/tmp/client.XXXXXX");
+	(void) mktemp(client_mount);
+	(void) sprintf(root_mount, "/tmp/root.XXXXXX");
+	(void) mktemp(root_mount);
+
+	/*
+	 * 3. create admin file.  Open the file and copy the
+	 *    strings from admin_contents into the file.
+	 *    Then, add the basedir=/<client_mount> line.
+	 */
+	(void) sprintf(admin_file_name, "/tmp/admin.XXXXXX");
+	(void) mktemp(admin_file_name);
+	admin_get(&admin);
+	(void) sprintf(tmpstr, "%s/%s", client_mount, basedir);
+	admin.basedir = tmpstr;
+	if (admin_write(admin_file_name, &admin) < 0) {
+		msg(1, "can't create admin file %s\n", admin_file_name);
+		return (-1);
+	}
+	howfar = DID_CREATE_ADMINFILE;
+
+	/*
+	 * 4.  Set the CLIENT_BASEDIR environment variable.
+	 */
+	(void) sprintf(tmpstr, "CLIENT_BASEDIR=%s", basedir);
+	(void) putenv(xstrdup(tmpstr));
+	howfar = DID_PUTENV_BASEDIR;
+
+	/*
+ 	 * 5.  mkdir /<client_name>
+	 */
+	if ((status = mkdir_chown("", client_mount,
+			0775, ROOT_UID, SYS_GID)) != 0) {
+		diskless_undo(0);
+		msg(1, "mkdir_chown %s failed:  %s\n",
+			client_mount, strerror(errno));
+		return (-1);
+	}
+	howfar = DID_MKDIR_CLIENT_MOUNT;
+
+	/*
+ 	 * 6.  mkdir /<virtual_root_mount_point>   , where
+	 *     <virtual_root_mount_point> can be a randomly generated
+	 *     directory name.
+	 */
+	if ((status = mkdir_chown("", root_mount,
+			0775, ROOT_UID, SYS_GID)) != 0) {
+		diskless_undo(0);
+		msg(1, "mkdir_chown %s failed:  %s\n",
+			root_mount, strerror(errno));
+		return (-1);
+	}
+	howfar = DID_MKDIR_ROOT_MOUNT;
+
+	/*
+	 * 7.  mount -F lofs -o rw /<client_root_directory> /<client>
+	 */
+	(void) sprintf(mount_cmd, "/etc/mount -F lofs -o rw %s %s",
+		client_root_path, client_mount);
+	if ((status = system(mount_cmd)) != 0) {
+		diskless_undo(0);
+		msg(1, "Mount of %s on %s failed, status = %d",
+			client_root_path, client_mount, status);
+		return (-1);
+	}
+	howfar = DID_MOUNT_CLIENT;
+
+	/*
+	 * 8.  mount -F lofs -o ro / /ROOT
+	 */
+	(void) sprintf(mount_cmd, "/etc/mount -F lofs -o ro / %s" ,
+			root_mount);
+	if ((status = system(mount_cmd)) != 0) {
+		diskless_undo(0);
+		msg(1, "Mount of / on %s failed, status = %d",
+			root_mount, status);
+		return (-1);
+	}
+	howfar = DID_MOUNT_ROOT;
+
+	/*
+	 * 8a. mount -F lofs -o rw /tmp /ROOT/tmp
+	 */
+	(void) sprintf(mount_cmd, "/etc/mount -F lofs -o rw /tmp %s/tmp",
+		root_mount);
+	if ((status = system(mount_cmd)) != 0) {
+		diskless_undo(0);
+		msg(1, "Mount of /tmp on %s/tmp failed, status = %d",
+			root_mount, status);
+		return (-1);
+	}
+	howfar = DID_MOUNT_ROOT_TMP;
+
+	/*
+	 * 9.  mount -F lofs -o rw /<client> /ROOT/<client>
+	 */
+	(void) sprintf(mount_cmd, "/etc/mount -F lofs -o rw %s %s%s",
+		client_mount, root_mount, client_mount);
+	if ((status = system(mount_cmd)) != 0) {
+		diskless_undo(0);
+		msg(1, "Mount of %s on %s%s failed, status = %d",
+			client_mount, root_mount, client_mount, status);
+		return (-1);
+	}
+	howfar = DID_MOUNT_ROOT_CLIENT;
+
+	/*
+	 * 10. mount -F lofs -o rw /<client_root_directory>/var/sadm
+	 *			/ROOT/var/sadm
+	 */
+	(void) sprintf(mount_cmd,
+		"/etc/mount -F lofs -o rw %s/var/sadm %s/var/sadm",
+		client_mount, root_mount);
+	if ((status = system(mount_cmd)) != 0) {
+		diskless_undo(0);
+		msg(1,
+		   "Mount of %s/var/sadm on %s/var/sadm failed, status = %d",
+			client_mount, root_mount, status);
+		return (-1);
+	}
+	howfar = DID_MOUNT_ROOT_VAR_SADM;
+
+	/*
+	 * 11. mount -F lofs -o ro /export /ROOT/export
+	 */
+	(void) sprintf(mount_cmd, "/etc/mount -F lofs -o ro /export %s/export",
+		root_mount);
+	if ((status = system(mount_cmd)) != 0) {
+		diskless_undo(0);
+		msg(1,
+		    "Mount of /export on %s/export failed, status = %d",
+			root_mount, status);
+		return (-1);
+	}
+	howfar = DID_MOUNT_ROOT_EXPORT;
+
+	if ((rootfd = open("/", O_RDONLY)) == -1) {
+		diskless_undo(0);
+		msg(1, "Cannot open /:  %s", strerror(errno));
+		return (-1);
+	}
+	howfar = DID_OPEN_ROOT;
+
+	/* now chroot to /ROOT */
+	if ((status = chroot(root_mount)) != 0) {
+		diskless_undo(0);
+		msg(1, "Cannot chroot to %s; %s",
+			root_mount, strerror(errno));
+		return (-1);
+	}
+	howfar = DID_CHROOT;
+
+	return(0);
+}
+
+void
+diskless_undo(sig)
+	int	sig;
+{
+	int		status;
+	char		mount_cmd[MAXPATHLEN*2 + 50];
+	char		tmpstr[MAXPATHLEN];
+
+	switch (howfar) {
+	case DID_CHROOT:
+		if ((status = fchroot(rootfd)) != 0) {
+			msg(1, "Cannot fchroot; %s",
+					root_mount, strerror(errno));
+			break;
+		}
+		/* FALLTHROUGH */
+
+	case DID_OPEN_ROOT:
+		(void) close(rootfd);
+		/* FALLTHROUGH */
+
+	case DID_MOUNT_ROOT_EXPORT:
+		(void) sprintf(mount_cmd, "/etc/umount %s/export", root_mount);
+		if ((status = system(mount_cmd)) != 0) {
+			msg(1,
+				"Unmount of %s/export failed, status = %d",
+				root_mount, status);
+			break;
+		}
+		/* FALLTHROUGH */
+
+	case DID_MOUNT_ROOT_VAR_SADM:
+		(void) sprintf(mount_cmd, "/etc/umount %s/var/sadm",
+			root_mount);
+		if ((status = system(mount_cmd)) != 0) {
+			msg(1,
+				"Unmount of %s/var/sadm failed, status = %d",
+				root_mount, status);
+			break;
+		}
+		/* FALLTHROUGH */
+
+	case DID_MOUNT_ROOT_CLIENT:
+		(void) sprintf(mount_cmd, "/etc/umount %s%s", root_mount,
+			client_mount);
+		if ((status = system(mount_cmd)) != 0) {
+			msg(1,
+				"Unmount of %s%s failed, status = %d",
+				root_mount, client_mount, status);
+			break;
+		}
+		/* FALLTHROUGH */
+
+	case DID_MOUNT_ROOT_TMP:
+		(void) sprintf(mount_cmd, "/etc/umount %s/tmp", root_mount);
+		if ((status = system(mount_cmd)) != 0) {
+			msg(1,
+				"Unmount of %s/tmp failed, status = %d",
+				root_mount, status);
+			break;
+		}
+		/* FALLTHROUGH */
+
+	case DID_MOUNT_ROOT:
+		(void) sprintf(mount_cmd, "/etc/umount %s", root_mount);
+		if ((status = system(mount_cmd)) != 0) {
+			msg(1,
+				"Unmount of %s failed, status = %d",
+				root_mount, status);
+			break;
+		}
+		/* FALLTHROUGH */
+
+	case DID_MOUNT_CLIENT:
+		(void) sprintf(mount_cmd, "/etc/umount %s", client_mount);
+		if ((status = system(mount_cmd)) != 0) {
+			msg(1,
+				"Unmount of %s failed, status = %d",
+				client_mount, status);
+			break;
+		}
+		/* FALLTHROUGH */
+
+	case DID_MKDIR_ROOT_MOUNT:
+		(void) rmdir(root_mount);
+		/* FALLTHROUGH */
+
+	case DID_MKDIR_CLIENT_MOUNT:
+		(void) rmdir(client_mount);
+		/* FALLTHROUGH */
+
+	case DID_PUTENV_BASEDIR:
+		(void) putenv(xstrdup("CLIENT_BASEDIR="));
+		/* FALLTHROUGH */
+
+	case DID_CREATE_ADMINFILE:
+		(void) unlink(admin_file_name);
+		/* FALLTHROUGH */
+
+	default:
+		break;
+	}
+
+	(void) sprintf(tmpstr, "%s%s", client_root_path, "/var/sadm");
+	(void) rmdir(tmpstr);
+	(void) sprintf(tmpstr, "%s%s", client_root_path, "/var");
+	(void) rmdir(tmpstr);
+	(void) sprintf(tmpstr, "%s%s", client_root_path, "/usr");
+	(void) rmdir(tmpstr);
+
+	if (sig)
+		exit(-1);
+}
+
+
+/*
+ * Make a directory and give it the requested permissions and ownership.
+ * If either system call fails, set up the global variable g_errstring
+ * to contain an error message.  The message will be handled by the
+ * caller.  Return 0 to indicate success and 1 indicate failure.
+ */
+
+static int
+mkdir_chown(
+	char	*path1,
+	char	*path2,
+	int	mode,
+	int	uid,
+	int	gid)
+{
+	char		varpath[MAXPATHLEN];
+
+	(void) sprintf(varpath, "%s%s", path1, path2);
+	if (mkdir(varpath, mode) != 0 && errno != EEXIST) {
+		msg(1, "Cannot create directory %s; %s",
+				varpath, strerror(errno));
+		return(1);
+	}
+	if (chown(varpath, uid, gid) != 0) {
+		msg(1, "Cannot change ownership of %s; %s",
+				varpath, strerror(errno));
+		(void) rmdir(varpath);
+		return(1);
+	}
+	return(0);
+}

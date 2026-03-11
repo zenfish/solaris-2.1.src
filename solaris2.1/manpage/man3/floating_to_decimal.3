@@ -1,0 +1,187 @@
+.\" @(#)floating_to_decimal.3 1.3 92/09/18 SMI;
+.TH floating_to_decimal 3 "13 Jul 1992"
+.SH NAME
+floating_to_decimal, single_to_decimal, double_to_decimal, extended_to_decimal, quadruple_to_decimal \- convert floating-point value to decimal record
+.SH SYNOPSIS
+.LP
+.B #include <floatingpoint.h>
+.LP
+.BI "void single_to_decimal(single *" "px" ,
+.BI "decimal_mode *" "pm" ,
+.BI "decimal_record *" "pd" ,
+.if t .ti +.5i
+.BI "fp_exception_field_type *" "ps" );
+.LP
+.BI "void double_to_decimal(double *" "px" ,
+.BI "decimal_mode *" "pm" ,
+.BI "decimal_record *" "pd" ,
+.if t .ti +.5i
+.BI "fp_exception_field_type *" "ps" );
+.LP
+.BI "void extended_to_decimal(extended *" "px" ,
+.BI "decimal_mode *" "pm" ,
+.BI "decimal_record *" "pd" ,
+.if t .ti +.5i
+.BI "fp_exception_field_type *" "ps" );
+.LP
+.BI "void quadruple_to_decimal(quadruple *" "px" ,
+.BI "decimal_mode *" "pm" ,
+.BI "decimal_record *" "pd" ,
+.if t .ti +.5i
+.BI "fp_exception_field_type *" "ps" );
+.SH DESCRIPTION
+.IX  "single_to_decimal function"  ""  "\fLsingle_to_decimal\fR \(em decimal record from single-precision floating"
+.IX  "decimal record from single-precision floating \(em \fLsingle_to_decimal\fR"
+.IX  "double_to_decimal function"  ""  "\fLdouble_to_decimal\fR \(em decimal record from double-precision floating"
+.IX  "decimal record from double-precision floating \(em \fLdouble_to_decimal\fR"
+.IX  "extended_to_decimal function"  ""  "\fLextended_to_decimal\fR \(em decimal record from extended-precision floating"
+.IX  "decimal record from extended-precision floating \(em \fLextended_to_decimal\fR"
+.IX  "quadruple_to_decimal function"  ""  "\fLquadruple_to_decimal\fR \(em decimal record from quadruple-precision floating"
+.IX  "decimal record from quadruple-precision floating \(em \fLquadruple_to_decimal\fR"
+.LP
+The
+.B floating_to_decimal(\|)
+functions convert the floating-point value at
+.I *px
+into a decimal record at
+.IR *pd ,
+observing the modes specified in
+.I *pm
+and setting exceptions in
+.IR *ps .
+If there are no
+.SM IEEE
+exceptions,
+.I *ps
+will be zero.
+.LP
+If
+.I *px
+is zero, infinity, or NaN, then only
+.I pd->sign
+and
+.I pd->fpclass
+are set.
+Otherwise
+.I pd->exponent
+and
+.I pd->ds
+are also set so that
+.IP
+.B (pd->sign)*(pd->ds)*10**(pd->exponent)
+.LP
+is a correctly rounded approximation to
+.I *px.
+.I pd->ds
+has at least one and no more than
+.SB  DECIMAL_STRING_LENGTH\-1
+significant digits
+because one character is used to terminate the string with a
+.SM NULL\s0.
+.LP
+.I pd->ds
+is correctly rounded according to the
+.SM IEEE
+rounding modes in
+.IR pm->rd .
+.I *ps
+has
+.I fp_inexact
+set if the result was inexact, and has
+.I fp_overflow
+set if the string result does not fit in
+.I pd->ds
+because of the limitation
+.BR \s-1DECIMAL_STRING_LENGTH\s0 .
+.LP
+If
+.IR "pm->df == floating_form" ,
+then
+.I pd->ds
+always contains
+.I pm->ndigits
+significant digits.  Thus if
+.I *px
+== 12.34 and
+.I pm->ndigits
+== 8, then
+.I pd->ds
+will contain 12340000 and
+.I pd->exponent
+will contain \-6.
+.LP
+If
+.I pm->df == fixed_form
+and
+.I pm->ndigits
+>= 0, then
+.I pd->ds
+always contains
+.I pm->ndigits
+after the point and as many digits as necessary before the point.  Since
+the latter is not known in advance, the total number of digits required
+is returned in
+.IR pd->ndigits ;
+if that number >=
+.BR \s-1DECIMAL_STRING_LENGTH\s0 ,
+then
+.I ds
+is undefined.
+.I pd->exponent
+always gets
+.IR \-pm->ndigits .
+Thus if
+.I *px
+== 12.34 and
+.I pm->ndigits
+== 1,
+then
+.I pd->ds
+gets 123,
+.I pd->exponent
+gets \-1, and
+.I pd->ndigits
+gets 3.
+.LP
+If
+.I pm->df == fixed_form
+and
+.I pm->ndigits
+< 0, then
+.I pm->ds
+always contains
+.I \-pm->ndigits
+trailing zeros; in other words, rounding occurs
+.I \-pm->ndigits
+to
+the left of the decimal point, but the digits rounded away are retained
+as zeros.  The total number of digits required is in
+.IR pd->ndigits .
+.I pd->exponent
+always gets 0.  Thus if
+.I *px
+== 12.34 and
+.I pm->ndigits
+== \-1,
+then
+.I pd->ds
+gets 10,
+.I pd->exponent
+gets 0, and
+.I pd->ndigits
+gets 2.
+.LP
+.I pd->more
+is not used.
+.LP
+.BR econvert (3),
+.BR fconvert ,
+.BR gconvert ,
+.BR printf (3S),
+and
+.BR sprintf ,
+all use
+.BR double_to_decimal(\|) .
+.SH SEE ALSO
+.BR econvert (3),
+.BR printf (3S)

@@ -1,0 +1,2389 @@
+.\" @(#)mailx.1 1.29 92/09/14 SMI; from SVr4
+.\" Copyright 1989 AT&T
+.TH mailx 1 "14 Sep 1992"
+.SH NAME
+mailx \- interactive message processing system
+.SH SYNOPSIS
+.B mailx
+[
+.B \-deHiInNUvV
+]
+[
+.B \-f 
+[
+.IR filename \||\| +folder
+]]
+.if n .ti +5n
+[
+.BI \-T " filename"
+]
+[
+.BI \-u " user"
+]
+[
+.IR recipient \|.\|.\|.\|
+]
+.br
+.B mailx
+[
+.B \-dFinUv
+]
+[
+.BI \-h " number"
+]
+[
+.BI \-r " address"
+]
+.if n .ti +5n
+[
+.BI \-s " subject"
+]
+.if n .ti +0.5i
+.IR recipient \|.\|.\|.
+.LP
+.B /usr/ucb/mail
+\&.\|.\|.
+.LP
+.B /usr/ucb/Mail
+\&.\|.\|.
+.SH AVAILABILITY
+.LP
+SUNWcsu
+.SH DESCRIPTION
+.IX "mailx" "" "\fLmailx\fP \(em interactive message processing system" "" PAGE START
+.LP
+The mail utilities listed above
+provide a comfortable, flexible environment for sending and
+receiving mail messages electronically.
+The 
+.SM OPTIONS\s0
+and
+.SM USAGE\s0
+documented below for
+.B mailx
+also apply to 
+.BR /usr/ucb/mail 
+and
+.BR /usr/ucb/Mail ,
+except where noted.
+.LP
+When reading mail,
+.B mailx
+provides commands to facilitate saving, deleting, and responding to
+messages.
+When sending mail,
+.B mailx
+allows editing, reviewing and other modification of the message
+as it is entered.
+.IX "mailbox" "storage for incoming mail" "" "storage for incoming mail \(em \fLmailx\fP"
+.PP
+Incoming mail is stored in a standard file for each user,
+called the
+.B mailbox
+for that user.
+When 
+.B mailx
+is called to read messages,
+the
+.B mailbox
+is the default place to find them.
+As messages are read,
+they are marked to be moved to a secondary file for storage,
+unless specific action is taken,
+so that the messages need not be seen again.
+.IX "mbox" "storage file for read mail" "" "storage file for read mail \(em \fLmailx\fP"
+This secondary file is called the
+.B mbox
+and is normally located in the user's
+.SM HOME
+directory
+(see 
+.SB MBOX
+in
+.B "Environment Variables"
+for a description of this file).
+Messages can be saved in other secondary files named by the user.
+Messages remain in a secondary file until forcibly removed.
+.PP
+The user can access a secondary file by using the 
+\f4\-f\f1 option of the 
+.B mailx
+command.
+Messages in the secondary file can then be read or otherwise
+processed using the same
+.B Commands
+as in the primary
+.BR mailbox .
+This gives rise within these pages to the notion of a current
+.BR mailbox .
+.SH OPTIONS
+.LP
+On the command line,
+.I options
+start with a dash (\-) and any other arguments are taken to be
+destinations (recipients).
+If no recipients are specified,
+.B mailx
+attempts to read messages from the
+.BR mailbox .
+.TP 14
+\f4\-d\f1
+Turn on debugging output.
+(Neither particularly interesting nor recommended.)
+.TP
+\f4\-e\f1
+Test for the presence of mail.
+.B mailx
+prints nothing and exits with a successful return code if there is
+mail to read.
+.TP
+.B \-F
+Record the message in a file named after the first recipient.
+Overrides the
+.B record
+variable, if set (see
+.BR "Environment Variables" ).
+.TP
+.B \-H
+Print header summary only.
+.TP
+.B \-i
+Ignore interrupts.
+See also
+.B ignore
+in
+.BR "Environment Variables" .
+.TP
+.B \-I
+Include the newsgroup and article-id header lines when printing mail
+messages.
+This option requires the \f4\-f\f1 option to be specified.
+.TP
+.B \-n
+Do not initialize from the system default
+.B mailx.rc
+or
+.B Mail.rc
+file.
+.TP
+.B \-N
+Do not print initial header summary.
+.TP
+.B \-U
+Convert \f4uucp\fP style addresses to internet standards.
+Overrides the
+.B conv
+environment variable.
+.TP
+.B \-v
+Pass the
+.B \-v
+flag to
+.BR sendmail (1M).
+.TP
+.B \-V
+Print the 
+.B mailx
+version number and exit.
+.TP
+\f4\-f\f1 [\f2filename\f1]
+Read messages from
+.I filename
+instead of
+.BR mailbox .
+If no
+.I filename
+is specified, the
+.B mbox
+is used.
+.TP
+\f4\-f\f1 [\f3+\f2folder\f1]
+Use the file
+.I folder
+in the folder directory (same as the
+.BR fold er
+command).
+The name of this directory is listed in the
+.B folder
+variable.
+.TP
+.BI \-h " number"
+The number of network ``hops'' made so far.
+This is provided for network
+software to avoid infinite delivery loops.
+This option and its argument are passed to the delivery program.
+.TP
+.BI \-r " address"
+Use
+.I address
+as the return address when invoking the delivery program.
+All tilde commands are disabled.
+This option and its argument is passed to the delivery program.
+.TP
+.BI \-s " subject"
+Set the Subject header field to
+.IR subject .
+.I subject
+should be enclosed in quotes if it contains embedded white space.
+.TP
+.BI \-T " file"
+Message-id and article-id header lines are recorded in \f2file\f1 after the
+message is read.
+This option also sets the \f4\-I\f1 option.
+.TP
+.BI \-u " user"
+Read
+.IR user 's
+.BR mailbox .
+This is only effective if
+.IR user 's
+.B mailbox
+is not read protected.
+.SH USAGE
+.SS Starting Mail
+.PP
+At start-up time,
+.B mailx
+tries to execute commands from the optional system-wide file
+.RB ( /etc/mail/mailx.rc )
+to initialize certain parameters,
+then from a private start-up file
+\f1(\f4$HOME/.mailrc\f1)
+for personalized variables.
+If invoked as
+.B mail
+or
+.BR Mail ,
+the system-wide start-up file
+.B /etc/mail/Mail.rc
+is used instead.
+With the exceptions noted below, 
+regular commands are legal inside start-up files.
+.LP
+The most common use of a start-up file is 
+to set up initial display options and alias lists.
+The following commands are not legal in the start-up file:
+\f4!\f1,
+\f4C\f1opy,
+\f4e\f1dit,
+\f4fo\f1llowup,
+\f4F\f1ollowup,
+\f4ho\f1ld,
+\f4m\f1ail,
+\f4pre\f1serve,
+\f4r\f1eply,
+\f4R\f1eply,
+\f4sh\f1ell,
+and
+\f4v\f1isual.
+An error in the start-up file causes the remaining lines in the file to
+be ignored.
+The
+.B mailrc
+file is optional, and must be constructed locally.
+.PP
+At any time,
+the behavior of 
+.B mailx
+is governed by a set of
+\f2environment variables\f1.
+These are flags and valued parameters which are set and cleared using the
+\f4se\f1t
+and
+\f4uns\f1et
+commands.
+See
+.B "Environment Variables"
+below for a summary of these parameters.
+.br
+.ne 5
+.PP
+When reading mail,
+.B mailx
+is in
+\f2command mode\f1.
+A header summary of the first several messages is displayed,
+followed by a prompt indicating 
+.B mailx
+can accept regular commands
+(see
+.B Commands
+below).
+When sending mail,
+.B mailx
+is in
+\f2input mode\f1.
+If no subject is specified on the command line,
+a prompt for the subject is printed.
+.LP
+.br
+.ne 5
+As the message is typed,
+.B mailx
+reads the message and stores it in a temporary file.
+Commands may be entered by beginning a line with the tilde (~) escape
+character followed by a single command letter and optional arguments.
+See
+.B "Tilde Escapes"
+for a summary of these commands.
+.SS Reading Mail
+.PP
+Each message is assigned a sequential number,
+and there is at any time the notion of a current message,
+marked by a right angle bracket (>) in the header summary.
+Many commands take an optional list of messages
+.RI ( message-list )
+to operate on. 
+.br
+.ne 4
+.LP
+The default for 
+.I message-list
+is the current message.
+A
+.I message-list
+is a list of message identifiers separated by spaces,
+which may include:
+.PP
+.RS
+.TP 8
+.I n
+Message number
+.IR n .
+.TP
+.B \&.
+The current message.
+.TP
+.B ^
+The first undeleted message.
+.TP
+.B $
+The last message.
+.TP
+.B *
+All messages.
+.TP
+.B +
+The next undeleted message.
+.TP
+.B \-
+The previous undeleted message.
+.TP
+.IB n \- m
+An inclusive range of message numbers.
+.TP
+.I user
+All messages from
+.IR user .
+.TP
+.I /string
+All messages with
+.I string
+in the Subject line (case ignored).
+.TP
+.BI : c
+All messages of type
+.IR c ,
+where
+.I c
+is one of:
+.RE
+.RS 18
+.PD 0
+.TP
+.B d
+deleted messages
+.TP
+.B n
+new messages
+.TP
+.B o
+old messages
+.TP
+.B r
+read messages
+.TP
+.B u
+unread messages
+.PD
+.RE
+.RS 16
+Note that the context of the command determines whether this type of
+message specification makes sense.
+.RE
+.LP
+Other arguments are usually arbitrary strings whose usage
+depends on the command involved.
+Filenames,
+where expected,
+are expanded using the normal shell conventions (see
+.BR sh (1)).
+Special characters are recognized by certain commands and are
+documented with the commands below.
+.SS Sending Mail
+.PP
+Recipients listed on the command line may be of three types:
+login names,
+shell commands,
+or
+alias groups.
+Login names may be any network address,
+including mixed network addressing.
+If mail is found to be undeliverable, an attempt is
+made to return it to the sender's 
+.BR mailbox .
+If the recipient name begins with a pipe symbol ( | ),
+the rest of the name is taken to be a shell command to pipe the
+message through.
+This provides an automatic interface with any program that reads the standard
+input, such as
+.BR lp (1)
+for recording outgoing mail on paper.
+Alias groups are set by the
+\f4a\f1lias
+command (see
+.B Commands
+below) or in a system start-up file
+(for example,
+.BR $HOME/.mailrc ).
+Aliases are lists of recipients of any type.
+.SS Forwarding Mail
+.LP
+To forward a specific message, include it in a message to the
+desired recipients with the
+.B ~f
+or
+.B ~m
+tilde escapes.
+See
+.B Tilde Escapes
+below.
+To forward mail automatically, add a comma-separated list of addresses
+for additional recipients to the
+.B \&.forward
+file in your home directory.  This is different from the format
+of the
+.B alias
+command, which takes a space-separated list instead.
+Note: forwarding addresses must be valid,
+or the messages will \*(lqbounce.\*(rq  You cannot, for
+instance, reroute your mail to a new host by forwarding it to your
+new address if it is not yet listed in the
+.SM NIS
+aliases domain.
+.SS Commands
+.PP
+Regular commands are of the form
+.RS
+[
+.I command
+] [
+.I message-list
+] [
+.I arguments
+]
+.RE
+.PP
+In \f2input mode\f1,
+commands are recognized by the escape character,
+\f3~\fP,
+and lines not treated as commands are taken as input for the message.
+.PP
+If no command is specified in \f2command mode\f1,
+\f4n\f1ext
+is assumed.
+.LP
+The following is a complete list of 
+.B mailx
+commands:
+.PP
+.TP
+.BI ! shell-command
+.IX "mailx commands" "!" "" \(em \fL!\fP"
+Escape to the shell.
+See
+.SB SHELL
+in
+.BR "Environment Variables" .
+.TP
+.BI # " comment"
+.IX "mailx commands" "#" "" "\(em \fL#\fP"
+Null command (comment).
+Useful in
+.B mailrc
+files.
+.TP
+.B =
+.IX "mailx commands" "=" "" "\(em \fL=\fP"
+Print the current message number.
+.TP
+.B ?
+.IX "mailx commands" "?" "" "\(em \fL?\fP"
+Prints a summary of commands.
+.TP
+.PD 0
+\f3a\f1lias\f2 alias name\f1 .\|.\|.
+.TP
+\f3g\f1roup\f2 alias name\f1 .\|.\|.
+.IX "mailx commands" "alias" "" "\(em \fLalias\fP"
+.IX "mailx commands" "group" "" "\(em \fLgroup\fP"
+.PD
+Declare an alias for the given names.
+The names are substituted when
+.I alias
+is used as a recipient.
+Useful in the
+.B mailrc
+file.
+With no arguments,
+the command displays the list of defined aliases.
+.IX "mailx commands" "alternates" "" "\(em \fLalternates\fP"
+.TP
+\f3alt\f1ernates \f2name .\|.\|.\f1
+Declare a list of alternate names for your login.
+When responding to a message,
+these names are removed from the list of recipients for the response.
+With no arguments,
+print the current list of alternate names.
+See also
+.B allnet
+in
+.BR "Environment Variables" .
+.IX "mailx commands" "cd" "" "\(em \fLcd\fP"
+.IX "mailx commands" "chdir" "" "\(em \fLchdir\fP"
+.TP
+.PD 0
+\f3cd \f1[\f2directory\f1]
+.TP
+\f3ch\f1dir [\f2directory\f1]
+.PD
+Change directory.
+If
+.I directory
+is not specified,
+\f4$HOME\f1
+is used.
+.br
+.ne 4
+.TP
+.PD 0
+\f3c\f1opy [\f2filename\f1]
+.TP
+\f3c\f1opy [\f2message-list\f1] \f2filename
+.PD
+Copy messages to the file without marking the messages as saved.
+Otherwise equivalent to the
+\f4s\f1ave
+command.
+.IX "mailx commands" "copy" "" "\(em \fLcopy\fP"
+.IX "mailx commands" "Copy" "" "\(em \fLCopy\fP"
+.br
+.ne 5
+.TP
+\f3C\f1opy [\f2message-list\f1]
+Save the specified messages in a file whose name is derived from the
+author of the
+message to be saved, without marking the messages as saved.
+Otherwise equivalent to the
+\f4S\f1ave
+command.
+.IX "mailx commands" "delete" "" "\(em \fLdelete\fP"
+.TP
+\f3d\f1elete [\f2message-list\f1]
+Delete messages from the
+.BR mailbox .
+If
+.B autoprint
+is set,
+the next message after the last one deleted is printed
+(see
+.BR "Environment Variables" ).
+.IX "mailx commands" "discard" "" "\(em \fLdiscard\fP"
+.IX "mailx commands" "ignore" "" "\(em \fLignore\fP"
+.TP
+.PD 0
+\f3di\f1scard [\f2header-field\f1.\|.\|.\|]
+.TP
+\f3ig\f1nore [\f2header-field\f1.\|.\|.\|]
+.PD
+Suppress printing of the specified header fields when displaying messages
+on the screen.
+Examples of header fields to ignore are
+\f4Status\f1
+and
+\f4Received\f1.
+The fields are included when the message is saved,
+unless the
+.B alwaysignore
+variable is set.
+The
+.BR Mo re,
+.BR Pa ge,
+.BR P rint,
+and
+.BR T ype
+commands override this command.
+If no header is specified, the current list of header fields being ignored
+is printed.
+See also the \f4undi\f1scard and \f4unig\f1nore commands.
+.IX "mailx commands" "dp" "" "\(em \fLdp\fP"
+.IX "mailx commands" "dt" "" "\(em \fLdt\fP"
+.TP
+.PD 0
+\f3dp \f1[\f2message-list\f1]
+.TP
+\f3dt \f1[\f2message-list\f1]
+.PD
+Delete the specified messages from the
+.B mailbox
+and print the next message
+after the last one deleted.
+Roughly equivalent to a
+\f4d\f1elete
+command followed by a
+\f4p\f1rint
+command.
+.IX "mailx commands" "echo" "" "\(em \fLecho\fP"
+.TP
+\f3ec\f1ho \f2string \f1.\|.\|.
+Echo the given strings (like
+.BR echo (1)).
+.br
+.ne 5
+.IX "mailx commands" "edit" "" "\(em \fLedit\fP"
+.TP
+\f3e\f1dit [\f2message-list\f1]
+Edit the given messages.
+The messages are placed in a temporary file and the
+.SB EDITOR
+variable
+is used to get the name of the editor
+(see
+.BR "Environment Variables" ).
+Default editor is
+.BR ed (1).
+.IX "mailx commands" "exit" "" "\(em \fLexit\fP"
+.TP
+.PD 0
+.BR ex it
+.TP
+.BR x it
+.PD
+Exit from 
+.BR mailx ,
+without changing the
+.BR mailbox .
+No messages are saved in the
+.B mbox
+(see also
+\f4q\f1uit).
+.IX "mailx commands" "field" "" "\(em \fLfield\fP"
+.TP
+\f3fie\f1ld [\f2message-list\f1] header-file
+Display the value of the header field in the specified message.
+.IX "mailx commands" "file" "" "\(em \fLfile\fP"
+.IX "mailx commands" "folder" "" "\(em \fLfolder\fP"
+.TP
+.PD 0
+\f3fi\f1le [\f2filename\f1]
+.TP
+\f3fold\f1er [\f2filename\f1]
+.PD
+Quit from the current file of messages and read in the specified file.
+Several special characters are recognized when used as file names:
+.RS 10
+.TP 10
+.B %
+the current
+.BR mailbox .
+.TP
+.BI % user
+the
+.B mailbox
+for
+.IR user .
+.TP
+.B #
+the previous mail file.
+.TP
+.B &
+the current
+.BR mbox .
+.TP
+.BI + filename
+The named file in the
+.I folder
+directory (listed in the
+.B folder
+variable).
+.RE
+.br
+.ne 3
+.IP
+With no arguments,
+print the name of the current mail file, and the number of messages
+and characters it contains.
+.br
+.ne 5
+.TP
+.B folders
+Print the names of the files in the
+directory set by the
+.B folder
+variable
+(see
+.BR "Environment Variables" ).
+.IX "mailx commands" "followup" "" "\(em \fLfollowup\fP"
+.TP
+\f3fo\f1llowup [\f2message\f1]
+Respond to a message,
+recording the response in a file whose name is derived from the
+author of the message.
+Overrides the
+.B record
+variable, if set.
+See also the
+\f4F\f1ollowup,
+\f4S\f1ave,
+and
+\f4C\f1opy
+commands and
+.B outfolder
+in
+.BR "Environment Variables" .
+.br
+.ne 6
+.IX "mailx commands" "Followup" "" "\(em \fLFollowup\fP"
+.TP
+\f3F\f1ollowup [\f2message-list\f1]
+Respond to the first message in the
+.IR message-list ,
+sending the message to the author of each message in the
+.IR message-list .
+The subject line is taken from the first message
+and the response is recorded in a file whose name is derived
+from the author of the first message.
+See also the
+\f4fo\f1llowup,
+\f4S\f1ave,
+and
+\f4C\f1opy
+commands
+and
+.B outfolder
+in
+.BR "Environment Variables" .
+.IX "mailx commands" "from" "" "\(em \fLfrom\fP"
+.TP
+\f3f\f1rom [\f2message-list\f1]
+Print the header summary for the specified messages.
+If no messages are specified, print the header summary
+for the current message.
+.TP
+.PD 0
+\f3g\f1roup \f2alias name \f1.\|.\|.
+.TP
+\f3a\f1lias \f2alias name \f1.\|.\|.
+.PD
+Declare an alias for the given names.
+The names are substituted
+when
+.I alias
+is used as a recipient.
+Useful in the
+.B mailrc
+file.
+.IX "mailx commands" "headers" "" "\(em \fLheaders\fP"
+.TP
+\f3h\f1headers [\f2message\f1]
+Print the page of headers which includes the message specified.
+The
+.B screen
+variable sets the number of headers per page
+(see
+.BR "Environment Variables" ).
+See also the
+\f4z\f1
+command.
+.IX "mailx commands" "help" "" "\(em \fLhelp\fP"
+.TP
+.BR hel p
+Print a summary of commands.
+.IX "mailx commands" "hold" "" "\(em \fLhold\fP"
+.TP
+.PD 0
+\f3ho\f1ld [\f2message-list\f1]
+.IX "mailx commands" "preserve" "" "\(em \fLpreserve\fP"
+.TP
+\f3pre\f1serve [\f2message-list\f1]
+.PD
+Hold the specified messages in the
+.BR mailbox .
+.IX "mailx commands" "if" "" "\(em \fLif\fP"
+.TP
+.PD 0
+\f3i\f1f \f3s\f1 | \f3r\f1 | \f3t\f1
+.TP
+.I mail-commands
+.IX "mailx commands" "else" "" "\(em \fLelse\fP"
+.TP
+.BR el se
+.TP
+.I mail-commands
+.IX "mailx commands" "endif" "" "\(em \fLendif\fP"
+.TP
+.BR en dif
+.PD
+Conditional execution, where
+.I s
+executes following
+.IR mail-commands ,
+up to an
+.BR el se
+or
+.BR en dif,
+if the program is in
+.I send
+mode, 
+.I r
+causes the
+.I mail-commands
+to be executed only in
+.I receive
+mode, and
+.B t
+causes the 
+.I mail-commands
+to be executed only if
+.B mailx
+is being run from a terminal.
+Useful in the
+.B mailrc
+file.
+.IX "mailx commands" "inc" "" "\(em \fLinc\fP"
+.TP
+.B inc
+Incorporate messages that arrive while you are reading the
+system mailbox.  
+The new messages are added to the message list in the
+current
+.B mail
+session.
+This command does not commit changes made during
+the session, and prior messages are not renumbered.
+.br
+.ne 10
+.TP
+.PD 0
+\f3ig\f1nore [\f2header-field \f1.\|.\|.\|]
+.TP
+\f3di\f1scard [\f2header-field \f1.\|.\|.\|]
+.PD
+Suppress printing of the specified header fields when displaying messages
+on the screen.
+Examples of header fields to ignore are
+\f4Status\f1
+and
+\f4Cc\f1.
+All fields are included when the message is saved.
+The
+.BR Mo re,
+.BR Pa ge,
+.BR P rint
+and
+.BR T ype
+commands override this command.
+If no header is specified, the current list of header fields being ignored
+is printed.
+See also the \f4undi\f1scard and \f4unig\f1nore commands.
+.IX "mailx commands" "list" "" "\(em \fLlist\fP"
+.TP
+.BR l ist
+Print all commands available.
+No explanation is given.
+.IX "mailx commands" "load" "" "\(em \fLload\fP"
+.HP
+.BR lo ad
+.RI [ message ]
+.I filename
+.br
+The specified message is replaced by the message in the named file.
+.I filename
+should contain a single mail message including mail headers
+(as saved by the
+.BR s ave
+command).
+.IX "mailx commands" "mail" "" "\(em \fLmail\fP"
+.TP
+\f3m\f1ail \f2recipient \f1.\|.\|.
+Mail a message to the specified recipients.
+.TP
+\f3M\f1ail \f2recipient\f1
+Mail a message to the specified user and record a copy of it
+in a file named after that user.
+.IX "mailx commands" "mbox" "" "\(em \fLmbox\fP"
+.TP
+\f3mb\f1ox [\f2message-list\f1]
+Arrange for the given messages to end up in the standard
+.B mbox
+save file when
+.B mailx
+terminates normally.
+See
+.SB MBOX
+in
+.B "Environment Variables"
+for a description of this file.
+See also the
+\f4ex\f1it
+and
+\f4q\f1uit
+commands.
+.TP
+.PD 0
+\f3mo\f1re [\f2message-list\f1]
+.TP
+\f3pa\f1ge [\f2message-list\f1]
+.PD
+Print the specified messages.
+If
+.B crt
+is set,
+the messages longer than the number of lines specified by the
+.B crt
+variable are paged through the command specified by the
+.SB PAGER
+variable.
+The default command is
+.BR pg (1)
+or if the
+.B bsdcompat
+variable is set,
+the default is
+.BR more (1).
+See
+.BR "Environment Variables" .
+Same as the
+.BR p rint
+and
+.BR t ype
+commands.
+.IX "mailx commands" "More" "" "\(em \fLMore\fP"
+.IX "mailx commands" "Page" "" "\(em \fLPage\fP"
+.TP
+.PD 0
+\f3Mo\f1re [\f2message-list\f1]
+.TP
+\f3Pa\f1ge [\f2message-list\f1]
+.PD
+Print the specified messages on the screen,
+including all header fields.
+Overrides suppression of fields by the
+\f4ig\f1nore command.
+Same as the
+.BR P rint
+and
+.BR T ype
+commands.
+.IX "mailx commands" "new" "" "\(em \fLnew\fP"
+.IX "mailx commands" "New" "" "\(em \fLNew\fP"
+.IX "mailx commands" "unread" "" "\(em \fLunread\fP"
+.IX "mailx commands" "Unread" "" "\(em \fLUnread\fP"
+.HP
+.PD 0
+.BR ne w
+.RI [ message-list ]
+.br
+.HP
+.BR N ew
+.RI [ message-list ]
+.br
+.HP
+.BR unr ead
+.RI [ message-list ]
+.br
+.HP
+.BR U nread
+.RI [ message-list ]
+.br
+.PD
+Take a message list and mark each message as
+.I not
+having been read.
+.br
+.ne 5
+.IX "mailx commands" "next" "" "\(em \fLnext\fP"
+.TP
+\f3n\f1ext [\f2message\f1]
+Go to the next message matching
+.IR message .
+If message is not supplied,
+this command finds the next message that was not deleted
+or saved.
+A
+.I message-list
+may be specified,
+but in this case the first valid message in the list is the only one used.
+This is useful for jumping
+to the next message from a specific user,
+since the name would be taken as a command in the absence of a real command.
+See the discussion of
+.I message-list
+above for a description of
+possible message specifications.
+.br
+.ne 9
+.IX "mailx commands" "pipe" "" "\(em \fLpipe\fP"
+.IX "mailx commands" "|" "" "\(em \fL|\fP"
+.TP
+or saved.
+.PD 0
+\f3pi\f1pe [\f2message-list\f1] [\f2shell-command\f1]
+.TP
+\f3|\f1 [\f2message-list\f1] [\f2shell-command\f1]
+.PD
+Pipe the message through the given
+.IR shell-command .
+The message is treated as if it were read.
+If no arguments are given,
+the current message is piped through the command specified by the
+value of the
+.B cmd
+variable.
+If the
+.B page
+variable is set,
+a form feed character is inserted after each message
+(see
+.BR "Environment Variables" ).
+.IX "mailx commands" "preserve" "" "\(em \fLpreserve\fP"
+.TP
+.PD 0
+\f3pre\f1serve [\f2message-list\f1]
+.IX "mailx commands" "hold" "" "\(em \fLhold\fP"
+.TP
+\f3ho\f1ld [\f2message-list\f1]
+.PD
+Preserve the specified messages in the
+.BR mailbox .
+.br
+.ne 3
+.IX "mailx commands" "print" "" "\(em \fLprint\fP"
+.IX "mailx commands" "type" "" "\(em \fLtype\fP"
+.TP
+.PD 0
+\f3p\f1rint [\f2message-list\f1]
+.TP
+\f3t\f1ype [\f2message-list\f1]
+.PD
+Print the specified messages.
+If
+.B crt
+is set,
+the messages longer than the number of lines specified by the
+.B crt
+variable are paged through the command specified by the
+.SB PAGER
+variable.
+The default command is
+.BR pg (1)
+or if the
+.B bsdcompat
+variable is set,
+the default is
+.BR more (1).
+See
+.BR "Environment Variables" .
+Same as the
+.BR mo re
+and
+.BR pa ge
+commands.
+.IX "mailx commands" "Print" "" "\(em \fLPrint\fP"
+.IX "mailx commands" "Type" "" "\(em \fLType\fP"
+.TP
+.PD 0
+\f3P\f1rint [\f2message-list\f1]
+.TP
+\f3T\f1ype [\f2message-list\f1]
+.PD
+Print the specified messages on the screen,
+including all header fields.
+Overrides suppression of fields by the
+\f4ig\f1nore
+command.
+Same as the
+.BR Mo re
+and
+.BR Pa ge
+commands.
+.IX "mailx commands" "put" "" "\(em \fLput\fP"
+.TP
+.PD 0
+\f3pu\f1t [\f2filename\f1]
+.TP
+\f3pu\f1t [\f2message-list\f1] \f2filename\f1
+.PD
+Save the specified message in the given filename.
+Use the same conventions as the
+\f3p\f1rint command for which header fields are ignored.
+.IX "mailx commands" "Put" "" "\(em \fLPut\fP"
+.TP
+.PD 0
+\f3Pu\f1t [\f2filename\f1]
+.TP
+\f3Pu\f1t [\f2message-list\f1] \f2filename\f1
+.PD
+Save the specified message in the given filename.
+Overrides suppression of fields by the 
+\f3ig\f1nore command.
+.IX "mailx commands" "quit" "" "\(em \fLquit\fP"
+.TP
+.BR q uit
+Exit from
+.BR mailx ,
+storing messages that were read in
+.B mbox
+and unread messages in the
+.BR mailbox .
+Messages that have been explicitly saved in a file are deleted
+unless the
+.B keepsave
+variable is set.
+.IX "mailx commands" "reply" "" "\(em \fLreply\fP"
+.IX "mailx commands" "respond" "" "\(em \fLrespond\fP"
+.IX "mailx commands" "replysender" "" "\(em \fLreplysender\fP"
+.HP
+.BR r eply
+.RI  [ message-list ]
+.br
+.PD 0
+.HP
+.BR r espond
+.RI  [ message-list ]
+.br
+.HP
+.BR replys ender
+.RI  [ message-list ]
+.br
+Send a response to the author of each message in the
+.IR message-list .
+The subject line is taken from the first message.  If
+.B record
+is set to a filename, a copy of the
+reply is added to that file.
+If the
+.B replyall
+variable is set, the actions of
+.BR R eply/ R espond
+and
+.BR r eply/ r espond
+are reversed.
+The
+.BR replys ender
+command is not
+affected by the
+.B replyall
+variable, but sends each reply only to the sender of each
+message.
+.IX "mailx commands" "Reply" "" "\(em \fLReply\fP"
+.IX "mailx commands" "Respond" "" "\(em \fLRespond\fP"
+.IX "mailx commands" "replyall" "" "\(em \fLreplyall\fP"
+.PD
+.HP
+.BR R eply
+.RI [ message ]
+.br
+.PD 0
+.HP
+.BR R espond
+.RI [ message ]
+.br
+.TP
+.BR replya "ll [\f2message\fP]"
+Reply to the specified message, including all other recipients of that
+message.  If the variable
+.B record
+is set to a filename, a copy of the reply added to that file.
+If the
+.B replyall
+variable is set, the actions of
+.BR R eply/ R espond
+and
+.BR r eply/ r espond
+are reversed.  The
+.BR replya ll
+command is not affected by the
+.B replyall
+variable, but always sends the reply to all recipients of the
+message.
+.PD
+.IX "mailx commands" "retain" "" "\(em \fLretain\fP"
+.TP
+.BR ret ain
+Add the list of header fields named to the
+.IR "retained list" .
+Only the header fields in the retain list
+are shown on your terminal when you print a message.
+All other header fields are suppressed.  The set of retained fields
+specified by the
+.BR ret ain
+command overrides any list of ignored fields specified by the
+.BR ig nore
+command.
+The
+.BR T ype
+and
+.BR P rint
+commands can be used to print a message in its entirety.
+If
+.BR ret ain
+is executed with no arguments, it lists the current set of
+retained fields.
+.IX "mailx commands" "Save" "" "\(em \fLSave\fP"
+.TP
+\f3S\f1ave [\f2message-list\f1]
+Save the specified messages in a file whose name is derived from
+the author of the first message.
+The name of the file is taken to be the author's name with all
+network addressing stripped off.
+See also the
+\f4C\f1opy,
+\f4fo\f1llowup,
+and
+\f4F\f1ollowup
+commands and
+.B outfolder
+in
+.BR "Environment Variables" .
+.br
+.ne 7
+.IX "mailx commands" "save" "" "\(em \fLsave\fP"
+.TP
+.PD 0
+\f3s\f1ave [\f2filename\f1]
+.TP
+\f3s\f1ave [\f2message-list\f1] \f2filename\f1
+.PD
+Save the specified messages in the given file.
+The file is created if it does not exist.
+The file defaults to
+.BR mbox .
+The message is deleted from the
+.B mailbox
+when
+.B mailx
+terminates unless
+.B keepsave
+is set
+(see also
+.B "Environment Variables"
+and the
+\f4ex\f1it
+and
+\f4q\f1uit
+commands).
+.IX "mailx commands" "set" "" "\(em \fLset\fP"
+.TP
+.PD 0
+.BR se t
+.TP
+\f3se\f1t \f2variable\f1
+.TP
+\f3se\f1t \f2variable\f3=\f2string\f1
+.TP
+\f3se\f1t \f2variable\f3=\f2number\f1
+.PD
+Define a 
+.IR variable .
+To assign a
+.I value
+to
+.IR variable ,
+separate the variable name from the value by an
+.RB ` = '
+(there must be no space before or after the
+.RB ` = ').
+A variable may be given a null, string, or numeric
+.IR value .
+To embed
+.SM SPACE
+characters within a
+.I value
+enclose it in quotes.
+.br
+.ne 5
+.IP
+With no arguments,
+.BR se t
+displays all defined variables and any values they might have.
+See
+.B "Environment Variables"
+for a description of all predefined
+.B mail
+variables.
+.IX "mailx commands" "shell" "" "\(em \fLshell\fP"
+.TP
+.BR sh ell
+Invoke an interactive shell.
+See also
+.SB SHELL
+in
+.BR "Environment Variables" .
+.IX "mailx commands" "size" "" "\(em \fLsize\fP"
+.IX "mailx commands" "source" "" "\(em \fLsource\fP"
+.TP
+\f3si\f1ze [\f2message-list\f1]
+Print the size in characters of the specified messages.
+.TP
+\f3so\f1urce \f2filename\f1
+Read commands from the given file and return to command mode.
+.IX "mailx commands" "top" "" "\(em \fLtop\fP"
+.TP
+\f3to\f1p [\f2message-list\f1]
+Print the top few lines of the specified messages.
+If the
+.B toplines
+variable is set,
+it is taken as the number of lines to print
+(see
+.BR "Environment Variables" ).
+The default is 5.
+.IX "mailx commands" "touch" "" "\(em \fLtouch\fP"
+.TP
+\f3tou\f1ch [\f2message-list\f1]
+Touch the specified messages.
+If any message in
+.I message-list
+is not specifically saved in a file,
+it is placed in the
+.BR mbox ,
+or the file specified in the
+.SB MBOX
+environment variable, upon normal termination.
+See
+\f4ex\f1it
+and
+\f4q\f1uit.
+.br
+.ne 5
+.IX "mailx commands" "Type" "" "\(em \fLType\fP"
+.IX "mailx commands" "Print" "" "\(em \fLPrint\fP"
+.TP
+.PD 0
+\f3T\f1ype [\f2message-list\f1]
+.TP
+\f3P\f1rint [\f2message-list\f1]
+.PD
+Print the specified messages on the screen,
+including all header fields.
+Overrides suppression of fields by the
+\f4ig\f1nore
+command.
+.IX "mailx commands" "type" "" "\(em \fLtype\fP"
+.IX "mailx commands" "print" "" "\(em \fLprint\fP"
+.TP
+.PD 0
+\f3t\f1ype [\f2message-list\f1]
+.TP
+\f3p\f1rint [\f2message-list\f1]
+.PD
+Print the specified messages.
+If
+.B crt
+is set,
+the messages longer than the number of lines specified by the
+.B crt
+variable are paged through the command specified by the
+.SB PAGER
+variable.
+The default command is
+.BR pg (1)
+See
+.BR "Environment Variables" .
+.IX "mailx commands" "unalias" "" "\(em \fLunalias\fP"
+.IX "mailx commands" "ungroup" "" "\(em \fLungroup\fP"
+.TP
+.PD 0
+\f3una\f1lias [\f2alias\f1] .\|.\|.
+.TP
+\f3ung\f1roup [\f2alias\f1] .\|.\|.
+.PD
+Remove the definitions of the specified aliases.
+.IX "mailx commands" "undelete" "" "\(em \fLundelete\fP"
+.TP
+\f3u\f1ndelete [\f2message-list\f1]
+Restore the specified deleted messages.
+Will only restore messages deleted in the current mail session.
+If
+.B autoprint
+is set, the last message of those restored is printed
+(see
+.BR "Environment Variables" ).
+.br
+.ne 4
+.IX "mailx commands" "undiscard" "" "\(em \fLundiscard\fP"
+.IX "mailx commands" "unignore" "" "\(em \fLunignore\fP"
+.TP
+.PD 0
+\f3undi\f1scard [\f2header-field\f1\|.\|.\|.]
+.TP
+\f3unig\f1nore [\f2header-field\f1\|.\|.\|.]
+.PD
+Remove the specified header fields from the list being ignored.
+If no header fields are specified, all header fields are removed from
+the list being ignored.
+.IX "mailx commands" "unretain" "" "\(em \fLunretain\fP"
+.TP
+\f3unret\f1ain [\f2header-field\f1\|.\|.\|.]
+Remove the specified header fields from the list being retained.
+If no header fields are specified, all header fields are removed
+from the list being retained.
+.IX "mailx commands" "unread" "" "\(em \fLunread\fP"
+.IX "mailx commands" "Unread" "" "\(em \fLUnread\fP"
+.br
+.ne 5
+.HP
+.BR unr ead
+.RI [ message-list ]
+.br
+.PD 0
+.HP
+.BR U nread
+.RI [ message-list ]
+.br
+Same as the
+.BR ne w
+command.
+.PD
+.IX "mailx commands" "unset" "" "\(em \fLunset\fP"
+.TP
+\f3uns\f1et \f2variable\f1\|.\|.\|.
+Erase the specified variables.
+If the variable was imported from the environment (that is, an
+environment variable or exported shell variable), it cannot be
+unset from within
+.BR mailx .
+.IX "mailx commands" "version" "" "\(em \fLversion\fP"
+.TP
+.BR ve rsion
+Print the current version and release date of the
+.B mailx
+utility.
+.br
+.ne 3
+.IX "mailx commands" "visual" "" "\(em \fLvisual\fP"
+.TP
+\f3v\f1isual [\f2message-list\f1]
+Edit the given messages with a screen editor.
+The messages are placed in a temporary file and the
+.SB VISUAL
+variable
+is used to get the name of the editor
+(see
+.BR "Environment Variables" ).
+.br
+.ne 3
+.IX "mailx commands" "write" "" "\(em \fLwrite\fP"
+.TP
+\f3w\f1rite [\f2message-list\f1] \f2filename\f1
+Write the given messages on the specified file,
+minus the header and trailing blank line.
+Otherwise equivalent to the
+\f4s\f1ave
+command.
+.br
+.ne 3
+.IX "mailx commands" "xit" "" "\(em \fLxit\fP"
+.TP
+.PD 0
+.BR x it
+.TP
+.BR ex it
+.PD
+Exit from
+.BR mailx ,
+without changing the
+.BR mailbox .
+No messages are saved in the
+.B mbox
+(see also
+\f4q\f1uit).
+.IX "mailx commands" "z" "" "\(em \fLz\fP"
+.TP
+.BR z [ + \||\| \- ]
+Scroll the header display forward or backward one screen\-full.
+The number of headers displayed is set by the
+.B screen
+variable
+(see
+.BR "Environment Variables" ).
+.SS Tilde Escapes
+.IX "tilde escape commands for mail" "mailx" "" "\(em \fLmail\fP"
+.LP
+The following
+.I tilde escape
+commands
+can be used when composing mail to send.
+These may be entered only from
+\f2input mode\f1,
+by beginning a line with the tilde escape character (~).
+See
+.B escape
+in
+.B "Environment Variables" 
+for changing this special character.
+The escape character can be entered as text by typing it twice.
+.br
+.ne 5
+.TP
+.BI ~\|! shell-command
+Escape to the shell.
+If present,
+run
+.IR shell-command .
+.TP
+.B ~.
+Simulate end of file (terminate message input).
+.TP
+.BI ~\|: mail-command
+.PD 0
+.TP
+.BI ~_\| mail-command
+.PD
+Perform the command-level request.
+Valid only when sending a message while reading mail.
+.TP
+.B ~?
+Print a summary of tilde escapes.
+.TP
+.B ~A
+Insert the autograph string
+.B Sign
+into the message
+(see
+.BR "Environment Variables" ).
+.TP
+.B ~a
+Insert the autograph string
+.B sign
+into the message
+(see
+.BR "Environment Variables" ).
+.TP
+.BI ~b " name \f1\|.\|.\|."
+Add the
+.IR name s
+to the blind carbon copy
+.RB ( Bcc )
+list.
+This is like the carbon copy
+.RB ( Cc )
+list, except that the names in the
+.B Bcc
+list are not shown in the header
+of the mail message.
+.br
+.ne 5
+.TP
+.BI ~c " name \f1\|.\|.\|."
+Add the
+.IR name s
+to the carbon copy (Cc) list.
+.TP
+.B ~d
+Read in the
+.B dead-letter
+file.
+See
+.SB DEAD
+in
+.B "Environment Variables"
+for a description of this file.
+.TP
+.B ~e
+Invoke the editor on the partial message.
+See also
+.SB EDITOR
+in
+.BR "Environment Variables" .
+.TP
+.BR ~f " [\f2message-list\f1]"
+Forward the specified message, or the current message being read.
+Valid only when sending a message while reading mail.
+The messages are inserted into the message
+without alteration (as opposed to the
+.B ~m
+escape).
+.br
+.ne 3
+.TP
+.BR ~F " [\f2message-list\f1]"
+Forward the specified message, or the current message being read,
+including all header fields.
+Overrides the suppression of fields by the
+\f3ig\f1nore command.
+.TP
+.B ~h
+Prompt for Subject line and To, Cc, and Bcc lists.
+If the field is displayed with an initial value,
+it may be edited as if you had just typed it.
+.TP
+.BI ~i " variable"
+Insert the value of the named variable into the text of the message.
+For example,
+\f4~A\f1
+is equivalent to
+.RB ` "~i Sign" .'
+Environment variables set and exported in the shell are also
+accessible by
+.BR ~i .
+.TP
+.BR ~m " [\f2message-list\f1]"
+Insert the listed messages, or the current message being read
+into the letter.
+Valid only when sending a message while reading mail.
+The text of the message is shifted to the right,
+and the string contained in the
+.B indentprefix
+variable is inserted as the leftmost characters of each line.
+If
+.B indentprefix
+is not set, a
+.SM TAB
+character is inserted into each line.
+.TP
+.BR ~M " [\f2message-list\f1]"
+Insert the listed messages, or the current message being read,
+including the header fields, into the letter.
+Valid only when sending a message while reading mail.
+The text of the message is shifted to the right,
+and the string contained in the
+.B indentprefix
+variable is inserted as the leftmost characters of each line.
+If
+.B indentprefix
+is not set, a
+.SM TAB
+character is inserted into each line.
+Overrides the suppression of fields by the
+\f3ig\f1nore command.
+.TP
+.B ~p
+Print the message being entered.
+.TP
+.B ~q
+Quit from input mode by simulating an interrupt.
+If the body of the message is not null,
+the partial message is saved in
+.BR dead-letter .
+See
+.SB DEAD
+in
+.B "Environment Variables"
+for a description of this file.
+.br
+.ne 5
+.TP
+.PD 0
+.BI ~r " filename"
+.TP
+.BI "~< " filename
+.TP
+.BI "~<\ ! " shell-command
+.PD
+Read in the specified file.
+If the argument begins with an exclamation point (!),
+the rest of the string is taken as an arbitrary shell command
+and is executed,
+with the standard output inserted into the message.
+.TP
+.BI ~s " string \f1\|.\|.\|."
+Set the subject line to
+.IR string .
+.TP
+.BI ~t " name \f1\|.\|.\|."
+Add the given
+.IR name s
+to the To list.
+.TP
+.B ~v
+Invoke a preferred screen editor on the partial message.
+The default visual editor is
+.BR vi (1).
+See also
+.SB VISUAL
+in
+.BR "Environment Variables" .
+.TP
+.BI ~w " filename"
+Write the message into the given file,
+without the header.
+.TP
+.B ~x
+Exit as with
+\f4~q\f1
+except the message is not saved in
+.BR dead-letter .
+.TP
+.BI ~| " shell-command"
+Pipe the body of the message through the given
+.IR shell-command .
+If the
+.I shell-command
+returns a successful exit status,
+the output of the command replaces the message.
+.SS Variables
+.LP
+The following are environment variables taken from the
+execution environment and are not alterable within
+.BR mailx .
+.TP
+.BI \s-1HOME\s+1= directory
+The user's home directory.
+.TP
+.BI \s-1MAIL\s0= filename
+The name of the initial mailbox file to read (in lieu of the
+standard system mailbox).  
+The default is
+.BR /var/mail/\f2username\|\f1.
+.TP
+.BI \s-1MAILRC\s+1= filename
+The name of the start-up file.
+Default is
+\f4$HOME/.mailrc\f1.
+.PP
+The following variables are internal
+.B mailx
+variables.
+They may be imported from the execution environment or
+set using the
+\f4se\f1t
+command at any time.
+The
+\f4uns\f1et
+command may be used to erase variables.
+.PP
+.TP
+.B allnet
+All network names whose last component (login name) match are treated as
+identical.
+This causes the
+.I message-list
+message specifications to behave similarly.
+Disabled by default.
+See also the
+\f4alt\f1ernates
+command and the
+.B metoo
+variable.
+.TP
+.B alwaysignore
+Ignore header fields with
+.BR ig nore
+everywhere, not just during
+.BR p rint
+or
+.BR t ype.
+Affects the
+.BR s ave,
+.BR S ave,
+.BR c opy,
+.BR C opy,
+.BR to p,
+.BR pi pe,
+and
+.BR w rite
+commands, and the
+.B ~m
+and
+.B ~f
+tilde escapes.
+Enabled by default.
+.br
+.ne 5
+.TP
+.B append
+Upon termination, append messages to the end of the
+.B mbox
+file instead of prepending them.
+Disabled by default, but
+.B append
+is set in the global start-up file (which can be suppressed with the
+.B \-n
+command line option).
+.TP
+.B askcc
+Prompt for the Cc list after the Subject is entered.
+Disabled by default.
+.TP
+.B askbcc
+Prompt for the Bcc list after the Subject is entered.
+Disabled by default.
+.TP
+.B asksub
+Prompt for subject if it is not specified on the command line
+with the
+\f4\-s\f1
+option.
+Enabled by default.
+.TP
+.B autoinc
+Automatically incorporate new messages into the current session
+as they arrive.
+This has an affect similar to issuing the
+.B inc
+command every time the command prompt is displayed.
+Disabled by default, but
+.B autoinc
+is set in the default system start-up file for
+.BR mailx ;
+it is not set for
+.B /usr/ucb/mail
+or
+.BR /usr/ucb/Mail .
+.TP
+.B autoprint
+Enable automatic printing of messages after
+\f4d\f1elete
+and
+\f4u\f1ndelete
+commands.
+Disabled by default.
+.TP
+.B bang
+Enable the special-casing of exclamation points (!) in shell escape
+command lines
+as in
+.BR vi (1).
+Disabled by default.
+.TP
+.B bsdcompat
+Set automatically if
+.B mailx
+is invoked as
+.B mail
+or
+.BR Mail .
+Causes
+.B mailx
+to use
+.B /etc/mail/Mail.rc
+as the system start-up file.
+Changes the default pager to
+.BR more (1).
+.TP
+.BI cmd= shell-command
+Set the default command for the
+\f4pi\f1pe
+command.
+No default value.
+.TP
+.BI conv= conversion
+Convert
+.B uucp
+addresses to the specified address style, which can be either:
+.RS
+.TP
+.B internet
+This requires a mail delivery program conforming to the
+.SM RFC\s0822
+standard for electronic mail addressing.
+.TP
+.B optimize
+Remove loops in
+.BR uucp (1C)
+address paths (typically generated by the
+.BR r eply
+command).  No rerouting is performed;
+.B mail
+has no knowledge of
+.SM UUCP
+routes or connections.
+.RE
+.IP
+Conversion is disabled by default.
+See also 
+.BR sendmail (1M)
+and the
+\f4\-U\f1
+command-line option.
+.TP
+\f3crt=\f1[\f2number\f1]
+Pipe messages having more than \f2number\f1 lines
+through the command specified by the value of the
+.SB PAGER
+variable (
+.BR pg (1)
+or
+.BR more (1)
+by default).
+If
+.I number
+is not specified, the current window size is used.
+Disabled by default.
+.TP
+.BI \s-1DEAD\s0= filename
+The name of the file in which to save partial letters
+in case of untimely interrupt. 
+Default is
+\f4$HOME/dead.letter\f1.
+.TP
+.B debug
+Enable verbose diagnostics for debugging.
+Messages are not delivered.
+Disabled by default.
+.TP
+.B dot
+Take a period on a line by itself, or 
+.SM EOF
+during input from a terminal as end-of-file.
+Disabled by default, but
+.B dot
+is set in the global start-up file (which can be suppressed with the
+.B \-n
+command line option).
+.br
+.ne 5
+.TP
+.BI \s-1EDITOR\s0= shell-command
+The command to run when the
+\f4e\f1dit
+or
+\f4~e\f1
+command is used.
+Default is
+.BR ed (1).
+.br
+.ne 1i
+.TP
+.BI escape= c
+Substitute
+.I c
+for the ~ escape character.
+Takes effect with next message sent.
+.TP
+.BI folder= directory
+The directory for saving standard mail files.
+User-specified file names beginning with a plus (+)
+are expanded by preceding the file name with
+this directory name to obtain the real file name.
+If
+.I directory
+does not start with a slash (/),
+\f4$HOME\f1
+is prepended to it.
+There is no default for the
+.B folder
+variable.
+See also
+.B outfolder
+below.
+.TP
+.B header
+Enable printing of the header summary when entering
+.BR mailx .
+Enabled by default.
+.TP
+.B hold
+Preserve all messages that are read in the
+.B mailbox
+instead of putting them
+in the standard
+.B mbox
+save file.
+Disabled by default.
+.TP
+.B ignore
+Ignore interrupts while entering messages.
+Handy for noisy dial-up lines.
+Disabled by default.
+.TP
+.B ignoreeof
+Ignore end-of-file during message input.
+Input must be terminated by a period (.) on a line by itself
+or by the
+\f4~.\f1
+command.
+See also
+.B dot
+above.
+Disabled by default.
+.TP
+.BI indentprefix= string
+When
+.B indentprefix
+is set,
+.I string
+is used to mark indented lines from messages included with
+.BR ~m .
+The default is a
+.SM TAB
+character.
+.TP
+.B keep
+When the
+.B mailbox
+is empty,
+truncate it to zero length instead of removing it.
+Disabled by default.
+.TP
+.BI iprompt= string
+The specified prompt string is displayed before each line
+on input is requested when sending a message.
+.TP
+.B keepsave
+Keep messages that have been saved in other files in the
+.B mailbox
+instead of deleting them.
+Disabled by default.
+.TP
+.BI \s-1LISTER\s+1= shell-command
+The command (and options) to use when listing the contents of the
+.B folder
+directory.
+The default is
+.BR ls (1).
+.br
+.ne 5
+.TP
+.BI \s-1MBOX\s+1= filename
+The name of the file to save messages which have been read.
+The
+\f4ex\f1it
+command overrides this function,
+as does saving the message explicitly in another file.
+Default is
+\f4$HOME/mbox\f1.
+.TP
+.BI \s-1MAILX_HEAD\s+1= string
+The specified string is included at the beginning of the
+body of each message that is sent.
+.TP
+.BI \s-1MAILX_TAIL\s+1= string
+The specified string is included at the end of the
+body of each message that is sent.
+.TP
+.B metoo
+If your login appears as a recipient,
+do not delete it from the list.
+Disabled by default.
+.TP
+.B mustbang
+Force all mail addresses to be in bang format.
+.TP
+.B onehop
+When responding to a message that was originally sent to several
+recipients,
+the other recipient addresses are normally forced to be relative to the
+originating author's machine for the response.
+This flag disables alteration of the recipients' addresses,
+improving efficiency in a network where all machines can send directly
+to all other machines (that is, one hop away).
+Disabled by default.
+.br
+.ne 3
+.TP
+.B outfolder
+Locate the files used to record outgoing messages
+in the directory specified by the
+.B folder
+variable unless the
+path name is absolute.
+Disabled by default.
+See
+.B folder
+above and the
+\f4S\f1ave,
+\f4C\f1opy,
+\f4fo\f1llowup,
+and
+\f4F\f1ollowup
+commands.
+.TP
+.B page
+Used with the
+\f4pi\f1pe
+command to insert a form feed after each message sent through the pipe.
+Disabled by default.
+.TP
+.BI \s-1PAGER\s+1= shell-command
+The command to use as a filter for paginating output.
+This can also be used to specify the options to be used.
+Default is
+.BR pg (1),
+or if the
+.B bsdcompat
+variable is set,
+the default is
+.BR more (1).
+See
+.BR "Environment Variables" .
+.TP
+.B postmark
+Your "real name" to be included in the From line of messages
+you send.  By default this is derived from the comment field
+in your passwd file entry.
+.TP
+.BI prompt= string
+Set the \f2command mode\f1 prompt to
+.IR string .
+Default is
+\f1``\f4?\ \f1'',
+unless the
+.B bsdcompat
+variable is set, then the default is
+\f1``\f4&\f1''.
+.TP
+.B quiet
+Refrain from printing the opening message and version when entering
+.BR mailx .
+Disabled by default.
+.TP
+.BI record= filename
+Record all outgoing mail in
+.IR filename .
+Disabled by default.
+See also
+.B outfolder
+above.
+If you have the
+.B record
+and
+.B outfolder
+variables set but the
+.B folder
+variable not set, messages are saved in
+.BI + filename
+instead of
+.IR filename .
+.br
+.ne 5
+.TP
+.B replyall
+Reverse the effect of the
+.BR r eply
+and
+.BR R eply
+commands.
+.TP
+.B save
+Enable saving of messages in
+.B dead-letter
+on interrupt or delivery error.
+See
+.SB DEAD
+for a description of this file.
+Enabled by default.
+.br
+.ne 9
+.TP
+.BI screen= number
+Sets the number of lines in a screen-full of headers for the
+\f4h\f1headers
+command.
+.I number
+must be a positive number.
+.IP
+The default is set according to baud rate or window size.
+With a baud rate less than 1200,
+.I number
+defaults to 5, if baud rate is exactly 1200,
+it defaults to 10.
+If you are in a window,
+.I number
+defaults to the default window size minus 4.
+Otherwise, 
+the default is 20.
+.TP
+.BI sendmail= shell-command
+Alternate command for delivering messages.
+Note:
+in addition to the expected list of recipients,
+.B mail
+also passes the
+.BR \-i
+and
+.BR \-m ,
+flags to the command.  Since these flags are not appropriate to
+other commands, you may have to use a shell script that strips them
+from the arguments list before invoking the desired command.
+Default is
+\f4/usr/bin/rmail\f1.
+.TP
+.B sendwait
+Wait for background mailer to finish before returning.
+Disabled by default.
+.TP
+.BI SHELL= shell-command
+The name of a preferred command interpreter.
+Default is
+.BR sh (1).
+.TP
+.B showname
+Causes the message header display to show the sender's
+real name (if known) rather than their mail address.
+Disabled by default, but
+.B showname
+is set in the 
+.B /etc/mail/mailx.rc
+system start-up file for 
+.BR mailx .
+.TP
+.B showto
+When displaying the header summary and the message is from you,
+print the recipient's name instead of the author's name.
+.TP
+.BI sign= string
+The variable inserted into the text of a message when the
+\f4~a\f1
+(autograph) command is given.
+No default
+(see also
+\f4~i\f1
+(\f4Tilde Escapes\f1)).
+.TP
+.BI Sign= string
+The variable inserted into the text of a message when the
+\f4~A\f1
+command is given.
+No default
+(see also
+\f4~i\f1
+in
+.BR "Tilde Escapes" ).
+.TP
+.BI toplines= number
+The number of lines of header to print with the
+\f4to\f1p
+command.
+Default is 5.
+.TP
+.B verbose
+Invoke
+.BR sendmail (1M)
+with the
+.B \-v
+flag.
+.br
+.ne 10
+.TP
+.B translate
+The name of a program to translate mail addresses.
+The program receives mail addresses as arguments.
+The program produces, on the standard output, lines containing
+the following data, in this order:
+.RS
+.RS
+.TP 3
+\(bu
+the postmark for the sender (see the postmark variable)
+.TP
+\(bu
+translated mail addresses, one per line, corresponding to
+the program's arguments.  Each translated address will replace
+the corresponding address in the mail message being sent.
+.TP
+\(bu
+a line containing only "y" or "n".  if the line contains "y"
+the user will be asked to confirm that the message should be sent.
+.RE
+.RE
+.IP
+The translate program will be invoked for each mail message to
+be sent.
+If the program exits with a non-zero exit status, or fails to
+produce enough output, the message is not sent.
+.TP
+.BI \s-1VISUAL\s+1= shell-command
+The name of a preferred screen editor.
+Default is
+.BR vi (1).
+.SH FILES
+.TP 30
+.PD 0
+\f4$HOME/.mailrc\f1
+personal start-up file
+.TP
+\f4$HOME/mbox\f1
+secondary storage file
+.TP
+\f4/etc/mail/mailx.rc\f1
+optional global start-up file for
+.B mailx
+only
+.TP
+.B /etc/mail/Mail.rc
+BSD compatibility system-wide start-up file for
+.B /usr/ucb/mail
+and
+.B /usr/ucb/Mail
+.TP
+\f4/tmp/R[emqsx]*\f1
+temporary files
+.TP
+\f4/usr/share/lib/mailx/mailx.help*\f1
+help message files
+.TP
+\f4/var/mail/*\f1
+post office directory
+.PD
+.SH SEE ALSO
+.BR biff (1B),
+.BR echo (1),
+.BR ed (1),
+.BR ex (1),
+.BR fmt (1),
+.BR ls (1),
+.BR mail (1),
+.BR more (1),
+.BR newaliases (1),
+.BR pg (1),
+.BR sh (1),
+.BR vacation (1),
+.BR vi (1),
+.BR uucp (1C),
+.BR sendmail (1M),
+.BR aliases (4B)
+.SH NOTES
+.PP
+Where
+.I shell-command
+is shown as valid,
+arguments are not always allowed.
+Experimentation is recommended.
+.PP
+Internal variables imported from the execution environment cannot be
+\f4uns\f1et.
+.PP
+The full internet addressing is not fully supported by
+.BR mailx .
+The new standards need some time to settle down.
+.PP
+Attempts to send a message having a line consisting only of a ``.''
+are treated as the end of the message by 
+.BR mail (1)
+(the standard
+mail delivery program).
+.LP
+Replies do not always generate correct return addresses.  Try
+resending the errant reply with
+.B onehop
+set.
+.LP
+.B mailx
+does not lock your record file.  So, if you use a record file
+and send two or more messages simultaneously, lines from the
+messages may be interleaved in the record file.
+.LP
+The format for the
+.B alias
+command is a space-separated list of recipients, while the
+format for an alias in either the
+.B \&.forward
+or
+.B /etc/aliases
+is a comma-separated list.
+.\"	@(#)mailx.1	6.2 of 9/2/83
+.\".Ee
+.IX "mailx" "" "\fLmailx\fP \(em interactive message processing system" "" PAGE END

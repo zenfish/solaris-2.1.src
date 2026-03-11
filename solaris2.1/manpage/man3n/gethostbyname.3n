@@ -1,0 +1,221 @@
+.\" @(#)gethostbyname.3n 1.33 92/09/18 SMI; from SVr4
+.\" @(#)gethostbyname.3n 1.33 92/09/18 SMI; from UCB 4.2 BSD
+.\" Copyright 1989 AT&T
+.\" Copyright (c) 1988 Sun Microsystems, Inc. - All Rights Reserved.
+.nr X
+.TH gethostbyname 3N "24 Feb 1992"
+.SH NAME
+gethostbyname, gethostbyaddr, gethostent, sethostent, endhostent \- get network host entry
+.SH SYNOPSIS
+.LP
+.B cc
+.RI "[ " "flag" " \|.\|.\|. ] " "file" " \|.\|.\|."
+.B \-lnsl
+.RI "[ " "library" " \|.\|.\|. ]"
+.LP
+.nf
+.ft 3
+#include <sys/types.h>
+#include <sys/socket.h>
+.\"please check on the location of the following include file
+#include <netdb.h>
+.ft
+.fi
+.LP
+.BI "struct hostent *gethostbyname(const char *" "name" );
+.LP
+.BI "struct hostent *gethostbyaddr(const char *" "addr" ,
+.BI "int " "len" ,
+.BI "int " "type" );
+.LP
+.B
+struct hostent *gethostent(void);
+.LP
+.BI "int sethostent(int " "stayopen" );
+.LP
+.B
+int endhostent(void);
+.SH DESCRIPTION
+.IX "network host entry" "gethostbyname" "" "\(em \fLgethostbyname\fP"
+.IX "network host entry" "gethostbyaddr" "" "\(em \fLgethostbyaddr\fP"
+.IX "network host entry" "gethostent" "" "\(em \fLgethostent\fP"
+.IX "network host entry" "sethostent" "" "\(em \fLsethostent\fP"
+.IX "network host entry" "endhostent" "" "\(em \fLendhostent\fP"
+.LP
+.BR gethostent(\|) ,
+.BR gethostbyaddr(\|) ,
+and
+.B gethostbyname(\|)
+each return a host entry.
+.LP
+The entry may come from one of the following sources: the hosts file
+(see
+.BR hosts (4)),
+the
+.SM NIS
+maps ``hosts.byname'' and ``hosts.byaddr'', the
+.SM NIS\s0+
+table ``hosts'' and the Internet Domain Name Service
+(\s-1DNS\s0).
+The sources and their lookup order are specified in the
+.B /etc/nsswitch.conf
+file (see
+.BR nsswitch.conf (4)
+and the NOTES section in this man page for details).
+Some name services such as NIS will return only one name for a host,
+whereas others such as NIS+ or DNS will return all aliases.
+.LP
+.B gethostbyname(\|)
+searches for a host entry with a given hostname.
+.LP
+.B gethostbyaddr(\|)
+searches for a host entry with a given hostaddress.
+.LP
+.B gethostent(\|)
+enumerates host entries:  successive calls to
+.B gethostent(\|)
+will return either successive host entries or
+.SM NULL\s0.
+Enumeration may not be supported by some sources.
+.LP
+.B sethostent(\|)
+``rewinds'' to the beginning of the enumeration of host entries.
+If the
+.I stayopen
+flag is non-zero, resources such as
+open file descriptors are not deallocated after each call to
+.B gethostbyaddr(\|)
+and
+.BR gethostbyname(\|) .
+Calls to
+.B gethostbyname(\|)
+and
+.B gethostbyaddr(\|)
+may leave the enumeration in an indeterminate state, so
+.B sethostent(\|)
+should be called before the first
+.BR gethostent(\|) .
+.LP
+.B endhostent(\|)
+may be called to indicate that host processing is
+complete; the system may then close any open hosts file, deallocate
+storage, and so forth.  It is legitimate, but possibly less efficient,
+to call more host routines after
+.BR endhostent(\|) .
+.LP
+.br
+.ne 8
+The internal representation of a host entry is a structure
+defined in 
+.B <netdb.h> 
+with the following members:
+.LP
+.nf
+.ft 4
+.\"	struct	hostent {
+	char	*h_name;
+	char	**h_aliases;
+	int	h_addrtype;
+	int	h_length;
+	char	**h_addr_list;
+.ft 1
+.fi
+.LP
+Host addresses are supplied in network order.
+.SH "RETURN VALUES"
+.B gethostbyname(\|)
+and
+.B gethostbyaddr(\|)
+return a pointer to a
+.B "struct hostent"
+if they successfully locate the requested entry; otherwise they return
+.SM NULL\s0,
+and set an integer
+.B h_errno
+to indicate one of these errors: HOST_NOT_FOUND, TRY_AGAIN, NO_RECOVERY,
+NO_DATA and NO_ADDRESS (see /usr/include/netdb.h).
+.LP 
+.B gethostent(\|)
+returns a pointer to a
+.B "struct hostent"
+if it successfully enumerates an entry; otherwise it returns
+.SM NULL\s0,
+indicating the end of the enumeration.
+.SH FILES
+.PD 0
+.TP 20
+\f3/etc/hosts\f1
+.TP
+\f3/etc/netconfig\f1
+.TP
+\f3/etc/nsswitch.conf\f1
+.TP
+\f3/usr/lib/switch.so\f1
+.PD
+.SH "SEE ALSO"
+.BR netdir (3N),
+.BR hosts (4),
+.BR netconfig (4),
+.BR nsswitch.conf (4)
+.SH NOTES
+.LP
+All information is contained in a static area
+so it must be copied if it is to be saved.
+.LP
+.B gethostbyname(\|)
+performs much the same function as
+.BR netdir_getbyname (\|).
+To ensure that the two produce consistent results,
+.B gethostbyname(\|)
+is implemented in terms of
+.BR netdir_getbyname(\|) .
+Their behavior is controlled by the
+.BR netconfig (4)
+entries for the ``inet'' family of
+transports.  If these entries include ``switch.so'', then the entry
+for ``hosts'' in
+.B nsswitch.conf
+will also be used; otherwise
+.B nsswitch.conf
+will not be consulted.
+.LP
+Similarly,
+.B gethostbyaddr(\|)
+performs much the same function as
+.BR netdir_getbyaddr (\|)
+and is implemented in terms of it.
+.LP 
+There is no analogue of
+.B gethostent(\|)
+in the netdir routines, so
+.B gethostent(\|)
+goes straight to the ``hosts'' entry in
+.BR nsswitch.conf .
+It may thus produce results that are inconsistent with the results of
+.B gethostbyname(\|)
+and
+.BR gethostbyaddr(\|) .
+.LP 
+Even without this inconsistency, the
+use of
+.B gethostent()\|
+is deprecated; enumeration is well-defined for
+the hosts file and is supported (albeit inefficiently) for
+.SM NIS
+and
+.SM NIS\s0+,
+but in general may not be well-defined.
+The semantics of enumeration are discussed in
+.BR nsswitch.conf (4).
+.SH BUGS
+.LP
+Only the Internet address format,
+AF_INET, is currently understood.
+.LP
+Programs that call 
+.B gethostbyname(\|)
+or
+.B gethostbyaddr(\|)
+routines cannot be linked statically since the implementation
+of these routines requires dynamic linker functionality to
+access shared objects at run time.

@@ -1,0 +1,211 @@
+% Copyright (c) 1989, Sun Microsystems, Inc.  RESTRICTED RIGHTS LEGEND:
+% Use, duplication, or disclosure by the Government is subject to
+% restrictions as set forth in subparagraph (c)(1)(ii) of the Rights in
+% Technical Data and Computer Software clause at DFARS 52.227-7013 and
+% in similar clauses in the FAR and NASA FAR Supplement.
+%
+%	@(#)Xlistener.ps 23.19 92/05/06
+%
+% Listener loop, interpreter process, input agent, and process cleanup.
+%
+
+/XSetupInterests { %  --  =>  --
+    createevent dup begin
+	/Name 10 dict dup begin
+	    /Reply dup def
+	    /DestroyNotify dup def
+
+	    % the selection handlers
+	    XSelectionInterests { def } forall
+	end def
+	/Priority XPriority def
+    end expressinterest
+} def
+
+%/STOPPED    	debugdict /.stopped_cont get cvlit  	def
+%/SUPERSTOPPED	debugdict /.superstopped_cont get cvlit	def
+%    
+%   Ensure that the error message is sent to console, not stdout.
+%
+%   command  errorname  =>  command
+%/safe_error_handler {	%   command errorname  =>  command
+%    /NeWS 3 0 findpackage beginpackage	    	%++%
+%	%   Temporarily restore the default error dict, just in case there
+%	%   is an error in this routine...
+%	%   
+%	currentprocess /errordict get 3 1 roll	    	%  dict cmd errname 
+%	currentprocess /errordict //errordict put
+%
+%	%   Use defaulterroraction to set up the message array and consume
+%	%   the errorname parameter.  Since it is within a stopped, it
+%	%   won't actually emit the message.
+%	%
+%	{ defaulterroraction } stopped {
+%	    %   Next, determine whether we are in a stopped context.  If we
+%	    %   are, don't write the message.  A superstopped context is the
+%	    %   special marker used in the magic recursive parser invocation.
+%	    %   If we hit one of those before we hit a stopped, go ahead and
+%	    %   print.
+%	    %
+%	    %   Note: This exposes/depends upon an implementation detail...
+%	    %
+%	    true
+%	    currentprocess /ExecutionStack get {
+%		{
+%		    //STOPPED		{ pop false exit }
+%		    //SUPERSTOPPED	{ pop true exit }
+%		    /Default    	{ }
+%		} case
+%	    } forall {
+%		currentprocess /$error get
+%		dup null ne {
+%		    console (%) [ 4 -1 roll ] fprintf
+%		    console flushfile
+%		} {
+%		    pop
+%		} ifelse
+%	    } if
+%
+%	    %	Now cause the process to stop.
+%	    stop
+%	} if
+%	
+%	currentprocess /errordict 3 -1 roll put
+%    endpackage			    	    	%--%
+%} bind def
+%currentdict /STOPPED	    undef
+%currentdict /SUPERSTOPPED   undef
+%
+%   Create a new errordict the same size as the standard one, but
+%   Replace each entry with one of the form:
+%   	{ /errorname //safe_error_handler exec }
+%   
+%/X11errorDict  errordict maxlength dict    def
+%X11errorDict begin
+%    currentpacking false setpacking 	    	    %  bool
+%    errordict {	    	    	    	    	    %  bool  name  proc
+%	pop					    %  bool  name
+%	[ /unknown //safe_error_handler /exec cvx ] %  bool  name  proc
+%	cvx bind				    %  bool  name  proc
+%	dup 0 3 index put			    %  bool  name  proc
+%	def					    %  bool
+%    } forall	    	    	    	    	    %  bool
+%    setpacking					    %  -
+%end
+%
+% REMIND:   Remove /safe_error_handler from currentdict after debugging
+% currentdict /safe_error_handler undef
+%
+%
+%
+
+/AcceptXConnection { % file => --
+    acceptconnection					% file
+    dup { getsocketpeername } stopped {
+	% false is a key that getsocketpeername can never return.
+	pop false
+    } if
+    growabledict begin					% file hostname
+	/OriginatingHost exch def
+	initmatrix
+	{
+	    newprocessgroup				% file
+	    currentprocess begin
+		/Stdout 1 index def
+		% see above (getsocketpeername)
+		OriginatingHost false ne {
+		    /ProcessName    	    %++%
+			OriginatingHost
+			{ getnamefromaddr } stopped pop
+			( X11 client) append
+		    def    	    	%--%
+		} {
+		    /ProcessName (??? X11 client) def
+		} ifelse
+
+		%   It might be more convienient for debugging the
+		%   code above if this were the first thing that
+		%   we changed; but the one problem with the modified
+		%   X11errorDict functions is that the message will
+		%   be printed even in a `stopped' context.  Since
+		%   it is pretty likely that the getnamefromaddr
+		%   will cause an /invalidaccess; we don't want to
+		%   actually see the error.
+		%   
+%		/errordict //X11errorDict def
+	    end
+	    xinitclientresources pop
+	    XSetupInterests				% file
+
+	    cvx { xinterp } stopped pop			% --
+
+	    null XFlushGrabs
+	    Xclosedown
+	    currentprocess /reapprocess SelectionRegistry send
+	} fork pop pop					% --
+    end
+} def
+
+% REMIND: Remove /X11errorDict from currentdict after degbugging
+% currentdict /X11errorDict undef
+
+/XListen { % filename file => --
+    count 2 roll
+    count 2 sub { pop } repeat
+    newprocessgroup
+    clearpackagestack
+    cleardictstack end
+
+    /NeWS 3 0 findpackage beginpackage
+    /X11 3 0 findpackage beginpackage
+
+    currentprocess begin
+	/Priority SystemPriority def
+	/ProcessName (X Listener ) 3 index append def
+    end
+    {						% string file
+	mark 1 index				% string file [ file
+	{
+	    { dup AcceptXConnection } loop
+	} stopped				% string file [ ???
+	cleartomark				% string file
+	closefile {				% string
+	    dup (r) file
+	} stopped {				% string file|st
+	    console dup
+	    ConnectionNumber (X11/NeWS: couldn't open connection :%\n)
+	    writestring flushfile
+	    quit
+	} if					% string file
+    } loop
+} def
+
+/XSpawnListener { % filename => bool
+    dup { (r) file } stopped {		% str str|file
+	pop pop true
+    } {
+	//XListen fork pop
+	pop pop false
+    } ifelse
+} def
+
+/initX11listeners {
+    (%socketl) 6000 ConnectionNumber add 4 string cvs append
+    XSpawnListener {
+	ConnectionNumber
+	    (X11/NeWS: there is already an X11 server running on :%\n)
+	    sprintf FatalError
+    } if
+    (%socketl/tmp/.X11-unix/X) ConnectionNumber 4 string cvs append
+    XSpawnListener {
+	ConnectionNumber
+	    (X11/NeWS: there is already an X11 server running on :%\n)
+	    sprintf FatalError
+    } if
+    (DNI_X_ENABLE) envknown? {
+	(%socketlX$X) ConnectionNumber 4 string cvs append
+	XSpawnListener {
+	    ConnectionNumber (X11/NeWS: DNI network is down\n) FatalError
+	} if
+    } if
+} def

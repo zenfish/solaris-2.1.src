@@ -1,0 +1,73 @@
+% Copyright (c) 1989, Sun Microsystems, Inc.  RESTRICTED RIGHTS LEGEND:
+% Use, duplication, or disclosure by the Government is subject to
+% restrictions as set forth in subparagraph (c)(1)(ii) of the Rights in
+% Technical Data and Computer Software clause at DFARS 52.227-7013 and
+% in similar clauses in the FAR and NASA FAR Supplement.
+%
+%	@(#) sharecurs.ps 1.5 92/05/06
+%
+
+
+/SharedCursors	/new ClassObject send	def
+
+SharedCursors    /CursorFont		/OLCursor findfont 12 scalefont put
+SharedCursors    /Cursors		growabledict	      	    	put
+
+
+% public
+%	Given a cursor name, return the cursor object.  This looks
+%	first in the /Cursors dict.  If it isn't there, it will look
+%	for a cursor/mask pair in cursordict and create a cursor
+%	using CursorFont, then stash the object in /Cursors.
+%
+%	Note:	Assumes that the mask associated with a given cursor
+%		in CursorFont/cursordict will immediatly follow the
+%		cursor in the encoding.
+%
+%	name  =>  cursor
+%	name  =>  null
+/findcursor { % name  => cursor|null
+    Cursors 1 index known {
+	Cursors exch get
+    } {
+	cursordict 1 index null ?get    	    	%  name int|null
+	dup null eq {					%  name null
+	    exch pop					%  null
+	} {						%  name int
+	    dup 1 add CursorFont			%  name i j font
+
+	    %	Since a failure here can show up as a VMerror somewhere
+	    %	completely different, and since the VMerror can cause
+	    %	the server to segfault, a little boiler-plate seems to
+	    %	be in order.
+	    { newcursor } stopped {			%  name <<i j font>>
+		{
+		    dup type /nametype eq { exit } { pop } ifelse
+		} loop
+
+		1 array astore
+		console
+		(X11/NeWS: `%' is in cursordict but not in cursor font.\n)
+		3 -1 roll
+		fprintf
+	    } {
+		exch 1 index				%  cursor name cursor
+		Cursors 3 1 roll put			%  cursor
+	    } ifelse
+	} ifelse
+    } ifelse
+} /installmethod SharedCursors send
+
+
+% override
+%   Check the Defaults database to see if the cursor font has been specified.
+%
+%   -  =>  -
+/HandleDefaults { % -  =>  -
+    /OpenWindows.CursorFont /tnt.cursorfont
+    /font /getvalue DefaultsService send {
+	/CursorFont exch store
+    } if
+} /installmethod SharedCursors send
+
+SharedCursors /addclient DefaultsService send

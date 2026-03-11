@@ -1,0 +1,168 @@
+.\" @(#)share_nfs.1m 1.21 92/09/19 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.nr X
+.TH share_nfs 1M "5 Jul 1990"
+.SH NAME
+share_nfs \- make local NFS resources available for mounting by remote systems
+.SH SYNOPSIS
+\f4share\f1
+[
+\f4\-F nfs\f1
+]
+[
+\f4\-o\f2 specific_options\f1
+]
+[
+\f4\-d\f2 description\f1
+]
+\f2pathname\f1
+.LP
+.SH DESCRIPTION
+.IX "share_nfs command" "" "\fLshare_nfs\fP \(em make local NFS resource available for mounting by remote systems"
+.IX "NFS" "make local resosurce available for mounting by remote systems" "" "make local resource available for mounting by remote systems \(em \fLshare_nfs\fP"
+.LP
+The 
+\f4share\f1
+command makes local resources available
+for mounting by remote systems.
+.LP
+If no argument is specified, then 
+\f4share\f1
+displays all resources currently shared,
+including NFS resources and resources shared through 
+other distributed file system packages.
+.SH OPTIONS
+.TP 15
+.BI \-o \0specific_options
+Specify options in a comma-separated list of keywords
+and attribute-value-assertions for interpretation by
+the file-system-type-specific command.
+.IP
+.I specific_options
+can be any combination of the following:
+.RS .5i
+.TP
+\f4rw\f1
+Sharing will be read-write to all clients.
+.TP
+\f4rw=\f2client\f1[\f4:\f2client\f1].\|.\|.\f1
+Sharing will be read-write to the listed clients;
+overrides the
+\f4ro\f1
+suboption for the clients specified.
+Netgroup names may be used in place of client names
+unless the list is used to override a \f4rw\f1 option.
+.TP
+\f4ro\f1
+Sharing will be read-only to all clients.
+.TP
+\f4ro=\f2client\f1[\f4:\f2client\f1].\|.\|.\f1
+Sharing will be read-only to the listed clients;
+overrides the 
+\f4rw\f1
+suboption for the clients specified.
+Netgroup names may be used in place of client names
+unless the list is used to override a \f4ro\f1 option.
+.TP
+\f4anon=\f2uid\f1
+Set 
+.I uid
+to be the effective user
+.SM ID
+of unauthenticated users if
+.SM AUTH_DES
+authentication is used,
+or to be root if
+.SM AUTH_UNIX
+authentication is used.
+By default, unknown users are given the effective
+user
+.SM ID
+\s-1\f4UID_NOBODY\f1\s0.
+If 
+.I uid
+is set to
+\f4\-1\f1,
+access is denied.
+.TP
+\f4root=\f2host\f1[\f4:\f2host\f1]\|.\|.\|.\f1
+Only root users from the specified hosts
+will have root access.
+By default, no host has root access.
+.TP
+\f4secure\f1
+Clients must use the
+\s-1AUTH_DES\s0
+authentication of \s-1RPC\s0.
+\s-1AUTH_UNIX\s0
+authentication is the default.
+.TP
+\f4kerberos\f1
+Clients must use the Kerberos
+\s-1AUTH_KERB\s0
+authentication of \s-1RPC\s0.
+\s-1AUTH_UNIX\s0
+authentication is the default.
+.RE
+.IP
+If 
+.I specific_options
+is not specified, then by default sharing will be 
+read-write to all clients.
+.TP 15
+.BI \-d \0description
+Provide a comment that describes the resource to be shared.
+.TP 15
+.I pathname
+Specify the pathname of the resource to be
+shared.
+.SH FILES
+.PD 0
+.TP 20
+\f4/etc/dfs/fstypes\f1
+.TP
+\f4/etc/dfs/sharetab\f1
+.sp
+.SH "SEE ALSO"
+.BR unshare (1M),
+.BR share (1M)
+.sp
+.SH NOTES
+The command will fail if both
+\f4ro\f1
+and 
+\f4rw\f1
+are specified.  If the same client name exists in both the
+\f4ro=\f1
+and 
+\f4rw=\f1
+lists,
+the \f4rw\f1 will override the \f4ro\f1, giving read/write 
+access to the client
+specified.
+.sp
+.LP
+\f4ro=\f1, \f4rw=\f1, and \f4root=\f1 are guaranteed to work
+over UDP but may not work over other transport
+providers.
+.sp
+.LP
+If a resource is shared with a \f4ro=\f1 list and a \f4root=\f1 list,
+any host that is on the \f4root=\f1 list will be given only read-only
+access, regardless of whether that host is specified in the \f4ro=\f1
+list, unless \f4rw\f1 is declared as the default, or 
+the host is mentioned in a \f4rw=\f1 list. 
+The same is true if the resource is shared with \f4ro\f1
+as the default. For example, the following \f4share\f1 commands will
+give read-only permissions to \f4hostb\f1:
+.IP
+\f4share \-F nfs \-oro=hosta,root=hostb /var
+.IP
+\f4share \-F nfs \-oro,root=hostb /var\f1
+.P
+While the following will give read/write permissions to \f4hostb\f1:
+.IP
+\f4share \-F nfs \-oro=hosta,rw=hostb,root=hostb /var
+.IP
+\f4share \-F nfs \-oroot=hostb /var\f1

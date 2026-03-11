@@ -1,0 +1,205 @@
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.nr X
+.TH biodone 9F "11 Apr 1991"
+.SH NAME
+biodone \- release buffer after block I/O and wakeup processes
+.SH SYNOPSIS
+.nf
+.na
+.ft 4
+#include <sys/types.h>
+#include <sys/buf.h>
+.ft 1
+.sp 0.5
+.BI "void biodone(struct buf *" bp ");"
+.ad
+.fi
+.SH ARGUMENTS
+.TP
+.I "bp"
+Pointer to the buffer header structure defined in
+.BR buf.h .
+This
+is the address of the buffer header associated with the buffer where the
+I/O occurred.
+.SH "INTERFACE LEVEL"
+.LP
+Architecture independent level 1 (DDI/DKI).
+.SH DESCRIPTION
+.IX "I/O, block" "release buffer and wakeup processes" "" "release buffer and wakeup processes \(em \fLbiodone\fP"
+.BR biodone (\|)
+awakens sleeping
+processes waiting for the I/O to complete, sets the
+.B B_DONE
+flag in the
+.BR buf (9S)
+structure
+.B b_flags
+field, and releases
+the block if the I/O is asynchronous.
+.BR biodone (\|)
+is called by either the driver
+interrupt or
+.BR strategy (9E)
+routines when a block I/O
+request is complete.
+.LP
+For drivers that wish to make multiple I/O requests without
+releasing and reallocating a buffer header for each individual
+request,
+.BR biodone (\|)
+provides the capability to check for an
+additional function to be called before the buffer header is
+released.  Additional routines to be called from
+.BR biodone (\|)
+are referenced by the
+.RB (* " b_biodone " )(\|)
+field of the
+.BR buf (9S)
+structure.
+.LP
+.BR biodone (\|)
+performs the following functions in the order presented:
+.RS
+.TP 4
+1)
+checks the
+.RB (* " b_biodone " )(\|)
+field of the
+.BR buf (9S)
+structure for
+additional routines to be called.  If an additional routine is
+referenced, it is called and the functions listed below are not completed.
+.TP
+2)
+awakens the process(es) that called
+.BR sleep (\|)
+to wait for the buffer
+header if I/O is synchronous.
+.TP
+3)
+releases the block if I/O is asynchronous and awakens processes awaiting
+asynchronous I/O.
+.TP
+4)
+marks
+.B b_flags
+of buffer with
+.BR "B_DONE" "."
+.RE
+.SH "CONTEXT"
+.LP
+.BR biodone (\|)
+can be called from user or interrupt context.
+.SH EXAMPLE
+Generally, the first validation test performed by any block device
+.BR strategy (9E)
+routine is a check for an end-of-file (EOF)
+condition.  The
+.BR strategy (9E)
+routine is responsible for determining
+an EOF condition when the device is accessed directly.  If a
+.BR read (2)
+request is made for one block beyond the limits of the
+device (line 10), it will report an EOF condition.  Otherwise, if
+the request is outside the limits of the device, the routine will
+report an error condition.  In either case, report the I/O operation
+as complete (line 27).
+.LP
+.\" ========== begin nroff version
+.if t .ig IG
+.nf
+.ft 3
+ 1   #define RAMDNBLK    1000            /* Number of blocks in RAM disk */
+ 2   #define RAMDBSIZ     512            /* Number of bytes per block */
+ 3   char ramdblks[RAMDNBLK][RAMDBSIZ];  /* Array containing RAM disk */
+ 4
+ 5   ramdstrategy(bp)
+ 6           register struct buf *bp;
+ 7   {
+ 8           register daddr_t blkno = bp->b_blkno;   /* get block number */
+ 9
+10           if (blkno < 0 || blkno >= RAMDNBLK) {
+11                 /*
+12                  * If requested block is outside RAM disk
+13                  * limits, test for EOF which could result
+14                  * from a direct (physiock) request.
+15                  */
+16                if (blkno == RAMDNBLK && bp->b_flags & B_READ) {
+17                  /*
+18                   * If read is for block beyond RAM disk
+19                   * limits, mark EOF condition.
+20                   */
+21                   bp->b_resid -= bp->b_bcount;/* compute return value */
+22
+23                } else {                      /* I/O attempt is beyond */
+24                   bp->b_error = ENXIO;       /*    limits of RAM disk */
+25                   bp->b_flags |= B_ERROR;    /* return error */
+26                } /* endif */
+27                biodone(bp);             /* mark I/O complete (B_DONE) */
+28                  /*
+29                   * Wake any processes awaiting this I/O
+30                   * or release buffer for asynchronous
+31                   * (B_ASYNC) request.
+32                   */
+33                return;
+34           } /* endif */
+            \&...
+.fi
+.IG
+.\" ========= begin troff version
+.if n .ig IG
+.nf
+.ft 3
+ 1   #define RAMDNBLK    1000            /* Number of blocks in RAM disk */
+ 2   #define RAMDBSIZ     512            /* Number of bytes per block */
+ 3   char ramdblks[RAMDNBLK][RAMDBSIZ];  /* Array containing RAM disk */
+ 4
+ 5   ramdstrategy(bp)
+ 6           register struct buf *bp;
+ 7   {
+ 8           register daddr_t blkno = bp->b_blkno;   /* get block number */
+ 9
+10           if (blkno < 0 || blkno >= RAMDNBLK) {
+11                 /*
+12                  * If requested block is outside RAM disk
+13                  * limits, test for EOF which could result
+14                  * from a direct (physiock) request.
+15                  */
+16                if (blkno == RAMDNBLK && bp->b_flags & B_READ) {
+17                  /*
+18                   * If read is for block beyond RAM disk
+19                   * limits, mark EOF condition.
+20                   */
+21                   bp->b_resid -= bp->b_bcount;/* compute return value */
+22
+23                } else {                      /* I/O attempt is beyond */
+24                   bp->b_error = ENXIO;       /*    limits of RAM disk */
+25                   bp->b_flags |= B_ERROR;    /* return error */
+26                } /* endif */
+27                biodone(bp);             /* mark I/O complete (B_DONE) */
+28                  /*
+29                   * Wake any processes awaiting this I/O
+30                   * or release buffer for asynchronous
+31                   * (B_ASYNC) request.
+32                   */
+33                return;
+34           } /* endif */
+            \&...
+.fi
+.IG
+.ft
+.SH SEE ALSO
+.BR read (2),
+.BR strategy (9E),
+.BR biowait (9F),
+.BR ddi_add_intr (9F),
+.BR delay (9F),
+.\".BR sleep (9F),
+.BR timeout (9F),
+.BR untimeout (9F),
+.\".BR wakeup (9F),
+.BR buf (9S)
+.LP
+.TZ DRIVER

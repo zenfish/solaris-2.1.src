@@ -1,0 +1,160 @@
+.\" @(#)condvar.9f 1.15 92/09/30 SMI; from SunSoft OS-MT
+.TH condvar 9F "18 Sep 1992"
+.SH NAME
+condvar, cv_init, cv_destroy, cv_wait, cv_signal, cv_broadcast, cv_wait_sig, cv_timedwait \- condition variable routines
+.SH SYNOPSIS
+.LP
+.B #include <sys/ksynch.h>
+.LP
+.BI "void\0cv_init(kcondvar_t *" cvp ", char *" name ","
+.BI "kcv_type_t " type ", void *" arg ");"
+.LP
+.BI "void\0cv_destroy(kcondvar_t *" cvp );
+.LP
+.BI "void\0cv_wait(kcondvar_t *" cvp ", kmutex_t *" mp );
+.LP
+.BI "void\0cv_signal(kcondvar_t *" cvp );
+.LP
+.BI "void\0cv_broadcast(kcondvar_t *" cvp );
+.LP
+.BI "int\0cv_wait_sig(kcondvar_t *" cvp ", kmutex_t *" mp );
+.LP
+.BI "int\0cv_timedwait(kcondvar_t *" cvp ", kmutex_t *" mp ","
+.BI "long " timeout ");"
+.SH "INTERFACE LEVEL"
+.LP
+SPARC architecture specific (SPARC DDI).
+.SH "ARGUMENTS"
+.TP 10
+.I cvp
+A pointer to an abstract data type
+.BR kcondvar_t .
+.TP 10
+.I mp
+A pointer to a mutual exclusion lock
+.RB ( kmutex_t ),
+initialized by
+.BR mutex_init (9F)
+and held by the caller.
+.TP 10
+.I name
+A name for the condition variable, used in statistics and debugging.
+.TP 10
+.I type
+The constant CV_DRIVER.
+.TP 10
+.I arg
+A type-specific argument, drivers should pass arg as NULL.
+.TP 10
+.I timeout
+A time, in absolute ticks since boot, when
+.BR cv_timed_wait (\|)
+should return.
+.SH DESCRIPTION
+.IX "condition variable routines, driver" "condvar" "" "\(em \fLcondvar\fP"
+.IX "condition variable routines, driver" "cv_init" "" "\(em \fLcv_init\fP"
+.IX "condition variable routines, driver" "cv_wait" "" "\(em \fLcv_wait\fP"
+.IX "condition variable routines, driver" "cv_wait_sig" "" "\(em \fLcv_wait_sig\fP"
+.IX "condition variable routines, driver" "cv_timedwait" "" "\(em \fLcv_timedwait\fP"
+.IX "condition variable routines, driver" "cv_signal" "" "\(em \fLcv_signal\fP"
+.IX "condition variable routines, driver" "cv_broadcast" "" "\(em \fLcv_broadcast\fP"
+.LP
+Condition variables are a standard form of thread synchronization.
+They are designed to be used with
+mutual exclusion locks (mutexes).
+The associated mutex is used to ensure that a condition can be checked
+atomically and that the thread can block on the associated condition variable
+without missing either a change to the condition or a signal that the condition
+has changed.  Condition variables must be initialized by calling
+.BR cv_init (\|),
+and must be deallocated by calling
+.BR cv_destroy (\|).
+.LP
+The usual use of condition variables is to check a condition (for
+example, device
+state, data structure reference count, etc.) while holding a mutex which
+keeps other threads from changing the condition.
+If the condition is such that the thread should block,
+.BR cv_wait (\|)
+is called with a related condition variable and the mutex.
+.LP
+.BR cv_wait (\|)
+suspends the calling thread and exits the mutex atomically so that another
+thread which holds the mutex cannot signal on the condition variable
+until the blocking thread is blocked.
+Before returning, the mutex is reacquired.
+.LP
+.BR cv_signal(\|)
+signals the condition and wakes one blocked thread.
+All blocked threads can be unblocked by calling
+.BR cv_broadcast (\|).
+.LP
+The function
+.BR cv_wait_sig (\|)
+is similar to
+.BR cv_wait (\|)
+but returns zero if a signal (for example, by
+.BR kill (2))
+is sent to the thread.
+In any case, the mutex is reacquired before returning.
+.LP
+The function
+.BR cv_timedwait (\|)
+is similar to
+.BR cv_wait (\|),
+except that it returns zero without the condition being signaled
+after the timeout
+time has been reached.  The time is in absolute clock ticks since the
+last system reboot.
+The current time may be found by calling
+.BR drv_getparm (9F)
+with the argument \s-1LBOLT\s0.
+.SH "RETURN VALUES"
+.TP 5
+0
+For
+.BR cv_wait_sig (\|),
+indicates that the condition was not necessarily signaled and the function
+returned because a signal was pending.
+.TP 5
+0
+For
+.BR cv_timedwait (\|),
+indicates that the condition was not necessarily signaled and the function
+returned because the timeout time was reached.
+.SH "CONTEXT"
+.LP
+These functions can be called from user or interrupt context.
+However, in most cases,
+.BR cv_wait (\|)
+and
+.BR cv_timedwait (\|)
+should be called from user context only.
+.BR cv_wait_sig (\|)
+should be called from user context only, since kernel threads and interrupts
+cannot receive signals.
+.\" .ig IG
+.SH EXAMPLES
+.LP
+Here the condition being waited for is a flag value in a driver's
+unit structure.  The condition variable is also in the unit structure,
+and the flag word is protected by a mutex in the unit structure.
+.LP
+.RS
+.ft 3
+.nf
+	mutex_enter(&un->un_lock);
+	while (un->un_flag & UNIT_BUSY)
+		cv_wait(&un->un_cv, &un->un_lock);
+	un->un_flag |= UNIT_BUSY;
+	mutex_exit(&un->un_lock);
+.fi
+.ft
+.RE
+.SH "SEE ALSO"
+.BR kill (2),
+.BR drv_getparm (9F),
+.BR mutex (9F)
+.LP
+.TZ DRIVER
+.\" .IG

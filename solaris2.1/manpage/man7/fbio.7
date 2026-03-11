@@ -1,0 +1,178 @@
+.\" @(#)fbio.7 1.14 92/09/18 SMI; from SVr4
+.TH fbio 7 "27 Mar 1992"
+.SH NAME
+fbio \- frame buffer control operations
+.SH DESCRIPTION
+.IX  "fbio device"  ""  "\fLfbio\fP \(em frame buffer control operations"
+.IX "frame buffer control operations" "fbio" "" "\(em \fLfbio\fP"
+.LP
+The frame buffers provided with this release support the same
+general interface that is defined by 
+.BR <sys/fbio.h> .
+Each responds to an
+.SB FBIOGTYPE
+.BR ioctl (2)
+request which returns information in a
+.B fbtype
+structure.
+.LP
+Each device has an
+.SB FBTYPE
+which is used by higher-level software
+to determine how to perform graphics functions.
+Each device is used by opening it, doing an
+.SB FBIOGTYPE
+.B ioctl(\|)
+to see which frame buffer type is present, and thereby selecting the
+appropriate device-management routines.
+.\".LP
+.\"Full-fledged frame buffers implement an
+.\".SB FBIOGPIXRECT
+.\".B ioctl(\|)
+.\"request, which returns a pixrect.
+.\"This call is made only from inside the kernel.
+.\"The returned pixrect is used by
+.\".BR win (4S)
+.\"for cursor tracking and colormap loading.
+.LP
+.SB FBIOGINFO
+returns information specific to the GS accelerator.
+.LP
+.SB FBIOSVIDEO
+and
+.SB FBIOGVIDEO
+are general-purpose
+.B ioctl(\|)
+requests for controlling
+possible video features of frame buffers.
+These
+.B ioctl(\|)
+requests either set or return the value
+of a flags integer.
+At this point, only the
+.SB FBVIDEO_ON
+option is available, controlled by
+.BR \s-1FBIOSVIDEO\s0 .
+.SB FBIOGVIDEO
+returns the current video state.
+.LP
+The
+.SB FBIOSATTR
+and
+.SB FBIOGATTR
+.B ioctl(\|)
+requests allow access to special features of
+newer frame buffers.
+They use the 
+.B fbsattr
+and
+.B fbgattr
+structures.
+.LP
+Some color frame buffers support the
+.SB FBIOPUTCMAP
+and
+.SB FBIOGETCMAP
+.B ioctl(\|)
+requests, which provide access to the colormap.
+They use the
+.B fbcmap
+structure.
+.LP
+Also, some framebuffers with multiple colormaps will either encode the
+colormap identifier in the high-order bits of the "index" field in the
+fbcmap structure, or use the
+.SB FBIOPUTCMAPI
+and
+.SB FBIOGETCMAPI
+.B ioctl(\|)
+requests.
+.LP
+.SB FBIOVERTICAL
+is used to wait for the start of the next vertical retrace period.
+.LP
+.SB FBIOVRTOFFSET
+Returns the offset to a read-only
+.I "vertical retrace page"
+for those framebuffers that support it.  This vertical retrace page may
+be mapped into user space with
+.BR mmap (2).
+The first word of the vertical retrace page (type unsigned int) is a counter
+that is incremented every time there is a vertical retrace.  The user process
+can use this counter in a variety of ways.
+.LP
+.SB FBIOMONINFO
+returns a mon_info structure which contains information about the monitor
+attached to the framebuffer, if available.
+.LP
+.SB FBIOSCURSOR,
+.SB FBIOGCURSOR,
+.SB FBIOSCURPOS
+and
+.SB FBIOGCURPOS
+are used to control the hardware cursor for those framebuffers that have
+this feature.
+.SB FBIOGCURMAX
+returns the maximum sized cursor supported by the framebuffer.  Attempts
+to create a cursor larger than this will fail.
+.\"
+.\" Note: someone else should explain the semantics of
+.\" FBIOGPLNGRP, FBIOGCMSIZE, FBIOSCMSIZE, FBIOSCMS, FBIOAVAILPLNGRP,
+.\" FBIODBLGINFO, FBIODBLSINFO, FBIOSWINFD, FBIOSAVWINFD, FBIORESWINFD,
+.\" FBIOSRWINFD, FBIO_WID_ALLOC, FBIO_WID_FREE, FBIO_WID_PUT, FBIO_WID_GET,
+.\" FBIO_DEVID, FBIO_U_RST, FBIO_FULLSCREEN_ELIMINATION_GROUPS,
+.\" FBIO_WID_DBL_SET, FBIO_ASSIGNWID, FBIO_STEREO
+.\"
+.LP
+Finally
+.SB FBIOSDEVINFO
+and
+.SB FBIOGDEVINFO
+are used to transfer variable-length, device-specific information into
+and out of framebuffers.
+.br
+.ne 9
+.SH "SEE ALSO"
+.BR gsconfig (1M),
+.BR ioctl (2),
+.BR mmap (2),
+.BR bwtwo (7),
+.BR cgeight (7),
+.BR cgfour (7),
+.BR cgsix (7),
+.BR cgthree (7),
+.BR cgtwelve (7),
+.BR cgtwo (7)
+.\".BR fb (4S),
+.\".BR win (4S)
+.SH BUGS
+.LP
+The
+.SB FBIOSATTR
+and
+.SB FBIOGATTR
+.B ioctl(\|)
+requests are only supported by frame buffers which emulate older
+frame buffer types.
+For example,
+.BR cgfour (7)
+frame buffers emulate
+.BR bwtwo (7)
+frame buffers.
+If a frame buffer is emulating another frame buffer,
+.SB FBIOGTYPE
+returns the emulated type.
+To get the real type, use
+.BR \s-1FBIOGATTR\s0 .
+.\".LP
+.\"The
+.\".SB FBVIDEO_ON
+.\"flag may be incorrect for Sun-1 black and white frame buffers; see
+.\".BR bwone (4S).
+.LP
+The
+.SB FBIOGCURPOS
+ioctl was incorrectly defined in previous operating systems,
+and older code running in binary compatibility mode may get incorrect
+results.
+.IX  "fbio device"  ""  "\fLfbio\fP \(em frame buffer control operations"  ""  PAGE END

@@ -1,0 +1,1264 @@
+% Copyright (c) 1990, Sun Microsystems, Inc.  RESTRICTED RIGHTS LEGEND:
+% Use, duplication, or disclosure by the Government is subject to
+% restrictions as set forth in subparagraph (c)(1)(ii) of the Rights in
+% Technical Data and Computer Software clause at DFARS 52.227-7013 and
+% in similar clauses in the FAR and NASA FAR Supplement.
+%
+%	@(#)Xcanvas.ps 1.32 92/09/04
+%
+
+% This file contains code associated with providing Reception Service
+% callbacks for X11 canvases for X11<->NeWS Drag and Drop interoperability.
+
+% We assume that we are being loaded as part of the X11 package init.
+/TNTCore 3 0 findpackage beginpackage
+
+
+% ClassXCanvas is a subclass of ClassCanvas which provides Reception
+% Service callbacks for X11 canvases.
+
+/ClassXCanvas ClassCanvas
+nullarray
+classbegin
+
+    %-%	    Defaults & Class Variables:
+
+    % Flags indicating whether this canvas is a client of various services
+    % All services except the Reception service will be handled by the
+    % X11 equivalents, so we must ensure that we don't ask for them here.
+    %
+    /Freezable?		false		    def
+    /Frontable?		false		    def
+    /Menuable?		false		    def
+    /Openable?		false		    def
+    /Selectable?	false		    def
+    /Trackable?		false		    def
+    
+    /Keyable?		{
+	%   If there is an X11 window manager, let it handle the focus
+	%   for this window, otherwise this window must be keyable.
+	%
+	%   REMIND: Should this check the WM_HINTS property?
+	%   
+	/HasX11WindowManager? framebufferof send not
+    } def
+
+
+    /Helpable?	{
+	%   If there is an X11 window manager, let it handle help
+	%   for this window, otherwise this window must be helpable.
+	%
+	%   REMIND: Should this check the WM_HINTS property?
+	%   
+	/HasX11WindowManager? framebufferof send not
+    } def
+
+
+
+    % We start non-receptible, and set it true when a _SUN_DRAGDROP_INTEREST
+    % X window property is created.
+    /Receptible?	false		    def
+
+    % The level of previewing desired when a selection is dragged
+    % over this canvas.  Only meaningful when /Receptible? is true.
+    /DropPreviewLevel	/All	            def
+
+
+    %	Is this window controlled by an X11 application?
+    /XClient?	    	true	 	    def
+
+
+    %	Keep track of INCRemental transfers in progress, which
+    %	have timed out waiting for a response from the X11 client.
+    %	There's no way to let the transfer source know to stop
+    %	invoking /IncrementAppend, so we have to just eat them...
+    %
+    /AbortedINCRs    	growabledict	    def
+
+
+    %	When resizing the window, what are the X and Y increments?
+    %
+    /XSizeIncrement 	1   	    	    def
+    /YSizeIncrement 	1   	    	    def
+
+
+    %	Define translations between X11 structures jammed into strings
+    %	and NeWS objects.
+    
+    %	Preview Event ClientMessage (complete xEvent structure):
+    %	    INT8	    type;   	    	    	    	    	[0.0]
+    %	    INT8	    format; 	    	    	    	    	[0.1]
+    %	    INT16   	    sequenceNumber; 	(filled in by server)	[0.2-3]
+    %	    Window	    window; 	    	    	    	    	[1]
+    %	    Atom	    CMtype; 	    	(_SUN_DRAGDROP_PREVIEW) [2]
+    %	    INT32	    eventcode;	    	(data[0])   	    	[3]
+    %	    INT32   	    timestamp;	    	(data[1])   	    	[4]
+    %	    INT32   	    coord;  	    	( (x<<16) | y )	    	[5]
+    %	    INT32   	    site_id;	    	(data[3])   	    	[6]
+    %	    INT32   	    reserved;	    	(data[4])   	    	[7]
+    %
+    /PreviewEventStruct [
+	/Struct
+	32
+	10 dict dup begin
+	    /Type		[ /CARD8    	 0	1 ] 	def
+	    /Format		[ /CARD8    	 1	1 ] 	def
+	    % /Sequence		[ /CARD16   	 2	2 ] 	def
+	    /Window		[ /WINDOW   	 4	4 ] 	def
+	    /CMtype		[ /ATOM	     	 8	4 ] 	def
+	    /EventCode		[ /CARD32   	12	4 ] 	def
+	    /TimeStamp		[ /TIMESTAMP	16	4 ] 	def
+	    /Coord		[ /CARD32	20	4 ] 	def
+	    /SiteId		[ /INT32	24	4 ] 	def
+	    /Flags  	    	[ /CARD32   	28	4 ] 	def
+	end
+    ] def
+
+    %	Drag&Drop Trigger Client Message xEvent:
+    %
+    %	    INT8	    type;   	    	    	    	    	[0.0]
+    %	    INT8	    format; 	    	    	    	    	[0.1]
+    %	    INT16   	    sequenceNumber; 	(filled in by server)	[0.2-3]
+    %	    Window	    window; 	    	    	    	    	[1]
+    %	    Atom	    CMtype; 	    	(_SUN_DRAGDROP_TRIGGER)	[2]
+    %	    INT32	    selecton name;    	(data[0])   	    	[3]
+    %	    INT32   	    timestamp;	    	(data[1])   	    	[4]
+    %	    INT32   	    coord;  	    	( (x<<16) | y )	    	[5]
+    %	    INT32   	    site_id;	    	(data[3])   	    	[6]
+    %	    INT32   	    flags;	    	(data[4])   	    	[7]
+    %
+    %
+    /DragDropTriggerStruct [
+	/Struct
+	32
+	10 dict dup begin
+	    /Type		[ /CARD8    	 0	1 ] 	def
+	    /Format		[ /CARD8    	 1	1 ] 	def
+	    % /Sequence		[ /CARD16   	 2	2 ] 	def
+	    /Window		[ /WINDOW   	 4	4 ] 	def
+	    /CMtype		[ /ATOM	     	 8	4 ] 	def
+	    /SelectionName	[ /ATOM   	12	4 ] 	def
+	    /TimeStamp		[ /TIMESTAMP	16	4 ] 	def
+	    /Coord		[ /CARD32	20	4 ] 	def
+	    /SiteId		[ /INT32	24	4 ] 	def
+	    /Flags		[ /CARD32	28	4 ] 	def
+	end
+    ] def
+
+    %	Window Manager Protocols Client Message xEvent
+    %	(Used by /SendProtocols, and the ClientMessage Translator)
+    %
+    %	    INT8	    type;   	    	    	    	    	[0.0]
+    %	    INT8	    format; 	    	    	    	    	[0.1]
+    %	    INT16   	    sequenceNumber; 	(filled in by server)	[0.2-3]
+    %	    Window	    window; 	    	    	    	    	[1]
+    %	    Atom	    CMtype; 	    	(_SUN_DRAGDROP_TRIGGER)	[2]
+    %	    INT32	    Request;    	(data[0])   	    	[3]
+    %	    INT32   	    timestamp;	    	(data[1])   	    	[4]
+    %
+    /WindowManagerProtocolsStruct [
+	/Struct
+	32
+	10 dict dup begin
+	    /Type		[ /CARD8    	 0	1 ] 	def
+	    /Format		[ /CARD8    	 1	1 ] 	def
+	    % /Sequence		[ /CARD16   	 2	2 ] 	def
+	    /Window		[ /WINDOW   	 4	4 ] 	def
+	    /CMtype		[ /ATOM	     	 8	4 ] 	def
+	    /Request		[ /ATOM   	12	4 ] 	def
+	    /TimeStamp		[ /TIMESTAMP	16	4 ] 	def
+	end
+    ] def
+
+    %	Window State Change Client Message xEvent:
+    %
+    %	    INT8	    type;   	    	    	    	    	[0.0]
+    %	    INT8	    format; 	    	    	    	    	[0.1]
+    %	    INT16   	    sequenceNumber; 	(filled in by server)	[0.2-3]
+    %	    Window	    window; 	    	    	    	    	[1]
+    %	    Atom	    CMtype; 	    	(WM_STATE_CHANGE)	[2]
+    %	    INT32	    Request;    	(data[0])   	    	[3]
+    %
+    /StateChangeClientMessageStruct [
+	/Struct
+	32
+	10 dict dup begin
+	    /Type		[ /CARD8    	 0	1 ] 	def
+	    /Format		[ /CARD8    	 1	1 ] 	def
+	    /Window		[ /WINDOW   	 4	4 ] 	def
+	    /CMtype		[ /ATOM	     	 8	4 ] 	def
+	    /Request		[ /ATOM   	12	4 ] 	def
+	end
+    ] def
+
+
+    /LastPreviewedSite	null	    def
+
+
+    /PreviewEventCodes 3 dict dup begin
+	% These values are taken from the D&D protocol spec, and
+	% presumably correspond to standard X11 event codes
+	
+	/EnterEvent	7   	def
+	/ExitEvent 	8   	def
+	/MouseDragged	6   	def
+    end def
+
+
+    %-%	    Canvas Initialization:
+
+    % override
+    %	Initialize complex instance variables.
+    %
+    %	-  =>  -
+    /NewInit {	%   -  =>  -
+	/NewInit super send
+	/WindowProperties growabledict promote
+	/updatedropsites self send
+    } def
+
+    %-%	    Methods:
+
+    % /new :	X11canvas  =>  instance
+
+    % Override: Make a new instance of a class canvas.  Note that this
+    % instance will actually be the NeWS canvas "magic" dictionary
+    % rather than a simple dictionary. Supply the parent canvas as
+    % an argument.
+    %
+    %	X11canvas  =>  instance
+    /NewObject {    %	X11canvas  =>  instance
+	% Note: We don't set any of the canvas's magic dict fields
+	% to default values here because that is handled from the
+	% X11 side.
+	%
+	/NewMagic self send
+    } def
+
+	
+    %-%	    X window property stuff
+
+    % private
+    %   Attempt to retrieve the value of an X11 window property
+    %   from the given canvas.
+    % 
+    %   canvas  property  =>  string  true
+    %   canvas  property  =>  false
+    /GetProp { % canvas property => value true  ||  false
+	2 copy xcheckproperty {	    	    	    %  can name
+	    2 copy xlengthofproperty string	    %  can name string
+	    0 exch xgetproperty			    %  str' type fmt remain bool
+	    pop pop pop pop true		    %  str' true
+	} {					    %  can name
+	    pop pop false			    %  false
+	} ifelse				    %  <str'> bool
+    } def
+
+
+    %	X canvases aren't transformable, so we have to reverse the
+    %	overrides that our superclasses have done...
+    %
+%    /TransformSize nullproc def % from my coords to CTM
+%    /ITransformSize nullproc def % from CTM to my coords
+%    /BeginMyMatrix nullproc def % do not use!
+%    /EndMyMatrix nullproc def	% do not use!
+
+    
+    
+    % override
+    %	Return a preferred width and height near the requested ones.
+    %
+    %	w  h  =>  w'  h'
+    /NormalizeSize {	%   w  h  =>  w'  h'
+	% REMIND:   Set up an interest on this property
+	%	    instead of checking it every time...
+	self /WM_NORMAL_HINTS GetProp {	    	    	    	%  w h str
+	    dup 0 getcard32 1 6 bitshift and 0 ne {		%  w h str
+		/XSizeIncrement 1 index  9 getcard32 promote	%  w h str
+		/YSizeIncrement exch    10 getcard32 promote	%  w h 
+	    } {							%  w h str
+		pop						%  w h 
+		/XSizeIncrement unpromote			%  w h 
+		/YSizeIncrement unpromote			%  w h 
+	    } ifelse						%  w h 
+	} if							%  w h 
+
+	/MinSize self send  	    	    	    	    %  w h mw mh
+	2 copy 6 -2 roll xysub				    %  mw mh w' h'
+	YSizeIncrement div floor YSizeIncrement mul exch    %  mw mh H w'
+	XSizeIncrement div floor XSizeIncrement mul exch    %  mw mh W H
+	xyadd						    %  W' H'
+    } def
+
+
+    % Private
+    %	Send a ConfigureNotify event to let the client know that the
+    %	window has been (re)shaped.
+    %
+    %	-  =>  -
+    /SendConfigure {	% - => -
+	createevent dup begin
+	    /Name   	/ConfigureNotify    def
+	    /Canvas	self		    def
+	    /Action	10 dict dup begin
+		gsave	%++%
+		    /framebufferof self send setcanvas
+
+		    /Window 	XID 	    	def
+		    /Sibling	0		def
+		    /Mask	0		def
+		    
+		    /size self send
+		    /Height 	exch cvi    	def
+		    /Width  	exch cvi	def
+		    
+		    /location self send
+		    /Y	      	exch cvi    	def
+		    /X		exch cvi	def
+
+		    /Border 	0		def
+		grestore    %--%
+	    end def
+	    /TimeStamp lasteventtime	    def
+	end sendevent
+    } def
+    
+    
+    % override
+    %	After reshaping, we need to send a ConfigureNotify message.
+    %
+    %	x  y  w  h  =>  -
+    /reshape {	%   x  y  w  h  =>  -
+	%   Reshape the canvas
+	/reshape super send
+
+	%   Let any events generated by the reshape occur
+	pause
+
+	%   Make sure there has been a notify
+	/SendConfigure self send
+    } def
+
+
+    % override
+    %	Extract the preferred window size from the WM_NORMAL_HINTS
+    %
+    %	-  =>  w  h
+    /preferredsize { % - => w h
+	/size self send	    	    	    	    	    %  w h
+	self /WM_NORMAL_HINTS GetProp {			    %  w h str
+	    1 dict begin				    %  w h str
+		/value exch def				    %  w h
+		value 0 getcard32 8 and 0 ne {		    %  w h
+		    value 3 getcard32 2 add value 4 getcard32 2 add %  w h W H
+
+		    dup 32000 le 1 index 0 ge and   	    %  w h W H bool
+		    2 index 32000 le and 2 index 0 ge and { %  w h W H
+			4 2 roll			    %  W H w h
+		    } if				    %  w' h' W' H'
+		    pop pop				    %  w' h'
+		} if					    %  w' h'
+	    end						    %  w' h'
+	} if						    %  w' h'
+
+	/TransformSize self send			    %  w'' h''
+	/minsize self send xymax			    %  w''' h'''
+    } def
+
+
+    % override
+    % 	Obtain the minimum size from the WM_NORMAL_HINTS
+    %
+    %	-  =>  w  h
+    /minsize {	% - => w h
+	1 1 	    	    	    	    	    	    %  w h
+	self /WM_NORMAL_HINTS GetProp {			    %  w h str
+	    1 dict begin				    %  w h str
+		/value exch def				    %  w h
+		value 0 getcard32 16 and 0 ne {		    %  w h
+		    value 5 getcard32 2 add value 6 getcard32 2 add %  w h W H
+
+		    dup 32000 le 1 index 0 ge and   	    %  w h W H bool
+		    2 index 32000 le and 2 index 0 ge and { %  w h W H
+			4 2 roll			    %  W H w h
+		    } if				    %  w' h' W' H'
+		    pop pop				    %  w' h'
+		} if					    %  w' h'
+	    end						    %  w' h'
+	} if						    %  w' h'
+
+	/minsize super send xymax			    %  w'' h''
+	/TransformSize self send
+    } def
+
+
+    % override
+    % 	Since X11 doesn't provide any generic transformation mechanism,
+    %	X windows are stuck with device coordinates.
+    %
+    %	-  =>  bool
+    /MatrixValid? {
+	true
+    } def
+
+
+    % override
+    %	Since X windows are stuck with device coords, we can optimize
+    %	a bit by short-circuiting the propigation.
+    %
+    %	-  =>  -
+    /PropagateMatrix	nullproc    def	    %   -  =>  -
+	
+
+
+    %-%	    Event-management stuff
+
+    % override
+    %	Since this window is controlled by an X11 client, and the X11
+    %	window manager, it should not be registered with most of the
+    %	NeWS services.
+    %
+    %	emgr  =>  -
+    /activate { % emgr => -
+	/HasX11WindowManager? framebufferof send {
+	    EventMgr null eq {			% REMIND: is this necessary?
+		/EventMgr exch def
+		Receptible? {self /addclient ReceptionService send} if
+	    } {pop} ifelse
+	} {
+	    %	If there is no X11 window manager, go ahead and register
+	    %	with the services.
+	    /activate super send
+	} ifelse
+    } def
+
+    
+    % override
+    %	Since this window is controlled by an X11 client, we want to ignore
+    %	any TNT generated calls to /Paint.
+    %
+    %	-  =>  -
+    /Paint  nullproc	def
+
+
+    % override
+    %	When this window is controlled by an X11 client, we want to ignore
+    %	any TNT generated calls to /HandleDamage.  This should be prevented
+    %	by the override to /activate, but just in case...
+    %
+    %	event  =>  -
+    /HandleDamage { %	event  =>  -
+	/HasX11WindowManager? framebufferof send {
+	    pop
+	} {
+	    redistributeevent
+	} ifelse
+    } def
+
+    
+    % Sends a WM_PROTOCOLS style ClientMessage.
+    %
+    /SendProtocols { % atom => -
+	createevent begin	    	    	    	%  atom
+	    /Name	    	/ClientMessage	    def
+	    /ClientData		0		    def
+	    /Canvas		self		    def
+	    
+	    /Action 6 dict begin			%  atom /A
+		/Type   	33  		    	    	    def
+		/Format		32				    def
+		/Window		self				    def
+		/CMtype		/WM_PROTOCOLS false XInternAtom	    def
+		/Request	3 -1 roll			    def
+		/TimeStamp	lasteventtime			    def
+		
+		currentdict
+	    end WindowManagerProtocolsStruct NeWStoX def
+	    
+	    currentdict
+	end sendevent
+    } def
+    
+    
+    % private
+    %	/Action is complete ClientMessage xEvent structure:
+    %	    INT8	    type;   	    	    	    	    	[0.0]
+    %	    INT8	    format; 	    	    	    	    	[0.1]
+    %	    INT16   	    sequenceNumber; 	(filled in by server)	[0.2-3]
+    %	    Window	    window; 	    	    	    	    	[1]
+    %	    Atom	    CMtype; 	    	(_SUN_DRAGDROP_PREVIEW) [2]
+    %	    INT32	    eventcode;	    	(data[0])   	    	[3]
+    %	    INT32   	    timestamp;	    	(data[1])   	    	[4]
+    %	    INT32   	    coord;  	    	( (x<<16) | y )	    	[5]
+    %	    INT32   	    site_id;	    	(data[3])   	    	[6]
+    %	    INT32   	    reserved;	    	(data[4])   	    	[7]
+    %
+    %	event  dropsite  eventcode  =>  -
+    /SendPreviewEvent {	    %	event  dropsite  eventcode  =>  -
+	createevent dup begin	    	    	%  ev ds code ev'
+	    4 1 roll	    	    	    	%  ev' ev ds code
+	    PreviewEventCodes exch get	    	%  ev' ev ds code-num
+	    
+	    /Name   	/ClientMessage	def
+	    /ClientData	0   	    	def 	%: X event mask
+	    /Canvas 	2 index /EventWindow get xlookupid not {
+		console
+		(SendPreviewEvent: SNARK! XId % not found!\n)
+		[ 5 index /EventWindow get ]
+		fprintf
+
+		self
+	    } if def
+
+	    % All client messages are 32 bytes long.
+	    /Action 	32 string   	def
+
+	    % Clear seq num
+	    Action 0 0	    	    	    	putcard32
+
+	    % Type  << 33 = ClientMessage >>
+	    Action 0 33	    	    	    	put 
+
+	    % Format
+	    Action 1 32	    	    	    	put
+
+	    % Window-id
+	    Action 1 3 index /EventWindow get 	putcard32
+
+	    % ClientMessage type
+	    Action 2 /_SUN_DRAGDROP_PREVIEW false XInternAtom	putcard32
+
+	    % Event code
+	    Action 3 3 -1 roll	    	    	putcard32   %  ev' ev ds
+
+	    % Timestamp
+	    Action 4 3 index /TimeStamp get servertoxtime
+	    	    	    	    	    	putcard32   %  ev' ev ds
+
+	    % Coordinates (x << 16) | y
+	    Action 5 4 -1 roll begin	    	    	    %  ev' ds
+		gsave	    	%++%
+		    %-%	self setcanvas
+		    %-% XLocation cvi 16#ffff and 16 bitshift
+		    %-% YLocation cvi 16#ffff and or
+
+		    %	The latest copy of the D&D protocol spec calls for
+		    %	previewing in root window coordinates...
+		    %
+		    %	Since X11 root window coordinates are Y-inverted
+		    %	from the default NeWS framebuffer coordinate
+		    %	space (which may be further modified by setting
+		    %	the framebuffer's Matrix); we will assume that
+		    %	the X coordinates are `device' coordinates for
+		    %	purposes of the PostScript transform operators...
+		    %
+		    /framebufferof self send setcanvas
+		    XLocation YLocation transform
+		    cvi 16#ffff and exch
+		    cvi 16#ffff and 16 bitshift or
+		grestore	%--%
+	    end	    	    	    	    	putcard32
+
+	    % Site id
+	    Action 6 2 index /SiteId get  	putcard32   % ev' ds
+
+	    % Flags
+	    % The only flag defined is bit 3 - forward.
+	    Action 7	    	    %++%    	    	    % ev' ds A 7
+		3 -1 roll /Forward get { 4 } { 0 } ifelse   % ev' A 7 0|1
+	    putcard32   	    %--%		    % ev'
+	end
+	sendevent   	    	    	    	% -
+    } def
+    
+
+    % override
+    %
+    %	event  selection  =>  -
+    /DropPreview { % event selection  =>  -
+	FindToplevelParent  	    	    	    	    	% ev sel can
+	dup self ne {						% ev sel can
+	    /DropPreview exch send				% -
+	} {							% ev sel can
+	    pop							% ev sel
+	    
+	    % The D&D protocol for X specified the selection in a
+	    % previous message, so we don't need it here.  Since
+	    % we are doing our own sub-site enter/exit handling,
+	    % we don't bother to check the event name.
+	    %
+	    pop	         	    	    	    	    	% ev
+	    
+	    dup /dropsite self send not { null } if    	    	% ev ds
+
+
+	    % REMIND: Investigate use of postcrossings here...
+	    % 
+	    dup LastPreviewedSite eq {  		    	% ev ds
+		% Stayed in the same dropsite.
+		%
+		dup null ne {
+		    dup /PreviewLevel get 2 and 0 ne {		% ev ds
+			2 copy /MouseDragged SendPreviewEvent	% ev ds
+		    } if					% ev ds
+		} if						% ev ds
+		pop						% ev
+	    } { 	    		    	    	    	% ev ds
+		% Changed dropsites
+		%
+		LastPreviewedSite null ne {	    	    	% ev ds
+		    LastPreviewedSite /PreviewLevel get 1 and 0 ne {
+			1 index LastPreviewedSite	    	% ev ds ev lp
+			/ExitEvent SendPreviewEvent		% ev ds
+		    } if					% ev ds
+		} if						% ev ds
+
+		dup null ne {					% ev ds
+		    dup /PreviewLevel get 1 and 0 ne {	    	% ev ds
+			2 copy /EnterEvent SendPreviewEvent	% ev ds
+		    } if					% ev ds
+		} if						% ev ds
+		
+		/LastPreviewedSite exch promote			% ev
+	    } ifelse						% ev
+	    pop							% -
+	} ifelse						% -
+    } def
+
+
+    % private
+    % 	Grovel up the Parent tree until we find a `top-level' window.
+    % 	X11 seems to define a top-level window as one that has a
+    % 	WM_STATE property.
+    %
+    % 	-  =>  canvas
+    /FindToplevelParent {   %	-  =>  canvas
+	self {
+	    dup /WM_STATE xcheckproperty { exit } if
+	    dup /Parent get /framebufferof self send eq { exit } if
+	    /Parent get
+	} loop
+    } def
+
+
+    % override
+    %	Return TRUE if the event occurred over a valid dropsite
+    %	for the given selection
+    %
+    %	NOTE:	This method is obsolete - use /DropTargetType
+    %
+    %	event  selecton  =>  bool
+    /DropTarget? {  %	event  selecton  =>  bool
+	/X11 3 0 findpackage beginpackage   %++%
+	    % Assume all drop sites can handle all types of selection...
+	    pop
+	    /dropsite self send {
+		pop true
+	    } {
+		false
+	    } ifelse
+	endpackage  	    	    	    %--%
+    } def
+
+
+    % override
+    % 	Return the type of the dropsite under the pointer.
+    %
+    % 	event  selection  =>  bool
+    /DropTargetType {	%   event  selection  =>  bool
+	/X11 3 0 findpackage beginpackage   %++%
+	    FindToplevelParent	    	    	% ev sel can
+	    dup self ne {			% ev sel can
+		/DropTargetType exch send
+	    } {					% ev sel can
+		pop
+		
+		%   We must assume that the X11 app will handle selections of
+		%   any rank or data type (because we have no way to ask.)
+		%
+		pop 	    	    	    	%  event
+		/dropsite self send {
+		    %   The D&D Protocol doesn't specify a flag bit for
+		    %   insert -vs- replace yet; so we must default.
+		    %
+		    pop
+		    /Insert
+		} {
+		    /Invalid
+		} ifelse
+	    } ifelse
+	endpackage  	    	    	    %--%
+    } def
+
+	
+    %-% Reception of selections (via drag'n'drop, cut'n'paste, etc.)
+
+    % override
+    %	/Action is complete ClientMessage xEvent structure:
+    %	    INT8	    type;   	    	    	    	    	[0.0]
+    %	    INT8	    format; 	    	    	    	    	[0.1]
+    %	    INT16   	    sequenceNumber; 	(filled in by server)	[0.2-3]
+    %	    Window	    window; 	    	    	    	    	[1]
+    %	    Atom	    CMtype; 	    	(_SUN_DRAGDROP_TRIGGER)	[2]
+    %	    INT32	    selecton name;    	(data[0])   	    	[3]
+    %	    INT32   	    timestamp;	    	(data[1])   	    	[4]
+    %	    INT32   	    coord;  	    	( (x<<16) | y )	    	[5]
+    %	    INT32   	    site_id;	    	(data[3])   	    	[6]
+    %	    INT32   	    reserved;	    	(data[4])   	    	[7]
+    %
+    %
+    %	event  selection  =>  bool
+    /HandleReception { % event selection => bool
+	exch	    	    	    	%  selection event
+	createevent dup begin	    	%  selection event event'
+	    10 dict begin
+		%	ClientMessage event code is 33
+		/Type   	    33  	    	    	    	    def
+		
+		%	Data section is in 32bit chunks
+		/Format 	    32  	    	    	    	    def
+		
+		%	Send it to the the eventwindow specified by
+		%	the dropsite the event occurred over.  This means
+		%	that we must specify the window in both the
+		%	ClientMessage event we are embedding into the /Action,
+		%	and the /Canvas key of the NeWS event that holds it.
+		%
+		/Window	    2 index /eventwindow self send	    def
+		dup /Canvas Window xlookupid not { 0 } if put  	% sel ev ev'
+		
+		%	Client Message type is _SUN_DRAGDROP_TRIGGER
+		/CMtype 	    %++%
+		    /_SUN_DRAGDROP_TRIGGER false XInternAtom
+		def 	    %--%
+		
+		%	Extract the Rank of the selection being recieved
+		/SelectionName  %++%    	    	    	% sel ev ev' /S
+		    /Rank 4 index send				% ... ev' /S r
+		    /NeWSXGetSelection ClassXSelection send	% ... ev' /S i
+		def 	    %--%				% sel ev ev'
+		
+		%	Set the timestamp to the time of the most recent event
+		/TimeStamp	lasteventtime	    	 	    	    def
+		
+		%	The coordinate at which the drop occurred, relative
+		%	to the (X11) root window.  ( X << 16 ) | Y
+		/Coord  2 index begin
+		    gsave	    	%++%	    	    	% sel ev ev' /C
+			%-% self setcanvas
+			
+			%   The latest copy of the D&D protocol spec
+			%   calls for sending the trigger in root window
+			%   coordinates...
+			%
+			%   Since X11 root window coordinates are
+			%   Y-inverted from the default NeWS framebuffer
+			%   coordinate space (which may be further
+			%   modified by setting the framebuffer's
+			%   Matrix); we will assume that the X
+			%   coordinates are `device' coordinates for
+			%   purposes of the PostScript transform
+			%   operators...
+			%
+			/framebufferof self send setcanvas  % ... ev' /C
+			XLocation YLocation transform	    % ... /C x y
+			cvi 16#ffff and exch    	    % ... /C y' x
+			cvi 16#ffff and 16 bitshift or	    % ... /C coord
+		    grestore	%--%			    % ... /C coord
+		end def					    % sel ev ev'
+		
+		%	Which dropsite did the event occur over
+		/SiteId 	    %++%    	    	    % sel ev ev' /S
+		    2 index /siteid self send		    % sel ev ev' /S id
+		def 	    %--%			    % sel ev ev'
+		
+		%	And finally, the flags
+		/Flags  	    %++%    	    	    % sel ev ev' /F
+		    0					    % sel ev ev' /F int
+		    /DeleteSource?  	5 index send { 1 or } if
+		    /AcknowledgeDrop?	5 index send { 2 or } if
+		    /Transient?		5 index send { 4 or } if
+		    3 index /dropsite self send {	    % ... ev' /F int ds
+			/Forward get { 8 or } if	    % ... ev' /F int
+		    } if				    % ... ev' /F int
+		def 	    %--%			    % sel ev ev'
+		
+		currentdict	    	    	    	    % sel ev ev' dict
+	    end DragDropTriggerStruct NeWStoX		    % sel ev ev' string
+	    /Action exch def			    	    % sel ev ev'
+	    
+	    %   The X11 application will specifically send a /DeleteContents
+	    %   request if the transfer was successful and we set the MOVE
+	    %   flag above; so we must prevent any automatic delete from
+	    %   occurring in the /endtransfer.
+	    %
+	    %   But XView may ignore the delete flag and send a
+	    %   _SUN_SELN_IS_READONLY request instead; so let's create
+	    %   an instance variable for it.
+	    %
+	    2 index /SelectionIsReadOnly?  /DeleteSource? 2 index send not  put
+	    2 index /DeleteSource? false put    	    % sel ev ev'
+	    
+	    /Name   	    	/ClientMessage 	    	    		def
+	    
+	    % /ClientData contains the X11 event mask
+	    /ClientData	    	0    	    	    	    		def
+	    
+	    % Copy the coordinates from the original event
+	    /Coordinates	1 index /Coordinates get    	    	def
+	    
+	end	    	    	    	    	    	    % sel ev ev'
+	sendevent					    % sel ev
+	pop pop true					    % true
+    } def
+
+
+
+    % Private
+    % 	Return the array of drop sites.  This method will parse the
+    % 	/_SUN_DRAGDROP_INTEREST property and cache the value by
+    % 	overriding itself in the instance dict.  When the property
+    % 	changes, the override should be unpromoted.
+    %
+    %	This is a performance tradeoff.  By waiting to translate
+    %	the property, there may be a significant delay in the
+    %	cursor animation and/or previewing feedback when the first
+    %	selection is dragged into this window after the property
+    %	is set/updated.  But translating immediatly when the property
+    %	is set slows window creation (especially since XView sets
+    %	the property everytime an xv_create is called for a receptible
+    %	object) and consumes the resources used by the DropSites array
+    %	even if it will never be used.
+    %
+    %
+    % 	Result is an array of drop site specifications.  Each drop
+    %	site is a dict containing:
+    %
+    %	/EventWindow	    XId of window to send drop event to
+    %	/SiteId	    	    User specified dropsite id (int)
+    %	/PreviewLevel	    What preview events should be generated
+    %	/Type	    	    How is area list defined.  One of:
+    %	    	    	    /CanvasList or /RectList
+    %	/AreaList   	    Array of canvases or rectangles
+    %	/Default    	    True iff this is the default dropsite.
+    %	/Forward    	    True iff this is a proxy for another dropsite
+    %	/Insensitive	    True iff this site is currently not interested
+    %			    in recieving trigger messages
+    %
+    %
+    %	-  =>  array
+    /DropSites {    %	-  =>  array
+	self	    	    	    	    	    	    % canvas
+	dup /_SUN_DRAGDROP_INTEREST xcheckproperty {	    % canvas
+	    /_SUN_DRAGDROP_INTEREST /GetPropAndType ClassXSelection send
+	    pop
+	    
+	    dup length 0 gt {	    	    	    	    % str
+		%   The dragdrop interest property can be considered as
+		%   an array of 32bit integers.
+		% 
+		[ /Array 4 /INTEGER ] XtoNeWS   	    % array
+
+		%   The first element of the array is the format version
+		%   number.  It had better be zero.
+		dup 0 get 0 ne {   	         	    % array
+		    pop nullarray			    % array'
+		} {					    % array
+		    [
+			exch
+			dup 1 get exch	   	    	    % count array
+
+			% Remove the header so that the array starts with
+			% the first site description
+			2 1 index length 2 sub getinterval  % count array'
+
+			% Site descriptions take the form:
+			%   event_window_id    	(to send drop events to)
+			%   site_id	       	(may not be unique)
+			%   flags	       	(Level of previewing events)
+			%   0		 -or-  	1
+			%   rect_count  	window_count
+			%   x y w h ... 	window ...
+			exch {  	    	    	    % ... array
+			    dup 0 3 getinterval aload pop   % ... ar wid sid f
+			    9 dict begin
+				/PreviewLevel	1 index  3 and	    	def
+				/Default    	1 index  4 and 0 ne	def
+				/Forward    	1 index  8 and 0 ne	def
+				/Insensitive   	1 index 16 and 0 ne	def
+				pop 	    	    	    % ... ar wid sid
+
+				/SiteId	    	exch	def % ... ar wid
+
+				%   Ensure that the EventWindow is an instance
+				%   of ClassXCanvas (or some NeWS class)
+				% dup XLookupCanvas pop
+
+				/EventWindow	exch	def % ... ar
+
+				dup 3 get 0 eq {
+				    % Rect list
+% REMIND: We really want to convert these rects to regions
+				    /Type /RectList def	    % ... ar
+				    dup 5 1 index 4 get 4 mul getinterval
+				    /AreaList exch def	    % ... ar
+				    dup 4 get 4 mul    	    % ... ar i
+				} {
+				    % Canvas list
+				    /Type /CanvasList def   % ... ar
+				    dup 5 1 index 4 get getinterval
+				    /AreaList exch def	    % ... ar
+				    dup 4 get	    	    % ... ar i
+				} ifelse
+				currentdict 3 1 roll   	    % ... ds ar i
+			    end
+			    5 add dup 2 index length exch sub getinterval
+			} repeat	    	    	    % ... ds ar
+			pop	    	    	    	    % ... ds
+		    ]					    % array
+		    /DropSites 1 index promote		    % array
+		} ifelse
+	    } if
+	} { 	    	    	    	    	    	    % canvas
+	    pop nullarray   	    	    	    	    % array
+	} ifelse					    % array
+    } def
+
+
+    % public
+    %	The /_SUN_DRAGDROP_INTEREST property has changed.  Invalidate
+    %	the cached /DropSites array.
+    %
+    %   -  =>  -
+    /updatedropsites {	%   -  =>  -
+	/DropSites unpromote
+
+	%   Set receptibility based upon the exixstance of a
+	%   _SUN_DRAGDROP_INT#REST property
+	%   
+	self /_SUN_DRAGDROP_INTEREST xcheckproperty /setreceptible self send
+    } def
+
+
+    % SubClasser
+    % 	Update our (top-level parent's) /_SUN_DRAGDROP_INTEREST property.
+    %
+    % 	Since this canvas is driven by an X11 application, which is in
+    % 	charge of the property, we must prevent the method we inherit
+    % 	from ClassCanvas from executing.
+    %
+    % 	-  =>  -
+    /FixDragDropInterest    nullproc	def 	%   -  =>  -
+
+
+    % Private
+    %	Given a point and a rectlist, return a boolean indicating
+    %	whether the point lies within any of the rects.
+    %
+    %	x  y  array  =>  bool
+    /PointInRectList? {	%	x  y  array  =>  bool
+	3 dict begin
+	    /RectList exch def
+	    /Y exch def
+	    /X exch def
+	    false
+	    0  4  RectList length 1 sub {
+		X Y
+		RectList  4 -1 roll  4 getinterval  %  false  X Y subarray
+		aload pop   	    	    	    %  false  X Y x y w h
+		pointinrect? { pop true exit } if   %  bool
+	    } for
+	end
+    } def
+
+
+    %	Given an event, search for the dropsite that it occurred in.
+    %	If found, return it and true; otherwise return false
+    %
+    %	event  =>  dict true
+    %	event  =>  false
+    /dropsite {	%   event  =>  dict true | false
+	DropSites dup length 0 gt {	    	    	% event DropSites
+	    gsave   	    %++%
+		%   Make sure that we are using the canvas relative
+		%   X11 coordinate system.
+		self setcanvas	    	    	    	% event DropSites
+		/X11Matrix self send setmatrix		% event DropSites
+
+		exch begin  	    	    %-% Open the event dict
+		    false exch {    	    	    	% false dropsite
+			dup /Type get {
+			    /RectList	{   	    	% false dropsite
+				XLocation YLocation 	% false ds x y
+				2 index /AreaList get PointInRectList? {
+				    exch pop true exit	% <<  ds true >>
+				} if			% false ds
+			    }
+
+			    /CanvasList	{
+			    }
+			} case
+			pop	    	    	    	    % false
+		    } forall	    	    	    % false || site true
+		end
+	    grestore	    %--%
+	} {
+	    pop pop false
+	} ifelse
+    } def
+    
+    %	Convert an event coordinates to a site id from the
+    %	/_SUN_DRAGDROP_INTEREST property.
+    %
+    %	event  =>  site-id
+    /siteid {	%	event  =>  site-id
+	/dropsite self send { /SiteId get } { 0 } ifelse
+    } def
+
+
+    %	Return the XId of the window to which drop events are to
+    %	be sent.
+    %
+    %	Note:	This method is overridden with a promoted constant
+    %	    	when the /_SUN_DRAGDROP_INTEREST property is parsed.
+    %
+    %	event  =>  XId
+    /eventwindow {  %	event  =>  XId
+	/dropsite self send { /EventWindow get } { XID } ifelse
+    } def
+
+
+    % ----------------------------------------------------------------------
+    %	Handle incremental transfer
+    %
+
+    % public
+    % 	Set the property to use for a given target/selection pair.  This
+    % 	must be done before any of the /Increment* methods are called.
+    %
+    %	property  target  request  selection  =>  -
+    /setwindowproperty {  %	property  target  request  selection  =>  -
+	WindowProperties  1 index known not {	    	    %  pr tgt rq sel
+	    soften					    %  pr tgt rq sel
+	    WindowProperties  1 index  growabledict  put    %  pr tgt rq sel
+	} if						    %  pr tgt rq sel
+	WindowProperties exch get			    %  pr tgt rq dict
+	exch 4 2 roll					    %  dict rq pr tgt
+	2 array astore put				    %  -
+    } def
+
+
+    % Private
+    % 	Given a selection and request, retrieve the property to use.
+    %
+    %	request  selection  =>  property  target
+    /getwindowproperty {    %	request  selection  =>  property  target
+	WindowProperties exch get   	    	%  request dict
+	exch get aload pop			%  property
+    } def
+
+
+    % Private
+    % 	Create the process that will wait for the property to be deleted.
+    %
+    %	property  =>  process
+    /StartWait {    %   property =>  process
+	%   We fork this off as a separate process so that we don't have
+	%   to worry about processing other events while we're waiting.
+	%   We don't have to worry (much) about timeing out because our
+	%   /Increment* methods will always be called from a forked process
+	%   (due to a request from our X11 application); so the worst thing
+	%   that can happen if the X11 app hangs is that a couple of NeWS
+	%   transient processes hang around forever.
+	%   
+	{
+	    currentprocess /ProcessName (INCR Transient) put
+	    
+	    createevent dup begin   	    	    	%  property  interest
+		/Name	1 dict begin
+		    /PropertyNotify {	% event  =>  -
+			dup /Synchronous get {	    	    %  event
+			    unblockinputqueue		    %  event
+			} if				    %  event
+
+			/ClientData get /Deleted eq {	    %  -
+			    true    	    	    	    %  true
+			    exit			    %  <<true>>
+			}  if				    %  -
+		    } def
+		    
+		    currentdict
+		end 	    	    	    	def	%  property  interest
+		
+		/Action [				%  pr int /A mark    
+		    4 -1 roll				%  int /A mark pr
+		    dup false XInternAtom		%  int /A mark pr int
+		] def	%  interest			%  interest
+		
+		/Canvas self	    	    	def	%  interest
+		
+		currentdict
+	    end expressinterest				%  -
+
+	    createevent dup begin
+		/Name	    1 dict begin
+		    /Timeout {	    %  event  =>  -
+			pop
+			false exit
+		    } def
+		    currentdict
+		end def
+
+	    end expressinterest				%  -
+
+	    createevent dup begin
+		/Name	    /Timeout	    	    	    	    def
+		/TimeStamp  currenttime [ 1 0 ] timeval addtimeval  def
+		/Process    currentprocess			    def
+	    end
+	    sendevent					%  event
+	    
+	    { awaitevent } loop	    	    	    	%  bool
+	} fork pause
+	exch pop
+    } def
+
+
+    % private
+    %	Sends an X SelectionNotify event to self
+    %
+    %	NOTE:	This depends upon stdout being the X connection to
+    %		our owner...
+    %
+    /SendSelectionNotify { %  prop target sel  =>	--
+	createevent begin					% p t s
+	    /Name /SelectionNotify def				% p t s
+	    /Action 	%++%					% p t s /A
+		/Rank  2 index  send				% p t s /A r
+		/X11 3 0 findpackage beginpackage   %++%	% p t s /A r
+		    /NeWSXGetSelection ClassXSelection send	% p t s /A R
+		endpackage	    	    	    %--%	% p t s /A R
+	     def    	%--%	    	    	    	    	% prop tgt sel
+	    /Canvas self def					% prop tgt sel
+	    /Process  Canvas /XOwner get  def			% prop tgt sel
+
+	    /ConvertRequestTime get 	    	    	    	% prop tgt tv
+	    3 1 roll						% tv prop tgt
+	    exch dup type /nametype eq { false XInternAtom } if	% tv TGT prop
+	    exch dup type /nametype eq { false XInternAtom } if	% tv PROP TGT
+
+	    3 array  astore 		    	  	    	% array
+	    /ClientData exch def				% -
+
+	    currentdict
+	end
+	sendevent % writeXevent flush
+    } def
+    
+    
+
+    % override
+    % 	Start an incremental transfer.  Create the requested property and
+    % 	set it's value; then wait for it to be deleted.
+    %
+    %	size  request  selection  =>  true
+    %	size  request  selection  =>  value  false
+    /IncrementStart {	%  size  request  selection  =>  true  ||  <val> false
+	AbortedINCRs  1 index  false  put
+	
+	4 dict begin
+	    /selection	exch	def 	    	    %  size req
+	    selection /getwindowproperty self send  %  size prop target
+	    /request	exch	def 	    	    %  size prop
+	    /property	exch	def 	    	    %  size
+	    /size	exch	def		    %  req
+
+	    property StartWait	    	    	    %  process
+	    /X11 3 0 findpackage beginpackage   %++%
+		self property	    	    	    %  process can prop
+		size /CARD32 NeWStoX		    %  process can prop str
+		/INCR 32 /Replace xChangeProperty   %  process
+	    endpackage		    	    	%--%
+
+	    selection /AutoNotify? false ?get {	    %  process
+		/AutoNotified? selection send not {
+		    property request selection	    %  prop tgt sel
+		    /SendSelectionNotify self send  %  -
+		
+		    selection /AutoNotified? true put
+		} if
+	    } if				    %  - 
+
+	    %  The X11 protocol doesn't allow the requestor to reject the
+	    %  transfer; BUT there are a lot of broken X apps and toolkits
+	    %  (like XView), so we need some protection.  We will return
+	    %  false if the wait-for-property-deletion times out.
+	    waitprocess				    %  bool
+	    dup not { /FailedReception exch } if    %  true  ||  /FR false
+	end
+    } def
+
+
+    % override
+    % 	Pass another increment to the X11 application and wait for it to
+    %	take it.
+    %
+    %	string  request  selection  =>  -
+    /IncrementAppend {	%   string  request  selection  =>  -
+	AbortedINCRs  1 index  get {	    	%  str req sel
+	    pop pop pop	    	    	    	%  -
+	} {					%  str req sel
+	    dup 4 1 roll			%  sel str req sel
+	    /getwindowproperty self send     	%  sel str property target
+	    pop					%  sel str property
+	    dup StartWait			%  sel str prop process
+	    3 1 roll exch			%  sel proc prop str
+	    /X11 3 0 findpackage beginpackage   %++%
+		self 3 1 roll			%  sel proc cv prop str
+		/STRING 8 /Append xChangeProperty	%  sel proc
+	    endpackage	    	    	    %--%
+
+	    %   The wait-for-property-deletion process will return false
+	    %   if it timed out.  This is to protect us against broken
+	    %   or non-compliant X11 applications.
+	    waitprocess		     	    	%  sel bool
+	    not  AbortedINCRs 3 1 roll put	%  -
+	} ifelse
+    } def
+
+
+    % override
+    % 	Terminate an incremental selection - create an empty property to
+    % 	let the X11 application know that all the data has been transferred.
+    %
+    %	request  selection  =>  value
+    /IncrementStop {	%   request  selection  =>  value
+	AbortedINCRs  1 index  undef
+	
+	2 copy /getwindowproperty self send	%  req sel prop target
+	pop					%  req sel prop
+	/X11 3 0 findpackage beginpackage   %++%
+	    self exch () /NULL 8 /Replace xChangeProperty	%  req sel
+	endpackage	    	    	    %--%
+	
+	WindowProperties 1 index get	    	%  request selection dict
+	dup 4 -1 roll undef			%  selection dict
+	dup length 0 eq {			%  selection dict
+	    WindowProperties 1 index undef	%  selection dict
+	} if					%  selection dict
+	pop pop					%  -
+	/Incremental
+    } def
+
+
+    %-%	    Handlers
+
+    % override
+    %	Display help info.
+    %
+    %	event  =>  -
+    /HandleHelp { redistributeevent } def
+	
+classend def	    %-%	    ClassXCanvas
+
+endpackage  	%-% 	TNTCore

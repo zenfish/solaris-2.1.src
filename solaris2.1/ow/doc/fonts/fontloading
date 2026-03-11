@@ -1,0 +1,120 @@
+A summary of my (partial) understanding of font naming and loading:
+
+
+			1.0 and 1.0.1:
+			Patrick Walsh
+			@(#)fontloading	1.1 90/08/09
+
+
+During Build:
+
+1. The font files are converted into proper formats by convertfont and
+placed out in the fonts directory.  Convertfont also builds a Synonyms.list
+file, placing there the alternate names by which the font it has build may
+be known (each invocation of convertfont appends to Synonyms.list).
+
+2.  The bldfamily utility builds a family file (with a .ff suffix) for each 
+group of fonts defined by a particular style.
+
+3.  bldfamily also builds Families.list.  It does this by first reading in
+Synonyms.list (after having eliminated unique lines) and then reading in
+data for each font file.
+
+
+When the Server Starts:
+
+1.  init.ps loads fontpath.ps
+
+2.  fontpath.ps finds the font directory from $FONTPATH and loads fonts
+from the file Families.list into FontDirectory (the dictionary of font
+names)  
+
+3.  init.ps loads fontsyns.ps
+
+4.  fontsyns.ps puts commonly-utilized font names into FontDirectory -- it
+doesn't add any fonts, but simply adds new names for fonts already there
+(this is mainly to support font names people are used to from SunView
+and X)
+
+Note:  the PS utility _FontDirectoryFAM installs new font names into the
+font dictionary; the PS utility _FONTDirectorySYN only installs new font
+names if they are not installed already.
+
+
+			1.1:
+
+
+During Build:
+
+1. The font files are converted into proper formats by convertfont and
+placed out in the fonts directory.  Convertfont also builds a Synonyms.list
+file, placing there the alternate names by which the font it has build may
+be known (each invocation of convertfont appends to Synonyms.list).
+
+2.  The bldfamily utility builds a family file (with a .ff suffix) for each 
+group of fonts defined by a particular style.
+
+3.  bldfamily also builds Families.list.  It does this by first reading in
+Synonyms.list (after having eliminated unique lines), then reading in
+data for each font file and then by reading in the list of names provided
+in Compat.list (for X and SunView names -- this info used to be in fontsyns.ps).
+
+Note:  the PS utility _FontDirectoryFAM installs new font names into the
+font dictionary; the PS utility _FONTDirectorySYN only installs new font
+names if they are not installed already.
+
+
+When the Server Starts:
+
+1.  init.ps loads fontpath.ps
+
+2.  fontpath.ps finds the font directory from $FONTPATH and loads fonts
+from the file Families.list into FontDirectory (the dictionary of font
+names)
+
+
+
+			1.0 - 1.1:
+
+
+Loading a Font:
+
+1.  Application loads a font by calling XLoadFont specifying a font name.
+
+2.  Xlib turns this into a server request named OpenFont.
+
+3.  In the server, this is handled by the routine ProcOpenFont() in 
+.../dix/dispatch.c.
+
+4.  The ProcOpenFont() algorithm is as follows:
+
+convert name to lower case
+search for name in font dictionary
+if not found
+	may be a scalable font
+	set point size and pixel size to 0
+	search again
+	if found,
+		call ps_find_font 
+		call cs_frmakefont
+else
+	cs_findfont
+endif
+if we still don't have a font,
+	cs_findfont assuming a NeWS-style font name
+endif
+if we have a valid font,
+	figure out the encoding
+endif
+return font (NULL if we couldn't find a match)
+
+
+Setting the Font Path:
+
+1.  Xlib XSetFontPath ==> Server Request SetFontPath ==> Server ProcSetFontPath
+
+
+Listing Available Fonts:
+
+
+1.  Xlib XListFonts ==> Server Request ListFonts ==> Server ProcListFonts ==>       ExpandFontNamePattern

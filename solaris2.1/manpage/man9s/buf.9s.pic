@@ -1,0 +1,643 @@
+'\" t
+.\" @(#)buf.9s 1.36 92/05/29 SMI; from AT&T SVr4
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.nr X
+.TH buf 9S "11 Apr 1991"
+.SH NAME
+buf \- block I/O data transfer structure
+.SH SYNOPSIS
+.B "#include <sys/buf.h>"
+.SH "INTERFACE LEVEL"
+.LP
+Architecture independent level 1 (DDI/DKI).
+.SH DESCRIPTION
+.IX "I/O, block, data transfer structure" "buf" "" "\(em \fLbuf\fP"
+The 
+.B "buf"
+structure is the basic data structure for block I/O
+transfers.  Each block I/O transfer has an associated buffer
+header.  The header contains all the buffer control and status
+information.  For drivers, the buffer header pointer is the sole
+argument to a block driver 
+.BR strategy (9E)
+routine.
+Do not depend on the size of the 
+.B "buf"
+structure
+when writing a driver.
+.LP
+It is important to note that a buffer header may be linked in multiple lists
+simultaneously.  Because of this, most of the members in the buffer header
+cannot be changed by the driver, even when the buffer header is in one of the
+drivers' work lists.
+.LP
+Buffer headers are also used by the system for unbuffered or physical I/O
+for block drivers.  In this case, the buffer describes a portion of user
+data space that is locked into memory.
+.\"(see 
+.\".BR physiock (9F).)
+.LP
+Block drivers often chain block requests so that overall throughput for the
+device is maximized.  The 
+.B "av_forw"
+and the 
+.B "av_back"
+members of the
+.B "buf"
+structure can serve as link pointers for chaining block
+requests.
+.LP
+The following figure illustrates two linked lists of buffers.
+The top illustration is the 
+.BR "bfreelist" ,
+the list of available buffers.
+The bottom illustration is a queue of allocated buffers.
+The lined areas indicate other buffer members.
+.\"  ========= begin nroff version  ===============
+.if t .ig IG
+.IP
+.ft 2
+Please refer to the printed version of this manual page for the
+illustration.
+.ft 1
+.IG
+.\"  ========= end nroff version   ===========
+.\"  ========= begin troff version  ===========
+.if n .ig IG
+.nf
+... 0 -7 372 296
+... 0.000i 3.030i 3.720i 0.000i
+.nr 00 \n(.u
+.nf
+.PS 3.030i 3.720i 
+.br
+\h'2.400i'\v'0.070i'\h'-0.0m'\v'0.2m'\h'-\w'\fH\s8\&\f4buf\fP\f1 structures\s0'u/2u'\fH\s8\&\f4buf\fP\f1 structures\s0\h'-\w'\fH\s8\&\f4buf\fP\f1 structures\s0'u/2u'
+.sp -1
+\h'0.320i'\v'0.130i'\h'-0.0m'\v'0.2m'\h'-\w'\f1\s8\&\f4bfreelist\fP\f1\s0'u/2u'\f1\s8\&\f4bfreelist\fP\f1\s0\h'-\w'\f1\s8\&\f4bfreelist\fP\f1\s0'u/2u'
+.sp -1
+\h'0.800i'\v'0.420i'\D'l0.520i 0.000i'
+.sp -1
+\h'1.220i'\v'0.445i'\D'l0.100i -0.025i'
+.sp -1
+\h'1.220i'\v'0.395i'\D'l0.100i 0.025i'
+.sp -1
+\h'2.120i'\v'0.420i'\D'l0.500i 0.000i'
+.sp -1
+\h'2.520i'\v'0.445i'\D'l0.100i -0.025i'
+.sp -1
+\h'2.520i'\v'0.395i'\D'l0.100i 0.025i'
+.sp -1
+\h'3.060i'\v'0.860i'\D'l-0.280i 0.280i'
+.sp -1
+\h'2.780i'\v'0.860i'\D'l-0.160i 0.140i'
+.sp -1
+\h'2.980i'\v'0.860i'\D'l-0.280i 0.280i'
+.sp -1
+\h'2.700i'\v'0.860i'\D'l-0.080i 0.060i'
+.sp -1
+\h'2.620i'\v'0.860i'\D'l0.800i 0.000i'
+.sp -1
+\h'3.140i'\v'0.860i'\D'l-0.300i 0.280i'
+.sp -1
+\h'3.200i'\v'0.860i'\D'l-0.280i 0.280i'
+.sp -1
+\h'2.840i'\v'0.860i'\D'l-0.220i 0.220i'
+.sp -1
+\h'3.360i'\v'0.860i'\D'l-0.300i 0.280i'
+.sp -1
+\h'3.420i'\v'0.860i'\D'l-0.280i 0.280i'
+.sp -1
+\h'3.420i'\v'1.000i'\D'l-0.140i 0.140i'
+.sp -1
+\h'2.620i'\v'1.140i'\D'l0.000i -0.860i'
+.sp -1
+\h'2.620i'\v'0.280i'\D'l0.800i 0.000i'
+.sp -1
+\h'3.420i'\v'0.280i'\D'l0.000i 0.860i'
+.sp -1
+\h'3.420i'\v'1.140i'\D'l-0.800i 0.000i'
+.sp -1
+\h'3.420i'\v'1.080i'\D'l-0.060i 0.060i'
+.sp -1
+\h'3.280i'\v'0.860i'\D'l-0.300i 0.280i'
+.sp -1
+\h'3.420i'\v'0.920i'\D'l-0.220i 0.220i'
+.sp -1
+\h'2.920i'\v'0.860i'\D'l-0.300i 0.280i'
+.sp -1
+\h'3.020i'\v'0.410i'\h'-0.0m'\v'0.2m'\h'-\w'\f1\s8\&\f4av_forw\fP\f1\s0'u/2u'\f1\s8\&\f4av_forw\fP\f1\s0\h'-\w'\f1\s8\&\f4av_forw\fP\f1\s0'u/2u'
+.sp -1
+\h'3.020i'\v'0.730i'\h'-0.0m'\v'0.2m'\h'-\w'\f1\s8\&\f4av_back\fP\f1\s0'u/2u'\f1\s8\&\f4av_back\fP\f1\s0\h'-\w'\f1\s8\&\f4av_back\fP\f1\s0'u/2u'
+.sp -1
+\h'2.620i'\v'0.560i'\D'l0.800i 0.000i'
+.sp -1
+\h'1.760i'\v'0.860i'\D'l-0.280i 0.280i'
+.sp -1
+\h'1.480i'\v'0.860i'\D'l-0.160i 0.140i'
+.sp -1
+\h'1.680i'\v'0.860i'\D'l-0.280i 0.280i'
+.sp -1
+\h'1.400i'\v'0.860i'\D'l-0.080i 0.060i'
+.sp -1
+\h'1.320i'\v'0.860i'\D'l0.800i 0.000i'
+.sp -1
+\h'1.840i'\v'0.860i'\D'l-0.300i 0.280i'
+.sp -1
+\h'1.900i'\v'0.860i'\D'l-0.280i 0.280i'
+.sp -1
+\h'1.540i'\v'0.860i'\D'l-0.220i 0.220i'
+.sp -1
+\h'2.060i'\v'0.860i'\D'l-0.300i 0.280i'
+.sp -1
+\h'2.120i'\v'0.860i'\D'l-0.280i 0.280i'
+.sp -1
+\h'2.120i'\v'1.000i'\D'l-0.140i 0.140i'
+.sp -1
+\h'1.320i'\v'1.140i'\D'l0.000i -0.860i'
+.sp -1
+\h'1.320i'\v'0.280i'\D'l0.800i 0.000i'
+.sp -1
+\h'2.120i'\v'0.280i'\D'l0.000i 0.860i'
+.sp -1
+\h'2.120i'\v'1.140i'\D'l-0.800i 0.000i'
+.sp -1
+\h'2.120i'\v'1.080i'\D'l-0.060i 0.060i'
+.sp -1
+\h'1.980i'\v'0.860i'\D'l-0.300i 0.280i'
+.sp -1
+\h'2.120i'\v'0.920i'\D'l-0.220i 0.220i'
+.sp -1
+\h'1.620i'\v'0.860i'\D'l-0.300i 0.280i'
+.sp -1
+\h'1.720i'\v'0.410i'\h'-0.0m'\v'0.2m'\h'-\w'\f1\s8\&\f4av_forw\fP\f1\s0'u/2u'\f1\s8\&\f4av_forw\fP\f1\s0\h'-\w'\f1\s8\&\f4av_forw\fP\f1\s0'u/2u'
+.sp -1
+\h'1.720i'\v'0.730i'\h'-0.0m'\v'0.2m'\h'-\w'\f1\s8\&\f4av_back\fP\f1\s0'u/2u'\f1\s8\&\f4av_back\fP\f1\s0\h'-\w'\f1\s8\&\f4av_back\fP\f1\s0'u/2u'
+.sp -1
+\h'1.320i'\v'0.560i'\D'l0.800i 0.000i'
+.sp -1
+\h'0.440i'\v'0.860i'\D'l-0.280i 0.280i'
+.sp -1
+\h'0.160i'\v'0.860i'\D'l-0.160i 0.140i'
+.sp -1
+\h'0.360i'\v'0.860i'\D'l-0.280i 0.280i'
+.sp -1
+\h'0.080i'\v'0.860i'\D'l-0.080i 0.060i'
+.sp -1
+\v'0.860i'\D'l0.800i 0.000i'
+.sp -1
+\h'0.520i'\v'0.860i'\D'l-0.300i 0.280i'
+.sp -1
+\h'0.580i'\v'0.860i'\D'l-0.280i 0.280i'
+.sp -1
+\h'0.220i'\v'0.860i'\D'l-0.220i 0.220i'
+.sp -1
+\h'0.740i'\v'0.860i'\D'l-0.300i 0.280i'
+.sp -1
+\h'0.800i'\v'0.860i'\D'l-0.280i 0.280i'
+.sp -1
+\h'0.800i'\v'1.000i'\D'l-0.140i 0.140i'
+.sp -1
+\v'1.140i'\D'l0.000i -0.860i'
+.sp -1
+\v'0.280i'\D'l0.800i 0.000i'
+.sp -1
+\h'0.800i'\v'0.280i'\D'l0.000i 0.860i'
+.sp -1
+\h'0.800i'\v'1.140i'\D'l-0.800i 0.000i'
+.sp -1
+\h'0.800i'\v'1.080i'\D'l-0.060i 0.060i'
+.sp -1
+\h'0.660i'\v'0.860i'\D'l-0.300i 0.280i'
+.sp -1
+\h'0.800i'\v'0.920i'\D'l-0.220i 0.220i'
+.sp -1
+\h'0.300i'\v'0.860i'\D'l-0.300i 0.280i'
+.sp -1
+\h'0.400i'\v'0.410i'\h'-0.0m'\v'0.2m'\h'-\w'\f1\s8\&\f4av_forw\fP\f1\s0'u/2u'\f1\s8\&\f4av_forw\fP\f1\s0\h'-\w'\f1\s8\&\f4av_forw\fP\f1\s0'u/2u'
+.sp -1
+\h'0.400i'\v'0.730i'\h'-0.0m'\v'0.2m'\h'-\w'\f1\s8\&\f4av_back\fP\f1\s0'u/2u'\f1\s8\&\f4av_back\fP\f1\s0\h'-\w'\f1\s8\&\f4av_back\fP\f1\s0'u/2u'
+.sp -1
+\v'0.560i'\D'l0.800i 0.000i'
+.sp -1
+\h'0.940i'\v'0.486i'\D'l-0.100i -0.026i'
+.sp -1
+\h'0.916i'\v'0.530i'\D'l-0.076i -0.070i'
+.sp -1
+\h'0.840i'\v'0.460i'\D'l0.480i 0.260i'
+.sp -1
+\h'2.400i'\v'1.390i'\h'-0.0m'\v'0.2m'\h'-\w'\fH\s8\&Available Buffers\f1\s0'u/2u'\fH\s8\&Available Buffers\f1\s0\h'-\w'\fH\s8\&Available Buffers\f1\s0'u/2u'
+.sp -1
+\h'3.420i'\v'1.220i'\D'l0.080i -0.080i'
+.sp -1
+\h'1.320i'\v'1.220i'\D'l-0.080i -0.080i'
+.sp -1
+\h'1.320i'\v'1.220i'\D'l2.100i 0.000i'
+.sp -1
+\h'2.240i'\v'0.486i'\D'l-0.100i -0.026i'
+.sp -1
+\h'2.216i'\v'0.530i'\D'l-0.076i -0.070i'
+.sp -1
+\h'2.140i'\v'0.460i'\D'l0.480i 0.260i'
+.sp -1
+\h'2.400i'\v'3.030i'\h'-0.0m'\v'0.2m'\h'-\w'\fH\s8\&Allocated Buffers\f1\s0'u/2u'\fH\s8\&Allocated Buffers\f1\s0\h'-\w'\fH\s8\&Allocated Buffers\f1\s0'u/2u'
+.sp -1
+\h'3.720i'\v'2.280i'\h'-0.0m'\v'0.2m'\h'-\w'\f3\s12\&. . .\f1\s0'u/2u'\f3\s12\&. . .\f1\s0\h'-\w'\f3\s12\&. . .\f1\s0'u/2u'
+.sp -1
+\h'3.420i'\v'2.840i'\D'l0.080i -0.060i'
+.sp -1
+\h'1.320i'\v'2.840i'\D'l2.100i 0.000i'
+.sp -1
+\h'1.320i'\v'2.840i'\D'l-0.080i -0.060i'
+.sp -1
+\h'2.600i'\v'2.640i'\D'l-0.440i -0.580i'
+.sp -1
+\h'2.240i'\v'2.125i'\D'l-0.080i -0.065i'
+.sp -1
+\h'2.201i'\v'2.155i'\D'l-0.041i -0.095i'
+.sp -1
+\h'1.320i'\v'2.620i'\D'l-0.440i -0.560i'
+.sp -1
+\h'0.961i'\v'2.123i'\D'l-0.081i -0.063i'
+.sp -1
+\h'0.922i'\v'2.154i'\D'l-0.042i -0.094i'
+.sp -1
+\h'2.120i'\v'2.340i'\D'l0.460i -0.280i'
+.sp -1
+\h'2.508i'\v'2.133i'\D'l0.072i -0.073i'
+.sp -1
+\h'2.482i'\v'2.091i'\D'l0.098i -0.031i'
+.sp -1
+\h'0.840i'\v'2.340i'\D'l0.440i -0.280i'
+.sp -1
+\h'1.209i'\v'2.135i'\D'l0.071i -0.075i'
+.sp -1
+\h'1.182i'\v'2.093i'\D'l0.098i -0.033i'
+.sp -1
+\h'0.460i'\v'2.630i'\h'-0.0m'\v'0.2m'\h'-\w'\f1\s8\&\f4b_back\fP\f1\s0'u/2u'\f1\s8\&\f4b_back\fP\f1\s0\h'-\w'\f1\s8\&\f4b_back\fP\f1\s0'u/2u'
+.sp -1
+\h'0.040i'\v'2.480i'\D'l0.800i 0.000i'
+.sp -1
+\h'0.540i'\v'2.200i'\D'l-0.280i -0.300i'
+.sp -1
+\h'0.180i'\v'2.200i'\D'l-0.140i -0.160i'
+.sp -1
+\h'0.620i'\v'2.200i'\D'l-0.300i -0.300i'
+.sp -1
+\h'0.040i'\v'2.780i'\D'l0.000i -0.880i'
+.sp -1
+\h'0.040i'\v'1.900i'\D'l0.800i 0.000i'
+.sp -1
+\h'0.840i'\v'1.900i'\D'l0.000i 0.880i'
+.sp -1
+\h'0.840i'\v'2.780i'\D'l-0.800i 0.000i'
+.sp -1
+\h'0.440i'\v'2.350i'\h'-0.0m'\v'0.2m'\h'-\w'\f1\s8\&\f4b_forw\fP\f1\s0'u/2u'\f1\s8\&\f4b_forw\fP\f1\s0\h'-\w'\f1\s8\&\f4b_forw\fP\f1\s0'u/2u'
+.sp -1
+\h'0.840i'\v'2.200i'\D'l-0.300i -0.300i'
+.sp -1
+\h'0.100i'\v'2.200i'\D'l-0.060i -0.080i'
+.sp -1
+\h'0.040i'\v'2.200i'\D'l0.800i 0.000i'
+.sp -1
+\h'0.400i'\v'2.200i'\D'l-0.300i -0.300i'
+.sp -1
+\h'0.840i'\v'2.040i'\D'l-0.160i -0.140i'
+.sp -1
+\h'0.760i'\v'2.200i'\D'l-0.300i -0.300i'
+.sp -1
+\h'0.460i'\v'2.200i'\D'l-0.280i -0.300i'
+.sp -1
+\h'0.260i'\v'2.200i'\D'l-0.220i -0.220i'
+.sp -1
+\h'0.680i'\v'2.200i'\D'l-0.280i -0.300i'
+.sp -1
+\h'0.320i'\v'2.200i'\D'l-0.280i -0.300i'
+.sp -1
+\h'0.840i'\v'1.980i'\D'l-0.080i -0.080i'
+.sp -1
+\h'0.840i'\v'2.120i'\D'l-0.220i -0.220i'
+.sp -1
+\h'3.020i'\v'2.630i'\h'-0.0m'\v'0.2m'\h'-\w'\f1\s8\&\f4b_back\fP\f1\s0'u/2u'\f1\s8\&\f4b_back\fP\f1\s0\h'-\w'\f1\s8\&\f4b_back\fP\f1\s0'u/2u'
+.sp -1
+\h'2.600i'\v'2.480i'\D'l0.800i 0.000i'
+.sp -1
+\h'3.100i'\v'2.200i'\D'l-0.280i -0.300i'
+.sp -1
+\h'2.740i'\v'2.200i'\D'l-0.140i -0.160i'
+.sp -1
+\h'3.180i'\v'2.200i'\D'l-0.300i -0.300i'
+.sp -1
+\h'2.600i'\v'2.780i'\D'l0.000i -0.880i'
+.sp -1
+\h'2.600i'\v'1.900i'\D'l0.800i 0.000i'
+.sp -1
+\h'3.400i'\v'1.900i'\D'l0.000i 0.880i'
+.sp -1
+\h'3.400i'\v'2.780i'\D'l-0.800i 0.000i'
+.sp -1
+\h'3.000i'\v'2.350i'\h'-0.0m'\v'0.2m'\h'-\w'\f1\s8\&\f4b_forw\fP\f1\s0'u/2u'\f1\s8\&\f4b_forw\fP\f1\s0\h'-\w'\f1\s8\&\f4b_forw\fP\f1\s0'u/2u'
+.sp -1
+\h'3.400i'\v'2.200i'\D'l-0.300i -0.300i'
+.sp -1
+\h'2.660i'\v'2.200i'\D'l-0.060i -0.080i'
+.sp -1
+\h'2.600i'\v'2.200i'\D'l0.800i 0.000i'
+.sp -1
+\h'2.960i'\v'2.200i'\D'l-0.300i -0.300i'
+.sp -1
+\h'3.400i'\v'2.040i'\D'l-0.160i -0.140i'
+.sp -1
+\h'3.320i'\v'2.200i'\D'l-0.300i -0.300i'
+.sp -1
+\h'3.020i'\v'2.200i'\D'l-0.280i -0.300i'
+.sp -1
+\h'2.820i'\v'2.200i'\D'l-0.220i -0.220i'
+.sp -1
+\h'3.240i'\v'2.200i'\D'l-0.280i -0.300i'
+.sp -1
+\h'2.880i'\v'2.200i'\D'l-0.280i -0.300i'
+.sp -1
+\h'3.400i'\v'1.980i'\D'l-0.080i -0.080i'
+.sp -1
+\h'3.400i'\v'2.120i'\D'l-0.220i -0.220i'
+.sp -1
+\h'1.740i'\v'2.630i'\h'-0.0m'\v'0.2m'\h'-\w'\f1\s8\&\f4b_back\fP\f1\s0'u/2u'\f1\s8\&\f4b_back\fP\f1\s0\h'-\w'\f1\s8\&\f4b_back\fP\f1\s0'u/2u'
+.sp -1
+\h'1.320i'\v'2.480i'\D'l0.800i 0.000i'
+.sp -1
+\h'1.820i'\v'2.200i'\D'l-0.280i -0.300i'
+.sp -1
+\h'1.460i'\v'2.200i'\D'l-0.140i -0.160i'
+.sp -1
+\h'1.900i'\v'2.200i'\D'l-0.300i -0.300i'
+.sp -1
+\h'1.320i'\v'2.780i'\D'l0.000i -0.880i'
+.sp -1
+\h'1.320i'\v'1.900i'\D'l0.800i 0.000i'
+.sp -1
+\h'2.120i'\v'1.900i'\D'l0.000i 0.880i'
+.sp -1
+\h'2.120i'\v'2.780i'\D'l-0.800i 0.000i'
+.sp -1
+\h'1.720i'\v'2.350i'\h'-0.0m'\v'0.2m'\h'-\w'\f1\s8\&\f4b_forw\fP\f1\s0'u/2u'\f1\s8\&\f4b_forw\fP\f1\s0\h'-\w'\f1\s8\&\f4b_forw\fP\f1\s0'u/2u'
+.sp -1
+\h'2.120i'\v'2.200i'\D'l-0.300i -0.300i'
+.sp -1
+\h'1.380i'\v'2.200i'\D'l-0.060i -0.080i'
+.sp -1
+\h'1.320i'\v'2.200i'\D'l0.800i 0.000i'
+.sp -1
+\h'1.680i'\v'2.200i'\D'l-0.300i -0.300i'
+.sp -1
+\h'2.120i'\v'2.040i'\D'l-0.160i -0.140i'
+.sp -1
+\h'2.040i'\v'2.200i'\D'l-0.300i -0.300i'
+.sp -1
+\h'1.740i'\v'2.200i'\D'l-0.280i -0.300i'
+.sp -1
+\h'1.540i'\v'2.200i'\D'l-0.220i -0.220i'
+.sp -1
+\h'1.960i'\v'2.200i'\D'l-0.280i -0.300i'
+.sp -1
+\h'1.600i'\v'2.200i'\D'l-0.280i -0.300i'
+.sp -1
+\h'2.120i'\v'1.980i'\D'l-0.080i -0.080i'
+.sp -1
+\h'2.120i'\v'2.120i'\D'l-0.220i -0.220i'
+.sp -1
+\h'3.720i'\v'0.700i'\h'-0.0m'\v'0.2m'\h'-\w'\f3\s12\&. . .\f1\s0'u/2u'\f3\s12\&. . .\f1\s0\h'-\w'\f3\s12\&. . .\f1\s0'u/2u'
+.sp -1
+.sp 1+3.030i
+.PE
+.if \n(00 .fi
+.IG
+.\"  ================ end troff version  ================
+.fi
+.SH STRUCTURE MEMBERS
+.ft 3
+.TS
+l 2 l 2 l.
+int	b_flags;	/* Buffer status */ 
+struct buf	*b_forw;	/* headed by d_tab of conf.c */
+struct buf	*b_back;	/* headed by d_tab of conf.c */
+struct buf	*av_forw;	/* Driver work list link */
+struct buf	*av_back;	/* Driver work lists link */
+o_dev_t 	b_dev;	/* Major/minor device numbers */ 
+unsigned	b_bcount;	/* # of bytes to transfer */ 
+caddr_t	b_addr;	/* Buffer's virtual address */ 
+daddr_t	b_blkno;	/* Block number on device */ 
+char	b_oerror;	/* Old post-I/O error number */ 
+unsigned int	b_resid;	/* # of bytes not transferred */ 
+clock_t	b_start;	/* request start time */
+struct proc	*b_proc;	/* Process table entry address */ 
+struct page	*b_pages;	/* page list for PAGEIO */
+clock_t	b_realtime;	/* previous release time */
+long	b_bufsize;	/* size of allocated buffer */
+int	(*b_iodone)();	/* function called by biodone */
+struct vnode	*b_vp;	/* vnode associated with block */
+int	b_error;	/* expanded error field */
+dev_t	b_edev;	/* expanded dev field */
+.TE
+.ft 
+.LP
+The 
+.B "paddr"
+macro (defined in 
+.BR "buf.h" )
+provides access
+to the 
+.B "b_un.b_addr"
+member of the 
+.B "buf"
+structure.
+(\c
+.B "b_un"
+is a union that contains 
+.BR "b_addr" .)
+.LP
+The members of the buffer header available to test or set by a driver 
+are as follows:
+.LP
+.B "b_flags"
+stores the buffer status and tells the driver whether to read or
+write to the device.  The driver must never clear the 
+.B "b_flags"
+member.  If this is done, unpredictable results can occur including
+loss of disk sanity and the possible failure of other kernel
+processes.
+.LP
+Valid flags are as follows:
+.RS
+.TP 14n
+B_BUSY
+indicates the buffer is in use.
+.TP 
+B_DONE
+indicates the data transfer has completed.
+.TP 
+B_ERROR
+indicates an I/O transfer error.
+.TP 
+B_KERNBUF
+indicates the buffer is allocated by the kernel and not by a driver.
+.TP 
+B_PAGEIO
+indicates the buffer is being used in a paged I/O request.  If 
+.B "B_PAGEIO"
+is set, the 
+.B "b_pages"
+field of the buffer header will point to a
+sorted list of page structures.  Also, the 
+.B "b_addr"
+field of the
+buffer header will be offset into the first page of the page list.  If
+.B "B_PAGEIO"
+is not set, the 
+.B "b_addr"
+field of the buffer header will
+contain the kernel virtual address of the I/O request.  The
+.B "b_pages"
+field of the buffer header is not used.
+.br
+.ne 3
+.TP 
+B_PHYS
+indicates the buffer header is being used for physical (direct) I/O to a user
+data area.  The 
+.B "b_un"
+member contains the starting address of the user
+data area.
+.br
+.ne 2
+.TP 
+B_READ
+indicates data is to be read from the peripheral device into main memory.
+.TP 
+B_WANTED
+indicates the buffer is sought for allocation.
+.TP 
+B_WRITE
+indicates the data is to be
+transferred from main memory to the peripheral device.
+.B "B_WRITE"
+is a pseudo flag that occupies the same bit location as 
+.BR "B_READ" .
+.B "B_WRITE"
+cannot be directly tested; it is only detected as the NOT
+form of 
+.BR "B_READ" .
+.RE
+.LP
+.B "av_forw"
+and 
+.B "av_back"
+can be used by the driver to link
+the buffer into driver work lists.
+.LP
+.B "b_dev"
+contains the external major and minor device numbers of the device
+accessed.  For Release 4.0, this field is replaced by the expanded
+device number field 
+.BR "b_edev" .
+.B "b_dev"
+is maintained for
+compatibility.
+.LP
+.B "b_bcount"
+specifies the number of bytes to be transferred in both
+a paged and a non-paged I/O request.
+.LP
+.B "b_addr"
+is either the virtual address of the I/O request, or an
+offset into the first page of a page list depending on whether 
+.B "B_PAGEIO"
+is set.  If it is set, the 
+.B "b_pages"
+field of the buffer header
+will point to a sorted list of page structures and 
+.B "b_addr"
+will
+be the offset into the first page.  If 
+.B "B_PAGEIO"
+is not set,
+.B "b_addr"
+is the virtual address from which data is read or to
+which data is written.
+.LP
+.B "b_blkno"
+identifies which logical block on the device
+(the device is defined by the device number) is to be accessed.
+The driver may have to convert this logical block number to a physical
+location such as a cylinder, track, and sector of a disk.
+.LP
+The 
+.B "b_oerror"
+with a 
+.B "char"
+data type and the expanded
+.B "b_error"
+with an 
+.B "int"
+data type both may hold an error
+code that should be passed as a return code from your driver routine.
+.B "b_error"
+and 
+.B "b_oerror"
+is set in conjunction with the
+.B "B_ERROR"
+flag (set by the operating system in the 
+.B "b_flags"
+member).
+.LP
+.B "b_resid"
+indicates the number of bytes not transferred because
+of an error. 
+.LP
+.B "b_start"
+holds the time the I/O request was started.
+.LP
+.B "b_proc"
+contains the process table entry address for the
+process requesting an unbuffered (direct) data transfer to a user data
+area (this member is set to 0  when the transfer is buffered).
+The process table entry is used to perform proper virtual to
+physical address translation of the 
+.B "b_un"
+member.
+.LP
+.B "b_pages"
+contains a pointer to the 
+.B "page"
+structure list
+used in a paged I/O operation. 
+.LP
+.B "b_bufsize"
+contains the size of the allocated buffer.
+.LP
+.B "(*b_iodone)()"
+identifies a specific 
+.B "biodone"
+routine to be
+called by the driver when the I/O is complete.
+.LP
+.B "b_vp"
+identifies the vnode associated with the block.
+.br
+.ne 5
+.SH SEE ALSO
+.BR strategy (9E),
+.BR brelse (9F),
+.BR clrbuf (9F),
+.BR iovec (9S),
+.BR physio (9F),
+.\".BR physiock (9F),
+.BR uio (9S)
+.SH WARNINGS 
+.LP
+Buffers are a shared resource within the kernel. 
+Drivers should read or write only the members listed in this
+section.  Drivers that attempt to use undocumented members of the
+.B "buf"
+structure risk corrupting data in the kernel or on the
+device.

@@ -1,0 +1,155 @@
+.\" @(#)waitpid.2 1.22 92/05/21 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.nr X
+.TH waitpid 2 "5 Jul 1990"
+.SH NAME
+waitpid \- wait for child process to change state
+.SH SYNOPSIS
+.LP
+.nf
+.ft 3
+#include <sys/types.h>
+#include <sys/wait.h>
+.ft
+.fi
+.LP
+.BI "pid_t waitpid(pid_t " "pid" ,
+.BI "int *" "stat_loc" ,
+.BI "int " "options" );
+.SH DESCRIPTION
+.IX "waitpid" "" "\fLwaitpid\fP \(em wait for child process to change state" ""
+.IX "processes" "wait for child process to change state" "" "wait for child process to change state \(em \fLwaitpid\fP"
+.IX "child processes" "wait for child process to change state" "" "wait for child process to change state \(em \fLwaitpid\fP"
+.LP
+.B waitpid(\|)
+suspends the calling process until
+one of its children changes state;
+if a child process changed state prior to the call to
+.BR waitpid(\|) ,
+return is immediate.  \f2pid\f1
+specifies a set of child processes for which status is requested.
+.IP
+If 
+.IR pid
+is equal to \f4(pid_t)\-1\fP, status is requested for any child process.
+.IP
+If 
+.IR pid
+is greater than \f4(pid_t)0\fP, it specifies the process
+.SM ID
+of the child process for which status is requested.
+.IP
+If 
+.IR pid
+is equal to \f4(pid_t)0\fP status is requested for any child process whose
+process group 
+.SM ID
+is equal to that of the calling process.
+.IP
+If
+.IR pid
+is less than \f4(pid_t)\-1\fP, status is requested for any child process whose
+process group 
+.SM ID 
+is equal to the absolute value of
+.IR pid .
+.PP
+If
+.B waitpid(\|)
+returns because the status of a child process is available, then that 
+status may be evaluated with the macros defined by
+.BR wstat (5) .  
+If the calling process had specified a non-zero value
+of \f2stat_loc\f1, the status of the child process will be stored in the
+location pointed to by \f2stat_loc\f1.
+.PP
+The
+.IR options
+argument is constructed from the bitwise inclusive OR of zero or more
+of the following flags, defined in the header 
+\f4<sys/wait.h>\f1:
+.TP 20
+\f4WCONTINUED\fP
+The status of any continued child process specified by \f2pid\fP, whose status
+has not been reported since it continued, is also reported to the
+calling process.
+.TP
+\f4WNOHANG\fP
+.B waitpid(\|)
+will not suspend execution of the calling process if status is not
+immediately available for one of the child processes specified by 
+.IR pid .
+.TP
+\f4WNOWAIT\fP
+Keep the process whose status is returned in \f2stat_loc\fP in a waitable
+state. The process may be waited for again with identical results.
+.TP
+\f4WUNTRACED\fP
+The status of any child processes specified by
+.I pid\^
+that are stopped, and whose status has not yet been reported since
+they stopped, is also reported to the calling process.
+.PP
+.B waitpid(\|)
+with
+.I options
+equal to \f4WUNTRACED\f1 and 
+.I pid\^
+equal to (pid_t)\-1 is identical to a call to 
+.BR wait (2).
+.br
+.ne 9
+.SH "RETURN VALUES"
+If
+.B waitpid(\|)
+returns because the status of a child process is available, this
+function returns a value equal to the process
+.SM ID
+of the child
+process for which status is reported.  If
+.B waitpid(\|)
+returns due
+to the delivery of a signal to the calling process, a value of \-1
+is returned and \f2errno\f1 is set to \f4EINTR\fP.  If this
+function was invoked with \f4WNOHANG\fP set in \f2options\f1, it has at 
+least one child process specified by \f2pid\f1 for which status is not
+available, and status is not available for any process specified by
+\f2pid\f1, a value of 0 is returned.  Otherwise, a value of \-1
+is returned, and \f2errno\f1 is set to indicate the
+error.
+.SH ERRORS
+.PP
+.B waitpid(\|)
+will fail if one or more of the following is true:
+.TP 15
+\f4ECHILD\fP
+The process or process group specified by
+.I pid\^
+does not exist or is not a child of the calling process
+or can never be in the states specified by \f2options\fP.
+.TP 15
+\f4EINTR\fP
+.B waitpid(\|)
+was interrupted due to the receipt of a signal sent by the calling process.
+.br
+.ne 3
+.TP 15
+\f4EINVAL\fP
+An invalid value was specified for
+.IR options.
+.SH "SEE ALSO"
+.BR intro (2),
+.BR exec (2),
+.BR exit (2),
+.BR fork (2),
+.BR pause (2),
+.BR ptrace (2),
+.BR sigaction (2),
+.BR signal (2),
+.LP
+.BR siginfo (5),
+.BR wstat (5)
+
+.\"	@(#)waitpid.3c	1 of 10/6/88
+.\"	.Ee

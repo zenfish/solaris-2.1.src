@@ -1,0 +1,153 @@
+.\" @(#)vprintf.3s 1.19 92/05/21 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.nr X
+.TH vprintf 3S "31 Oct 1991"
+.SH NAME
+vprintf, vfprintf, vsprintf \- print formatted output of a variable argument list
+.SH SYNOPSIS
+.LP
+.nf
+.ft 3
+#include <stdio.h>
+#include <stdarg.h>
+.ft
+.fi
+.LP
+.BI "int vprintf(const char *" "format" ,
+.BI "va_list " "ap" );
+.LP
+.BI "int vfprintf(FILE *" "stream" ,
+.BI "const char *" "format" ,
+.BI "va_list " "ap" );
+.LP
+.BI "int vsprintf(char *" "s" ,
+.BI "const char *" "format" ,
+.BI "va_list " "ap" );
+.SH DESCRIPTION
+vprintf, vfprintf, vsprintf \- 
+.IX "print formatted output of a variable argument list" "vprintf" "" "\(em \fLvprintf\fP"
+.IX "print formatted output of a variable argument list" "vfprintf" "" "\(em \fLvfprintf\fP"
+.IX "print formatted output of a variable argument list" "vsprintf" "" "\(em \fLvsprintf\fP"
+.BR vprintf(\|) ,
+.BR vfprintf(\|) ,
+and
+.B vsprintf(\|)
+are the same as
+.BR printf(\|) ,
+.BR fprintf(\|) ,
+and
+.B sprintf(\|)
+respectively, except that instead of being called with a variable
+number of arguments, they are called with an argument
+list as defined by the \f4<stdarg.h>\f1 header.
+.PP
+The \f4<stdarg.h>\f1 header defines the
+type \f4va_list\f1 and a set of macros for advancing
+through a list of arguments whose number and types may vary.
+The argument \f2ap\f1 to the vprint family of
+routines is of type \f4va_list\f1.
+This argument is used with the \f4<stdarg.h>\f1 header
+file macros
+.BR va_start(\|) ,
+.BR va_arg(\|) ,
+and
+.B va_end(\|)
+(see
+.BR stdarg (5)).
+The 
+.SM EXAMPLE
+section below shows their use with
+.BR vprintf(\|) .
+.LP
+The macro
+.B va_alist
+is used as the parameter list in a function definition, as in
+the function called 
+.B error(\|)
+in the example below.  The macro
+.BI va_start( "ap, parmN" )\f1,
+where \f2ap\f1 is of type
+.BR va_list ,
+and 
+.I parmN
+is the rightmost parameter (just before \|.\|.\|.),
+must be called before any attempt to traverse and access
+unnamed arguments is made.
+Calls to
+.BI va_arg( "ap, atype" )
+traverse the argument list.
+Each execution of 
+.B va_arg(\|)
+expands to an expression with the value and type of
+the next argument in the list
+.IR ap ,
+which is the same object initialized by 
+.BR va_start .
+The argument 
+.I atype
+is the type that the returned argument is expected to be.
+The 
+.BI va_end( ap )
+macro must be invoked when all desired arguments have been accessed.
+(The argument list in
+.I ap
+can be traversed again if
+.B va_start(\|)
+is called again after
+.BR va_end(\|) .)
+In the example below,
+.B va_arg(\|)
+is executed first to return the
+.I function_name
+passed to
+.BR error(\|) .
+The remaining
+.B error(\|)
+arguments,
+.IR "arg1, arg2, \|.\|.\|." ,
+are given to
+.B vfprintf(\|)
+in the argument
+.IR ap .
+.SH "RETURN VALUES"
+.B vprintf(\|)
+and
+.B vfprintf(\|)
+return the number of characters transmitted, or return \f4\-1\f1 if an 
+error was encountered.
+.SH EXAMPLE
+The following demonstrates how
+.B vfprintf(\|)
+could be used to write an \f4error\f1 routine:
+.PP
+.RS
+.nf
+.ft 4
+#include <stdio.h>
+#include <stdarg.h>
+\&. . .
+/*
+ *   error should be called like
+ *         error(function_name, format, arg1, \|.\|.\|.);
+ */
+void error(char *function_name, char *format, \|.\|.\|.)
+.sp0.5
+{
+    va_list ap;
+.sp0.5
+    va_start(ap, format);
+    /* print out name of function causing error */
+    (void) fprintf(stderr, "ERR in %s: ", function_name);
+    va_arg(ap, char*);
+    /* print out remainder of message */
+    (void) vfprintf(stderr, format, ap);
+    va_end(ap);
+    (void) abort;
+}
+.ft 1
+.fi
+.RE
+.SH "SEE ALSO"
+.BR printf (3S),
+.BR stdarg (5)

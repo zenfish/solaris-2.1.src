@@ -1,0 +1,228 @@
+.\" @(#)xy.7 1.33 92/10/08 SMI;
+.TH xy 7 "8 Oct 1992"
+.SH NAME
+xy \- disk driver for Xylogics 450 and 451 SMD Disk Controllers
+.SH SYNOPSIS
+.nf
+.BI xyc@2d,ee40/xy@ slave ,0: partition
+.BI xyc@2d,ee48/xy@ slave ,0: partition
+.fi
+.SH AVAILABILITY
+.LP
+Only available on Sun-4/200, Sun-4/300, and Sun-4/400 series systems.
+.\" From tpm (4/2xx, 4/3xx, and 4/4xx aren't mentioned in "supported hardware" list"):
+.\" (Whatever the correct marketing terms for 4/200, 4/300, and 4/400 (should
+.\" also check supported configurations - not sure about 4/4xx)).
+.SH DESCRIPTION
+.IX  "xy device"  ""  "\fLxy\fP \(em Xylogics SMD Disk driver"  ""  PAGE START
+.IX  "Xylogics SMD Disk driver"  ""  "Xylogics SMD Disk driver \(em \fLxy\fP"  ""  PAGE START
+.IX  "450 SMD Disk driver"  ""  "450 SMD Disk driver \(em \fLxy\fP"  ""  PAGE START
+.IX  "451 SMD Disk driver"  ""  "451 SMD Disk driver \(em \fLxy\fP"  ""  PAGE START
+.IX  "SMD disk controller"  "Xylogics 450"  ""  "\fLxy\fP \(em Xylogics 450"  PAGE START
+.IX  "SMD disk controller"  "Xylogics 451"  ""  "\fLxy\fP \(em Xylogics 451"  PAGE START
+.IX  "disk driver"  "Xylogics"  ""  "\fLxy\fP \(em Xylogics"  PAGE START
+The driver for Xylogics 450/451 devices consists of several components: a
+controller driver module
+.RB ( xyc )
+and a slave device driver module
+.RB ( xy ).
+Each driver module has an associated configuration file,
+which lives in the same directory as the driver module.
+See
+.BR driver.conf (4)
+and
+.BR vme (4)
+for the interpretation of the contents of these files.
+.LP
+The block files access the disk using the system's normal
+buffering mechanism and may be read and written without regard to
+physical disk records.  There is also a 
+.I raw
+interface that provides for direct transmission between the disk
+and the user's read or write buffer.
+A single read or write call usually results in only one I/O operation;
+therefore raw I/O is considerably more efficient when
+many words are transmitted.
+The physical names of the raw files conventionally have
+.RB ` ,raw '
+appended to them.
+The logical names for the raw files live in the
+.B /dev/rdsk
+directory, as usual.
+.LP
+When using raw I/O,
+transfer counts should be multiples of 512 bytes (the size of a disk sector).
+Likewise, when using
+.BR lseek (2)
+to specify block offsets from which to perform raw I/O,
+the logical offset should also be a multiple of 512 bytes.
+.LP
+Partition
+.B 0
+is normally used for the root file system on a disk,
+partition
+.B 1
+as a paging area (for example,
+.BR swap ),
+and partition
+.B 2
+for backing up the entire disk.
+Partition
+.B 2
+normally maps the entire disk and may also be used
+as the mount point for
+secondary disks in the system.
+The rest of the disk is normally partition
+.BR 6 .
+For the primary disk, the user file system is located here.
+.LP
+Due to word ordering differences between the disk controller
+and Sun computers,
+user buffers that are used for raw I/O must not begin on odd byte boundaries.
+.\" .LP
+.\" If
+.\" .B "flags 0x1"
+.\" is specified, the overlapped seeks feature for that drive is turned off.
+.\" Note: to be effective, the flag must be set on all drives for a
+.\" specific controller. This action is necessary for controllers with older
+.\" firmware, which have bugs preventing overlapped seeks from working properly.
+.SH "DISK SUPPORT"
+.LP
+This driver handles all
+.SM SMD
+drives by reading a label from sector
+0 of the drive which describes the disk geometry and partitioning.
+.SH FILES
+.PD 0
+.TP 30
+.B /kernel/drv/xyc
+driver module
+.TP
+.B /kernel/drv/xy
+driver module
+.TP
+.B /kernel/drv/xyc.conf
+driver configuration file
+.TP
+.B /kernel/drv/xy.conf
+driver configuration file
+.TP
+.B /dev/dsk/c\f2X\fPt\f2Y\fPd0s\f2Z\fP
+block device, controller
+.IR X ,
+facility
+.IR Y ,
+slize
+.I Z
+.TP
+.B /dev/rdsk/c\f2X\fPt\f2Y\fPd0s\f2Z\fP
+raw device, controller
+.IR X ,
+facility
+.IR Y ,
+slize
+.I Z
+.PD
+.SH SEE ALSO
+.BR format (1M),
+.BR mount (1M),
+.BR lseek (2),
+.BR read (2),
+.BR directory (3C),
+.BR write (2),
+.BR driver.con (4),
+.BR vfstab (4),
+.BR vme (4),
+.BR dkio (7),
+.BR hdio (7)
+.SH NOTES
+.LP
+In raw I/O
+.BR read (2)
+and
+.BR write (2)
+truncate file offsets to 512-byte block boundaries, and
+.BR write (2)
+scribbles on the tail of incomplete blocks.
+Thus, in programs that are likely to access raw devices,
+.BR read (2),
+.BR write (2),
+and
+.BR lseek (2)
+should always deal in 512-byte multiples.
+.\".SH DIAGNOSTICS
+.\".TP
+.\".B xyc\fIn\fP : self test error
+.\"Self test error in controller,
+.\"see the Maintenance and Reference Manual.
+.\".TP
+.\".B
+.\"xyc\fIn\fP: \s-1WARNING\s0: \fIn\fP bit addresses
+.\"The controller is strapped incorrectly.  Sun systems use 20-bit addresses
+.\"for Multibus based systems and 24-bit addresses for
+.\".SM VME\s0bus
+.\"based systems.
+.\".TP
+.\".B
+.\"xy\fIn\fP : unable to read bad sector info
+.\"The bad sector forwarding information for the disk could not be read.
+.\".TP
+.\".B
+.\"xy\fIn\fP and xy\fIn\fP are of same type (\fIn\fP) with different geometries.
+.\"The 450 and 451 do not support mixing the drive types found on these units
+.\"on a single controller.
+.\".TP
+.\".B xy\fIn\fP : initialization failed
+.\"The drive could not be successfully initialized.
+.\".TP
+.\".B xy\fIn\fP : unable to read label
+.\"The drive geometry/partition table information could not be read.
+.\".TP
+.\".B xy\fIn\fP : Corrupt label
+.\"The geometry/partition label checksum was incorrect.
+.\".TP
+.\".B xy\fIn\fP : offline
+.\"A drive ready status is no longer detected, so the unit has been logically
+.\"removed from the system. If the drive ready status is restored, the unit
+.\"will automatically come back online the next time it is accessed.
+.\".TP
+.\".B
+.\"xy\fInc\fP: \fIcmd how \fP(\fImsg\|\fP) blk \fI#\fIn\fP \fPabs blk #\fIn\fP
+.\"A command such as read or write encountered an error condition (\fIhow\fP):
+.\"either it
+.\".IR failed ,
+.\"the controller was
+.\".IR reset ,
+.\"the unit
+.\"was
+.\".IR restored ,
+.\"or an operation
+.\"was
+.\"\fIretry\fP'ed.
+.\"The
+.\".I msg
+.\"is derived from the error number
+.\"given by the controller, indicating a condition such as \*(lqdrive not ready\*(rq,
+.\"\*(lqsector not found\*(rq or \*(lqdisk write protected\*(rq.  The
+.\".I blk #
+.\"is the
+.\"sector
+.\"in error relative to the beginning of the partition involved.
+.\"The
+.\".I abs blk #
+.\"is the absolute block number of the sector in error.
+.\"Some fields of the error message may be missing since the information
+.\"is not always available.
+.\".LP
+.\"Older revisions of the firmware do not properly support overlapped seeks.
+.\"This will only affect systems with multiple disks on a single controller.
+.\"If a large number of \*(lqzero sector count\*(rq errors appear, you should use the
+.\".B flags
+.\"field to disable overlapped seeks.
+.IX  "xy device"  ""  "\fLxy\fP \(em Xylogics SMD Disk driver"  ""  PAGE END
+.IX  "Xylogics SMD Disk driver"  ""  "Xylogics SMD Disk driver \(em \fLxy\fP"  ""  PAGE END
+.IX  "450 SMD Disk driver"  ""  "450 SMD Disk driver \(em \fLxy\fP"  ""  PAGE END
+.IX  "451 SMD Disk driver"  ""  "451 SMD Disk driver \(em \fLxy\fP"  ""  PAGE END
+.IX  "SMD disk controller"  "Xylogics 450"  ""  "\fLxy\fP \(em Xylogics 450"  PAGE END
+.IX  "SMD disk controller"  "Xylogics 451"  ""  "\fLxy\fP \(em Xylogics 451"  PAGE END
+.IX  "disk driver"  "Xylogics"  ""  "\fLxy\fP \(em Xylogics"  PAGE END

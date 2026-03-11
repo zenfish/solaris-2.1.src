@@ -1,0 +1,266 @@
+#!/bin/sh
+psh "$@" << '%EOF'
+
+% @(#)manual.colors 1.17 92/05/06 Copyright 1990-91 Sun Microsystems
+%
+% This file is a product of Sun Microsystems, Inc. and is provided for
+% unrestricted use provided that this legend is included on all tape
+% media and as a part of the software program in whole or part.  Users
+% may copy or modify this file without charge, but are not authorized to
+% license or distribute it to anyone else except as part of a product
+% or program developed by the user.
+%
+% THIS FILE IS PROVIDED AS IS WITH NO WARRANTIES OF ANY KIND INCLUDING THE
+% WARRANTIES OF DESIGN, MERCHANTIBILITY AND FITNESS FOR A PARTICULAR
+% PURPOSE, OR ARISING FROM A COURSE OF DEALING, USAGE OR TRADE PRACTICE.
+%
+% This file is provided with no support and without any obligation on the
+% part of Sun Microsystems, Inc. to assist in its use, correction,
+% modification or enhancement.
+%
+% SUN MICROSYSTEMS, INC. SHALL HAVE NO LIABILITY WITH RESPECT TO THE
+% INFRINGEMENT OF COPYRIGHTS, TRADE SECRETS OR ANY PATENTS BY THIS FILE
+% OR ANY PART THEREOF.
+%
+% In no event will Sun Microsystems, Inc. be liable for any lost revenue
+% or profits or other special, indirect and consequential damages, even
+% if Sun has been advised of the possibility of such damages.
+%
+% Sun Microsystems, Inc.
+% 2550 Garcia Avenue
+% Mountain View, California  94043
+
+% This program is the first demonstration program from the TNT Reference Manual.
+% It uses three sliders to browse the color space.
+
+% DO NOT ATTEMPT TO AUGMENT OR IMPROVE THIS PRORGAM -- IT IS IMPORTANT THAT
+% IT STAYS LINE FOR LINE IDENTICAL WITH THE REFERENCE MANUAL
+
+
+/NeWS 3 0 findpackage beginpackage
+/TNTCore 3 0 findpackage beginpackage
+/TNT 3 0 findpackage beginpackage
+
+%---------------------------------PS-0---------------------------------------
+% Setup to deal with internationalization
+%
+% We bind the text domain to a path specified by the Resource keys,
+% failing that we bind to 
+% $OPENWINHOME/lib/locale/{LANG}/LC_MESSAGES/tnt.manual.colors.mo .
+% If OPENWINHOME is not found then the default system binding is used.
+% ClassFramebuffer pop is to insure that /BeginLocale /EndLocale are defined.
+
+    ClassFramebuffer pop
+
+    /BeginLocale framebuffer send
+    /TNTdemos.I18N.MessageDir
+    /manualcolors.i18n.messagedir
+    /string /getvalue DefaultsService send
+    { /tnt.manual.colors bindtextdomain }
+    { (OPENWINHOME) {getenv} stopped 
+        { pop }
+        {(/lib/locale) append /tnt.manual.colors bindtextdomain} 
+        ifelse
+    }
+    ifelse
+    /EndLocale framebuffer send
+
+%---------------------------------PS-1----------------------------------------
+% Define a class whose purpose will be to show something in the chosen color.
+%
+/ClassColorDisplay ClassCanvas
+dictbegin
+    /Hue	  .8   def
+    /Saturation	  .8   def
+    /Brightness	  .8   def
+    /HSBLabel     null def
+    /RGBLabel     null def
+dictend
+classbegin
+
+    /SetLabels {
+        /BeginLocale self send
+        /HSBLabel (HSB: ) gettext def
+        /RGBLabel (RGB: ) gettext def
+        /EndLocale self send
+    } def
+
+    /NewInit {
+        /NewInit super send
+        /tnt.manual.colors /settextdomain self send
+        /SetLabels self send
+    } def
+   
+    /LocaleChanged { % bool => -   override
+        /LocaleChanged super send
+        /SetLabels self send
+        /DisplayFooter self send
+    } def
+
+    /TextFont	/ZapfDingbats findfont 100 scalefont def
+
+    /PreviewColor { % value control => -
+    	/name exch send	exch 100 div def
+	self setcanvas /ShowColor self send
+    } def
+
+    /DisplayFooter { %  - => -
+        /str 4 string def
+        [Hue Saturation Brightness] {
+            str cvs ( ) append
+        } forall
+        append append
+        HSBLabel exch append
+        currentcolorobject colorrgb color2string
+        RGBLabel exch append
+        /setfooter Parent send
+    } def
+           
+    /ChooseColor { % value control => -
+    	/PreviewColor self send
+	/DisplayFooter self send
+    } def
+
+    /ShowColor { % - => -
+	0 /size self send exch pop 70 sub moveto
+	Hue Saturation Brightness hsbcolor setcolorobject
+	TextFont setfont (88) show
+    } def
+    
+    /Paint {
+        BG /FillCanvas self send 
+        /ShowColor self send
+        /DisplayFooter self send
+    } def
+    /minsize {140 60} def    
+    % Truncate the representation of the 3 color parameters to 2 places
+    /color2string { % x y z => string
+	3 {
+	    (%) [3 -1 roll] sprintf dup length 3 gt {
+	 	0 4 getinterval
+	    } if ( ) append
+	    3 1 roll
+	} repeat    	    	    	    % st1 st2 st3
+	append append
+    } def
+classend def
+
+/ClassColorPanel ClassPanel []
+classbegin
+
+    /changeLabels {
+        /BeginLocale self send
+        (Hue:) gettext /setvalue HueLab send
+        (Saturation:) gettext /setvalue SatLab send
+        (Brightness:) gettext /setvalue BriLab send
+        /EndLocale self send
+    } def
+
+    /NewInit {
+        /NewInit super send
+        /tnt.manual.colors /settextdomain self send
+        [/Hue /Saturation /Brightness] {
+            framebuffer /new ClassHSlider send
+            ColorCan /settarget 2 index send
+            /ChooseColor /setnotifier 2 index send
+            /PreviewColor /setpreviewer 2 index send
+            80 /setvalue 2 index send			
+            2 copy /setname exch send
+            def	  
+        } forall
+
+        /HueLab () framebuffer /new ClassLabel send def
+        /SatLab () framebuffer /new ClassLabel send def
+        /BriLab () framebuffer /new ClassLabel send def
+
+        /Hue Hue [/NorthEast {/NorthEast PARENT POSITION}] /addclient self send
+        /Sat Saturation [/North {/South /Hue POSITION 10 sub}] /addclient self send
+        /Bright Brightness [/North {/South /Sat POSITION 10 sub}] /addclient self send
+    
+        /SatLab SatLab [/East {/West /Sat POSITION 5 0 xysub}] /addclient self send
+        /HueLab HueLab [/East {/West /Hue POSITION 5 0 xysub}] /addclient self send
+        /BriLab BriLab [/East {/West /Bright POSITION 5 0 xysub}] /addclient self send
+
+        /changeLabels self send
+    } def
+
+    /LocaleChanged {
+        /LocaleChanged super send
+        /changeLabels self send
+        null /adjustclients self send
+        /adjustsize self send
+    } def
+
+classend def
+
+/ClassI18NBaseWindow ClassBaseWindow
+dictbegin
+    /WinLabel  null def
+    /IconLabel null def
+dictend
+classbegin
+
+    /setlabel { % string => -
+        /BeginLocale self send
+        dup /WinLabel exch def
+        gettext /setlabel super send
+        /EndLocale self send
+    } def
+
+    /seticonlabel { % string => -
+        /BeginLocale self send
+        dup /IconLabel exch def
+        gettext /seticonlabel super send
+        /EndLocale self send
+    } def
+
+    /LocaleChanged {
+        /LocaleChanged super send
+        WinLabel /setlabel self send
+        IconLabel /seticonlabel self send
+        /adjustsize self send
+    } def
+
+classend def
+%---------------------------------PS-2----------------------------------------
+% Create the window, the colordisplay canvas and a panel to
+% put the sliders in.
+%
+
+/Win null framebuffer /new ClassI18NBaseWindow send def
+/tnt.manual.colors /settextdomain Win send
+(Reference Manual Demo #1) /setlabel Win send
+(colors) /seticonlabel Win send
+
+/ColorCan framebuffer /new ClassColorDisplay send def
+/Panel /Calculated framebuffer /new ClassColorPanel send def
+
+/Center ColorCan /addclient Win send
+/West Panel /addclient Win send
+
+% Give it a representative icon
+{ 
+    /paint eq {
+	1 1 0 rgbcolor setcolorobject
+	clippath fill
+	/ZapfDingbats findfont 50 scalefont setfont
+	.8 dup dup hsbcolor setcolorobject
+	32 13 moveto (88) cshow
+    } {64 64} ifelse
+} /seticonimage Win send
+
+10 0 15 20 /setgaps Win send
+/place Win send
+/new ClassEventMgr send 
+dup /ProcessName (manual.colors LEM) put
+/activate Win send
+/map Win send
+
+newprocessgroup
+
+endpackage % TNT
+endpackage % TNTCore
+endpackage % NeWS
+
+currentfile closefile
+%EOF

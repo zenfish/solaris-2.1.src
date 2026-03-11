@@ -1,0 +1,84 @@
+#! /bin/sh
+
+# @(#)deskset-run-me	1.10 - 91/07/23
+
+#
+# deskset master run file.  This tree will do whatever is necessary
+# to make a clean build.  It relies on the following variable(s):
+
+# destdir points to the openwindows directory, that already contains a
+# built and installed server and toolkit(s)
+# IF destdir is not set, then OPENWINHOME is used.
+DESTDIR=${DESTDIR:-${OPENWINHOME:?"Need either DESTDIR or OPENWINHOME set"}}
+
+# where can I find guide?
+GUIDEHOME=${GUIDEHOME:-/usr/local/guide}
+
+# you will also need /usr/xpg2include; You need the sys 5 install option...
+
+# where are the real bits that I should build? -- probably shouldn't change this
+BUILD_SUBDIR=V3_release
+
+
+# TARGET_SYS must tell us which OS to build for.  If TARGET_SYS is SUNOS,
+# we are building for SunOS 4.1.1.  If TARGET_SYS is SVR4 we are building
+# for SunOS 5.0 (Zeus or Jupiter.)
+# TARGET_SYS should be set by the caller, but if it isn't,
+# set it based on the system we're running on (cross-compilation is
+# not currently possible, so this will always be right.)
+
+case `uname -r` in
+	4.*)	tsys=SUNOS;;
+	*) 	tsys=SVR4;;
+esac	
+TARGET_SYS=${TARGET_SYS:-$tsys}
+
+# boiler plate
+if [ "${LD_LIBRARY_PATH}" ]
+then
+	LD_LIBRARY_PATH="${DESTDIR}/lib:${LD_LIBRARY_PATH}"
+else
+	LD_LIBRARY_PATH="${DESTDIR}/lib"
+fi
+export DESTDIR GUIDEHOME LD_LIBRARY_PATH TARGET_SYS
+
+
+#
+# OK, we're now done with the setup.  on with the build!
+#
+# We do things in two phases -- make and install the libraries, then do
+# everything else...
+#
+
+echo "====== building deskset libs ======"
+(cd ${BUILD_SUBDIR}; make all-libs; exit $?)
+EXIT=$?
+
+if [ "$EXIT" -ne 0 ]
+then
+	echo "deskset make all-libs failed with exit code $EXIT"
+	exit $EXIT
+fi
+
+echo "====== building deskset ======"
+(cd ${BUILD_SUBDIR}; make all; exit $?)
+EXIT=$?
+
+if [ "$EXIT" -ne 0 ]
+then
+	echo "deskset make all failed with exit code $EXIT"
+	exit $EXIT
+fi
+
+echo "====== installing deskset ======"
+(cd ${BUILD_SUBDIR}; make install; exit $?)
+EXIT=$?
+
+if [ "$EXIT" -ne 0 ]
+then
+	echo "deskset make install failed with exit code $EXIT"
+	exit $EXIT
+fi
+
+echo "====== end of deskset ======"
+

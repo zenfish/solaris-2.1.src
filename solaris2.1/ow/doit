@@ -1,0 +1,92 @@
+#! /bin/sh
+
+#
+#	@(#)doit	1.4 91/01/11
+#
+#	Script to automate nightly builds
+#	and to maintain log files
+#
+
+#
+#	Usage:	doit [target [nodisconnect]]
+#
+#	target defaults to "all", and
+#	the build process does a 
+#		mkh (a quiet version of makehier in /usr/xnews/local/bin-sun4)
+#		sync
+#		# populate
+#		disconnect
+#		make all
+#		connect
+#	A 2nd argument will prevent the disconnect.
+#
+
+if [ "x$1" = "x" ]; then
+	TARGET=all
+else
+	TARGET=$1
+fi
+
+if [ "x$2" = "x" ]; then
+	DISCONNECT=yes
+else
+	DISCONNECT=no
+fi
+
+DATE=`date +%y.%m.%d`
+LOGFILE=Logs/make.$DATE.log
+SCCSLINK=SCCS_LINK
+
+if [ "x$XVIEWHOME" = "x" ] ; then
+	echo "Setting XVIEWHOME to $OPENWINHOME"
+	XVIEWHOME=$OPENWINHOME
+	export XVIEWHOME
+fi
+
+if [ -f $LOGFILE ] ; then
+	echo "Appending output to $LOGFILE"
+else
+	echo "Output going to $LOGFILE"
+fi
+
+if [ ${DISCONNECT} = yes ] ; then
+    if [ -h ${SCCSLINK} ] ; then
+	WASDISCONNECTED=no
+	echo "Will disconnect during build process"
+    else
+	WASDISCONNECTED=yes
+	echo "Already disconnected"
+    fi
+else
+	WASDISCONNECTED=donotdisconnect
+	echo "Will not disconnect during build process"
+fi
+
+(
+echo "============================================================"
+echo "Starting a make $TARGET on "`date`
+echo "============================================================"
+echo
+make huh
+if [ $WASDISCONNECTED = no ] ; then
+	mkh ${SCCSLINK}
+	make sync
+	# make populate
+fi
+
+if [ $WASDISCONNECTED = no ] ; then
+	echo "#" mv ${SCCSLINK} ${SCCSLINK}-
+fi
+
+make $TARGET
+
+if [ $WASDISCONNECTED = no ] ; then
+	echo "#" mv ${SCCSLINK}- ${SCCSLINK}
+fi
+echo
+echo "============================================================"
+echo "Finished with make $TARGET on "`date`
+echo "============================================================"
+echo
+) >> $LOGFILE 2>&1
+

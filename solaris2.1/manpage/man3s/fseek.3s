@@ -1,0 +1,132 @@
+.\" @(#)fseek.3s 1.15 92/05/21 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.nr X
+.TH fseek 3S "3 Jul 1990"
+.SH NAME
+fseek, rewind, ftell \- reposition a file pointer in a stream
+.SH SYNOPSIS
+.LP
+.B
+#include <stdio.h>
+.LP
+.BI "int fseek(\s-1FILE\s+1 *" "stream" ,
+.BI "long " "offset" ,
+.BI "int " "ptrname" );
+.LP
+.BI "void rewind(\s-1FILE\s+1 *" "stream" );
+.LP
+.BI "long ftell(\s-1FILE\s+1 *" "stream" );
+.SH DESCRIPTION
+.IX "streams" "reposition a file pointer" "" "reposition a file pointer \(em \fLfseek\fP"
+.IX "streams" "reposition a file pointer" "" "reposition a file pointer \(em \fLrewind\fP"
+.IX "streams" "reposition a file pointer" "" "reposition a file pointer \(em \fLftell\fP"
+.B fseek(\|)
+sets the position of the next input or output operation on the
+.I stream
+(see
+.BR intro (3)).
+The new position is at the signed distance
+.I offset\^
+bytes
+from the beginning, from the current position, or from the end of the file,
+according to a
+.I ptrname\^
+value of
+.BR \s-1SEEK_SET\s+1 ,
+.BR \s-1SEEK_CUR\s+1 ,
+or
+.SB SEEK_END
+(defined in \f4<stdio.h>\fP) as follows:
+.PP
+.TP 12
+.SB SEEK_SET
+set position equal to \f2offset\f1 bytes.
+.TP
+.SB SEEK_CUR
+set position to current location plus \f2offset\f1.
+.TP
+.SB SEEK_END
+set position to
+.SB EOF
+plus \f2offset\f1.
+.P
+.B fseek(\|)
+allows the file position indicator to be set
+beyond the end of the existing data in the file.
+If data is later written at this point, subsequent reads of data in
+the gap will return zero until data is actually written into the
+gap.
+.BR fseek(\|) ,
+by itself, does not extend the size of the file.
+.PP
+.B rewind(stream)
+is equivalent to:
+.PP
+	\f4(void) fseek (stream, 0L, \s-1SEEK_SET\s+1);\f1
+.PP
+except that
+.B rewind(\|)
+also clears the error indicator on \f2stream\fP.
+.PP
+.B fseek(\|)
+and
+.B rewind(\|)
+clear the
+.SB EOF
+indicator and undo any effects of
+.B ungetc(\|)
+on \f2stream\fP.
+After
+.B fseek(\|)
+or
+.BR rewind(\|) ,
+the next operation on a file opened for update
+may be either input or output.
+.PP
+If \f2stream\fP is writable and buffered data has not been written to the
+underlying file,
+.B fseek(\|)
+and
+.B rewind(\|)
+cause the unwritten data to be written to the file.
+.PP
+.B ftell(\|)
+returns the offset of the current byte relative to the beginning
+of the file associated with the named
+.IR stream .
+.SH "RETURN VALUES"
+.B fseek(\|)
+returns \-1 for improper seeks,
+otherwise zero.
+An improper seek can be, for example, an
+.B fseek(\|)
+done on a file that has not been opened via
+.BR fopen(\|) ;
+in particular,
+.B fseek(\|)
+may not be used on a terminal or on a file opened via
+.BR popen(\|) .
+After a stream is closed, no further operations are defined on that stream.
+.SH SEE ALSO
+.BR lseek (2),
+.BR write (2),
+.BR fopen (3S),
+.BR popen (3S),
+.BR stdio (3S),
+.BR ungetc (3S)
+.SH NOTES
+Although on the
+.SM UNIX
+system an offset returned by
+.B ftell(\|)
+is measured in bytes, and it is permissible to seek to positions
+relative to that offset,
+portability to non-\s-1UNIX\s+1 systems requires that
+an offset be used by
+.B fseek(\|)
+directly.  Arithmetic may
+not meaningfully be performed on such
+an offset, which is not necessarily measured in bytes.
+.\"	@(#)fseek.3s	6.2 of 10/20/83
+.\".Ee

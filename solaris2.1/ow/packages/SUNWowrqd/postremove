@@ -1,0 +1,91 @@
+# SUNWowrqd (OpenWindows required package) post install/remove script.
+
+for dir in $BASEDIR/openwin/lib/fonts $BASEDIR/openwin/lib/fonts/100dpi \
+    $BASEDIR/openwin/lib/fonts/misc; do
+
+    if [ -d $dir ]; then
+ 
+       (   # Run in a subshell to isolate any directory changes.
+         cd $dir
+
+	 if [ -f Compat.list.ow_optional_fonts -o -f Synonyms.list.ow_optional_fonts ]; then
+            for i in Compat.list Synonyms.list; do
+
+		# Combine Compat.list and Synonyms.list files respectively
+		# with their appropriate OpenWindows version and remove any
+		# redundencies.
+
+	        if [ -f $i -o -f $i.ow_optional_fonts ]; then
+		   installf $PKGINST $dir/$i v 0664 bin bin
+		   cat $i.ow_optional_fonts >> $i
+		   sort -u -o $i $i
+                fi
+
+            done
+
+	    if [ -f $BASEDIR/openwin/bin/bldfamily ]; then
+
+	       # Create Families.list.  It will contain the names of only the
+	       # fonts that are installed and all the synonyms from the current
+	       # Synonyms.list and Compat.list files even if they are not valid.
+   
+	       installf $PKGINST $dir/Families.list v 0664 bin bin
+	       $BASEDIR/openwin/bin/bldfamily -d . > /dev/null 2>&1
+   
+	       # Remove font synonyms, from Compat.list and Synonyms.list, for
+	       # fonts that aren't installed.
+   
+	       grep "_FontDirectoryFAM" Families.list > FontFams
+	       rm -f FontSyns
+	       for i in Families.list Compat.list Synonyms.list ; do
+                   if [ -f $i ]; then
+		      grep "_FontDirectorySYN" $i >> FontSyns
+                   fi
+	       done
+	       sort +1 -o FontSyns.tmp FontSyns
+	       uniq FontSyns.tmp > FontSyns
+	       cat FontFams FontSyns > AllFonts
+	       nawk '$NF == "_FontDirectoryFAM" {x[$1]++}
+		    $NF == "_FontDirectorySYN" {
+			   y[$1]=$2; key = $(NF-1);
+			   if (Lookup(x, key) > 0) {print}
+			   else {
+				   key = $(NF-1);
+				   while (key = y[key]) if (Lookup(x,key))
+				   {print; next}
+			        }
+		          }
+		   function Lookup(x, key) { return (x[key] > 0) }'\
+		   AllFonts > MasterSyns
+               if [ -f Compat.list ]; then
+	          cat MasterSyns Compat.list | sort | uniq -d > \
+	          Compat.list.new
+	          mv Compat.list.new Compat.list
+               fi
+	       cat MasterSyns Synonyms.list | sort | uniq -d > \
+	       Synonyms.list.new
+	       mv Synonyms.list.new Synonyms.list
+	       rm FontFams FontSyns FontSyns.tmp AllFonts MasterSyns
+   
+	       # Now that Compat.list and Synonyms.list contain only unique valid
+	       # font names create rerun bldfamily to create a Families.list that
+	       # only contains font names and synonyms for the installed fonts.
+   
+	       if $BASEDIR/openwin/bin/bldfamily -d . > /dev/null 2>&1
+	        then : all is well
+	       else
+	        exit 2
+	       fi
+
+            fi
+         fi
+
+       )
+    fi
+
+done
+
+installf -f $PKGINST || exit 2
+
+exit 0
+

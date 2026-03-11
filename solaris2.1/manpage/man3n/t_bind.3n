@@ -1,0 +1,211 @@
+.\" @(#)t_bind.3n 1.20 92/05/21 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.nr X
+.TH t_bind 3N "3 Jul 1990"
+.SH NAME
+t_bind \- bind an address to a transport endpoint
+.SH SYNOPSIS
+.LP
+.B cc
+.RI "[ " "flag" " \|.\|.\|. ] " "file" " \|.\|.\|."
+.B \-lnsl
+.RI "[ " "library" " \|.\|.\|. ]"
+.LP
+.B
+#include <tiuser.h>
+.LP
+.BI "int t_bind(int " "fildes" ,
+.BI "const struct t_bind *" "req" ,
+.BI "struct t_bind *" "ret" );
+.SH DESCRIPTION
+.IX "t_bind" "" "\fLt_bind\fP \(em bind an address to a transport endpoint"
+.IX "transport functions" "bind an address to a transport endpoint" "" "bind an address to a transport endpoint \(em \fLt_bind\fP"
+.IX "communications" "bind an address to a transport endpoint" "" "bind an address to a transport endpoint \(em \fLt_bind\fP"
+This function
+associates a protocol address
+with the transport endpoint specified by
+\f2fildes\fP
+and activates that transport endpoint.
+In connection mode, the transport provider may begin accepting or requesting
+connections on the transport endpoint.
+In connectionless mode, the transport user may send or receive
+data units through the transport endpoint.
+.PP
+The \f2req\fP and \f2ret\fP arguments point to a \f4t_bind\fP structure
+containing the following members:
+.PP
+.nf
+.ft 4
+	struct netbuf addr;
+	unsigned qlen;
+.ft 1
+.fi
+.PP
+.BR netbuf
+is described in
+.BR intro (3).
+The \f4addr\fP field of the \f4t_bind\fP structure specifies a protocol
+address and the \f4qlen\fP field is used to indicate the maximum number
+of outstanding connect indications.
+.PP
+\f2req\fP is used to request that an address, represented by the
+\f4netbuf\fP structure, be bound to the given transport endpoint.
+\f4len\fP
+(see
+.BR netbuf
+in
+.BR intro (3);
+also for
+\f4buf\f1 and \f4maxlen\f1)
+specifies the number of bytes in the address and
+\f4buf\fP
+points to the address buffer.
+\f4maxlen\fP
+has no meaning for the
+\f2req\fP
+argument.
+On return, \f2ret\fP contains the address that
+the transport provider actually bound to the transport endpoint;
+this may be different from the address specified by the user in
+\f2req\fP.
+In \f2ret\fP, the user specifies \f4maxlen\fP, which is the maximum size
+of the address buffer, and \f4buf\fP, which points to the buffer where
+the address is to be placed.
+On return, \f4len\fP specifies the number of bytes in the bound address
+and \f4buf\fP points to the bound address.
+If \f4maxlen\fP is not large enough to hold the returned address, an error
+will result.
+.PP
+If the requested address is not available, or if no address is specified in
+\f2req\fP (the \f4len\f1 field of \f4addr\f1 in \f2req\f1 is zero)
+the transport provider may assign an appropriate address to be bound,
+and will return that address in the \f4addr\fP field of \f2ret\fP.
+The user can compare the addresses in \f2req\fP and \f2ret\f1
+to determine whether the transport provider bound the transport
+endpoint to a different address than that requested.
+.PP
+\f2req\f1 may be \s-1NULL\s+1 if the user does not wish to specify an
+address to be bound.
+Here, the value of \f4qlen\f1 is assumed to be zero, and the transport
+provider must assign an address to the transport endpoint.
+Similarly, \f2ret\f1
+may be \s-1NULL\s+1 if the user does not care what address was
+bound by the provider and is not interested in the negotiated
+value of
+\f4qlen\f1.
+It is valid to set
+\f2req\fP
+and
+\f2ret\fP
+to
+\s-1NULL\s0
+for the same call, in which case the provider chooses the address
+to bind to the transport endpoint and does not return that
+information to the user.
+.PP
+.br
+.ne 10
+The
+\f4qlen\f1
+field has meaning only when initializing a connection-mode service.
+It specifies the number of outstanding connect indications the transport
+provider should support for the given transport endpoint.
+An outstanding connect indication is one that has been passed to the transport
+user by the transport provider.
+A value of
+\f4qlen\f1
+greater than zero
+is only meaningful when issued by a passive transport user that expects
+other users to call it.
+The value of
+\f4qlen\f1
+will be negotiated by the transport provider and may be changed
+if the transport provider cannot support the specified number of
+outstanding connect indications.
+On return, the
+\f4qlen\f1
+field in
+\f2ret\f1
+will contain the negotiated value.
+.PP
+This function allows
+more than one transport endpoint to be bound to the
+same protocol address (however, the transport provider
+must support this capability also), but it is not allowable to bind more than
+one protocol address to the same transport endpoint.
+If a user binds more than one transport endpoint to the same protocol
+address, only one endpoint can be used to listen for
+connect indications associated with that protocol address.
+In other words, only one
+.B t_bind(\|)
+for a given protocol address may specify a value of
+\f4qlen\f1
+greater than zero.
+In this way, the transport provider can identify which transport endpoint
+should be notified of an incoming connect indication.
+If a user attempts to bind a protocol address to a second transport
+endpoint with a value of
+\f4qlen\f1
+greater than zero, the transport provider will assign another
+address to be bound to that endpoint.
+If a user accepts a connection on the transport endpoint that is being
+used as the listening endpoint, the bound protocol address will be found to
+be busy for the duration of that connection.
+No other transport endpoints may be bound for listening while that initial
+listening endpoint is in the data transfer phase.
+This will prevent more than one transport endpoint bound to the same
+protocol address from accepting connect indications.
+.SH "RETURN VALUES"
+.B t_bind(\|)
+returns 0 on success. 
+On failure,
+.B t_bind(\|)
+returns \-1, \f4t_errno\f1 is set to indicate the error,
+and possibly \f4errno\f1 is set.
+.SH ERRORS
+.PP
+On failure,
+\f4t_errno\fP
+will be set to one of the following:
+.TP 19
+.SB TACCES
+The user does not have permission to use the specified address.
+.TP
+.SB TBADADDR
+The specified protocol address was in an incorrect format or
+contained illegal information.
+.TP
+.SB TBADF
+The specified file descriptor does not refer to a transport endpoint.
+.TP
+.SB TBUFOVFLW
+The number of bytes allowed for an incoming argument is not
+sufficient to store the value of that argument.
+The provider's state will change to
+.TP
+.SB TNOADDR
+The transport provider could not allocate an address.
+.SB T_IDLE
+and the information to be returned in
+\f2ret\fP
+will be discarded.
+.br
+.ne 7
+.TP
+.SB TOUTSTATE
+The function was issued in the wrong sequence.
+.TP
+.SB TSYSERR
+A system error has occurred during execution of this function,
+\f4errno\fP will be set to the specific error.
+.br
+.ne 5
+.SH SEE ALSO
+.BR intro (3),
+.BR t_open (3N),
+.BR t_optmgmt (3N),
+.BR t_unbind (3N)
+.LP
+.TZ NETP
+.\".Ee

@@ -1,0 +1,177 @@
+'\" t
+.\" @(#)ddi_dma_lim.9s1.23 92/09/18 SMI; from 5.0/Zeus
+.TH ddi_dma_lim 9S "13 Sep 1992"
+.SH NAME
+ddi_dma_lim \- DMA limits structure
+.SH SYNOPSIS
+.ft 3
+#include <sys/ddidmareq.h>
+.ft
+.SH "INTERFACE LEVEL"
+.LP
+SPARC architecture specific (SPARC DDI).
+.SH DESCRIPTION
+.IX "DMA limits structure" "ddi_dma_lim" "" "\(em \fLddi_dma_lim\fP"
+.IX "DDI direct memory access" "DMA limits structure" "" "DMA limits structure \(em \fLddi_dma_lim\fP"
+.LP
+A
+.BR ddi_dma_lim
+structure describes in a generic fashion
+the possible limitations of a device's
+.SM DMA
+engine. This information
+is used by the system when it attempts to set up
+.SM DMA
+resources for a device.
+.SH "STRUCTURE MEMBERS"
+.ft 3
+.TS
+;
+l l l.
+u_long	dlim_addr_lo;	/* low range of 32 bit addressing capability */
+u_long	dlim_addr_hi;	/* inclusive upper bound of addressing capability */
+u_int	dlim_cntr_max;	/* inclusive upper bound of dma engine's address limit */
+u_int	dlim_burstsizes;	/* binary encoded dma burst sizes */
+u_int	dlim_minxfer;	/* minimum effective dma transfer size */
+u_int	dlim_dmaspeed;	/* average dma data rate (kb/s) */
+.TE
+.ft
+.LP
+The
+.BR dlim_addr_lo
+and
+.BR dlim_addr_hi
+fields specify the address range the device's 
+.SM DMA
+engine can access.
+The
+.BR dlim_addr_lo
+field describes the lower 32 bit boundary of the
+device's
+.SM DMA
+engine, the 
+.BR dlim_addr_hi
+describes the inclusive
+upper 32 bit boundary. The system will allocate
+.SM DMA
+resources in a way that the address for programming the
+device's
+.SM DMA
+engine (see
+.BR ddi_dma_cookie (9S)
+or
+.BR ddi_dma_htoc (9F))
+will be within this range. For example, if your device can access
+the whole 32 bit address range, you may
+use [0,0xFFFFFFFF]. If your device has just a 16 bit address 
+register but will access the top of the 32 bit address range,
+then [0xFFFF0000,0xFFFFFFFF] would be the right limit.
+.LP
+The 
+.BR dlim_cntr_max
+field describes an inclusive upper bound for
+the device's
+.SM DMA
+engine address register.
+This handles a fairly common case where a portion of
+the address register is simply a latch rather than a full register.
+For example, the upper 8 bits of a 32 bit address register
+may be a latch. This splits the address register into a portion which
+acts as a true address register (24 bits) for a 16 megabyte segment and a
+latch (8 bits) to hold a segment number. To describe these limits,
+you would specify 0xFFFFFF in the 
+.BR dlim_cntr_max
+structure.
+.LP
+The
+.BR dlim_burstsizes
+field describes the possible burst sizes
+the device's
+.SM DMA
+engine can accept.
+At the time of a 
+.SM DMA
+resource request, this element defines the possible
+.SM DMA
+burst cycle sizes that the requester's
+.SM DMA
+engine can
+handle. The format of the data is binary encoding of burst sizes
+assumed to be powers of two. That is, if a
+.SM DMA
+engine is capable
+of doing 1, 2, 4 and 16 byte transfers, the encoding would be 0x17.
+As the resource request is handled by the system, the
+burstsizes value may be modified. Prior to enabling
+.SM DMA
+for the specific device, the driver that owns the
+.SM DMA
+engine should
+check (using
+.BR ddi_dma_burstsizes (9F))
+what the allowed burstsizes
+have become and program the
+.SM DMA
+engine appropriately.
+.LP
+The
+.B dlim_minxfer
+field describes the minimum effective
+.SM DMA
+transfer size (in units of bytes). It must be a power
+of two.
+This value specifies the minimum effective granularity of the
+.SM DMA
+engine. It is distinct from
+.B dlim_burstsizes
+in that it
+describes the minimum amount of access a
+.SM DMA
+transfer will
+effect.
+.B dlim_burstsizes
+describes in what electrical fashion
+the
+.SM DMA
+engine might perform its accesses, while
+.B dlim_minxfer
+describes the minimum amount of memory that can be touched by
+the
+.SM DMA
+transfer.
+As a resource request is handled by the system, the
+.B dlim_minxfer
+value may be modified contingent upon the presence
+(and use) of
+.SM I/O
+caches and
+.SM DMA
+write buffers in between the
+.SM DMA
+engine and the object that
+.SM DMA
+is being performed on. After
+.SM DMA
+resources have been allocated, the resultant minimum transfer
+value can be gotten using
+.BR ddi_dma_devalign (9F).
+.LP
+The field
+.B dlim_dmaspeed
+is the expected average data rate
+for the
+.SM DMA
+engine (in units of kilobytes per second). Note that
+this should not be the maximum, or peak, burst data rate, but a
+reasonable guess as to the average throughput. This field is
+entirely optional, and may be left as zero. Its intended use
+is to provide some hints about how much
+.SM DMA
+resources this device may need.
+.SH "SEE ALSO"
+.BR ddi_dma_req (9S),
+.BR ddi_dma_addr_setup (9F),
+.BR ddi_dma_buf_setup (9F),
+.BR ddi_dma_burstsizes (9F),
+.BR ddi_dma_devalign (9F),
+.BR ddi_dma_setup (9F)

@@ -1,0 +1,130 @@
+.\" @(#)edquota.1m 1.17 92/06/24 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.nr X
+.TH edquota 1M "18 Dec 1991"
+.SH NAME
+edquota \- edit user quotas for ufs file system
+.SH SYNOPSIS
+.B edquota
+[
+.B \-p
+.I proto_user
+]
+.I username .\|.\|.
+.br
+.B edquota
+.B \-t
+.SH DESCRIPTION
+.IX "edquota" "" "\fLedquota\fP \(em edit user quotas for ufs file system"
+.IX "quotas, user" "edit" "" "edit \(em \fLedquota\fP"
+.LP
+.B edquota
+is a quota editor. 
+One or more users may be specified on the command line.
+For each user a temporary file is created with an
+.SM ASCII
+representation of the current disk quotas for that user
+for each mounted ufs file system that has a
+.B quotas
+file,
+and an editor is then invoked on the file.
+The quotas may then be modified, new quotas added, etc.
+Upon leaving the editor,
+.B edquota
+reads the temporary file and modifies the binary quota files to reflect
+the changes made.
+.LP
+The editor invoked is
+.BR vi (1)
+unless the
+.B EDITOR
+environment variable specifies otherwise.
+.LP
+Only the super-user may edit quotas. 
+In order for quotas to be
+established on a file system, the root
+directory of the file system must
+contain a file, owned by root, called
+.BR quotas .
+(See
+.BR quotaon (1M).)
+.P
+.I proto_user
+and
+.I username
+can be numeric,
+corresponding to the uid of a user.
+Unassigned uids may be specified; unassigned names may not.
+In this way, default quotas can be established for users
+who are later assigned a uid.
+.LP
+If no options are specified, the temporary file created will have one or
+more lines of the form
+.PP
+.RS
+.RI "fs" " mount_point" " blocks (soft =" "number" ", hard =" "number"
+.RI ") inodes (soft =" "number" ,
+.if .ti +5n
+.RI "hard =" "number" ")"
+.RE
+.PP
+The 
+.I number
+fields may be modified to reflect desired values.
+.SH OPTIONS
+.TP
+.B \-p
+Duplicate the quotas of the
+.I proto_user
+specified for each
+.I username
+specified.
+This is the normal mechanism used to initialize quotas
+for groups of users.
+.TP
+.B \-t
+Edit the soft time limits for each file system.
+If the time limits are zero, the default time limits in
+.B /usr/include/sys/fs/ufs_quota.h
+are used.
+The temporary file created will have one or more lines of the form
+.RS
+.sp
+.RI "fs " "mount_point" " blocks time limit = " "number tmunit" ","
+.RI " files time limit = " "number tmunit"
+.RE
+.sp
+.I tmunit
+may be one of ``month'', ``week'', ``day'', ``hour'', ``min'' or
+``sec''; characters appended to these keywords are ignored, so you may write
+``months'' or ``minutes'' if you prefer.
+The
+.IR number " and" " tmunit"
+fields may be modified to set desired
+values.
+Time limits are printed in the greatest possible
+time unit such that
+the value is greater than or equal to one.
+If ``default'' is printed after the
+.IR tmunit ,
+this indicates that
+the value shown is zero (the default).
+.RE
+.br
+.ne 5
+.SH FILES
+.PD 0
+.TP 20
+.B quotas
+quota file at the file system root
+.TP
+.B /etc/mnttab
+table of mounted file systems
+.PD
+.SH SEE ALSO
+.BR vi (1),
+.BR quota (1M),
+.BR quotacheck (1M),
+.BR quotaon (1M),
+.BR repquota (1M)

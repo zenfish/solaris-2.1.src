@@ -1,0 +1,653 @@
+.\" @(#)rpc.3n 1.27 92/09/18 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.nr X
+.TH rpc 3N "6 Jan 1992"
+.SH NAME
+rpc \- library routines for remote procedure calls
+.SH SYNOPSIS
+.LP
+.B cc
+.RI "[ " "flag" " \|.\|.\|. ] " "file" " \|.\|.\|."
+.B \-lnsl
+.RI "[ " "library" " \|.\|.\|. ]"
+.LP
+.B #include <rpc/rpc.h>
+.br
+.B #include <netconfig.h>
+.LP
+.SH DESCRIPTION
+.LP
+These
+routines allow C language programs to make procedure
+calls on other machines across a network.
+First, the client sends a request to the server.
+On receipt of the request, the server calls a dispatch routine
+to perform the requested service, and then sends back a reply.
+.PP
+All
+.SM RPC
+routines require the header
+.BR <rpc/rpc.h> .
+Routines that take a
+.B netconfig
+structure also require that
+.B <netconfig.h>
+be included.
+Applications using RPC and XDR routines should be linked with the 
+.B libnsl
+library.
+.SS Nettype
+Some of the high-level
+.SM RPC
+interface routines take a
+\f2nettype\fP
+string as one of the parameters
+(for example,
+.BR clnt_create(\|) ,
+.BR svc_create(\|) ,
+.BR rpc_reg(\|) ,
+.BR rpc_call(\|) ).
+This string defines a class of transports which can be used
+for a particular application.
+.LP
+.I nettype 
+can be one of the following:
+.TP 1i
+.B netpath
+Choose from the transports which have been
+indicated by their token names in the
+.SB NETPATH
+environment variable.
+If
+.SB NETPATH
+is unset or
+.BR \s-1NULL\s+1 ,
+it defaults to
+.BR visible .
+.B netpath
+is the default
+.IR nettype .
+.TP
+.B visible
+Choose the transports which have the visible flag (\f4v\fP)
+set in the
+\f4/etc/netconfig\f1
+file.
+.TP
+.B circuit_v
+This is same as
+.B visible
+except that it chooses only the connection oriented transports
+(semantics
+.B tpi_cots 
+or
+.BR tpi_cots_ord )
+from the entries in the
+\f4/etc/netconfig\f1
+file.
+.TP
+.B datagram_v
+This is same as
+.B visible
+except that it chooses only the connectionless datagram transports
+(semantics
+.BR tpi_clts )
+from the entries in the
+\f4/etc/netconfig\f1
+file.
+.TP
+.B circuit_n
+This is same as
+.B netpath
+except that it chooses only the connection oriented datagram transports
+(semantics
+.B tpi_cots 
+or
+.BR tpi_cots_ord ).
+.TP
+.B datagram_n
+This is same as
+.B netpath
+except that it chooses only the connectionless datagram transports
+(semantics
+.BR tpi_clts ).
+.TP
+.B udp
+This refers to Internet
+.SM UDP\s0.
+.TP
+.B tcp
+This refers to Internet
+.SM TCP\s0.
+.LP
+If 
+.I nettype
+is 
+.BR \s-1NULL\s+1 ,
+it defaults to
+.BR netpath .
+The transports are tried in left to right order in the
+.SB NETPATH
+variable or in top to down order in the
+.B /etc/netconfig
+file.
+.SS "Data Structures"
+Some of the data structures used by the
+.SM RPC
+package are shown below.
+.SS "The \f4AUTH\fP Structure"
+.ft 3
+.nf
+union des_block {
+    struct {
+        u_int32 high;
+        u_int32 low;
+    } key;
+    char c[8];
+};
+typedef union des_block des_block;
+extern bool_t xdr_des_block(\|);
+
+/*
+ * Authentication info. Opaque to client.
+ */
+struct opaque_auth {
+    enum_t  oa_flavor;			/* flavor of auth */
+    caddr_t oa_base;			/* address of more auth stuff */
+    u_int   oa_length;			/* not to exceed MAX_AUTH_BYTES */
+};
+
+/*
+ * Auth handle, interface to client side authenticators.
+ */
+typedef struct {
+    struct  opaque_auth  ah_cred;
+    struct  opaque_auth  ah_verf;
+    union   des_block    ah_key;
+    struct auth_ops {
+        void  (*ah_nextverf)(\|);
+        int  (*ah_marshal)(\|);		/* nextverf & serialize */
+        int  (*ah_validate)(\|);		/* validate verifier */
+        int  (*ah_refresh)(\|);		/* refresh credentials */
+        void  (*ah_destroy)(\|);		/* destroy this structure */
+    } *ah_ops;
+    caddr_t ah_private;
+} AUTH;
+.fi
+.ft
+.SS "The \f3CLIENT\fP Structure"
+.ft 3
+.nf
+/*
+ * Client rpc handle.
+ * Created by individual implementations
+ * Client is responsible for initializing auth. 
+ */
+typedef struct {
+    AUTH  *cl_auth;			/* authenticator */
+    struct clnt_ops {
+        enum clnt_stat  (*cl_call)(\|);	/* call remote procedure */
+        void  (*cl_abort)(\|);			/* abort a call */
+        void  (*cl_geterr)(\|);			/* get specific error code */
+        bool_t  (*cl_freeres)(\|);		/* frees results */
+        void  (*cl_destroy)(\|);		/* destroy this structure */
+        bool_t  (*cl_control)(\|);		/* the ioctl(\|) of rpc */
+    } *cl_ops;
+    caddr_t  cl_private;			/* private stuff */
+    char  *cl_netid;			/* network identifier */
+    char  *cl_tp;				/* device name */
+} CLIENT;
+.fi
+.ft
+.SS "The \f4SVCXPRT\fP Structure"
+.ft 3
+.nf
+enum xprt_stat {
+    XPRT_DIED,
+    XPRT_MOREREQS,
+    XPRT_IDLE
+};
+
+/*
+ * Server side transport handle
+ */
+typedef struct {
+    int  xp_fd;				/* file descriptor for the server handle */
+    u_short  xp_port;			/* obsolete */
+.sp .5
+    struct xp_ops {
+        bool_t  (*xp_recv)(\|);		/* receive incoming requests */
+        enum xprt_stat (*xp_stat)(\|);	/* get transport status */
+        bool_t  (*xp_getargs)(\|);		/* get arguments */
+        bool_t  (*xp_reply)(\|);		/* send reply */
+        bool_t  (*xp_freeargs)(\|);		/* free mem allocated for args */
+        void  (*xp_destroy)(\|);		/* destroy this struct */
+    } *xp_ops;
+    int  xp_addrlen;			/* length of remote addr. Obsolete */
+    char  *xp_tp;				/* transport provider device name */
+    char  *xp_netid;			/* network identifier */
+    struct netbuf  xp_ltaddr;		/* local transport address */
+    struct netbuf  xp_rtaddr;		/* remote transport address */
+    char  xp_raddr[16];			/* remote address. Obsolete */
+    struct opaque_auth xp_verf;		/* raw response verifier */
+    caddr_t  xp_type			/* transport/yp */
+    caddr_t  xp_p1;			/* private: for use by svc ops */
+    caddr_t  xp_p2;			/* private: for use by svc ops */
+    caddr_t  xp_p3;			/* private: for use by svc lib */
+} SVCXPRT;
+.fi
+.ft
+.br
+.ne 8
+.SS "The \f4svc_reg\fP Structure"
+.ft 3
+.nf
+struct svc_req {
+	u_long         rq_prog;			/* service program number */
+	u_long         rq_vers;			/* service protocol version */
+	u_long         rq_proc;			/* the desired procedure */
+	struct opaque_auth rq_cred;		/* raw creds from the wire */
+	caddr_t        rq_clntcred;		/* read only cooked cred */
+	SVCXPRT        *rq_xprt;		/* associated transport */
+};
+.SS  "The \f4XDR\fP Structure"
+.ft 3
+.nf
+/*
+ * XDR operations.
+ * XDR_ENCODE causes the type to be encoded into the stream.
+ * XDR_DECODE causes the type to be extracted from the stream.
+ * XDR_FREE can be used to release the space allocated by an XDR_DECODE
+ * request.
+ */
+enum xdr_op {
+    XDR_ENCODE=0,
+    XDR_DECODE=1,
+    XDR_FREE=2
+};
+
+/*
+ * This is the number of bytes per unit of external data.
+ */
+#define BYTES_PER_XDR_UNIT	(4)
+#define RNDUP(x)  ((((x) + BYTES_PER_XDR_UNIT - 1) / BYTES_PER_XDR_UNIT) \e
+            * BYTES_PER_XDR_UNIT)
+
+/*
+ * A xdrproc_t exists for each data type which is to be encoded or decoded.
+ *
+ * The second argument to the xdrproc_t is a pointer to an opaque pointer.
+ * The opaque pointer generally points to a structure of the data type
+ * to be decoded.  If this points to 0, then the type routines should
+ * allocate dynamic storage of the appropriate size and return it.
+ * bool_t  (*xdrproc_t)(XDR *, caddr_t *);
+ */
+typedef  bool_t (*xdrproc_t)(\|);
+
+.br
+.ne 8
+/*
+ * The XDR handle.
+ * Contains operation which is being applied to the stream,
+ * an operations vector for the particular implementation
+ */
+typedef struct {
+    enum xdr_op x_op;			/* operation; fast additional param */
+    struct xdr_ops {
+        bool_t  (*x_getlong)(\|);		/* get a long from underlying stream */
+        bool_t  (*x_putlong)(\|);		/* put a long to the underlying stream */
+        bool_t  (*x_getbytes)(\|);		/* get some bytes from the underlying stream */
+        bool_t  (*x_putbytes)(\|);		/* put some bytes to the underlying stream */
+        u_int   (*x_getpostn)(\|);		/* returns bytes off from beginning */
+        bool_t  (*x_setpostn)(\|);		/* lets you reposition the stream */
+        long *  (*x_inline)(\|);		/* buf quick ptr to buffered data */
+        void    (*x_destroy)(\|);		/* free privates of this xdr_stream */
+    } *x_ops;
+    caddr_t  x_public;			/* users' data */
+    caddr_t  x_private;			/* pointer to private data */
+    caddr_t  x_base;			/* private used for position info */
+    int  x_handy;			/* extra private word */
+} XDR;
+.fi
+.ft
+.SS "Index to Routines"
+The following table lists RPC routines and the manual reference
+pages on which they are described:
+.LP
+.TP 25
+.B RPC Routine
+.B Manual Reference Page
+.TP 
+.PD 0
+.B auth_destroy
+.BR rpc_clnt_auth (3N)
+.TP 
+.B authdes_create
+.BR rpc_soc (3N)
+.TP 
+.B authdes_getucred
+.BR secure_rpc (3N)
+.TP 
+.B authdes_seccreate
+.BR secure_rpc (3N)
+.TP 
+.B authkerb_getucred
+.BR kerberos_rpc (3N)
+.TP 
+.B authkerb_seccreate
+.BR kerberos_rpc (3N)
+.TP 
+.B authnone_create
+.BR rpc_clnt_auth (3N)
+.TP 
+.B authsys_create
+.BR rpc_clnt_auth (3N)
+.TP 
+.B authsys_create_default
+.BR rpc_clnt_auth (3N)
+.TP 
+.B authunix_create
+.BR rpc_soc (3N)
+.TP 
+.B authunix_create_default
+.BR rpc_soc (3N)
+.TP 
+.B callrpc
+.BR rpc_soc (3N)
+.TP 
+.B clnt_broadcast
+.BR rpc_soc (3N)
+.TP 
+.B clnt_call
+.BR rpc_clnt_calls (3N)
+.TP 
+.B clnt_control
+.BR rpc_clnt_create (3N)
+.TP 
+.B clnt_create
+.BR rpc_clnt_create (3N)
+.TP 
+.B clnt_destroy
+.BR rpc_clnt_create (3N)
+.TP 
+.B clnt_dg_create
+.BR rpc_clnt_create (3N)
+.TP 
+.B clnt_freeres
+.BR rpc_clnt_calls (3N)
+.TP 
+.B clnt_geterr
+.BR rpc_clnt_calls (3N)
+.TP 
+.B clnt_pcreateerror
+.BR rpc_clnt_create (3N)
+.TP 
+.B clnt_perrno
+.BR rpc_clnt_calls (3N)
+.TP 
+.B clnt_perror
+.BR rpc_clnt_calls (3N)
+.TP 
+.B clnt_raw_create
+.BR rpc_clnt_create (3N)
+.TP 
+.B clnt_spcreateerror
+.BR rpc_clnt_create (3N)
+.TP 
+.B clnt_sperrno
+.BR rpc_clnt_calls (3N)
+.TP 
+.B clnt_sperror
+.BR rpc_clnt_calls (3N)
+.TP 
+.B clnt_tli_create
+.BR rpc_clnt_create (3N)
+.TP 
+.B clnt_tp_create
+.BR rpc_clnt_create (3N)
+.TP 
+.B clnt_udpcreate
+.BR rpc_soc (3N)
+.TP 
+.B clnt_vc_create
+.BR rpc_clnt_create (3N)
+.TP 
+.B clntraw_create
+.BR rpc_soc (3N)
+.TP 
+.B clnttcp_create
+.BR rpc_soc (3N)
+.TP 
+.B clntudp_bufcreate
+.BR rpc_soc (3N)
+.TP 
+.B get_myaddress
+.BR rpc_soc (3N)
+.TP 
+.B getnetname
+.BR secure_rpc (3N)
+.TP 
+.B host2netname
+.BR secure_rpc (3N)
+.TP 
+.B key_decryptsession
+.BR secure_rpc (3N)
+.TP 
+.B key_encryptsession
+.BR secure_rpc (3N)
+.TP 
+.B key_gendes
+.BR secure_rpc (3N)
+.TP 
+.B key_setsecret
+.BR secure_rpc (3N)
+.TP 
+.B netname2host
+.BR secure_rpc (3N)
+.TP 
+.B netname2user
+.BR secure_rpc (3N)
+.TP 
+.B pmap_getmaps
+.BR rpc_soc (3N)
+.TP 
+.B pmap_getport
+.BR rpc_soc (3N)
+.TP 
+.B pmap_rmtcall
+.BR rpc_soc (3N)
+.TP 
+.B pmap_set
+.BR rpc_soc (3N)
+.TP 
+.B pmap_unset
+.BR rpc_soc (3N)
+.TP
+.B rac_drop
+.BR rpc_rac (3N)
+.TP
+.B rac_poll
+.BR rpc_rac (3N)
+.TP
+.B rac_recv
+.BR rpc_rac (3N)
+.TP
+.B rac_send
+.BR rpc_rac (3N)
+.TP 
+.B registerrpc
+.BR rpc_soc (3N)
+.TP 
+.B rpc_broadcast
+.BR rpc_clnt_calls (3N)
+.TP 
+.B rpc_broadcast_exp
+.BR rpc_clnt_calls (3N)
+.TP 
+.B rpc_call
+.BR rpc_clnt_calls (3N)
+.TP 
+.B rpc_reg
+.BR rpc_svc_calls (3N)
+.TP 
+.B svc_create
+.BR rpc_svc_create (3N)
+.TP 
+.B svc_destroy
+.BR rpc_svc_create (3N)
+.TP 
+.B svc_dg_create
+.BR rpc_svc_create (3N)
+.TP 
+.B svc_dg_enablecache
+.BR rpc_svc_calls (3N)
+.TP 
+.B svc_fd_create
+.BR rpc_svc_create (3N)
+.TP 
+.B svc_fds
+.BR rpc_soc (3N)
+.TP 
+.B svc_freeargs
+.BR rpc_svc_reg (3N)
+.TP 
+.B svc_getargs
+.BR rpc_svc_reg (3N)
+.TP 
+.B svc_getcaller
+.BR rpc_soc (3N)
+.TP 
+.B svc_getreq
+.BR rpc_soc (3N)
+.TP 
+.B svc_getreqset
+.BR rpc_svc_calls (3N)
+.TP 
+.B svc_getrpccaller
+.BR rpc_svc_calls (3N)
+.TP 
+.B svc_kerb_reg
+.BR kerberos_rpc (3N)
+.TP 
+.B svc_raw_create
+.BR rpc_svc_create (3N)
+.TP 
+.B svc_reg
+.BR rpc_svc_calls (3N)
+.TP 
+.B svc_register
+.BR rpc_soc (3N)
+.TP 
+.B svc_run
+.BR rpc_svc_reg (3N)
+.TP 
+.B svc_sendreply
+.BR rpc_svc_reg (3N)
+.TP 
+.B svc_tli_create
+.BR rpc_svc_create (3N)
+.TP 
+.B svc_tp_create
+.BR rpc_svc_create (3N)
+.TP 
+.B svc_unreg
+.BR rpc_svc_calls (3N)
+.TP 
+.B svc_unregister
+.BR rpc_soc (3N)
+.TP 
+.B svc_vc_create
+.BR rpc_svc_create (3N)
+.TP 
+.B svcerr_auth
+.BR rpc_svc_err (3N)
+.TP 
+.B svcerr_decode
+.BR rpc_svc_err (3N)
+.TP 
+.B svcerr_noproc
+.BR rpc_svc_err (3N)
+.TP 
+.B svcerr_noprog
+.BR rpc_svc_err (3N)
+.TP 
+.B svcerr_progvers
+.BR rpc_svc_err (3N)
+.TP 
+.B svcerr_systemerr
+.BR rpc_svc_err (3N)
+.TP 
+.B svcerr_weakauth
+.BR rpc_svc_err (3N)
+.TP 
+.B svcfd_create
+.BR rpc_soc (3N)
+.TP 
+.B svcraw_create
+.BR rpc_soc (3N)
+.TP 
+.B svctcp_create
+.BR rpc_soc (3N)
+.TP 
+.B svcudp_bufcreate
+.BR rpc_soc (3N)
+.TP 
+.B svcudp_create
+.BR rpc_soc (3N)
+.TP 
+.B user2netname
+.BR secure_rpc (3N)
+.TP 
+.B xdr_accepted_reply
+.BR rpc_xdr (3N)
+.TP 
+.B xdr_authsys_parms
+.BR rpc_xdr (3N)
+.TP 
+.B xdr_authunix_parms
+.BR rpc_soc (3N)
+.TP 
+.B xdr_callhdr
+.BR rpc_xdr (3N)
+.TP 
+.B xdr_callmsg
+.BR rpc_xdr (3N)
+.TP 
+.B xdr_opaque_auth
+.BR rpc_xdr (3N)
+.TP 
+.B xdr_rejected_reply
+.BR rpc_xdr (3N)
+.TP 
+.B xdr_replymsg
+.BR rpc_xdr (3N)
+.TP 
+.B xprt_register
+.BR rpc_svc_calls (3N)
+.TP 
+.B xprt_unregister
+.BR rpc_svc_calls (3N)
+.PD
+.SH FILES
+.PD 0
+.TP 20
+.B /etc/netconfig
+.PD
+.SH SEE ALSO
+.BR getnetconfig (3N),
+.BR getnetpath (3N),
+.BR kerberos_rpc (3N),
+.BR rpc_clnt_auth (3N),
+.BR rpc_clnt_calls (3N),
+.BR rpc_clnt_create (3N),
+.BR rpc_svc_calls (3N),
+.BR rpc_svc_create (3N),
+.BR rpc_svc_err (3N),
+.BR rpc_svc_reg (3N),
+.BR rpc_xdr (3N),
+.BR rpcbind (3N),
+.BR secure_rpc (3N),
+.BR xdr (3N),
+.BR netconfig (4),
+.BR environ (5)

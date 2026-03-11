@@ -1,0 +1,295 @@
+.\" @(#)dd.1m 1.25 92/09/19 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.nr X
+.TH dd 1M "5 Jul 1990"
+.SH NAME
+dd \- convert and copy a file
+.SH SYNOPSIS
+\f3dd\f1
+[
+.I option=value
+] \.\.\.
+.SH DESCRIPTION
+.IX "dd command"  ""  "\fLdd\fP \(em convert and copy a file"
+.IX "files"  "convert and copy" "" "convert and copy \(em \fLdd\fP"
+\f3dd\fP
+copies the specified input file
+to the specified output with
+possible conversions.
+The standard input and output are used by default.
+The input and output block sizes may be
+specified to take advantage of raw physical I/O.
+.LP
+Where sizes are specified,
+a number of bytes is expected.
+A number may end with
+\f3k\f1,
+\f3b\f1,
+or
+\f3w\f1
+to specify multiplication by
+1024, 512, or 2, respectively;
+a pair of numbers may be separated by
+\f3x\f1
+to indicate multiplication.
+.LP
+\f3cbs\f1
+is used only if
+\f3ascii\f1,
+\f3unblock\f1,
+\f3ebcdic\f1,
+\f3ibm\f1,
+or
+\f3block\f1
+conversion is specified.
+In the first two cases,
+\f3cbs\f1
+characters are copied into the conversion buffer, any specified
+character mapping is done,
+trailing blanks are trimmed and a new-line is added
+before sending the line to the output.
+In the latter three cases, characters are read into the
+conversion buffer and blanks are added to make up an
+output record of size
+.BR cbs .
+If
+.B cbs
+is unspecified or zero, the
+\f3ascii\fP,
+\f3ebcdic\fP,
+and
+.B ibm\^
+options convert the character set without changing the block
+structure of the input file; the
+.B unblock
+and
+.B block
+options become a simple file copy.
+.LP
+After completion,
+\f3dd\fP
+reports the number of whole and partial input and output blocks.
+.LP
+.br
+.ns
+.SH OPTIONS
+.TP 20
+.\".TP "\w'\f3conv=.\|.\|.\ ,\ .\|.\|.\ \ \fP'u"
+\f3if=\f2file\^\f1
+Input file name; standard input is default.
+.br
+.ns
+.TP 
+\f3of=\f2file\^\f1
+Output file name; standard output is default.
+.br
+.ns
+.TP
+\f3ibs=\f2n\^\f1
+Input block size
+.I n\^
+bytes (default 512).
+.br
+.ns
+.TP
+\f3obs=\f2n\^\f1
+Output block size
+.I n\^
+bytes (default 512).
+.br
+.ns
+.TP
+\f3bs=\f2n\^\f1
+Set both input and output block size,
+superseding
+.I ibs\^
+and
+.IR obs ;
+also, if no conversion is specified,
+preserve the input block size instead of packing short blocks
+into the output buffer
+(this is particularly efficient since no in-core copy need be done).
+.br
+.ns
+.TP
+\f3cbs=\f2n\^\f1
+Conversion buffer size (logical record length).
+.br
+.ns
+.TP
+\f3files=\f2n\^\f1
+Copy and concatenate
+.IR n ""
+input files before terminating (makes sense only
+where input is a magnetic tape or similar device).
+.br
+.ns
+.TP
+\f3skip=\f2n\^\f1
+Skip
+.IR n ""
+input blocks before starting copy (appropriate for magnetic
+tape, where
+.B iseek
+is undefined).
+.br
+.ns
+.TP
+\f3iseek=\f2n\^\f1
+Seek
+.I n\^
+blocks from beginning of input file before copying (appropriate
+for disk files, where
+.B skip
+can be incredibly slow).
+.br
+.ns
+.TP
+\f3oseek=\f2n\^\f1
+Seek
+.I n\^
+blocks from beginning of output file before copying.
+.br
+.ns
+.TP
+\f3seek=\f2n\^\f1
+Identical to
+.BR oseek ","
+retained for backward compatibility.
+.br
+.ns
+.TP
+\f3count=\f2n\^\f1
+Copy only
+.IR n ""
+input blocks.
+.br
+.ns
+.TP
+\f3conv=ascii\f1
+Convert \s-1EBCDIC\s0 to \s-1ASCII\s0.
+.br
+.ns
+.RS "\w'\f3conv=\fP'u"
+.TP 15
+.\".TP "\w'\f3.\|.\|.\ ,\ .\|.\|.\ \ \fP'u"
+\f3ebcdic\f1
+Convert \s-1ASCII\s0 to \s-1EBCDIC\s0.
+.TP
+\f3ibm\f1
+Slightly different map of \s-1ASCII\s0 to \s-1EBCDIC\s0.
+.TP
+\f3block\f1
+Convert new-line terminated \s-1ASCII\s0 records to fixed length.
+.br
+.ne 3
+.TP
+\f3unblock\f1
+Convert fixed length \s-1ASCII\s0 records to new-line terminated records.
+.TP
+\f3lcase\f1
+Map alphabetics to lower case.
+.TP
+\f3ucase\f1
+Map alphabetics to upper case.
+.TP
+\f3swab\f1
+Swap every pair of bytes.
+.TP
+\f3noerror\f1
+Do not stop processing on an error (limit of 5 consecutive errors).
+.TP
+\f3sync\f1
+Pad every input block to
+.I  ibs\^.
+.TP
+\f3.\|.\|. , .\|.\|.\f1
+several comma-separated conversions
+.RE
+.SH EXAMPLE
+This command will read an \s-1EBCDIC\s0 tape blocked ten 80-byte
+\s-1EBCDIC\s0 card images per tape block into the \s-1ASCII\s0 file \f2x\f1:
+.LP
+\f3dd  if=/dev/rmt/0h  of=x  ibs=800  obs=8k  cbs=80  conv=ascii,lcase\f1
+.LP
+Note the use of raw magnetic tape.
+\f3dd\f1
+is especially suited to I/O on the raw
+physical devices because it allows reading
+and writing in arbitrary block sizes.
+.SH ENVIRONMENT
+.LP
+If any of the 
+.SB LC_* 
+variables (
+.SB "LC_CTYPE, LC_MESSAGES, LC_TIME, LC_COLLATE, LC_NUMERIC," 
+and 
+.SB LC_MONETARY
+) (see 
+.BR environ (5))
+are not set in the environment, the operational behavior of
+.B dd
+for each corresponding locale category is determined by 
+the value of the 
+.SB LANG
+environment variable.  If
+.SB LC_ALL
+is set, its contents are used to override both the 
+.SB LANG
+and the other
+.SB LC_* 
+variables.  If none of the
+above variables are set in the environment, the "C"  (U.S. style)
+locale determines how
+.B dd
+behaves.
+.TP
+.SB LC_CTYPE
+Determines how 
+.B dd
+handles characters. When 
+.SB LC_CTYPE
+is set to a valid value, 
+.B dd
+can display and handle text and
+filenames containing valid characters for that locale.  
+.B dd 
+can display and handle Extended Unix Code (EUC) characters where any individual 
+character can be one, two, or three bytes wide. 
+.B dd
+can also handle 
+EUC characters of one, two, or more column widths. In the 
+"C" locale, only characters from ISO 8859-1 are valid.
+.TP
+.SB LC_MESSAGES
+Determines how diagnostic and informative messages
+are presented. This includes the language and style of the messages,
+and the correct form of affirmative and negative responses.  In
+the "C" locale, the messages are presented in the default form
+found in the program itself (in most cases, U.S. English).
+.SH "SEE ALSO"
+.BR cp (1),
+.BR environ (5)
+.SH DIAGNOSTICS
+.IR "f+p records in(out)" "	numbers of full and partial blocks read(written)"
+.\"	@(#)dd.1	6.2 of 9/2/83
+.\"	.Ee
+.SH NOTES
+Do not use \f3dd\f1 to copy files between filesystems having
+different block sizes.
+.LP
+Using a  blocked device to copy a file will result in extra
+nulls being added to the file to pad the final block to the
+block boundary.
+.LP
+When 
+.B dd 
+reads from a pipe, using the 
+.B ibs=X 
+and 
+.B obs=Y 
+operands, the output will always be blocked in chunks of size Y.  When 
+.B bs=Z 
+is used, the output blocks will be whatever was available to be read from
+the pipe at the time.

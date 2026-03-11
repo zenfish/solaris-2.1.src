@@ -1,0 +1,53 @@
+.\" @(#)dir_ufs.4 1.19 92/09/18 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.nr X
+.TH dir_ufs 4 "3 Jul 1990"
+.SH NAME
+dir_ufs \- format of ufs directories
+.SH SYNOPSIS
+\f4#include <sys/param.h>\f1
+.br
+\f4#include <sys/types.h>\f1
+.br
+\f4#include <sys/fs/ufs_fsdir.h>\f1
+.SH DESCRIPTION
+.IX  "dir_ufs file"  ""  "\fLdir_ufs\fP \(em format of ufs directories"
+.IX  "ufs directories"  "format" "" "format \(em \fLdir_ufs\fP"  
+.LP
+A directory consists of some number of blocks of 
+.SB DIRBLKSIZ
+bytes, where 
+.SB DIRBLKSIZ
+is chosen such that it can be transferred
+to disk in a single atomic operation (for example,
+512 bytes on most machines).
+.PP
+Each 
+.BR \s-1DIRBLKSIZ\s0 -byte
+block contains some number of directory entry
+structures, which are of variable length.  Each directory entry has
+a 
+.B struct direct
+at the front of it, containing its inode number,
+the length of the entry, and the length of the name contained in
+the entry.  These entries are followed by the name padded to a 4 byte boundary
+with null bytes.  All names are guaranteed null-terminated.
+The maximum length of a name in a directory is 
+\f4MAXNAMLEN\f1.
+.PP
+.ft 4
+.nf
+.ta 40n 
+#define DIRBLKSIZ    DEV_BSIZE
+#define MAXNAMLEN    256
+struct     direct {
+    u_long   d_ino;	/* inode number of entry */
+    u_short  d_reclen;	/* length of this record */
+    u_short  d_namlen;	/* length of string in d_name */
+    char  d_name[MAXNAMLEN + 1];     	/* name must be no longer than this */
+};
+.fi
+.ft 1
+.SH SEE ALSO 
+.BR fs_ufs (4)

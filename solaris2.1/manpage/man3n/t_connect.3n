@@ -1,0 +1,200 @@
+.\" @(#)t_connect.3n 1.22 92/05/21 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.nr X
+.TH t_connect 3N "3 Jul 1990"
+.SH NAME
+t_connect \- establish a connection with another transport user
+.SH SYNOPSIS
+.LP
+.B cc
+.RI "[ " "flag" " \|.\|.\|. ] " "file" " \|.\|.\|."
+.B \-lnsl
+.RI "[ " "library" " \|.\|.\|. ]"
+.LP
+.B
+#include <tiuser.h>
+.LP
+.BI "int t_connect(int " "fildes" ,
+.BI "const struct t_call *" "sndcall" ,
+.if n .ti +5n
+.BI "struct t_call *" "rcvcall" );
+.SH DESCRIPTION
+.IX "t_connect" "" "\fLt_connect\fP \(em establish a connection with another transport user"
+.IX "transport functions" "establish a connection with another transport user" "" "establish a connection with another transport user \(em \fLt_connect\fP"
+.IX "communications" "establish a connection with another transport user" "" "establish a connection with another transport user \(em \fLt_connect\fP"
+This function enables a transport user to request a connection to the
+specified destination transport user.
+\f2fildes\f1 identifies the local transport endpoint where communication
+will be established, while \f2sndcall\f1 and \f2rcvcall\f1 point to
+a \f4t_call\f1 structure that contains the following members:
+.PP
+.ft 4
+.nf
+	struct netbuf	addr;
+	struct netbuf	opt;
+	struct netbuf	udata;
+	int		sequence;
+.fi
+.ft
+.PP
+\f2sndcall\f1 specifies information needed by the transport provider to
+establish a connection and \f2rcvcall\f1
+specifies information that is associated with the
+newly established connection.
+.PP
+.BR netbuf
+is described in
+.BR intro (3).
+In \f2sndcall\f1, \f4addr\f1
+specifies the protocol address of the destination transport user,
+\f4opt\f1 presents any protocol-specific information that might be
+needed by the transport provider, \f4udata\f1
+points to optional user data that may be passed to
+the destination transport user during connection establishment,
+and \f4sequence\f1 has no meaning for this function.
+.PP
+On return in \f2rcvcall\f1, \f4addr\f1 returns the protocol address
+associated with the responding transport endpoint, \f4opt\f1
+presents any protocol-specific information associated with the connection,
+\f4udata\f1 points to optional user data that may be returned by
+the destination transport user during connection establishment,
+and \f4sequence\f1 has no meaning for this function.
+.PP
+The \f4opt\f1 argument implies no structure on the options that may
+be passed to the transport provider.
+The transport provider is free to specify the structure of any options
+passed to it.
+These options are specific to the underlying protocol of the transport
+provider.
+The user may choose not to negotiate protocol
+options by setting the \f4len\f1 field of \f4opt\f1 to zero.
+In this case, the provider may use default options.
+.PP
+The \f4udata\f1 argument enables the caller to pass user data to the
+destination transport user and receive user data
+from the destination user during connection establishment.
+However, the amount of user data must not exceed the limits supported by
+the transport provider as returned in the \f4connect\fP field
+of the \f4info\fP argument of
+.BR t_open (3N)
+or
+.BR t_getinfo (3N).
+If the \f4len\f1 (see \f4netbuf\f1 in
+.BR intro (3))
+field of
+\f4udata\f1 is zero in \f2sndcall\f1,
+no data will be sent to the destination transport user.
+.PP
+.br
+.ne 7
+On return, the \f4addr\f1, \f4opt\f1, and \f4udata\f1 fields of \f2rcvcall\f1
+will be updated to reflect values associated with the connection.
+Thus, the \f4maxlen\f1 (see \f4netbuf\f1 in
+.BR intro (3))
+field of each argument
+must be set before issuing this function to indicate the maximum
+size of the buffer for each.
+However, \f2rcvcall\f1 may be \s-1NULL\s+1, in which case no information
+is given to the user on return from
+.BR t_connect(\|) .
+.PP
+By default,
+.B t_connect(\|)
+executes in synchronous mode, and will wait for the destination
+user's response before returning control to the local user.
+A successful return (that is, return value of zero) indicates that the
+requested connection has been established.
+However, if
+.SB O_NDELAY
+or
+.SB O_NONBLOCK
+is set (using
+.B t_open(\|)
+or
+.BR fcntl(\|) ),
+.B t_connect(\|)
+executes in asynchronous mode.
+In this case, the call will not wait for the remote user's
+response, but will return control immediately to the local user
+and return -1 with \f4t_errno\fP set to
+.SB TNODATA
+to indicate that the connection has not yet been established.
+In this way, the function simply initiates the connection
+establishment procedure by sending a connect request to the
+destination transport user.
+.SH "RETURN VALUES"
+.B t_connect(\|)
+returns 0 on success.
+On failure
+.B t_connect(\|)
+returns \-1, \f4t_errno\f1 is set to indicate the error,
+and possibly \f4errno\f1 is set.
+.SH ERRORS
+.PP
+On failure, \f4t_errno\f1 will be set to one of the following:
+.TP 19
+.SB TACCES
+The user does not have permission to use the specified address or options.
+.TP
+.SB TBADADDR
+The specified protocol address was in an incorrect format or
+contained illegal information.
+.TP
+.SB TBADDATA
+The amount of user data specified was not within the bounds allowed by
+the transport provider.
+.TP
+.SB TBADF
+The specified file descriptor does not refer to a transport endpoint.
+.TP
+.SB TBADOPT
+The specified protocol options were in an incorrect format or contained illegal
+information.
+.TP
+.SB TBUFOVFLW
+The number of bytes allocated for an incoming argument is not
+sufficient to store the value of that argument.
+If executed in synchronous mode,
+the provider's state, as seen by the user, changes to
+.BR \s-1T_DATAXFER\s+1 ,
+and the connect indication information to be
+returned in \f2rcvcall\fP is discarded.
+.TP
+.SB TLOOK
+An asynchronous event has occurred on this transport endpoint and requires
+immediate attention.
+.TP
+.SB TNODATA
+.SB O_NDELAY
+or
+.SB O_NONBLOCK
+was set, so the function successfully initiated the connection
+establishment procedure, but did not wait for a response from the remote
+user.
+.TP
+.SB TNOTSUPPORT
+This function is not supported by the underlying transport
+provider.
+.br
+.ne 5
+.TP
+.SB TOUTSTATE
+The function was issued in the wrong sequence.
+.TP
+.SB TSYSERR
+A system error has occurred during execution of this function,
+\f4errno\fP will be set to the specific error.
+.br
+.ne 5
+.SH SEE ALSO
+.BR intro (3),
+.BR t_accept (3N),
+.BR t_getinfo (3N),
+.BR t_listen (3N),
+.BR t_open (3N),
+.BR t_optmgmt (3N),
+.BR t_rcvconnect (3N)
+.LP
+.TZ NETP
+.\".Ee

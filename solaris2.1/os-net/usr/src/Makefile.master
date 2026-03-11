@@ -1,0 +1,227 @@
+#
+#ident	"@(#)Makefile.master	1.46	92/09/25 SMI"
+#
+# Copyright (c) 1989 by Sun Microsystems, Inc.
+#
+# Makefile.master, global definitions for system source
+#
+ROOT=		/proto
+
+# CH toggles operations restricted to root. It is normally set to `#'. When
+# running as root, it should be set to `' (null).
+#
+# RELEASE_BUILD should be cleared for final release builds. This is completely
+# independent of CH. NOT_RELEASE_BUILD is exactly what the name implies.
+#
+# INTERNAL_RELEASE_BUILD is a subset of RELEASE_BUILD. It mostly controls
+# identification strings. Enabling RELEASE_BUILD automatically enables
+# INTERNAL_RELEASE_BUILD.
+#
+# STRIP_COMMENTS toggles comment section striping. Generally the same setting
+# as INTERNAL_RELEASE_BUILD.
+#
+# BUILD_PROFS toggles the building of profiled libraries. Again, generally
+# the same setting as INTERNAL_RELEASE_BUILD.
+#
+# STRIPFLAG is similar. It is set to a unique value depending upon the
+# value of CH. It is set here for use in lower level Makefiles to allow
+# a single point change to effect the entire build.
+#
+CH:sh=					/usr/5bin/echo \\043
+
+NOT_RELEASE_BUILD=
+INTERNAL_RELEASE_BUILD:sh=		/usr/5bin/echo \\043
+RELEASE_BUILD:sh=			/usr/5bin/echo \\043
+$(RELEASE_BUILD)NOT_RELEASE_BUILD:sh=	/usr/5bin/echo \\043
+$(RELEASE_BUILD)INTERNAL_RELEASE_BUILD=
+
+STRIP_COMMENTS=	$(INTERNAL_RELEASE_BUILD)
+BUILD_PROFS=	$(INTERNAL_RELEASE_BUILD)
+
+STRIPFLAG=
+$(CH)STRIPFLAG=	-s
+
+RPCGEN=		rpcgen
+ECHO=		/usr/5bin/echo
+INS=		install
+SYMLINK=	ln -s
+LN=		ln
+CHMOD=		chmod
+CHOWN=		$(ECHO)
+$(CH)CHOWN=	chown -h
+CHGRP=		$(ECHO)
+$(CH)CHGRP=	chgrp -h
+MV=		mv -f
+RM=		rm -f
+MCS=		mcs
+
+FILEMODE=	644
+DIRMODE=	755
+OWNER=		bin
+GROUP=		bin
+
+
+# modified for use within NSE environments
+#
+INS.file=	$(RM) $@; $(INS) -s -m $(FILEMODE) -f $(@D) $<
+$(CH)INS.file=	$(INS) -s -m $(FILEMODE) -u $(OWNER) -g $(GROUP) -f $(@D) $<
+INS.dir=	$(INS) -s -d -m $(DIRMODE) $@
+$(CH)INS.dir=	$(INS) -s -d -m $(DIRMODE) -u $(OWNER) -g $(GROUP) $@
+# installs and renames at once
+#
+INS.rename=	$(INS.file); $(MV) $(@D)/$(<F) $@
+
+# ---	Hard code these for now....
+# MACH=		mach
+# ARCH=		arch
+# KERNARCH=	kernarch
+MACH=		sparc
+ARCH=		sun4
+KERNARCH=	sun4e
+
+
+# In most places, assignments to these macros should be appended with +=
+# (CPPFLAGS.master allows values to be prepended to CPPFLAGS).
+#
+CFLAGS=		-O
+DTEXTDOM=-DTEXT_DOMAIN=\"$(TEXT_DOMAIN)\"	# For messaging.
+CPPFLAGS.master=$(DTEXTDOM) \
+	$(ENVCPPFLAGS1) $(ENVCPPFLAGS2) $(ENVCPPFLAGS3) $(ENVCPPFLAGS4)
+CPPFLAGS=	$(CPPFLAGS.master)
+AS_CPPFLAGS=	$(CPPFLAGS.master)
+
+# The C++ translation system (can't bring myself to call it a compiler),
+# doesn't understand either the "long long" type (understandable) or the
+# ANSI and K&R C keyword "signed" (absolutely unbelievable!). The following
+# flag settings silence warnings about this. Hopefully, this will be
+# fixed.
+#
+CCFLAGS=	-O -Dsigned=
+#CCFLAGS=	-O -D_NO_LONGLONG -Dsigned=
+
+# Define compilation macros (may be temporary until default.mk goes SVr4).
+#
+COMPILE.c=	$(CC) $(CFLAGS) $(CPPFLAGS) -c
+COMPILE.cc=	$(CCC) $(CCFLAGS) $(CPPFLAGS) -c
+COMPILE.s=	$(AS) $(ASFLAGS) $(AS_CPPFLAGS)
+LINK.c=		$(CC) $(CFLAGS) $(CPPFLAGS) $(LDFLAGS)
+LINK.cc=	$(CCC) $(CCFLAGS) $(CPPFLAGS) $(LDFLAGS)
+LINT.c=		$(LINT) $(LINTFLAGS) $(CPPFLAGS)
+
+# Define native compilation macros ..... this won't cut it when activated on
+# a SVr4 system!
+#
+NATIVECC=	cc
+#NATIVECC=	cc -D_NO_LONGLONG
+
+# Pass -Y flag to cpp (method of which is release-dependent)
+CCYFLAG=	-Y I,
+
+# Rules (normally from default.mk) and macros which are used for post
+# processing files. Normally, these do stripping of the comment section
+# automatically.
+#    RELEASE_CM:	Should be editted to reflect the release.
+#    POST_PROCESS_O:	Post-processing for `.o' files.
+#    POST_PROCESS_A:	Post-processing for `.a' files (currently null).
+#    POST_PROCESS_SO:	Post-processing for `.so' files.
+#    POST_PROCESS:	Post-processing for executable files (no suffix).
+# Note that these macros are not completely generalized as they are to be
+# used with the file name to be processed following.
+#
+# It is left as an exercise to Release Engineering to embellish the generation
+# of the release comment string.
+#
+#	If this is a standard development build:
+#		compress the comment section (mcs -c)
+#		add the standard comment (mcs -a $(RELEASE_CM))
+#		add the development specific comment (mcs -a $(DEV_CM))
+#
+#	If this is an installation build:
+#		delete the comment section (mcs -d)
+#		add the standard comment (mcs -a $(RELEASE_CM))
+#		add the development specific comment (mcs -a $(DEV_CM))
+#
+#	If this is an release build:
+#		delete the comment section (mcs -d)
+#		add the standard comment (mcs -a $(RELEASE_CM))
+#
+#	Sigh,... The declaration POUND_SIGN is always '#'. This is just needed
+#	to get around the make **bug** that '#' is always a comment delimiter,
+#	even when escaped of quoted.
+#
+POUND_SIGN:sh=	/usr/5bin/echo \\043
+RELEASE=	5.0
+VERSION=	Callisto Development
+RELEASE_DATE=	June 1992
+RELEASE_CM=	"@($(POUND_SIGN))SunOS $(RELEASE) $(VERSION).  $(RELEASE_DATE)"
+DEV_CM=		"@($(POUND_SIGN))Callisto Internal Development: `$(ECHO) $$LOGNAME` `date +%D` `$(ECHO) [$$NSE_ENV]`"
+
+#
+# SMALL_DEV_CM is used by ufsbootblk, because DEV_CM is too long.
+# If you make this much longer, you may break the bootblock.
+#
+SMALL_DEV_CM=	"`date +%D` `$(ECHO) [$$NSE_ENV]`"
+
+PROCESS_COMMENT=		   @?${MCS} -c -a $(RELEASE_CM) -a $(DEV_CM)
+$(STRIP_COMMENTS)PROCESS_COMMENT=  @?${MCS} -d -a $(RELEASE_CM) -a $(DEV_CM)
+$(RELEASE_BUILD)PROCESS_COMMENT=   @?${MCS} -d -a $(RELEASE_CM)
+
+POST_PROCESS_O=		$(PROCESS_COMMENT) $@
+POST_PROCESS_A=
+POST_PROCESS_SO=	$(PROCESS_COMMENT) $@
+POST_PROCESS=		$(PROCESS_COMMENT) $@
+
+#	Default build rules which perform comment section post-processing.
+#
+.c:
+	$(LINK.c) -o $@ $< $(LDLIBS)
+	$(POST_PROCESS)
+.c.o:
+	$(COMPILE.c) $(OUTPUT_OPTION) $<
+	$(POST_PROCESS_O)
+.c.a:
+	$(COMPILE.c) -o $% $<
+	$(PROCESS_COMMENT) $%
+	$(AR) $(ARFLAGS) $@ $%
+	$(RM) $%
+.s.o:
+	$(COMPILE.s) -o $@ $<
+	$(POST_PROCESS_O)
+.s.a:
+	$(COMPILE.s) -o $% $<
+	$(PROCESS_COMMENT) $%
+	$(AR) $(ARFLAGS) $@ $%
+	$(RM) $%
+.cc:
+	$(LINK.cc) -o $@ $< $(LDLIBS)
+	$(POST_PROCESS)
+.cc.o:
+	$(COMPILE.cc) $(OUTPUT_OPTION) $<
+	$(POST_PROCESS_O)
+.cc.a:
+	$(COMPILE.cc) -o $% $<
+	$(AR) $(ARFLAGS) $@ $%
+	$(PROCESS_COMMENT) $%
+	$(RM) $%
+.y:
+	$(YACC.y) $<
+	$(LINK.c) -o $@ y.tab.c $(LDLIBS)
+	$(POST_PROCESS)
+	$(RM) y.tab.c
+.y.o:
+	$(YACC.y) $<
+	$(COMPILE.c) -o $@ y.tab.c
+	$(POST_PROCESS_O)
+	$(RM) y.tab.c
+.l:
+	$(RM) $*.c
+	$(LEX.l) $< > $*.c
+	$(LINK.c) -o $@ $*.c -ll $(LDLIBS)
+	$(POST_PROCESS)
+	$(RM) $*.c
+.l.o:
+	$(RM) $*.c
+	$(LEX.l) $< > $*.c
+	$(COMPILE.c) -o $@ $*.c
+	$(POST_PROCESS_O)
+	$(RM) $*.c

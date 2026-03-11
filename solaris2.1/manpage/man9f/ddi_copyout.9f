@@ -1,0 +1,182 @@
+.\" @(#)ddi_copyout.9f 1.2 92/09/30 SMI; new for 5.1
+.\" Copyright 1989 AT&T
+.nr X
+.TH ddi_copyout 9F "29 Sep 1992"
+.SH NAME
+ddi_copyout \- copy data from a driver
+.SH SYNOPSIS
+.nf
+.ft 4
+#include <sys/types.h>
+#include <sys/ddi.h>
+#include <sys/sunddi.h>
+.ft 1
+.fi
+.LP
+.BI "int ddi_copyout(caddr_t " driverbuf ", caddr_t " buf ,
+.BI "size_t " cn ,
+.if n .ti +5n
+.BI "int " flags );
+.SH ARGUMENTS
+.TP 10
+.I "driverbuf"
+Source address in the driver from which the data is transferred.
+.TP
+.I "buf"
+Destination address to which the data is transferred.
+.TP
+.I "cn"
+Number of bytes moved.
+.TP
+.I "flags"
+Set of flag bits that provide address space information about
+.IR buf .
+.SH "INTERFACE LEVEL"
+.LP
+Architecture independent level 1 (DDI/DKI).
+.SH DESCRIPTION
+.IX "driver buffers" "copy data from driver" "" "copy data from driver \(em \fLcopyout\fP"
+.LP
+This routine is designed for use in driver
+.BR ioctl (9E)
+routines for drivers that support layered ioctls.
+.BR ddi_copyout (\|)
+copies data from driver buffers to a destination address,
+.IR buf .
+.LP
+The
+.I flags
+argument is used to determine the address space information about
+.IR buf .
+If the
+.SM FKIOCTL
+flag is set, this indicates that
+.I buf
+is a kernel address, and 
+.BR ddi_copyout (\|)
+behaves like
+.BR bcopy (9F).
+Otherwise 
+.I buf
+is interpreted as a user buffer address, and
+.BR ddi_copyout (\|)
+behaves like
+.BR copyout (9F).
+.LP
+Addresses that are word-aligned are moved most efficiently.  However, the
+driver developer is not obliged to ensure alignment.  This function
+automatically finds the most efficient move algorithm according to address
+alignment.
+.SH "RETURN VALUES"
+.LP
+.BR ddi_copyout (\|)
+returns
+.BR 0 ,
+indicating a successful copy.
+Otherwise, it returns
+.BR \-1 ,
+indicating that the specified address
+range is not valid.
+.LP
+If a
+.B \-1
+is returned to the caller, driver entry point routines should return
+.SM EFAULT\s0.
+.SH "CONTEXT"
+.LP
+.BR ddi_copyout (\|)
+can be called from user context only.
+.SH EXAMPLES
+.LP
+A driver
+.BR ioctl (9E)
+routine (line 9) can be used to get or set device attributes or registers.
+In the
+.B "XX_GETREGS"
+condition (line 17), the driver copies the current device
+register values to another data area (line 18).  If the specified argument
+contains an invalid address, an error code is returned.
+.LP
+.\" =========== begin nroff version =====================
+.if t .ig IG
+.nf
+.ft 4
+ 1  struct  device  {      /* layout of physical device registers  */
+ 2          int      control;     /* physical device control word  */
+ 3          int      status;      /* physical device status word   */
+ 4          short    recv_char;   /* receive character from device */
+ 5          short    xmit_char;   /* transmit character to device  */
+ 6  }; /* end device */
+ 7
+ 8  extern struct device xx_addr[]; /* phys. device regs. location */
+      . . .
+ 9  xx_ioctl(dev, cmd, arg, mode, cred_p, rval_p)
+10          dev_t   dev;
+11          int     cmd, arg;
+12               ...
+13  {
+14      register struct device *rp = &xx_addr[getminor(dev) >> 4];
+15      switch (cmd)  {
+16
+17      case XX_GETREGS:     /* copy device regs. to caller */
+18            if (ddi_copyout((caddr_t)rp, (caddr_t)arg,
+19                sizeof (struct device), mode) != 0) {
+20                    return (EFAULT);
+21                    /* endif */
+22            }
+23            break;
+.fi
+.ft
+.IG
+.\" ===================== begin troff version ===========
+.if n .ig IG
+.RS
+.nf
+.ft 4
+ 1  struct  device  {      /* layout of physical device registers  */
+ 2          int      control;     /* physical device control word  */
+ 3          int      status;      /* physical device status word   */
+ 4          short    recv_char;   /* receive character from device */
+ 5          short    xmit_char;   /* transmit character to device  */
+ 6  }; /* end device */
+ 7
+ 8  extern struct device xx_addr[]; /* phys. device regs. location */
+      . . .
+ 9  xx_ioctl(dev, cmd, arg, mode, cred_p, rval_p)
+10          dev_t   dev;
+11          int     cmd, arg;
+12               ...
+13  {
+14      register struct device *rp = &xx_addr[getminor(dev) >> 4];
+15      switch (cmd)  {
+16
+17      case XX_GETREGS:     /* copy device regs. to caller */
+18            if (ddi_copyout((caddr_t)rp, (caddr_t)arg,
+19                sizeof (struct device), mode) != 0) {
+20                    return (EFAULT);
+21                    /* endif */
+22            }
+23            break;
+.fi
+.ft
+.RE
+.IG
+.SH SEE ALSO
+.BR bcopy (9F),
+.BR copyin (9F),
+.BR copyout (9F),
+.BR ddi_copyin (9F),
+.BR uiomove (9F)
+.LP
+.TZ DRIVER
+.SH NOTES
+.LP
+The value of the
+.I flags
+argument to
+.BR ddi_copyout (\|)
+should be passed through directly from the
+.I mode
+argument of
+.BR ioctl (\|)
+untranslated.

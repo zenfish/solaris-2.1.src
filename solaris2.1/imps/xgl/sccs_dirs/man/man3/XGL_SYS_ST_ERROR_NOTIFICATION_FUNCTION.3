@@ -1,0 +1,102 @@
+.\" @(#)XGL_SYS_ST_ERROR_NOTIFICATION_FUNCTION.3 2.12 92/10/22 SMI;
+.so man3/xgl.macs
+.TH XGL_SYS_ST_ERROR_NOTIFICATION_FUNCTION 3 "7 December 1992" "XGL Release 3.0" "XGL Graphics Library"
+.SH NAME
+XGL_SYS_ST_ERROR_NOTIFICATION_FUNCTION \- defines the function that
+is called in case of an error
+.SH SYNOPSIS
+.nf
+.B "#include\ <xgl/xgl.h>"
+.LP
+.B "Xgl_sys_state		sys_st;"
+.LP
+.Bs "xgl_object_set(sys_st, " "XGL_SYS_ST_ERROR_NOTIFICATION_FUNCTION\s+1,\s0" " void (*)\|(\|), 0);"
+.Bs "xgl_object_get(sys_st, " "XGL_SYS_ST_ERROR_NOTIFICATION_FUNCTION\s+1,\s0" " void (*(*))\|(\|));"
+.fi
+.SH DESCRIPTION
+.\" indexing
+.IX XGL_SYS_ST_ERROR_NOTIFICATION_FUNCTION
+.IX Attribute XGL_SYS_ST_ERROR_NOTIFICATION_FUNCTION
+.\" also index on other Primary index terms
+.IX Errors XGL_SYS_ST_ERROR_NOTIFICATION_FUNCTION
+.IX "System State" XGL_SYS_ST_ERROR_NOTIFICATION_FUNCTION
+.LP
+This attribute gives the application the ability to provide
+its own error-handling function instead of using the
+\s-1XGL\s0 default function.
+.LP
+When an error is detected within an \s-1XGL\s0 application,
+the default function prints to \fIstderr\fP an \s-1XGL\s0
+error code, a brief message describing the error, the
+name of the \s-1XGL\s0 operator that is currently being executed,
+the name of the current \s-1XGL\s0 object, and other (optional)
+information.
+By providing its own error-reporting function,
+the application can choose to filter some errors or choose
+its own method for alerting the user about an error.
+.LP
+The application can control the level of error detection
+by using the
+.BR \s-2XGL_\%SYS_\%ST_\%ERROR_\%DETECTION (3)\s0
+attribute of the System State.
+.LP
+The following is the interface (the call syntax and parameter list)
+for an application-provided error function.
+.IP  
+(void)\fBmy_error_function\fP\fI(Xgl_sys_state      sys_state;)\fP
+.LP
+Within the error notification function, the application may get the
+structure containing current error state information (see
+.BR \s-2XGL_\%SYS_\%ST_\%ERROR_\%INFO (3)\s0
+) and handle the error based on the contents of this structure.
+For example, the following is a simple error notification function:
+.LP
+.RS
+.ft L
+.ps 8
+.nf
+.ta +0.5i +1.0i
+#include <xgl/xgl.h>
+.sp .5
+static Xgl_sgn32 newNotify(system_state)
+    Xgl_sys_state system_state;
+{
+    Xgl_error_info    info;
+.sp .2
+    xgl_object_get (system_state, XGL_SYS_ST_ERROR_INFO, &info);
+.sp .2
+    printf ("id      = %s\\n", info.id);
+    printf ("msg     = %s\\n", info.msg);
+    printf ("cur_op  = %s\\n", info.cur_op);
+    printf ("cur_obj = %s\\n", info.cur_obj);
+.sp .2
+    if (info.id < 100) {
+        printf ("Non-Recoverable Error!\n");
+    } else {
+        printf ("Recoverable Error!\n");
+    }
+.sp .2
+    return(1);
+}
+.ft
+.ps
+.RE
+.fi
+.LP
+For further details, see
+.BR \s-2XGL_\%SYS_\%ST_\%ERROR_\%DETECTION (3)\s0
+and
+.BR \s-2XGL_\%SYS_\%ST_\%ERROR_\%INFO (3)\s0 .
+.LP
+The default value is a pointer to the internal \s-1XGL\s0
+error-reporting function.
+.SH "SEE ALSO"
+.nf
+.BR xgl_\%object_\%set (3)
+.BR xgl_\%object_\%get (3)
+.fi
+.LP
+.nf
+.BR \s-2XGL_\%SYS_\%ST_\%ERROR_\%DETECTION (3)\s0
+.BR \s-2XGL_\%SYS_\%ST_\%ERROR_\%INFO (3)\s0
+.fi

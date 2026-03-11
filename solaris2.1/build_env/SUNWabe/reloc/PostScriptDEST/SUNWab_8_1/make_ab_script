@@ -1,0 +1,633 @@
+#!/bin/ksh
+# constants:
+
+Description="make a startup script for a merged AnswerBook"
+Usage="make_ab_script -a <merged_collection_id> -d <merged ABook dir> -n <no. of bookinfos> -dvid <coll. id. to use in docv. cmd>"
+Prog="make_ab_script"
+Scope="abmerge"
+
+nargs=$#
+arg1=$1
+arg2=$2
+arg3=$3
+arg4=$4
+arg5=$5
+arg6=$6
+arg7=$7
+arg8=$8
+
+typeset -r arg1 arg2 arg3 arg4 arg5 arg6 arg7 arg8 nargs
+export arg1 arg2 arg3 arg4 arg5 arg6 arg7 arg8 nargs
+
+ABMergeDir=$arg4
+ABCollection=$arg2
+ABcount=$arg6
+DVID=$arg8
+
+typeset -r ABMergeDir ABCollection ABcount DVID
+export ABMergeDir ABCollection ABcount DVID
+
+# funcs:
+
+Checkargs(){
+	if [[ $nargs -lt 8 ]]
+	then
+		Explain
+		exit 1
+	elif [[ ! "$arg1" = "-a" ]]
+	then
+		Explain
+		exit 1
+	elif [[ ! "$arg3" = "-d" ]]
+	then
+		Explain
+		exit 1
+	elif [[ ! "$arg5" = "-n" ]]
+	then
+		Explain
+		exit 1
+	elif [[ ! "$arg7" = "-dvid" ]]
+	then
+		Explain
+		exit 1
+	fi
+}
+
+Explain(){
+	echo Prog: $Prog
+	echo Description: $Description
+	echo Usage: $Usage
+	echo Scope: $Scope
+}
+
+MakeTemplate(){
+
+cat <<- ""_EOF_ > $ABMergeDir/answerbook.template
+#! /bin/sh
+#
+# @(#)answerbook.sh.SVR4	1.4 23 Aug 1991 Copyright 1990-1991 Sun Microsystems, Inc.
+#
+
+#
+# This is the script that starts up the *SVR4* version of AnswerBook
+#
+
+#+
+# Current Assumptions etc:
+# 1) The most basic runtime case is when client-side and server-side run
+#    on the OS5.x installation machine.
+# 2) An OS5.x AnswerBook is assumed to be installed on an OS5.x machine
+#    running OW3.
+# 3) An OS5.x AnswerBook is assumed to be viewable on an OS4.x machine
+#    according to the following two scenarios:
+#
+#    A) Add the parameter '4.x' to the end of the 'answerbook' command line:
+#       e.g.:
+#       /net/remote-sys/opt/Solaris2.0_AB/answerbook <any other user args> 4.x
+#
+#      If '4.x' is the last parameter, 4.x binaries will be used to view 
+#      the AnswerBook.  NOTE:  this is an accommodation for SunOS 4.x users,
+#      4.x binaries are frozen and may not be able support features of 
+#      future releases of the Solaris2.x (SunOS 5.x) docviewer and navigator. 
+#
+#      NOTE: you may also run the 5.x AnswerBook under OS4.x directly from the
+#      cdrom, i.e. from an uninstalled AnswerBook package.  In this case the
+#      the command name is different:
+#
+#      mount the cdrom on /cdrom , or access it via nfs from some machine
+#      where it is mounted but not installed then (examples):
+#
+#     /cdrom/SUNWabook/reloc/PostScriptDEST/SUNWab_2_1/answerbook_4.x
+#
+#     /net/elsewhere/cdrom/SUNWabook/reloc/PostScriptDEST/SUNWab_2_1/answerbook_4.x
+#
+#    B) Via rlogin to the remote 5.x AnswerBook machine for local OW3 display:
+#       This does not mean starting answerbook under OS4.x, just
+#       rlogin'g in from a 4.x to a 5.x and starting the answerbook, this
+#       script will sense the rlogin and set the DISPLAY to the remote machine 
+#	.IFF. DISPLAY is not already set)
+#
+#	CAVEAT: a bug has arisen in docviewer (bug-id 1090972 ) which results
+#	in failure of the standard X cmd args '-display ..' to effectuate
+#	the specified remote display.  This script intercepts '-display  ..'
+#	and susbtitutes a shell assignment of DISPLAY to the specified value.
+#-
+
+#
+# Name of this program
+#
+prog=`echo $0 | sed -e 's,.*/,,g'`
+
+
+# The following variables (abhome,  bookinfodir) must
+# be initialized at install time
+#
+# The postinstall script will assign the following <<values>> via sed
+
+abhome=<<abhome>>
+bookinfodir=<<abhome>>
+collection_id=<<collection_id>>
+n_ab=<<n_ab>>
+dvid=<<dvid>>
+
+export abhome bookinfodir collection_id dvid
+
+
+#
+# Set BOOKINFO conditionally
+#
+if [ "${BOOKINFO:-NotSet}" = "NotSet" ]; then
+	BOOKINFO="$bookinfodir/bookinfo"
+	export BOOKINFO
+fi
+
+SAVED_BOOKINFO="$BOOKINFO"
+
+#
+# export the data location, this var is used in system link script invocation:
+# (system link scripts are found in their respective book directories)
+#
+
+DataTree=`sed -e '/^[   ]*#/d' ${BOOKINFO} | head -1 | awk 'BEGIN{FS=":"}{print $3 ; exit}' `
+export DataTree
+
+#
+# See if we are trying to accommodate a 4.x user:
+#
+
+LastParm=` echo "$*" | awk '{print $NF;exit}' `
+
+
+if [ "$LastParm" = "4.x" ]
+then
+	if [ -x "${DataTree}/${collection_id}/answerbook_4.x" ]
+	then
+		${DataTree}/${collection_id}/answerbook_4.x
+		exit "$?"
+	else
+		echo "This AnswerBook does not support direct 4.x viewing."
+		exit 1
+	fi
+fi
+
+#
+# intercept -d display  cmd-line args
+#
+
+WorkAround(){
+	ArgString="$1"
+	DisplayHost=""
+	if echo $ArgString | grep  "\-display"  >/dev/null
+	then 
+		DisplayHost=` echo $ArgString | nawk '{
+			value=""
+			nx=split($0,flds)
+			for(i=1;1<=nx;i++)
+				if(flds[i]=="-display"){
+					value=flds[i+1]
+					break
+				}
+			if(value=="")
+				print "ERROR";
+			else
+				print value;
+			exit;
+		}' `
+		export DisplayHost
+	fi
+
+	ArgString=`echo $ArgString |nawk '{gsub("-display[ \t]+[^ \t]+","");print $0;exit}' `
+	export ArgString
+
+	if [ ! "${DisplayHost}" = "" ]
+	then
+		DISPLAY=${DisplayHost}
+		export DISPLAY
+	fi
+}
+
+#
+# filter top cmd-line args if required:
+#
+
+WorkAround "$*"
+
+if [ "${DisplayHost}" = "ERROR" ]
+then
+	echo "error in command line: $*" 
+	echo "'-display ' has no value."
+	exit 1
+fi
+
+ErrExit(){
+	echo "Error exit from answerbook startup."
+	exit 1
+}
+
+IsRloginProc(){
+ 
+tty=`tty | sed 's,/dev/,,g'`
+
+if [ "$tty" = "console" ]
+then
+        return 1
+fi
+
+if who | grep "$tty.*(.*)" >/dev/null 
+then
+        return 0
+else
+        return 1
+fi
+ 
+}
+
+if IsRloginProc; then session_mode="REMOTE"
+else
+	session_mode="LOCAL"
+fi
+
+REMOTE_HOST=`who -au |sed 's,/dev/,,g' | grep -s $tty | nawk '{print $NF;exit}' | sed 's:[()]::g' `
+export REMOTE_HOST
+
+# Various Validations:
+
+#
+# OPENWINHOME is required to be set.
+# If the user is at the console in an OpenWindows desktop,
+# it will have been set by OpenWindows.  If the user is rlogin'd ,
+# we have to check for it ouserlves:
+
+if [ "${OPENWINHOME}" = ""  -a "$session_mode" = "REMOTE" ]
+then
+	# We will make a reasonable assignment:
+	OPENWINHOME=/usr/openwin
+	export OPENWINHOME
+	if [ ! -x "$OPENWINHOME/bin/docviewer" ]
+	then
+		echo "Your login on `uname -n` is remote from $REMOTE_HOST,"
+		echo "assuming /usr/openwin as a reasonable value for"
+		echo "OPENWINHOME on `uname -n`, couldn't find \$OPENWINHOME/bin/docviewer"
+		echo "Please set the value of OPENWINHOME to an appropriate"
+		echo "value for `uname -n`  and start answerbook again."
+		echo ""
+		ErrExit
+	fi
+fi
+
+if [ "$session_mode" = "REMOTE"  ]
+then
+
+	if [ ! -x $OPENWINHOME/bin/psh ]
+	then
+		echo " can't find \$OPENWINHOME/bin/psh"
+		echo " Please check the OpenWindows3 setup on `uname -n` "
+		exit 1
+	fi
+	# what is the version of the window server on the display machine?
+	tmpvar=`echo "version ==" | $OPENWINHOME/bin/psh -d ${REMOTE_HOST}:0 `
+	REMOTE_OW_VER=` echo $tmpvar | nawk '{print substr($0,2,2);exit}' `
+
+	if [ "$REMOTE_OW_VER" != "3." ]
+	then
+		echo "display access is denied to ${REMOTE_HOST}  OR,"
+		echo "display server on ${REMOTE_HOST} is not OpenWindows3"
+		ErrExit
+	fi
+
+
+	# Only set the DISPLAY if it is not already set:
+	if [ "$DISPLAY" = "" ]
+	then
+        	DISPLAY="${REMOTE_HOST}:0"
+        	export DISPLAY 
+	fi
+fi
+
+#
+# Set collection_id conditionally
+#
+if [  -n "${COLLECTION_ID}"  ]
+then
+	collection_id="${COLLECTION_ID}"
+	export collection_id
+fi
+
+PATH=$OPENWINHOME/bin:/usr/bin:/bin:/usr/ccs/bin:/usr/sbin:/sbin:$PATH
+
+export BOOKINFO PATH 
+
+#
+# other functions 
+#
+
+#
+# Check that the operating system version is SunOS and SVR4
+#
+#
+CheckOS() {
+	osStr=$1
+	val=0
+
+	if [ "x`uname`" = 'xSunOS' ]; then
+		# uname -r should return 5.x
+		if [ "`uname -r| awk '{print substr($0,1,2);exit}'`" != "5." ]; then
+			val=1
+		fi
+	else
+		val=2
+	fi
+
+	return $val
+}
+
+#
+# Check for variables that *MUST* be initialized
+#
+CheckVars() {
+
+	val=0
+
+	if [ "$bookinfodir" = "NotSet" ]; then
+		if [ "X$BOOKINFO" = "X" -o \
+				"$BOOKINFO" = "NotSet/bookinfo" ]; then
+			echo	"$prog: error:	\$bookinfodir and \c"
+			echo	"\$BOOKINFO are not set"
+			val=1
+		fi
+	fi
+
+	return $val
+}
+
+CheckComponentBookinfos(){
+
+# abmerge-puts-cmds-here
+
+}
+
+#
+# Start up the navigator and docviewer in "expert" mode
+#
+ExpertStart() {
+	startNavigator=$1
+	startViewer=$2
+	vArgs="-Wp 403 1 +Wi"
+	nArgs="-Wp 3 82 +Wi"
+
+#
+# If there are more args, add them to the list
+#
+# Note: if there is a "-Wp" in the list the initial values (above)
+# will be over-ridden by the users choice
+#
+	if [ $# -gt 2 ]; then
+		shift 2
+		vArgs="$vArgs $*"
+		nArgs="$nArgs $*"
+	fi
+
+	if [ "X$startViewer" = "Xtrue" ]; then
+		$OPENWINHOME/bin/docviewer -a $collection_id $vArgs '<'${dvid}'>ABlogo'  &
+		sleep 2
+	fi
+
+	if [ "X$startNavigator" = "Xtrue" ]; then
+#
+#	This code touches .bookmarks file and makes sure that it has the
+#	correct permissions.
+#
+#	There is a bug in the SVR4 C++ package that creates files with
+#	permission 000.
+#
+		touch $HOME/.bookmarks; chmod 644 $HOME/.bookmarks
+		$OPENWINHOME/bin/navigator -a $collection_id  $nArgs &
+	fi
+
+	return 0
+}
+
+#
+# Returns a 0 if the process is running, otherwise it returns 1
+#
+# $1	- process name
+#
+
+IsRunning() {
+	running=1
+	if ps -f | fgrep -v 'fgrep' | fgrep $1 > /dev/null 2>&1; then
+		running=0
+	fi
+	return $running
+}
+
+#
+# Send a process SIGINT
+#
+# Will return a 0 if the process died, otherwise it returns 1
+#
+# $1	- process name
+#
+KillProcess() {
+	proc="$1"
+	pid=`ps -f | fgrep -v 'fgrep' | fgrep "$proc" | awk '{ print $2 }'`
+
+	kill -HUP $pid
+	sleep 1
+
+	if IsRunning "$proc"; then
+		echo "$prog: couldn't kill \"$proc\""
+# Return success even if it is not killed yet (better to have two then none)
+		return 0
+	fi
+
+	return 0
+}
+
+SaysYes() {
+	YesOrNo y "$@"
+}
+
+SaysNo() {
+	YesOrNo n "$@"
+}
+
+#
+# Functions for asking yes or no questions #
+#
+# $1	- is a response that causes us to return 0
+# $2, $3, ... is the question to ask
+YesOrNo() {
+	gudAnzer="$1"; shift
+#
+# Concatnate $2, $3, $4 etc. with a newline separating them
+#
+	question=
+	while [ $# -ge 1 ]; do
+		question="$question
+$1"
+		shift
+	done
+#
+# Get the answer, and check to make sure the read succeeded. This is
+# in case this program is called in a non-tty environment
+#
+	answer=""
+	while [ "X$answer" = "X" ]; do
+		echo "$question [y|n]? \c"
+		if read answer; then
+			case "$answer" in
+			"$gudAnzer"*)
+				return 0
+				;;
+			[yn]*)
+				return 1
+				;;
+			*)
+				echo
+				echo "Enter \"y\" or \"n\""
+				answer=""
+				;;
+			esac
+		else
+			exit 1
+		fi
+	done
+}
+
+
+# main
+
+echo "Verifying environment ... \c"
+
+#
+# Confirm that we are running on SunOS/SVR4
+#
+CheckOS <<ab_os>>  ||
+{
+	echo
+	echo	"This doesn't seem to be a SunOS/SVR4 machine. \c"
+	SaysYes "Continue anyway" ||
+	{
+		exit 0
+	}
+}
+
+#
+# These two variables (start*) are used further down in the script
+#
+startNavigator="true"
+startViewer="true"
+
+if IsRunning "navigator"; then
+	echo
+	echo "The navigator process is already running."
+	if SaysYes "Do you want to kill it and start a new process"; then
+		KillProcess "navigator"
+		startNavigator="true"
+	else
+		startNavigator="false"
+	fi
+else
+	startNavigator="true"
+fi
+
+if IsRunning "docviewer"; then
+	echo
+	echo "The viewer process is already running."
+	if SaysYes "Do you want to kill it and start a new process"; then
+		if KillProcess "docviewer"; then
+			startViewer="true"
+		fi
+	else
+		startViewer="false"
+	fi
+else
+	startViewer="true"
+fi
+
+if [ "X$startViewer" = "Xtrue" -o "X$startNavigator" = "Xtrue" ]; then
+
+	CheckComponentBookinfos ||
+	{
+		echo "error in component bookinfos."
+		exit 1
+	}
+	
+	BOOKINFO=${SAVED_BOOKINFO}
+	export BOOKINFO
+#
+# Check the installation variables
+#
+	CheckVars ||
+	{
+		echo
+		echo	"$prog cannot start until these problems have been \c"
+		echo	"fixed"
+		echo	"Please report these error messages to the \c"
+		echo	"system administrator"
+		exit 1
+	}
+
+		echo "Starting AnswerBook ( collection: $collection_id ) on `uname -n` for DISPLAY on $DISPLAY"
+		ExpertStart $startNavigator $startViewer "$ArgString"
+fi
+
+exit 0
+_EOF_
+}
+
+EditTemplate(){
+
+    ed $ABMergeDir/answerbook.template << End-of-Commands > /dev/null 2>&1
+/^\# abmerge-puts-cmds-here/
+.-1r !sh -c "cat /tmp/.abmerge.tmpx"
+w
+q
+End-of-Commands
+
+# mod 6/3/92, eduardo
+cp /tmp/.abmerge.tmpx $ABMergeDir
+# end of mod
+chmod 666 $ABMergeDir
+
+rm /tmp/.abmerge.tmpx 2> /dev/null
+
+HostOS="5."
+ 
+echo ""
+echo "use $ABMergeDir/answerbook to start the merged AnswerBook."
+echo ""
+
+sed  -e  's:<<abhome>>:'$ABMergeDir\:g \
+         -e 's:<<collection_id>>:'$ABCollection\:g  \
+         -e 's:<<ab_os>>:'$HostOS\:g  \
+         -e 's:<<n_ab>>:'$ABcount\:g  \
+	-e  's:<<dvid>>:'$DVID\:g  \
+$ABMergeDir/answerbook.template > $ABMergeDir/answerbook
+
+chmod 755 $ABMergeDir/answerbook
+rm $ABMergeDir/answerbook.template
+
+}
+
+# main:
+
+if  [ "$arg1" = "-h" ] 
+then
+	Explain
+	exit 1
+elif [ ! -d "$arg4"  ]
+then
+	echo "directory not found ( $arg4 )"
+	Explain
+	exit 1
+fi
+
+Checkargs
+
+MakeTemplate	
+EditTemplate	
+
+exit $?
+

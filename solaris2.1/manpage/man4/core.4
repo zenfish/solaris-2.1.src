@@ -1,0 +1,85 @@
+.\" @(#)core.4 1.19 92/09/18 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.nr X
+.TH core 4 "3 Jul 1990"
+.SH NAME
+core \- core image file
+.SH DESCRIPTION
+.IX "core file"  ""  "\fLcore\fP \(em core image of a terminated process file"
+.IX "processes" "core image of a terminated process file" "" "core image of a terminated process file \(em \fLcore\fP"
+The operating system writes out a core image of a
+process when it is terminated due to the receipt of some signals.
+The core image is called
+\f4core\f1
+and is written in the process's
+working directory (provided it can be;
+normal access controls apply).
+A process with an effective user
+.SM ID
+different from the real user
+.SM ID
+will not produce a core image.
+.PP
+The core file contains all the process information 
+pertinent to debugging: contents of hardware registers,
+process status and process data.
+The format of a core file is object file specific.
+.PP
+For \s-1ELF\s+1 executable programs (see
+.BR a.out (4)),
+the core file generated is also an \s-1ELF\s+1 file, containing
+\s-1ELF\s+1 program and file headers.  The \f4e_type\fP field
+in the file header has type \f4ET_CORE\fP.  The program header
+contains an entry for every loadable and writeable segment
+that was part of the process address space, including shared
+library segments.  The contents of the segments themselves
+are also part of the core image.
+.PP
+The program header of an \s-1ELF\s+1 core file also contains 
+a \f4NOTE\fP segment.  This segment may contain the following
+entries.  Each has entry name \f4"CORE"\fP and presents the contents
+of a system structure:
+.TP
+\f4prstatus_t\fP
+The entry containing this structure has a \f4NOTE\fP type of 1.
+This structure contains things of interest to a debugger
+from the operating system's u-area, such as the general registers,
+signal dispositions, state, reason for stopping, process ID and
+so forth.
+The \f4prstatus_t\fP structure is defined in \f4<sys/procfs.h>\fP.
+.TP
+\f4prfpregset_t\fP
+This entry is present only if the process used the floating-point
+hardware.  It has a \f4NOTE\fP type of 2 and contains the
+floating-point registers.
+The \f4prfpregset_t\fP structure is defined in \f4<sys/procfs.h>\fP.
+.TP
+\f4prpsinfo_t\fP
+The entry containing this structure has a \f4NOTE\fP type of 3.
+It contains information of interest to the
+.BR ps (1)
+command,
+such as process status, cpu usage, "nice" value, controlling terminal,
+user ID, process ID, the name of the executable and so forth.
+The \f4prpsinfo_t\fP structure is defined in \f4<sys/procfs.h>\fP.
+.PP
+The size of the core file created by a process may be controlled
+by the user (see
+.BR getrlimit (2)).
+.SH "SEE ALSO"
+.BR adb (1),
+.\".BR dbx (1),
+.BR gcore (1),
+.BR crash (1M),
+.BR getrlimit (2),
+.BR setuid (2),
+.BR elf (3E),
+.BR a.out (4),
+.BR proc (4),
+.br
+.BR signal (5)
+.LP
+.\"The ``Object Files'' chapter in the 
+.IR "ANSI C Programmer's Guide"
+.\".Ee

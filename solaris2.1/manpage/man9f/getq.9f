@@ -1,0 +1,90 @@
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.nr X
+.TH getq 9F "11 Apr 1991"
+.SH NAME
+getq \- get the next message from a queue
+.SH SYNOPSIS 
+.nf
+.na
+.ft B
+#include <sys/stream.h>
+.ft R
+.sp 0.5
+.BI "mblk_t *getq(queue_t *" q ");"
+.ad
+.fi
+.SH ARGUMENTS
+.TP
+.I "q"
+Pointer to the queue from which the message is to be retrieved.
+.SH "INTERFACE LEVEL"
+.LP
+Architecture independent level 1 (DDI/DKI).
+.SH DESCRIPTION 
+.IX "STREAMS Message queues" "get next message" "" "get next message \(em \fLgetq\fP"
+.LP
+.BR "getq" (\|)
+is used by a service (\c
+.BR srv (9E))
+routine to retrieve its enqueued messages.
+.LP
+A module or driver may include a service routine 
+to process enqueued messages.
+Once the STREAMS scheduler calls 
+.BR "srv" (\|)
+it must process
+all enqueued messages, unless prevented by flow control.
+.BR "getq" (\|)
+obtains the next available message from
+the top of the queue pointed to by 
+.IR "q" .
+It should be called in a 
+.B "while"
+loop that is exited
+only when there are no more messages or
+flow control prevents further processing.
+.LP
+.BR "getq" (\|)
+turns the 
+.B "QWANTR"
+flag off when a queue is being read,
+and turns 
+.B "QWANTR"
+on when there are no more messages.
+When 
+.B "QWANTW"
+is set it means an attempt has been made to
+write to the queue while it was blocked by
+flow control.  If this is the case, 
+.BR "getq" (\|)
+back-enables 
+(restarts) the
+service routine once it falls below the low water mark.
+.SH "RETURN VALUES"
+If there is a message to retrieve, 
+.B "getq(\|)"
+returns a pointer to it.
+If no message is queued, 
+.B "getq(\|)"
+returns a 
+.B "NULL"
+pointer.
+.SH "CONTEXT"
+.LP
+.B "getq(\|)"
+can be called from user or interrupt context.
+.SH "EXAMPLE" 
+See
+.BR dupb (9F).
+.SH "SEE ALSO" 
+.BR srv (9E),
+.BR bcanput (9F),
+.BR canput (9F),
+.BR putbq (9F),
+.BR putq (9F),
+.BR qenable (9F)
+.LP
+.TZ DRIVER
+.br
+.TZ STREAMS

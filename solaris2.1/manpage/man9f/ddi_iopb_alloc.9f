@@ -1,0 +1,125 @@
+.\" @(#)ddi_iopb_alloc.9f1.29 92/09/17 SMI; from 5.0/Zeus
+.TH ddi_iopb_alloc 9F "13 Sep 1992"
+.SH NAME
+ddi_iopb_alloc, ddi_iopb_free \- allocate and free consistent memory
+.SH SYNOPSIS
+.LP
+.nf
+.ft B
+#include <sys/ddi.h>
+.br
+#include <sys/sunddi.h>
+.sp .5v
+.BI "int\0ddi_iopb_alloc(dev_info_t " *dip ", ddi_dma_lim_t " *limits ",\c
+.BI " u_int " length ", caddr_t " *iopbp );
+.BI "void\0ddi_iopb_free(caddr_t " iopb ");
+.ft R
+.fi
+.SH "ARGUMENTS"
+.SS ddi_iopb_alloc(\|)
+.TP 15
+.I dip
+A pointer to the device's
+.B dev_info
+structure.
+.TP 15
+.I limits
+A pointer to a
+.SM DMA
+limits structure for this device (see
+.BR ddi_dma_lim (9S)).
+If this pointer is
+.SB NULL\c
+, a default set of
+.SM DMA
+limits is assumed.
+.TP 15
+.I length
+The length in bytes of the desired allocation.
+.TP 15
+.I iopbp
+A pointer to a
+.BR caddr_t .
+On a successful return,
+.I *iopbp
+points to the allocated
+storage.
+.SS ddi_iopb_free(\|)
+.TP 15
+.I iopb
+The
+.I iopb
+returned from a successful call to
+.BR ddi_iopb_alloc(\|) .
+.SH "INTERFACE LEVEL"
+SPARC architecture specific (SPARC DDI).
+.SH DESCRIPTION
+.IX "DDI direct memory access services" "allocate consistent memory" "" "allocate consistent memory\(em \fLddi_iopb_alloc\fP"
+.IX "DDI direct memory access services" "free consistent memory" "" "free consistent memory \(em \fLddi_iopb_free\fP"
+.LP
+.B ddi_iopb_alloc(\|)
+allocates memory addressable by
+the caller's device (as described by both the
+.I dip
+and
+.I limits
+arguments) in a way that a
+.I consistent
+view (see
+.BR ddi_dma_req (9S))
+as well as efficient use of memory
+is gained. The allocation will obey the alignment and padding
+constraints as specified in the limits argument
+and other limits imposed by the system.
+The limits argument may be
+.SB NULL\c
+, in which case the system picks a reasonable limits.
+.LP
+Note that you still must use
+.SM DMA
+resource allocation functions (see
+.BR ddi_dma_setup (9F))
+to establish
+.SM DMA
+resources for the memory allocated using
+.BR ddi_iopb_alloc(\|) .
+.LP
+In order to make the view of a memory object shared between
+a
+.SM CPU
+and a
+.SM DMA
+device consistent, explicit synchronization steps using
+.BR ddi_dma_sync (9F)
+or
+.BR ddi_dma_free (9F)
+are still required. However the
+.SM DMA
+resources will be allocated so that these synchronization steps
+are as efficient as possible.   
+.LP
+.B ddi_iopb_free(\|)
+frees up memory allocated by
+.BR ddi_iopb_alloc(\|) .
+.SH "RETURN VALUES"
+.B ddi_iopb_alloc(\|)
+returns:
+.LP
+.RS
+.TP 15
+.SB DDI_SUCCESS
+Memory successfully allocated.
+.TP
+.SB DDI_FAILURE
+Allocation failed.
+.SH "CONTEXT"
+These functions can be called from user or interrupt context.
+.SH "SEE ALSO"
+.BR ddi_dma_setup (9F),
+.BR ddi_dma_lim (9S),
+.BR ddi_dma_req (9S),
+.BR ddi_mem_alloc (9F)
+.LP
+.TZ DRIVER
+.SH NOTES
+This function uses scarce system resources. Use it selectively.

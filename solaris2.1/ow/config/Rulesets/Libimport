@@ -1,0 +1,108 @@
+#ident @(#)Libimport	1.2 92/02/01
+
+#
+# Copyright (c) 1987 by Sun Microsystems, Inc.
+#
+
+
+l.LIBI.opt_base_name	  = ${LIBRARY:%=lib%.a}
+l.LIBI.opt_name		  = ${l.LIBI.opt_base_name:%=${DIR.targetarch}/%}
+l.LIBI.opt_name.import	  = ${l.LIBI.opt_base_name:%.a=%${TARGET_ARCH}.a}
+l.LIBI.opt_name_install	  = ${l.LIBI.opt_base_name:%=${INSTALL.directory}/%}
+
+l.LIBI.debug_base_name	  = ${LIBRARY:%=lib%_d.a}
+l.LIBI.debug_name	  = ${l.LIBI.debug_base_name:%=${DIR.targetarch}/%}
+l.LIBI.debug_name.import  = ${l.LIBI.debug_base_name:%.a=%${TARGET_ARCH}.a}
+l.LIBI.debug_name_install = ${l.LIBI.debug_base_name:%=${INSTALL.directory}/%}
+
+l.LIBI.gprof_base_name	  = ${LIBRARY:%=lib%_p.a}
+l.LIBI.gprof_name	  = ${l.LIBI.gprof_base_name:%=${DIR.targetarch}/%}
+l.LIBI.gprof_name.import  = ${l.LIBI.gprof_base_name:%.a=%${TARGET_ARCH}.a}
+l.LIBI.debug_name_install = ${l.LIBI.gprof_base_name:%=${INSTALL.directory}/%}
+
+
+#
+# User callable entry points
+#
+
+all::			optimized
+deliverable::		installoptimized
+
+optimized::		${DIR.optimized} ${l.LIBI.opt_name}
+debug::			${DIR.debug}     ${l.LIBI.debug_name}
+gprof::			${DIR.gprof}     ${l.LIBI.gprof_name}
+
+install::		installoptimized
+
+installoptimized::	${l.LIBI.opt_name_install}
+installdebug::		${l.LIBI.debug_name_install}
+installgprof::		${l.LIBI.debug_name_install}
+
+checkmakefile::
+	@${ECHO} "Libimport:		Deliverable:"
+	@${ECHO} "Libimport:		  Build:    ${l.LIBI.opt_name}"
+	@${ECHO} "Libimport:		  Install:  ${l.LIBI.opt_name_install}"
+
+#
+# Implementation
+#
+
+${l.LIBI.opt_name}: ${l.LIBI.opt_name.import} ${DIR.targetarch}
+	@if [ -f $@ ] ; then ${RM} $@ ; fi
+	${TINSTALL} ${l.LIBI.opt_name.import} $@
+	${RANLIB} $@
+
+${l.LIBI.debug_name}: ${l.LIBI.debug_name.import} ${DIR.targetarch}
+	@if [ -f $@ ] ; then ${RM} $@ ; fi
+	${TINSTALL} ${l.LIBI.debug_name.import} $@
+	${RANLIB} $@
+
+${l.LIBI.gprof_name}: ${l.LIBI.gprof_name.import} ${DIR.targetarch}
+	@if [ -f $@ ] ; then ${RM} $@ ; fi
+	${TINSTALL} ${l.LIBI.gprof_name.import} $@
+	${RANLIB} $@
+
+${l.LIBI.opt_name_install}: ${l.LIBI.opt_name}
+	@if [ "x${INSTALL.directory}" = "x" ] ; then \
+		: ; \
+	else \
+		if [ ! -d ${INSTALL.directory} ] ; then \
+			${DINSTALL} ${INSTALL.directory}; \
+		fi ;\
+		${ECHO} ${l.LIBI.opt_name} "	=>" ${INSTALL.directory}; \
+		${TINSTALL} ${l.LIBI.opt_name} ${INSTALL.directory} ; \
+		${RANLIB} $@ ; \
+	fi
+
+${l.LIBI.debug_name_install}: ${l.LIBI.debug_name}
+	@if [ "x${INSTALL.directory}" = "x" ] ; then \
+		: ; \
+	else \
+		if [ ! -d ${INSTALL.directory} ] ; then \
+			${DINSTALL} ${INSTALL.directory}; \
+		fi ;\
+		${ECHO} ${l.LIBI.debug_name} "	=>" ${INSTALL.directory}; \
+		${TINSTALL} ${l.LIBI.debug_name} ${INSTALL.directory} ; \
+		${RANLIB} $@ ; \
+	fi
+
+${l.LIBI.debug_name_install}: ${l.LIBI.gprof_name}
+	@if [ "x${INSTALL.directory}" = "x" ] ; then \
+		: ; \
+	else \
+		if [ ! -d ${INSTALL.directory} ] ; then \
+			${DINSTALL} ${INSTALL.directory}; \
+		fi ;\
+		${ECHO} ${l.LIBI.gprof_name} "	=>" ${INSTALL.directory}; \
+		${TINSTALL} ${l.LIBI.gprof_name} ${INSTALL.directory} ; \
+		${RANLIB} $@ ; \
+	fi
+
+
+
+.PRECIOUS: ${l.LIBI.opt_name}      ${l.LIBI.debug_name}      ${l.LIBI.gprof_name}
+
+#
+#	End of Ruleset
+#
+

@@ -1,0 +1,100 @@
+.\" @(#)llseek.2 1.4 92/05/21 SMI; new for 5.0
+.nr X
+.TH llseek 2 "14 Feb 1992"
+.SH NAME
+llseek \- move extended read/write file pointer
+.SH SYNOPSIS
+.LP
+.nf
+.ft 3
+#include <sys/types.h>
+#include <unistd.h>
+.ft
+.fi
+.LP
+.BI "offset_t lseek(int " "fildes" ,
+.BI "offset_t " "offset" ,
+.BI "int " "whence" );
+.SH DESCRIPTION
+.IX "llseek" "" "\fLlseek\fP \(em move extended read/write file pointer"
+.IX "files" "move read/write file pointer" "" "move read/write file pointer \(em \fLlseek\fP"
+.IX "read/write file pointer" "move" "" "move \(em \fLlseek\fP"
+.IX "file pointer, read/write" "move" "" "move \(em \fLlseek\fP"
+.LP
+.B llseek(\|)
+sets the 64-bit extended file pointer associated with the
+open file descriptor specified by
+.I fildes
+as follows:
+.RS
+.HP 6
+If
+.I whence
+is \f4SEEK_SET\fP, the pointer is set to
+.I offset
+bytes.
+.HP 6
+If
+.I whence
+is \f4SEEK_CUR\fP, the pointer is set to its current location plus
+.IR offset .
+.HP 6
+If
+.I whence
+is \f4SEEK_END\fP, the pointer is set to the size of the
+file plus
+.IR offset .
+.RE
+.PP
+On success,
+.B llseek(\|)
+returns the resulting pointer location,
+as measured in bytes from the beginning of the file.
+.SH "RETURN VALUES"
+.LP
+Upon successful completion, the resulting file pointer is returned.
+Remote file descriptors are the only ones that allow negative file pointers.
+Otherwise, a value of \-1 is returned and
+\f4errno\fP
+is set to indicate the error.
+.SH ERRORS
+.PP
+.B llseek(\|)
+fails and the file pointer remains unchanged
+if one or more of the following are true:
+.TP 15
+\f4EBADF\fP
+.I fildes
+is not an open file descriptor.
+.TP
+\f4EINVAL\fP
+.I whence
+is not \f4SEEK_SET\fP, \f4SEEK_CUR\fP, or \f4SEEK_END\fP.
+.TP
+\f4EINVAL\fP
+.I offset
+is not a valid offset for this file system type.
+.TP
+\f4EINVAL\fP
+\f2fildes\f1 is not a remote file descriptor, and
+the resulting file pointer would be negative.
+.TP
+\f4ESPIPE\fP
+.I fildes
+is associated with a pipe or fifo.
+.PP
+Some devices are incapable of seeking.
+The value of the file pointer associated with such a device
+is undefined.
+.SH "LIMITATIONS"
+Although each file has a 64-bit file pointer associated with it,
+existing file system types do not support the full range of 64-bit
+offsets.  In particular, non-device files remain limited to offsets
+of less than two gigabytes.  Device drivers may support offsets
+of up to 1024 gigabytes for device special files.
+.SH "SEE ALSO"
+.BR creat (2),
+.BR dup (2),
+.BR fcntl (2),
+.BR lseek (2),
+.BR open (2)

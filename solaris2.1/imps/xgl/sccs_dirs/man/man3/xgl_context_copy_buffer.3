@@ -1,0 +1,273 @@
+.\" @(#)xgl_context_copy_buffer.3 2.20 92/10/22 SMI;
+.so man3/xgl.macs
+.TH xgl_context_copy_buffer 3 "7 December 1992" "XGL Release 3.0" "XGL Graphics Library"
+.SH NAME
+xgl_context_copy_buffer \-
+copies a block of pixels from one buffer to another
+.SH SYNOPSIS
+.nr F1 \w'Xgl_bounds_i2d     'u
+.nr F2 \w'*rectangle,     'u
+.ta .25i +\n(F1u +\n(F2u
+.B "#include\ <xgl/xgl.h>"
+.LP
+.nf
+.IP \fBvoid\fP 5
+.B xgl_context_copy_buffer (
+.B	Xgl_ctx	dest_ctx,
+.B	Xgl_bounds_i2d	*rectangle,
+.B	Xgl_pt_i2d	*position,
+.B	Xgl_ras	src_ras );
+.fi
+.SH DESCRIPTION
+.\" indexing
+.IX xgl_context_copy_buffer
+.IX Operator xgl_context_copy_buffer
+.IX Raster xgl_context_copy_buffer
+.\" also index on other Primary index terms
+.LP
+This operator copies a rectangular block of pixels from a buffer in the
+\fIsource\fP Raster to one or more of the Raster buffers associated with the
+\fIdestination\fP Context.
+.LP
+The buffer to be used as source in the source Raster \fIsrc_ras\fP is specified
+by the source raster's attribute
+.BR \s-2XGL_\%RAS_\%SOURCE_\%BUFFER (3)\s0 .
+The buffer(s) to be used as destination in the
+Raster associated to the destination Context \fIdest_ctx\fP
+is determined by the destination context attribute
+.BR \s-2XGL_\%CTX_\%RENDER_\%BUFFER (3)\s0 .
+.LP
+The area that is copied is specified by a rectangular region, \fIrectangle\fP,
+in the source buffer.  It is copied into the destination buffer
+starting at the specified position.
+If the position is a \s-2NULL\s0 pointer, the top and left corner
+position is used.
+If the rectangle is a \s-2NULL\s0 pointer, the maximum area from the source
+buffer is copied.
+.LP
+Copying is only supported between buffers of the same type.
+That is, copying can be between image buffers or between \s-1Z\s0 buffers.
+The attribute
+.BR \s-2XGL_\%RAS_\%SOURCE_\%BUFFER (3)\s0
+of the source raster \fIsrc_ras\fP takes on values:
+.TP
+\s-2XGL_BUFFER_SEL_Z\s0
+For this attribute value, if the destination context
+attribute value for
+.BR \s-2XGL_\%CTX_\%RENDER_\%BUFFER (3)\s0
+has \s-2XGL_\%RENDER_\%Z_\%BUFFER\s0 as one of the render buffers, then the
+destination buffer is the \s-1Z\s0 buffer of the raster associated
+with the destination Context \fIdest_ctx\fP.
+Thus, copying takes place from the source raster's \s-1Z\s0 buffer
+to the destination raster's \s-1Z\s0 buffer.
+.TP
+\s-2XGL_BUFFER_SEL_DRAW\s0
+For this attribute value, if the destination context
+attribute value for
+.BR \s-2XGL_\%CTX_\%RENDER_\%BUFFER (3)\s0
+has \s-2XGL_\%RENDER_\%DRAW_\%BUFFER\s0 and/or
+\s-2XGL_\%RENDER_\%DISPLAY_\%BUFFER\s0, then copying takes place from
+the draw buffer to the image buffer(s) specified by attribute
+.BR \s-2XGL_\%CTX_\%RENDER_\%BUFFER (3)\s0 .
+.TP
+A Value between 0 to \s-1N\s0-1
+If the destination context attribute value for
+.BR \s-2XGL_\%CTX_\%RENDER_\%BUFFER (3)\s0
+has \s-2XGL_\%RENDER_\%DRAW_BUFFER\s0 and/or
+\s-2XGL_\%RENDER_\%DISPLAY_\%BUFFER\s0, then copying takes place from
+the buffer specified by attribute
+.BR \s-2XGL_\%RAS_\%SOURCE_\%BUFFER (3)\s0
+to the image buffer(s) specified by attribute
+.BR \s-2XGL_\%CTX_\%RENDER_\%BUFFER (3)\s0 .
+.bp
+.LP
+\fBCopy from a \s-1Z\s0 Buffer to another \s-1Z\s0 Buffer\fP
+.LP
+When copying takes place between \s-1Z\s0 buffers, a plain copy is done.
+Specifically, the \s-1Z\s0 mask (specified by
+.BR \s-2XGL_\%3D_\%CTX_\%Z_\%BUFFER_\%WRITE_\%MASK (3)\s0
+) and the \s-1Z\s0 comparison function (specified by
+.BR \s-2XGL_\%3D_\%CTX_\%Z_\%BUFFER_\%COMP_\%METHOD (3)\s0
+) are ignored; the destination \s-1Z\s0 buffer is set to the value contained
+in the source \s-1Z\s0 buffer, given the precision limitations described
+below.  In addition, the attribute
+.BR \s-2XGL_\%3D_\%CTX_\%HLHSR_\%MODE (3)\s0
+should be set to \s-2XGL_\%HLHSR_\%Z_\%BUFFER\s0 in the
+Context \fIdest_ctx\fP.
+.LP
+The \s-1Z\s0 buffers are assumed to have a depth up to a maximum of 24 bits
+or (2\u\s-424\s0\d - 1).
+.IP (a) 4
+Copying is possible between memory Raster's \s-1Z\s0 buffers.
+(All memory Rasters have a \s-1Z\s0 buffer depth of 24).
+.IP (b) 4
+Copying is possible from a window Raster's \s-1Z\s0 buffer
+to another window Raster's \s-1Z\s0 buffer only if
+they are from the same physical frame buffer (which
+implicitly means they are of the same depth).
+.IP (c) 4
+When copying from a window raster to a memory
+raster, if the window raster's \s-1Z\s0 depth is less than
+2\u\s-424\s0\d - 1, then the window raster's \s-1Z\s0 buffers are
+copied into the least significant bits of the memory Raster's \s-1Z\s0 buffer.
+.IP (d) 4
+When copying from a memory raster to a window
+raster, if the window raster's \s-1Z\s0 depth is less than
+2\u\s-424\s0\d - 1, then the least significant bits of memory
+Raster's \s-1Z\s0 buffer are copied into the window Raster's \s-1Z\s0 buffer.
+.sp .5
+.LP
+\fBCopy from an Image Buffer to another Image Buffer\fP
+.LP
+When copying takes place between image buffers, then the \s-1ROP\s0 mode,
+plane mask, and the fill rule defined in the destination
+Context with
+.BR \s-2XGL_\%CTX_\%ROP (3)\s0 ,
+.BR \s-2XGL_\%CTX_\%PLANE_\%MASK (3)\s0
+and
+.BR \s-2XGL_\%CTX_\%RASTER_\%FILL_\%STYLE (3)\s0
+attributes are enforced during this operation.
+.LP
+When copying to and from a memory raster, be sure that the
+memory raster has a Color Map which corresponds to its color type.
+.LP
+The following table specifies the supported configurations for
+copying between Raster Devices' image buffers.
+.\"@
+.\" start table_nroff_version
+.if t .ig xx
+.bp
+From Source \(-> To Destination
+.LP
+.sp
+                          S  o  u  r  c  e
+.sp
+            |mem1|mem Index|mem RGB|win Index|win RGB
+            |----|---------|-------|---------|-------|
+.br
+D  mem1     |X   |X        |X      |X        |X      |
+.br
+e  ---------|----|---------|-------|---------|-------|
+.br
+s  mem Index|Y   |Y        |X      |Y        |X      |
+.br
+t  ---------|----|---------|-------|---------|-------|
+.br
+i  mem RGB  |Y   |Y        |Y      |Y        |Y      |
+.br
+n  ---------|----|---------|-------|---------|-------|
+.br
+a  win Index|Y   |Y        |X      |Y*       |X      |
+.br
+t  ---------|----|---------|-------|---------|-------|
+.br
+i  win RGB  |Y   |Y        |Y      |X        |Y*     |
+.br
+o  ---------|----|---------|-------|---------|-------|
+.br
+n
+.sp
+Where:
+.br
+	mem 1 = 1 bit deep memory raster
+.br
+	mem Index = a memory raster whose color type is XGL_COLOR_INDEX
+.br
+	mem RGB = a memory raster whose color type is XGL_COLOR_RGB
+.br
+	win Index = a window raster whose color type is XGL_COLOR_INDEX
+.br
+	win RGB = a window raster whose color type is XGL_COLOR_RGB
+.sp
+Key:
+.br
+	X  : not supported
+.br
+	Y  : supported
+.br
+	Y* : only supported if the src and dest window raster are
+.br
+	     the same.
+.sp
+.xx
+.\"@
+.\" start table_troff_version
+.if n .ig yy
+.LP
+From Source \(-> To Destination
+.LP
+.sp .5
+.TS
+tab (/) center doublebox;
+cfB || s | s | s | s | s | s
+lfB || l | l | l | l | l | l 
+lfB || l | l | l | l | l | l 
+lfB || l | l | l | l | l | l 
+lfB || l | c | c | c | c | c
+lfB || l | c | c | c | c | c
+lfB || l | c | c | c | c | c
+lfB || l | c | c | c | c | c
+lfB || l | c | c | c | c | c
+lfB || l | c | c | c | c | c
+lfB || l | l | l | l | l | l 
+lfB || l | l | l | l | l | l.
+S    o    u    r    c    e
+=
+D/
+e/
+s/
+t//mem1/mem Index/mem RGB/win Index/win RGB
+_
+i/mem1/X/X/X/X/X
+n/mem Index/Y/Y/X/Y/X
+a/mem RGB/Y/Y/Y/Y/Y
+t/win Index/Y/Y/X/Y*/X
+i/win RGB/Y/Y/Y/X/Y*
+o/
+n/
+.TE
+.bp
+.nf
+.TP
+Where:
+mem 1 = 1 bit deep memory raster
+mem Index = a memory raster whose color type is \s-2XGL_COLOR_INDEX\s0
+mem RGB = a memory raster whose color type is \s-2XGL_COLOR_RGB\s0
+win Index = a window raster whose color type is \s-2XGL_COLOR_INDEX\s0
+win RGB = a window raster whose color type is \s-2XGL_COLOR_RGB\s0
+.TP
+Key:
+X  : not supported
+Y  : supported
+Y* : only supported if the src and dest window raster are the same.
+.fi
+.yy
+.LP
+When the source raster is a 1 bit memory raster, it is used as a
+stencil.  When a pixel in the source raster is 1, the
+.BR \s-2XGL_\%CTX_\%SURF_\%FRONT_\%COLOR (3)\s0
+is written to the destination raster.  When a source pixel is 0, the
+.BR \s-2XGL_\%CTX_\%BACKGROUND_\%COLOR (3)\s0
+is written.
+.SH "SEE ALSO"
+.nf
+.BR \s-2XGL_\%3D_\%CTX_\%HLHSR_\%MODE (3)\s0
+.BR \s-2XGL_\%3D_\%CTX_\%Z_\%BUFFER_\%COMP_\%METHOD (3)\s0
+.BR \s-2XGL_\%3D_\%CTX_\%Z_\%BUFFER_\%WRITE_\%MASK (3)\s0
+.BR \s-2XGL_\%CTX_\%BACKGROUND_\%COLOR (3)\s0
+.BR \s-2XGL_\%CTX_\%PLANE_\%MASK (3)\s0
+.BR \s-2XGL_\%CTX_\%RASTER_\%FILL_\%STYLE (3)\s0
+.BR \s-2XGL_\%CTX_\%RENDER_\%BUFFER (3)\s0
+.BR \s-2XGL_\%CTX_\%ROP (3)\s0
+.BR \s-2XGL_\%CTX_\%SURF_\%FRONT_\%COLOR (3)\s0
+.BR \s-2XGL_\%RAS_\%SOURCE_\%BUFFER (3)\s0
+.fi
+.LP
+.SH "NOTES"
+Copying on a \s-1Z\s0 buffer is supported on a \s-13D\s0
+Context only.
+During this operation, the \s-1Z\s0 buffer
+should exist for the Raster of the destination Context.
+The \s-1Z\s0 buffer is created when the
+.BR \s-2XGL_\%3D_\%CTX_\%HLHSR_\%MODE (3)\s0
+is set to \s-2XGL_\%HLHSR_\%Z_\%BUFFER\s0 for the first time.

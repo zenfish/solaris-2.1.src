@@ -1,0 +1,318 @@
+#ident @(#)Libchild	1.2 92/02/01
+
+#
+# Copyright (c) 1987 by Sun Microsystems, Inc.
+#
+
+# Template file for Build Sing and Installing XView sub-directories
+#	See Libparent for more details
+
+#
+#	Preconditions
+#		LIBPART
+#		SOURCES
+#		HEADERS
+#		OBJECTS
+#		HOLDING.directory
+#
+#		DIR.optimized
+#		DIR.debug
+#		DIR.gprof
+
+all::		static shared
+install::	# The parent ruleset takes care of "installing"
+
+##########      Database Queries                ##########
+  ######## Database query commands
+  #
+l.LIBC.commonGBTflags=-S ${SOURCEDIR} -f ${CONFIG.DB} -n ${LIBPARENT}/${LIBPART}
+l.LIBC.get_build_type	= ${db_lookup.build} ${l.LIBC.commonGBTflags}
+  #
+  ########
+
+default::               $${l.LIBC.get_build_type:sh}
+installdefault::
+
+##########      Semi-public LIBRARY targets     ##########
+
+## Aliases
+static::                optimized
+shared::                sharedoptimized
+
+reordered::		l.build${SHARED}reordered
+i18n::			strings
+
+#       If there were only a way to say:
+#               if (${STATIC}==static) then
+#                       optimized depends on ${l.LIBC.opt_name}
+#               else
+#                       optimized depends on nothing
+#       These lines do the same thing, but in an ugly way
+ 
+optimized::
+	@${ECHO} "REMIND:  Should ALL opt objects be compiled with CONSTDATA?"
+	@${ECHO} "         See the Libchild ruleset..."
+optimized::             l.build${STATIC}optimized
+debug::                 l.build${STATIC}debug
+gprof::                 l.build${STATIC}gprof
+ 
+#
+#       SunOS4.x uses libfoo.so and libfoo.sa
+#       SunOS5.x only uses libfoo.so
+# This is another gross, ugly hack to let us configure this
+# behavior in the Compilers definition file
+#
+sharedoptimized::       l.build${SHARED}optimized
+shareddebug::           warning.not.supported
+sharedgprof::           warning.not.supported
+ 
+lint::                  $${l.LIBC.lint_objects}
+lintlib::		$${l.LIBC.lint_name}
+installlintlib::        $${l.LIBC.lint_install_name}
+ 
+installstatic::         installoptimized
+installshared::         installsharedoptimized
+ 
+installoptimized::
+installreorder::
+installdebug::
+installgprof::
+installsharedoptimized::
+installshareddebug::    warning.not.supported
+installsharedgprof::    warning.not.supported
+
+warning.not.supported::
+        @${ECHO} "Warning: only optimized shared libraries are supported"
+
+
+########## End of user accessable targets ##########
+
+
+l.buildoptimized::
+l.buildstaticoptimized::$${l.LIBC.opt_objects}
+
+l.builddebug::
+l.buildstaticdebug::    $${l.LIBC.debug_objects}
+
+l.buildgprof::
+l.buildstaticgprof::    $${l.LIBC.gprof_objects}
+
+## The macro ${SharedLib_types} is defined in the config/Compilers/* file
+## to either "build_so build_sa" or to "build_so"
+l.buildoptimized::
+l.buildsharedoptimized::$${SharedLib_types:%=l.LIBC.%}
+
+l.buildreordered::
+l.buildsharedreordered::$${SharedLib_types:build%=l.LIBC.reordered%}
+
+l.buildshareddebug::    warning.not.supported
+l.buildsharedgprof::    warning.not.supported
+
+l.LIBC.reordered_so::   $${l.LIBC.so_reordered_objects}
+l.LIBC.reordered_sa::   $${l.LIBC.sa_reordered_objects}
+
+l.LIBC.build_so::       $${l.LIBC.so_objects}
+l.LIBC.build_sa::       $${l.LIBC.sa_objects}
+
+warning.not.supported::
+	@${ECHO} "Warning: Only optimized shared libraries can be built"
+
+#
+# Implementation
+#
+
+#### Optimized
+
+l.LIBC.opt_objects	= ${OBJECTS:%=${DIR.optimized}/%} \
+			  ${OBJECTS.sa:%=${DIR.optimized}/%}
+
+${DIR.optimized}/%.o: ${DIR.optimized} %.c
+	${CC} ${CPPFLAGS.optimized} ${CPPFLAGS} ${CFLAGS} ${STRINGCONST} ${CONSTDATA} ${CFLAGS.optimized} -c -o $@ $<
+
+#### Debug
+
+l.LIBC.debug_objects	= ${OBJECTS:%=${DIR.debug}/%} \
+			  ${OBJECTS.sa:%=${DIR.debug}/%}
+${DIR.debug}/%.o: ${DIR.debug} %.c
+	${CC} ${CPPFLAGS.debug} ${CPPFLAGS} ${CFLAGS} ${STRINGCONST} ${CFLAGS.debug} -c -o $@ $<
+
+#### Gprof
+
+l.LIBC.gprof_objects	= ${OBJECTS:%=${DIR.gprof}/%} \
+			  ${OBJECTS.sa:%=${DIR.gprof}/%}
+${DIR.gprof}/%.o: ${DIR.gprof} %.c
+	${CC} ${CPPFLAGS.gprof} ${CPPFLAGS} ${CFLAGS} ${STRINGCONST} ${CFLAGS.gprof} -c -o $@ $<
+
+
+#### Shared
+
+l.LIBC.so_objects	= ${OBJECTS:%=${DIR.shared}/%} \
+			  ${OBJECTS.sa:%=${DIR.shared}/%}
+
+${DIR.shared}/%.o: ${DIR.shared} %.c
+	${CC} ${CPPFLAGS.shared} ${CPPFLAGS} ${CFLAGS} ${STRINGCONST} ${CONSTDATA} ${CFLAGS.shared} -c -o $@ $<
+
+l.LIBC.sa_objects	= ${OBJECTS.sa:%=${DIR.shared.sa}/%}
+
+${DIR.shared.sa}/%.o: ${DIR.shared.sa} %.c
+	${CC} ${CPPFLAGS.shared.sa} ${CPPFLAGS} ${CFLAGS} ${STRINGCONST} ${CFLAGS.shared.sa} -c -o $@ $<
+
+
+#### Shared & Reordered
+
+## Note:  The Macros CFLAGS.reordered* were never initialized to anything
+##        in the config/Compilers/* files
+
+l.LIBC.so_reordered_objects = ${OBJECTS:%=${DIR.reordered.so}/%}
+
+${DIR.reordered.so}/%.o: ${DIR.reordered.so} %.c
+	${CC} ${CPPFLAGS.reordered} ${CPPFLAGS} ${CFLAGS} ${STRINGCONST} ${CONSTDATA} ${CFLAGS.reordered} -c -o $@ $<
+
+l.LIBC.sa_reordered_objects = ${OBJECTS.sa:%=${DIR.reordered.sa}/%}
+
+${DIR.reordered.sa}/%.o: ${DIR.reordered.sa} %.c
+	${CC} ${CPPFLAGS.reordered.sa} ${CPPFLAGS} ${CFLAGS} ${STRINGCONST} ${CFLAGS.shared.sa} -c -o $@ $<
+
+# Reordering utility target
+
+CFiles:
+	@echo `${PWDCMD}`
+	@for i in ${SOURCES} ${SOURCES.sa} ; do \
+		echo $$i >> ${CFiles.SOURCE} ; \
+	done
+
+
+#### I18N Localization
+
+strings:: ${SOURCES} ${SOURCES.sa}
+	@echo "====["`date`" <Extracting Strings in ${LIBPART}>]===="
+	@${TOUCH} strings
+	-@for i in ${SOURCES} ${SOURCES.sa}; do \
+	    echo "processing $$i"; \
+	    ${CC} ${CPPFLAGS.optimized} ${CPPFLAGS} ${local.OPTIONS} \
+		${CONFIG.XNeWS} -DXGETTEXT ${INCLUDE} -E -C $$i  | \
+		    ${XGETTEXT} -; \
+	done
+
+#### Header Files
+
+install_headers: ${HEADERS.public} ${HEADERS.private}
+	@if [ "x${HEADERS.public}" != "x" ] ; then \
+		for file in . ${HEADERS.public} ; do \
+		  if [ "x$$file" != "x." ];then \
+		    if [ ! -h ${SOURCEDIR}/include/xview/$$file ] ; then \
+			echo "$$file	=> ${SOURCEDIR}/include/xview"; \
+			${LN} ../../lib/libxview/${LIBPART}/$$file \
+			${SOURCEDIR}/include/xview/$$file;\
+		    fi; \
+		  fi; \
+		done;\
+	fi
+	@if [ "x${HEADERS.private}" != "x" ] ; then \
+		for file in . ${HEADERS.private} ; do \
+		  if [ "x$$file" != "x." ];then \
+		    if [ ! -h ${SOURCEDIR}/include/xview_private/$$file ];then \
+			echo "$$file	=> ${SOURCEDIR}/include/xview_private"; \
+			${LN} ../../lib/libxview/${LIBPART}/$$file \
+			${SOURCEDIR}/include/xview_private/$$file;\
+		    fi; \
+		  fi; \
+		done;\
+	fi
+
+
+#
+# Lint rules
+#
+
+l.LIBC.lint_base_name	= llib-l${LIBPART}.ln
+l.LIBC.lint_name	= ${l.LIBC.lint_base_name:%=${DIR.targetarch}/%}
+l.LIBC.lint_install_name=
+l.LIBC.lint_objects	= ${SOURCES:%.c=${DIR.lint}/%.ln}
+
+%.ln:			${DIR.lint}/%.ln
+
+${DIR.lint}/%.ln:	${DIR.lint} %.c ${HEADERS}
+	-@${LINT.c} -u ${ln.flag} $< -o $@ > ${@:.ln=.lo} 2>&1
+	@if [ -s ${@:.ln=.lo} ] ; then \
+	    ${ECHO} "Warning: lint problems: $<" ; \
+	    ${ECHO} "         See `pwd`/${@:.ln=.lo} for the lint output" ; \
+	else \
+		${RM} ${@:.ln=.lo} ; \
+	fi
+
+
+${l.LIBC.lint_name}:	${SOURCES}
+	-@${LINT.c} -nu -C${LIBPART} ${SOURCES} -o ${l.LIBC.lint_name} \
+		> ${DIR.lint}/llib-l${LIBPART}.lo 2>&1
+
+
+
+#
+# Other generic user callable targets
+#
+
+checkmakefile::
+	@echo "Libchild:	Building ${LIBPARENT}/${LIBPART}:"
+	@echo "Libchild:	  STATIC=      ${STATIC}"
+	@echo "Libchild:	  SHARED=      ${SHARED}"
+	@echo "Libchild:	    DB lookup=${l.LIBC.get_build_type:sh}"
+
+Imakefile: Makefile
+	@if [ -f Imakefile ] ; then \
+	    if [ -f Imakefile- ] ; then \
+		${RM} Imakefile-; \
+	    fi; \
+	    ${MV} Imakefile Imakefile- ;\
+	fi
+	@( \
+	echo "#include <Library.tmpl>"; \
+	echo; \
+	echo "#include \"../../../XView.config\""; \
+	echo; \
+	echo "/**/############################" ;\
+	echo "/**/# @(#)Libchild	1.2 92/02/01 ;\
+	echo "/**/############################" ;\
+	echo ;\
+	echo "#ifndef SubdirHasTextObjs ;\
+	if [ "x${OBJECTS}" != "x" ] ; then \
+	 echo "#define SubdirHasTextObjs YES" ; \
+	else \
+	 echo "#define SubdirHasTextObjs NO" ; \
+	fi ;\
+	echo "#endif ;\
+	echo "#ifndef SubdirHasDataObjs  ;\
+	if [ "x${OBJECTS.sa}" != "x" ] ; then \
+	 echo "#define SubdirHasDataObjs YES" ; \
+	else \
+	 echo "#define SubdirHasDataObjs NO" ; \
+	fi ;\
+	echo "#endif ;\
+	echo "#ifndef SubdirHasPublicHeaders ;\
+	if [ "x${HEADERS.public}" != "x" ] ; then \
+	 echo "#define SubdirHasPublicHeaders YES" ; \
+	else \
+	 echo "#define SubdirHasPublicHeaders NO" ; \
+	fi ;\
+	echo "#endif ;\
+	echo "#ifndef SubdirHasPrivateHeaders  ;\
+	if [ "x${HEADERS.private}" != "x" ] ; then \
+	 echo "#define SubdirHasPrivateHeaders YES" ; \
+	else \
+	 echo "#define SubdirHasPrivateHeaders NO" ; \
+	fi ;\
+	echo "#endif ;\
+	echo ;\
+	echo "HDRSPUBLIC	= ${HEADERS.public}" ;\
+	echo "HDRSPRIVATE	= ${HEADERS.private}" ;\
+	echo ;\
+	echo "DATA_OBJS	= ${OBJECTS.sa}" ;\
+	echo ;\
+	echo "TEXT_OBJS	= ${OBJECTS}" ;\
+	echo ;\
+	echo "SRCS		= ${SOURCES} ${SOURCES.sa}" ;\
+	echo ;\
+	echo "#include \"../Imakefile.master\"" ;\
+	echo ;\
+	) > Imakefile
+

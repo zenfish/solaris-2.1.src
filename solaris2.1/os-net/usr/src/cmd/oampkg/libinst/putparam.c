@@ -1,0 +1,73 @@
+/*	Copyright (c) 1984, 1986, 1987, 1988, 1989 AT&T	*/
+/*	  All Rights Reserved  	*/
+
+/*	THIS IS UNPUBLISHED PROPRIETARY SOURCE CODE OF AT&T	*/
+/*	The copyright notice above does not evidence any   	*/
+/*	actual or intended publication of such source code.	*/
+
+/*LINTLIBRARY*/
+#ident	"@(#)putparam.c	1.4	92/07/14 SMI"	/* SVr4.0 1.2.1.1	*/
+
+#include <stdio.h>
+#include <string.h>
+#include <locale.h>
+
+#define ERR_MEMORY	"memory allocation failure, errno=%d"
+
+extern char	**environ;
+extern int	errno;
+
+extern void	*calloc(), 
+		*realloc();
+extern void	progerr(),
+		quit(),
+		free();
+
+#define MALSIZ	64
+
+void
+putparam(param, value)
+char	*param;
+char	*value;
+{
+	char	*pt;
+	int	i, n;
+
+	if(environ == NULL) {
+		environ = (char **) calloc(MALSIZ, sizeof(char *));
+		if(environ == NULL) {
+			progerr(gettext(ERR_MEMORY), errno);
+			quit(99);
+		}
+	}
+	n = strlen(param);
+	for(i=0; environ[i]; i++) {
+		if(!strncmp(environ[i], param, n) && (environ[i][n] == '=')) {
+			free(environ[i]);
+			break;
+		}
+	}
+
+	pt = (char *) calloc(strlen(param)+strlen(value)+2, sizeof(char));
+	if(pt == NULL) {
+		progerr(gettext(ERR_MEMORY), errno);
+		quit(99);
+	}
+	(void) sprintf(pt, "%s=%s", param, value);
+	if(environ[i]) {
+		environ[i] = pt;
+		return;
+	}
+
+	environ[i++] = pt;
+	if((i % MALSIZ) == 0) {
+		environ = (char **) realloc((void *)environ, 
+			(i+MALSIZ)*sizeof(char *));
+		if(environ == NULL) {
+			progerr(gettext(ERR_MEMORY), errno);
+			quit(1);
+		}
+	}
+	environ[i] = (char *)NULL;
+}
+

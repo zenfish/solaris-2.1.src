@@ -1,0 +1,640 @@
+% Copyright (c) 1990, Sun Microsystems, Inc.  RESTRICTED RIGHTS LEGEND:
+% Use, duplication, or disclosure by the Government is subject to
+% restrictions as set forth in subparagraph (c)(1)(ii) of the Rights in
+% Technical Data and Computer Software clause at DFARS 52.227-7013 and
+% in similar clauses in the FAR and NASA FAR Supplement.
+%
+%      @(#) gauge.ps 1.34 92/08/26
+%
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%									%
+%	ClassHGauge							%
+%									%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+/ClassHGauge [ ClassControl ClassRegion ]
+dictbegin
+    /Value 0 def
+    /Min 0 def
+    /Max 100 def
+    /ValueX 0 def
+    /LastValueX -1 def
+    /ValueScale 0 def
+    /ValueSize 0 def
+dictend
+classbegin
+
+    /FillBarHighlight? true def
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% Class Variables
+%
+
+    /GaugeHeight 11 def				% (b)
+    /GaugeHOffset 5.5 def
+    /GaugeVOffset 5.6 def
+    /GaugeEndWidth 8 def			% (c)
+    /GaugeRadius 4.6 def
+    /BarRadius 2.4 def
+    /BarBottom -2.9 def
+    /BarMiddle .5 def
+    /BarTop 2.9 def
+    /TickMarkHeight 8 def
+
+    /HORIZ_SLIDER_LEFT_ENDCAP_FILL			77 cvis def
+    /VERT_SLIDER_BOTTOM_ENDCAP_FILL			84 cvis def
+    /HORIZ_SLIDER_LEFT_ENDCAP_OUTLINE			173 cvis def
+    /HORIZ_GAUGE_UL					120 cvis def
+    /HORIZ_GAUGE_LL					121 cvis def
+    /HORIZ_GAUGE_UR					122 cvis def
+    /HORIZ_GAUGE_LR					123 cvis def
+    /VERT_GAUGE_UL					129 cvis def
+    /VERT_GAUGE_UR					130 cvis def
+    /VERT_GAUGE_LL					131 cvis def
+    /VERT_GAUGE_LR					132 cvis def
+    /VERT_SLIDER_BOTTOM_ENDCAP_OUTLINE			181 cvis def
+    /HORIZ_GAUGE_LEFT_ENDFILL				219 cvis def
+    /HORIZ_GAUGE_RIGHT_ENDFILL				225 cvis def
+    /VERT_GAUGE_TOP_FILL				226 cvis def
+    /VERT_GAUGE_BOT_FILL				227 cvis def
+
+    /HORIZ_SLIDER_LEFT_ENDCAP_FILL			77 cvis def
+    /HORIZ_SLIDER_RIGHT_ENDCAP_FILL			78 cvis def
+    /VERT_SLIDER_UL					79 cvis def
+    /VERT_SLIDER_UR					80 cvis def
+    /VERT_SLIDER_BOTTOM_ENDCAP_FILL			84 cvis def
+    /HORIZ_SLIDER_LEFT_ENDCAP_OUTLINE			173 cvis def
+    /HORIZ_SLIDER_RIGHT_ENDCAP_OUTLINE			174 cvis def
+    /VERT_SLIDER_TOP_ENDCAP_OUTLINE			180 cvis def
+    /VERT_SLIDER_BOTTOM_ENDCAP_OUTLINE			181 cvis def
+    /HORIZ_GAUGE_LEFT_ENDCAP_OUTLINE			186 cvis def
+    /HORIZ_GAUGE_RIGHT_ENDCAP_OUTLINE			187 cvis def
+    /VERT_GAUGE_TOPENDCAP				210 cvis def
+    /VERT_GAUGE_BOTENDCAP				211 cvis def
+    /HORIZ_GAUGE_LEFT_ENDFILL				219 cvis def
+    /HORIZ_GAUGE_RIGHT_ENDFILL				225 cvis def
+    /VERT_GAUGE_TOP_FILL				226 cvis def
+    /VERT_GAUGE_BOT_FILL				227 cvis def
+
+% Promoted when needed
+    /TickMarks 0 def
+    /MinTickX 0 def
+    /MaxTickX 0 def
+    /TickStep 1 def
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% HGauge -- Application Programmer Interface
+%
+
+    % HGauge
+    %
+    % Set the value of the gauge.
+    %
+    /setvalue { % val => -
+	/Normalize self send
+	/CheckRange self send
+	/Value 1 index def
+	/SetGauge self send
+	/valid? self send {
+	    gsave /setdrawable self send
+		/Update self send
+		VisualState /Active ne {
+		    BackgroundColor setcolor
+		    0 0 /size self send StippleRect
+		} if
+	    grestore
+	} if
+    } def
+
+    % HGauge
+    %
+    % Get the value of the gauge.
+    %
+    /value { % - => value
+	Value
+    } def
+
+    % Set the minimum and maximum values of the gauge.
+    %
+    /setrange { % min max => -
+	/Max exch def /Min exch def
+	/LastGaugeX -1 def
+	/invalidate self send
+    } def
+
+    % HGauge
+    %
+    % Get the minimum and maximum values of the gauge.
+    %
+    /range { % - => min max
+	Min Max
+    } def
+
+    % HGauge
+    %
+    % Force the value to be in range.
+    %
+    /CheckRange { % value => new-value
+	Min Max					% value Min Max
+	2 copy gt { exch } if			% value min max
+	3 copy pop				% value min max value min
+	lt {					% value min max
+	    3 -1 roll pop			% value' max
+	} {					% value min max
+	    exch pop				% value' max
+	} ifelse
+	2 copy gt { exch } if			% value' max
+	pop					% value'
+    } def
+
+    % HGauge 
+    %
+    % Normalize the value.
+    %
+    /Normalize nullproc def % value => value'
+
+    % HGauge
+    %
+    /setnormalizer { % proc => -
+	dup null eq {
+	    pop
+	    /Normalize unpromote
+	}{
+	    /Normalize exch promote
+	} ifelse
+	/invalidate self send
+    } def
+
+    % HGauge
+    %
+    % Normalize the value
+    %
+    /normalizer { % - => proc
+	/Normalize load
+    } def
+
+    % Set the distance between tick marks in user space (0 for no tick marks).
+    %
+    /settickmarks { % distance => -
+	/TickMarks exch promote
+	/invalidate self send
+    } def
+
+    % HGauge
+    %
+    /tickmarks { % - => distance
+	TickMarks
+    } def
+
+    % HGauge
+    %
+    /setvisualstate { % state => -
+	/setvisualstate super send
+	/valid? self send {
+	    VisualState /Active eq {
+		/paint self send
+	    } {
+		gsave Parent setcanvas
+		    BackgroundColor setcolor /bbox self send StippleRect
+		grestore
+	    } ifelse
+	} if
+    } def
+
+    /offset { % name => x y
+	/?validate self send
+	dup {
+	    /MinEnd {
+		pop  0  GaugeVOffset
+		TickMarks 0 ne { TickMarkHeight add } if
+	    }
+	    /MaxEnd {
+		pop  Width
+		GaugeVOffset
+		TickMarks 0 ne { TickMarkHeight add } if
+	    }
+	    /MinTick {
+		pop  MinTickX 0
+	    }
+	    /MaxTick {
+		pop  MaxTickX 0
+	    }
+	    /Default {
+		/offset super send
+	    }
+	} case
+    } def
+
+    % sizing and shaping
+
+    /minsize { % - => w h
+	/?validate self send
+	//GaugeEndWidth 3 mul
+	//GaugeHeight
+	TickMarks 0 ne { //TickMarkHeight add } if
+    } def
+
+    /preferredsize { % - => w h
+	/minsize self send
+	//GaugeEndWidth dup add Max Min sub abs add
+	3 -1 roll max exch
+    } def
+
+    % HGauge
+    %
+    /reshape {
+	4 2 roll round exch round exch 4 2 roll
+	/reshape super send
+    } def
+
+    % HGauge
+    %
+    /move {
+	round exch round exch
+	/move super send
+    } def
+
+    % HGauge
+    %
+    /validate { % - => -
+	Width /ValidateGauge self send
+    } def
+
+    % HGauge -- recalculate a gauge's limits and on-screen metrics
+    %
+    /ValidateGauge { % size => -
+	/validate super send
+	//GaugeEndWidth dup add sub
+	/ValueSize exch def
+
+	/ValueScale  ValueSize  Max Min sub  div  def
+
+	/MinTickX //GaugeEndWidth 1 sub promote
+	/MaxTickX //GaugeEndWidth ValueSize add 1 sub promote
+	TickMarks 0 ne {
+	    /TickStep
+		ValueSize Max Min sub abs div
+		TickMarks mul
+	    promote
+	} if
+
+	/Value Value
+	    /Normalize self send
+	    /CheckRange self send
+	def
+	Value /SetGauge self send
+
+    } def %ValidateGauge
+
+
+    % HGauge -- redraw the slider, EXCEPT for the fill bar
+    %
+    % Provides support for scaling (much of this was using bitmap font 
+    % characters, and now uses postscript.).  This needs to be overriden
+    % because higlighting is different in 3D.
+    %
+    % Rewritten during OLScaling effort
+    %
+    /PaintGauge {	% - => -
+	3D? {BG0 setcolor} if
+	0 0 GaugeRadius 215 270 arc
+	Width GaugeHOffset dup add sub dup 0 GaugeRadius -90 45 arc 
+	stroke
+	3D? {BG3 setcolor} if
+	0 GaugeRadius 45 90 arc
+	0 0 GaugeRadius 90 215 arc stroke
+	stroke
+    } def % PaintGauge
+
+    % MatrixOn sets up the proper matrix for painting, with the origin
+    % at the center of the radius at the left end of the gauge.  Be
+    % sure to gsave/grestore around it!
+    %
+    % Added during OLScaling effort
+    %
+    /MatrixOn {
+	GaugeHOffset GaugeVOffset
+	TickMarks 0 ne {TickMarkHeight add} if
+	xyforcepixel translate
+    } def
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% HGauge -- Painting
+%
+
+    % HGauge
+    %
+    /Paint { % - => -
+	BackgroundColor setcolor
+	0 0 /size self send rectpath
+	fill
+	/LastValueX -1 def
+	/Update self send
+	TickMarks 0 ne { /PaintTickMarks self send } if
+	VisualState /Active ne {
+	    BackgroundColor setcolor 0 0 /size self send StippleRect
+	} if
+    } def
+
+    % HGauge
+    %
+    /SetGauge { % value => -
+	Min sub ValueScale mul //GaugeEndWidth add //GaugeRadius sub
+	/ValueX exch def
+    } def
+
+    % HGauge -- changes the fill bar
+    %
+    % Rewritten during OLScaling effort
+    %
+    /Update { % - => -
+	gsave /MatrixOn self send
+
+	LastValueX -1 eq {
+	    /PaintGauge self send
+  	    ForegroundColor setcolor
+	    0 0 BarRadius 90 270 arc stroke
+	    0 0 BarRadius 90 270 arc fill
+	    /LastValueX 1 def
+	} if
+
+        ValueX LastValueX 2 copy gt {		% move RIGHT
+	    % draw extension of fill bar
+	    ForegroundColor setcolor
+	    LastValueX 1 sub BarBottom
+	    ValueX 2 index sub BarMiddle BarBottom sub
+	    rectpath fill
+	    LastValueX 1 sub BarRadius moveto
+	    ValueX BarRadius lineto
+	    stroke
+	    pop dup 1 add /LastValueX 1 index def
+	} if
+        lt { 
+	    % move LEFT
+
+	    %3D? { BG2 } { 2DBG } ifelse setcolor
+	    BackgroundColor setcolor
+	    ValueX BarBottom
+	    LastValueX 2 index sub 1 add BarTop BarBottom sub
+	    rectpath fill
+        } if
+	/LastValueX ValueX def
+	grestore
+    } def	% HGauge::Update
+
+    % HGauge
+    %
+    % Changed slightly during OLScaling effort.
+    %
+    /PaintTickMarks { % - => -
+        MinTickX TickStep MaxTickX {   
+	    0 0 //TickMarkHeight 1 sub /PaintLine self send
+	} for
+    } def % PaintTickMarks
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% Demo
+%
+
+    IncludeDemos? {
+	/demo { % - => window HGauge
+	    10 dict begin
+
+		% Make a window with a calculated pane.
+		/pan /Calculated framebuffer /new ClassPanel send def
+		/win pan framebuffer /new ClassBaseWindow send def
+		20 40 20 40 /setgaps win send
+
+		% Make a gauge.
+		/gauge framebuffer /new ClassHGauge send def
+
+		% The range is 0 to 100 by default.
+		% There are no tick marks, by default.
+		% By default, the normalizer function doesn't change the value.
+
+		% Give the gauge a value
+
+		37 /setvalue gauge send
+
+		% Override the window's reshape to use its relative size to set
+		% the gauge to a fun value.
+		/reshape {
+		    /reshape super send
+		    /size self send mul
+		    /size /framebufferof self send send mul
+		    div 100 mul dup
+		    /Center /client self send pop
+		    /gauge /client 3 -1 roll send pop
+		    /setvalue exch send
+		    BeginLocale
+		    round cvi (%) (%% of screen space) /tnt dgettext sprintf
+		    EndLocale
+		    () exch /setfooter self send
+		} /installmethod win send
+
+		% Put the gauge in the center of the panel.
+		/gauge gauge [/Center {/Center PARENT POSITION}]
+		/addclient pan send
+
+		/BeginLocale win send
+		ClassName (% Demo) /tnt dgettext sprintf
+		/EndLocale win send
+		dup /setlabel win send
+		dup /seticonlabel win send
+		/new ClassEventMgr send
+		dup /ProcessName 4 -1 roll put
+		/place win send
+		/activate win send
+		/map win send
+
+		win gauge
+	    end
+	} def
+    } if
+
+  classend def %ClassHGauge
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%									%
+% 	ClassVGauge							%
+%									%
+% ClassVGauge reuses the paint routines of ClassHGauge.  Since the      %
+% Gauges are region controls, they do not have their own canvases, so   %
+% CTM must be manually changed before calling the HGauge paint 		%
+% routines.								%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+/ClassVGauge ClassHGauge nullarray classbegin
+
+% Offsets
+
+    /offset { % name => x y
+	/?validate self send
+	dup {
+	    /MinEnd {
+		pop  GaugeVOffset 0
+	    }
+	    /MaxEnd {
+		pop  GaugeVOffset Height
+	    }
+	    /MinTick {
+		pop  GaugeHeight TickMarkHeight add
+		MinTickX 1 add
+	    }
+	    /MaxTick {
+		pop  GaugeHeight TickMarkHeight add
+		MaxTickX 1 add
+	    }
+	    /Default {
+		/offset super send
+	    }
+	} case
+    } def
+
+    % sizing and shaping
+
+    /minsize { % - => w h
+	/?validate self send
+	//GaugeHeight
+	TickMarks 0 ne { //TickMarkHeight add } if
+	//GaugeEndWidth 3 mul
+    } def
+
+    % VGauge
+    %
+    /preferredsize { % - => w h
+	/minsize self send
+	//GaugeEndWidth dup add Max Min sub abs add max
+    } def
+
+
+    % VGauge
+    %
+    /validate { % - => -
+	Height /ValidateGauge self send
+    } def
+
+
+    % VGauge -- redraw the slider, EXCEPT for the fill bar
+    %
+    % Provides support for scaling (much of this was using bitmap font 
+    % characters, and now uses postscript.).  This needs to be overriden
+    % because higlighting is different in 3D.
+    %
+    % Rewritten during OLScaling effort
+    %
+    /PaintGauge {	% - => -
+	3D? {BG0 setcolor} if
+	0 0 GaugeRadius 135 270 arc
+	Height GaugeHOffset dup add sub dup 0 GaugeRadius -90 -45 arc 
+	stroke
+	3D? {BG3 setcolor} if
+	0 GaugeRadius -45 90 arc
+	0 0 GaugeRadius 90 135 arc
+	stroke
+    } def % PaintGauge
+
+
+    % VGauge
+    %
+    % Changed slightly during OLScaling effort.
+    %
+    /PaintTickMarks { % - => -
+	GaugeHeight 1 add
+        MinTickX TickStep MaxTickX {   
+	    1 index exch //TickMarkHeight 1 sub 0 /PaintLine self send
+	} for
+    } def % PaintTickMarks
+
+
+    % VGauge
+    % 
+    % Rotates the logical coordinate system so that we can use HGauge's paint
+    % routines.
+    %
+    /MatrixOn {
+	90 rotate
+	GaugeHOffset GaugeVOffset neg
+	xyforcepixel translate
+    } def
+
+  %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+  % Demo
+  %
+
+    IncludeDemos? {
+	/demo { % - => window VGauge
+	    10 dict begin
+		% Make a window with a calculated pane.
+		/pan /Calculated framebuffer /new ClassPanel send def
+		/win pan framebuffer /new ClassBaseWindow send def
+		10 50 10 50 /setgaps win send
+		/DoMove { % x y => -
+			dup /Center /client self send pop
+			/gauge /client 3 -1 roll send pop
+			/setvalue exch send
+			[ 3 -2 roll currentcanvas
+			{ gsave setcanvas /move self send grestore }
+			self
+			] /sendmanager EventMgr send
+		} /installmethod win send
+
+		/BeginLocale win send
+
+		% Make a gauge.
+		/gauge framebuffer /new ClassVGauge send def
+
+		% Set the range and tick marks, and give it a desired height.
+		% 200 is used to compensate for the height of the window...
+		/size framebuffer send exch pop 200 sub
+		0 exch /setrange gauge send
+		100 /settickmarks gauge send
+		0 0 /preferredsize gauge send pop 150 /reshape gauge send
+
+		% Stick the gauge in the center of the panel.
+		/gauge gauge [/Center { /Center PARENT POSITION }]
+		/addclient pan send
+
+		% Make a minimum value label.
+		/minlabel (0 ) framebuffer /new ClassLabel send def
+		% Stick it to the right of the gauge's minimum tick mark.
+		/minlabel minlabel [
+		    /West { /MinTick /gauge POSITION  3 0 xyadd }
+		] /addclient pan send
+
+		% Make a maximum value label. subtract 200 for the window size.
+		/maxlabel /size framebuffer send exch pop
+			   200 sub (%) sprintf
+		framebuffer /new ClassLabel send def
+
+		% Stick it to the right of the gauge's maximum tick mark.
+		/maxlabel maxlabel [
+		    /West { /MaxTick /gauge POSITION  3 0 xyadd }
+		] /addclient pan send
+
+		% Reshape and activate the window.
+		(My Y position.) /tnt dgettext
+		(Move Me!) /tnt dgettext
+		/setfooter win send
+
+		ClassName (% Demo) /tnt dgettext sprintf
+		/EndLocale win send
+		dup /setlabel win send
+		dup /seticonlabel win send
+
+		% Give the gauge a value
+		/place win send
+		/location win send exch pop /setvalue gauge send
+
+		/new ClassEventMgr send
+		dup /ProcessName 4 -1 roll put
+		/activate win send
+		/map win send
+
+		win gauge
+	    grestore end
+	} def
+    } if
+
+classend def	% ClassVGauge

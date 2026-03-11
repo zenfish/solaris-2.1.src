@@ -1,0 +1,47 @@
+/*	Copyright (c) 1984, 1986, 1987, 1988, 1989 AT&T	*/
+/*	  All Rights Reserved  	*/
+
+/*	THIS IS UNPUBLISHED PROPRIETARY SOURCE CODE OF AT&T	*/
+/*	The copyright notice above does not evidence any   	*/
+/*	actual or intended publication of such source code.	*/
+
+/*LINTLIBRARY*/
+#ident	"@(#)logerr.c	1.4	92/07/14 SMI"	/* SVr4.0  1.6	*/ 
+
+#include <stdio.h>
+#include <string.h>
+#include <varargs.h>
+#include <pkglocale.h>
+
+/*VARARGS*/
+void
+logerr(va_alist)
+va_dcl
+{
+	va_list ap;
+	char	*fmt;
+	char	*pt, buffer[2048];
+	int	flag;
+
+	va_start(ap);
+	fmt = va_arg(ap, char *);
+	flag = 0;
+	if(strncmp(fmt, "ERROR:", 6) && strncmp(fmt, "WARNING:", 8)) {
+		flag++;
+		(void) fprintf(stderr, pkggettext("    "));
+	}
+	/*
+	 * NOTE: internationalization in next line REQUIRES that caller of
+	 * this routine be in the same internationalization domain
+	 * as this library.
+	 */
+	(void) vsprintf(buffer, pkggettext(fmt), ap);
+	va_end(ap);
+
+	for(pt=buffer; *pt; pt++) {
+		(void) putc(*pt, stderr);
+		if(flag && (*pt == '\n') && pt[1])
+			(void) fprintf(stderr, "    ");
+	}
+	(void) putc('\n', stderr);
+}

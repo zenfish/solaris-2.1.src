@@ -1,0 +1,129 @@
+.\"
+.\" @(#)psrefc	1.2 8/9/90
+.\"
+.\" 	psrefc - PS refcounting
+.\"
+.bp
+.NH
+Reference Counting in \*(Ps Code
+.\"
+.LP
+Because refrerence counting is not
+explicitly performed by \*(Ps code, it is necessary to understand
+what kinds of operations affect the
+reference count of a datum.
+.\"
+.NH 2
+Stacks, Dictionaries and Arrays
+.\"
+.LP
+Stacks, dictionaries and arrays are referred to as 
+"containers" because they hold references to counted datums.
+They are also referred to as counted references themselves because
+the references they hold to the datums are counted in the datums.  
+If a datum is
+put on the stack or in a dictionary or array, a reference is added.  
+When it is taken off the 
+stack or removed from the dictionary or array, the reference is removed.  
+Stack clean-up in particular is very important for avoiding memory leaks.
+.LP
+If the reference count of a datum is being tracked, it is possible to
+see an operation involving a container not cause the reference count of
+the datum to be
+changed.  This is because the actual incrementing or decrementing of the 
+count depends on the source and destination of the operation.  
+If a counted
+datum is taken out of a dictionary and put on a stack, its count
+doesn't change: the reference from the dictionary is removed, and 
+the reference from the stack is added.  However, if the current
+canvas is put on the stack, its count is incremented 
+because the stack is a new reference; the reference is not being
+transferred from another "container."
+.\"
+.NH 2
+Cycles
+.\"
+.LP
+A cycle exists if a datum contains a reference to itself or
+to another datum that references itself.
+Cycles are a problem because they can be easy to create, prevent 
+the datum from
+being garbage-collected and are hard for tools such as \fBreffinder\fR
+to find.  Two typical examples follow.
+.LP
+\fBDictionary Entries\fR
+.LP
+.in +.5i
+\fLpsh> 2 dict dup begin
+.br
+psh> 	/Foo 1 def
+.br
+psh> 	/Bar currentdict def
+.br
+psh> end
+.br
+psh> pop\fR
+.in -.5i
+.\"
+.DS L
+.TS
+center box;
+c   s
+l | c.
+.sp .5
+DICT A
+.sp .5
+_
+.sp .5
+/Foo	1	
+.sp .5
+_
+.sp .5
+/Bar	ptr to DICT A
+.sp .5
+.TE
+.DE
+.\"
+.LP
+\fBProcess Termination Value\fR
+.LP
+A process' termination value indicates the exit status 
+if it exited with a reference count greater than zero.
+In this situation, it contains the contents of
+the top entry of the process' execution stack at the time of
+exit.
+.LP
+If a process exits with a reference count greater than
+zero, its state becomes 'zombie' and its termination
+value is set.  If a process exits with a reference count
+equal to zero, its state becomes 'dead' and its 
+termination value is not set.
+.LP
+If the termination value of a zombie process
+points to the process or contains a datum that
+references the process, a cycle occurs.  The following
+example is a bad idea:
+.sp
+.in +.5i
+\fLpsh> {currentprocess} fork\fR
+.in -.5i
+.\"
+.NH 2
+Forking Processes
+.\"
+.LP
+When a process is forked, it gets a copy of its parent's files
+(stdout and stderr), send contexts (the send entries in the
+execution stack), dictionary stack and operand stack.  This
+can cause unwanted references at the time something is
+cleaned up if the child has not exited.
+.LP
+It is also important to note that the stack algebra of a 
+forked array does \fInot\fR operate on the parent's stack:
+.sp
+.in +.5i
+\fLpsh> 1 1 {pop pop} fork pop\fR
+.in -.5i
+.sp .5
+leaves "1 1" on the stack.
+.\"

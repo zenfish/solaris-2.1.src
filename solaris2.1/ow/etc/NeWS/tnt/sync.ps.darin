@@ -1,0 +1,130 @@
+% Copyright (c) 1989, Sun Microsystems, Inc.  RESTRICTED RIGHTS LEGEND:
+% Use, duplication, or disclosure by the Government is subject to
+% restrictions as set forth in subparagraph (c)(1)(ii) of the Rights in
+% Technical Data and Computer Software clause at DFARS 52.227-7013 and
+% in similar clauses in the FAR and NASA FAR Supplement.
+%
+%       @(#)sync.ps 23.3 90/11/05
+%
+
+/Temp growabledict dup /id 0 put def
+
+/wire_Sync { % proc => -
+    /wire_Listener where {
+	/wire_Listener get aload pop	    % proc process file
+	currentprocess /Stdout get eq exch currentprocess eq and
+    } {
+	false
+    } ifelse
+    {   % Can't block; this process has to keep reading the wire.
+    	% First make sure this process has all the necessary variables.
+    	userdict /wire_SyncLevel known not {
+    	    userdict begin
+		% wire_SyncDict is a collection of arrays of tokens; the dict
+		% keys are ints representing the level of recursion at which
+		% the array will be executed.  We use a dict rather than an
+		% array so that it's growable.
+    	    	/wire_SyncDict growabledict dup begin
+		    0 nullarray def
+		end def
+		/wire_SyncLevel 0 def		% recursion level
+		/wire_SyncExit false def	% flag to return to top level
+	    end
+	} if
+	wire_SyncTag tagprint 0 typedprint
+	cvx exec
+	wire_SyncTag tagprint -1 typedprint
+
+	/wire_SyncLevel wire_SyncLevel 1 add store
+	wire_SyncDict wire_SyncLevel nullarray put
+	/wire_SyncExit false store
+
+	% This first loop reads all the PostScript token that have already been
+	% sent but are before the wire_SyncStart token.  The tokens are stored
+	% for later execution.  Initially they're earmarked to be executed at
+	% the previous level of recursion, but intervening wire_SyncEnd tokens
+	% force subsequent stuff to earlier levels.
+	wire_SyncLevel 1 sub 0 {		% level token..token numTokens
+	    currentfile token pop
+	    dup {
+	    	/wire_SyncFinal {pop}
+	    	/wire_SyncEnd {
+	    	    pop array astore		% level [tokens]
+	    	    wire_SyncDict 2 index 2 copy get % lv [tks] dict lv [oldtks]
+	    	    4 -1 roll append put	% level
+	    	    1 sub 0			% level numTokens
+	    	}
+	    	/wire_SyncStart {
+	    	    pop array astore
+	    	    wire_SyncDict 2 index 2 copy get
+	    	    4 -1 roll append put
+	    	    pop exit
+	    	}
+	    	/Default {
+	    	    exch 1 add
+	    	    dup 100 ge count 1200 ge and {
+	    	    	% stack is getting full; append what we have so far
+	    	    	% but stay on same level
+	    	    	array astore	% level [tokens]
+	    	    	wire_SyncDict 2 index 2 copy get
+	    	    	4 -1 roll append put
+	    	    	0
+	    	    } if
+	    	}
+	    } case
+	} loop
+
+	%% This loop is exec'ing the code that is between wire_SyncStart and
+	%% wire_SyncEnd.
+	{ currentfile token pop exec wire_SyncExit { exit } if } loop
+
+	%% After executing sync'd code there may be more code to execute that
+	%% was saved by an embedded sync call.
+	wire_SyncFinal				% exec saved code 
+
+	/wire_SyncLevel wire_SyncLevel 1 sub store
+    } { % Okay to block; listener process will wake us up eventually.
+	currentprocess /BindOverride get {
+	    % tell client to turn on bindoverride in listener process
+	    wire_SyncTag tagprint -2 typedprint
+	    cvx exec
+	    wire_SyncTag tagprint -3 typedprint
+	} {
+	    cvx exec
+	} ifelse
+	% register process in private dict, send ID to client
+	//Temp begin
+	    id 1 add dup 32767 eq {pop 1} if
+	    /id 1 index def
+	    dup currentprocess def
+	end					% id
+	wire_SyncTag tagprint typedprint flush
+	% wait for client to call wire_SyncWake for this ID
+	breakpoint
+    } ifelse
+} def
+
+/wire_SyncEnd {
+	/wire_SyncExit true store
+} def
+
+/wire_SyncFinal {
+	%% Execute the saved code at the current recursion level.
+
+	%% Called in two similar but different contexts.  The first is as a
+	%% subroutine of the main function sync.  The second is in direct
+	%% execution by the top level reader after the last sync call has been
+	%% exited but before the saved code has been executed.
+
+	wire_SyncDict wire_SyncLevel 2 copy get
+	3 1 roll nullarray put
+	cvx exec
+} def
+
+/wire_SyncWake {	% id => --	wakes up suspended process
+    //Temp exch 2 copy get		% dict id process
+    continueprocess
+    undef
+} def
+
+/Temp null def

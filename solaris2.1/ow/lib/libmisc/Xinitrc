@@ -1,0 +1,24 @@
+# .xinitrc - OpenWindows startup script.
+
+if [ -f $HOME/.Xdefaults ]; then
+    xrdb $HOME/.Xdefaults		# Load Users X11 resource database
+else
+    xrdb $OPENWINHOME/lib/Xdefaults	# Load Default X11 resource database
+fi
+
+$OPENWINHOME/lib/openwin-sys 		# OpenWindows system initialization
+
+# SunView binary compatibility is default mode.
+[ -z "$NOSUNVIEW" -o "$NOSUNVIEW" -ne 1 ] && eval `svenv -env`
+
+sleep 15 & pid=$!			# OpenLook Window Manager
+olwm -syncpid $pid &					
+wait $pid				# Pause until olwm inits
+
+if [ -x $HOME/.openwin-init ]; then
+    $HOME/.openwin-init			# Custom OpenWindows tools
+else
+    $OPENWINHOME/lib/openwin-init   	# Default OpenWindows tools
+fi
+
+wait					# Wait for olwm (key client) to exit

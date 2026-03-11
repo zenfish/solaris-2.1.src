@@ -1,0 +1,1001 @@
+/*      Copyright (c) 1991 Sun Microsystems, Inc.  All Rights Reserved.
+        Sun considers its source code as an unpublished, proprietary
+        trade secret, and it is available only under strict license
+        provisions.  This copyright notice is placed here only to protect
+        Sun in the event the source is deemed a published work.  Dissassembly,
+        decompilation, or other means of reducing the object code to human
+        readable form is prohibited by the license agreement under which
+        this code is provided to the user or company in possession of this
+        copy.
+
+        RESTRICTED RIGHTS LEGEND: Use, duplication, or disclosure by the 
+        Government is subject to restrictions as set forth in subparagraph 
+        (c)(1)(ii) of the Rights in Technical Data and Computer Software 
+        clause at DFARS 52.227-7013 and in similar clauses in the FAR and 
+        NASA FAR Supplement.
+ */
+
+#ident	"@(#).del-load_install_data.c-Aug-27-92 1.46 92/03/01 SMI"
+
+#include "ibe.h"
+#include "action_req_defs.h"
+#include "ife_2_ibe_fw.h" 
+#include "i_file.h"
+
+/* @@@ 
+#define FORCE_INIT_INST		1
+*/
+
+int		state;
+short		wait_for_prod_end;
+short		req_type;
+short		sys_found;
+short		we_have_pkgs;
+PRODUCT_DEF	*cur_prod;
+PACKAGE_DEF	*cur_pkg;
+LOP		*lop_head;
+
+extern FILE	*yyin;
+extern int	yylineno;
+extern char	yytext[];
+
+int 		yylex();
+
+/*
+ * Does nothing.  Just needed to compile without the lex library.
+ */
+int yywrap()
+{
+	return(1);
+}
+
+/*
+ * Report a parsing error and call the exit routine.
+ */
+void
+syntax_err(char *err)
+{
+char	e[1024];
+
+	sprintf(e,LINE_ERR,yylineno,err);
+	fclose(yyin);
+	call_exit(EXIT_NO_INIT,P_I_FILE,e);
+}
+
+/*
+ * Sets the install flag bit passed in to 0 or 1 depending on the value of 
+ * token
+ */
+void
+set_t_or_f(int token, u_int *install_flag, u_int flag)
+{
+	if (token != IF_CHAR) {
+		syntax_err(CHAR_EXPECTED);
+	}
+	switch (yytext[0]) {
+		case AR_FALSE:
+			CLEAR_BITS(*install_flag,flag);
+			break;
+		case AR_TRUE:
+			SET_BITS(*install_flag,flag);
+			break;
+		default:
+			syntax_err(BAD_VALUE);
+			break;
+	}
+}
+
+/*
+ * Sets the install flag bits passed in depending on the value of token.
+ */
+void
+set_zero_2_four(int token, u_int *install_flag,
+		 u_int abort, u_int unique, u_int nochange, u_int nocheck)
+{
+
+	if (token != IF_CHAR) {
+		syntax_err(CHAR_EXPECTED);
+	}
+	switch (yytext[0]) {
+		case AR_ABORT:
+			SET_BITS(*install_flag,abort);
+			break;
+		case AR_DONTCHECK:
+			if (nocheck == 0) {
+				syntax_err(BAD_VALUE);
+			}
+			SET_BITS(*install_flag,nocheck);
+			break;
+		case AR_UNIQUE:
+			if (unique == 0) {
+				syntax_err(BAD_VALUE);
+			}
+			SET_BITS(*install_flag,unique);
+			break;
+		case AR_NOCHANGE:
+			if (nochange == 0) {
+				syntax_err(BAD_VALUE);
+			}
+			SET_BITS(*install_flag,nochange);
+			break;
+		default:
+			CLEAR_BITS(*install_flag,
+				   (u_int)abort|unique|nochange|nocheck);
+	}
+}
+
+/*
+ * Add a new architecture to arch list.
+ */
+void
+add_arch(int token, ARCH_INFO *arch)
+{
+ARCHES	*tmp;
+char	arch_str[100];
+
+	if (token == IF_NEWLINE) {
+		strcpy(arch_str,ALL_DOT_ALL);
+	} else if (token == IF_IDENT) {
+		if (yytext[0] == DOT_CHAR) {
+			sprintf(arch_str,FULL_ARCH_FMT,SPARC_STR,DOT_CHAR,
+								  &yytext[1]);
+		} else if ((strrchr(yytext,DOT_CHAR) == (char *)NULL) ||
+			   (yytext[strlen(yytext)-1] == DOT_CHAR)) {
+			if (yytext[strlen(yytext)-1] == DOT_CHAR) {
+				yytext[strlen(yytext)-1] = NULL_CHAR;
+			}
+			sprintf(arch_str,FULL_ARCH_FMT,yytext,DOT_CHAR,ALL_STR);
+		} else {
+			strcpy(arch_str,yytext);
+		}
+	} else {
+		syntax_err(BAD_ARCH);
+	}
+	if (arch->arch_ids == (ARCHES *)NULL) {
+		arch->arch_ids = (ARCHES *)xmalloc(sizeof(ARCHES));
+		strcpy(arch->arch_ids->arch,arch_str);
+		arch->arch_ids->next = (ARCHES *)NULL;
+		arch->arch_ids->prev = (ARCHES *)NULL;
+	} else {
+		tmp = (ARCHES *)xmalloc(sizeof(ARCHES));
+		strcpy(tmp->arch,arch_str);
+		arch->arch_ids->prev = tmp;
+		tmp->next = arch->arch_ids;
+		arch->arch_ids = tmp;
+	}
+}
+
+/*
+ * Add a new locale to locale list.
+ */
+void
+add_locale(int token, LOCALE_INFO *locale)
+{
+LOCALES	*tmp;
+
+	if (token != IF_IDENT) {
+		syntax_err(BAD_LOCALE);
+	}
+	if (locale->locale_ids == (LOCALES *)NULL) {
+		locale->locale_ids = (LOCALES *)xmalloc(sizeof(LOCALES));
+		strcpy(locale->locale_ids->locale,yytext);
+		locale->locale_ids->next = (LOCALES *)NULL;
+		locale->locale_ids->prev = (LOCALES *)NULL;
+	} else {
+		tmp = (LOCALES *)xmalloc(sizeof(LOCALES));
+		strcpy(tmp->locale,yytext);
+		locale->locale_ids->prev = tmp;
+		tmp->next = locale->locale_ids;
+		locale->locale_ids = tmp;
+	}
+}
+
+/*
+ * Gets the value after the IF_ID_SEPERATOR.  Returns a token of 0 if
+ * IF_ID_SEPERATOR is not present.
+ */
+int
+get_value()
+{
+
+	if (yylex() != IF_ID_SEPERATOR) {
+		return(0); /* Syntax error */
+	}
+	return(yylex());
+}
+
+/*
+ * Initializes the request properties structure.
+ */
+void
+init_prod_def(PRODUCT_DEF *pd)
+{
+	pd->name[0] = NULL_CHAR;
+	pd->id[0] = NULL_CHAR;
+	pd->version[0] = NULL_CHAR;
+	pd->packages = (PACKAGE_DEF *)NULL;
+	pd->status = PROD_NOT_INST;
+	pd->next = (PRODUCT_DEF *)NULL;
+	pd->prev = (PRODUCT_DEF *)NULL;
+}
+
+/*
+ * Initializes the request properties structure.
+ */
+void
+init_pkg_def(PACKAGE_DEF *pkg)
+{
+	pkg->name[0] = NULL_CHAR;
+	pkg->id[0] = NULL_CHAR;
+	pkg->version[0] = NULL_CHAR;
+	pkg->next = (PACKAGE_DEF *)NULL;
+	pkg->prev = (PACKAGE_DEF *)NULL;
+	pkg->pkg_dir = SLASH_STR;
+	pkg->pkg_type = APP;
+	pkg->pkg_size = 0;
+	pkg->def_basedir = (char *)NULL;
+	pkg->response_file = (char *)NULL;
+	pkg->lop_info = (LOP *)NULL;
+	pkg->Arch_type = LIST;
+	pkg->Arch_list = (ARCHES *)NULL;
+	pkg->Locale_type = LIST;
+	pkg->Locale_list = (LOCALES *)NULL;
+	pkg->status = PKG_NOT_INST;
+}
+
+/*
+ * Initializes the request properties structure.
+ */
+void
+init_req_props(REQ_PROPS *rp, u_int *install_flag)
+{
+	rp->client_usr_bdir = CL_USR_DEF_PKG_BDIR;
+	rp->client_kvm_bdir = CL_KVM_DEF_PKG_BDIR;
+	rp->client_root_bdir = CL_ROOT_DEF_PKG_BDIR;
+	rp->appl_bdir = (char *)NULL;
+	rp->Arch_type = DEFAULT;
+	rp->Arch_list = (ARCHES *)NULL;
+	rp->Locale_type = DEFAULT;
+	rp->Locale_list = (LOCALES *)NULL;
+	rp->Mail_type = DONT_SEND_PKG_LEVEL;
+	rp->Mail_users = NULL_STR;
+	SET_BITS(*install_flag,SYS_IS_SERVER);
+}
+
+/*
+ * Initialzes the lop structures.
+ */
+void
+init_lop(LOP *lop)
+{
+	lop->data = (char *)NULL;
+	lop->system_name = (char *)NULL;
+	lop->type = NULL_CHAR;
+	lop->dev_or_dir = (char *)NULL;
+	lop->next = (LOP *)NULL;
+	lop->prev = (LOP *)NULL;
+}
+
+/*
+ * Find/insert an LOP structure which matches the data from yytext.
+ *
+ * Return the pointer to the structure which matches.
+ */
+LOP *
+process_lop_data(LOP *lop)
+{
+LOP	*tmp;
+LOP	*prev_tmp;
+
+	if (lop_head == (LOP *)NULL) {
+		init_lop(lop);
+		lop_head = lop;
+		tmp = lop_head;
+	} else {
+		tmp = lop_head;
+		while (tmp != (LOP *)NULL) {
+			if (strcmp(tmp->data,yytext) == 0) {
+				return(tmp);
+			}
+			prev_tmp = tmp;
+			Next(tmp);
+		}
+		prev_tmp->next = (LOP *)xmalloc(sizeof(LOP));
+		tmp = prev_tmp->next;
+		init_lop(tmp);
+		tmp->prev = prev_tmp;
+	}
+	if ((tmp->data=(char *)strdup(yytext))==(char *)NULL) {
+		syntax_err(BAD_MALLOC);
+	}
+
+	return(tmp);
+}
+
+/*
+ * Breakup data field in each node so that we have system, type, and
+ * dev or dir.
+ */
+void
+breakup_lop_data(LOP *lop)
+{
+LOP	*tmp;
+char	*c;
+
+	tmp = lop;
+	while (tmp != (LOP *)NULL) {
+		if ((c=strchr(tmp->data,AR_INTERNAL_SEPARATOR))==(char *)NULL) {
+			call_exit(EXIT_NO_INIT,P_I_FILE,BAD_LOP_DATA);
+		}
+		if (tmp->data[0] == AR_INTERNAL_SEPARATOR) {
+			tmp->system_name = hostname;
+		} else {
+			tmp->system_name = tmp->data;
+		}
+		*c = NULL_CHAR;
+		tmp->type = ++c;
+		if ((c=strchr(c,AR_INTERNAL_SEPARATOR))==(char *)NULL) {
+			call_exit(EXIT_NO_INIT,P_I_FILE,BAD_LOP_DATA);
+		}
+		*c = NULL_CHAR;
+		tmp->dev_or_dir = ++c;
+		Next(tmp);
+	}
+}
+
+/*
+ * Process a string field from the interface file.
+ */
+void
+process_str_2_ptr(char **s, char *err, short allow_newline, char *nl_value,
+		  char *header_dir)
+{
+int	token;
+char	*tmp;
+
+	token = get_value();
+	switch (token) {
+		case IF_IDENT:
+			if ((tmp = (char *)strdup(yytext)) == (char *)NULL){
+				syntax_err(BAD_MALLOC);
+			}
+			if (header_dir != (char *)NULL) {
+				*s = xmalloc(strlen(tmp)+strlen(header_dir)+1);
+				sprintf(*s,TWO_STR_FILE,header_dir,tmp);
+			} else {
+				*s = tmp;
+			}
+			break;
+		case IF_NEWLINE:
+			if (!allow_newline) {
+				syntax_err(err);
+			}
+			*s = nl_value;
+			break;
+		default:
+			syntax_err(err);
+			break;
+	}
+}
+
+/*
+ * Process a string field from the interface file.
+ */
+void
+process_str_2_str(char *s, char *err)
+{
+	if (get_value() != IF_IDENT) {
+		syntax_err(err);
+	}
+	strcpy(s,yytext);
+}
+
+/*
+ * Called for each token present between the BEGIN_SEC start and end points
+ */
+void
+process_begin_sec(int token, u_int *install_flag, char *activities)
+{
+
+	switch (token) {
+		case IF_REQ_TYPE:
+			/*
+			 * See what kind of activity we are.  If we
+			 * are not IF_INSTALL then exit.
+			 */
+			if (req_type) {
+				syntax_err(ONE_ACTIVITY);
+			}
+			token=get_value();
+			if ((token != IF_CHAR) && 
+			    (strpbrk(activities,yytext) == (char *)NULL)) {
+				syntax_err(BAD_ACTIVITY);
+			}
+			strcpy(activities,yytext);
+			req_type = TRUE;
+			break;
+	    	case IF_INIT_INSTALL:
+			/*
+			 * Set the install flag to indicate if we
+			 * are doing an initial install
+			 */
+			if (!req_type) {
+				syntax_err(ACTIVITY_LINE);
+			}
+			set_t_or_f(get_value(),install_flag,INITIAL_INSTALL);
+			state = IF_NO_SEC;
+			break;
+		case IF_NEWLINE: /* Ignore end of line */
+			break;
+		default:
+			syntax_err(BAD_FILE);
+			break;
+	}
+}
+
+/*
+ * Called for each token present between the TARGET_SEC start and end points
+ */
+void
+process_target_sec(int token)
+{
+int	tkn;
+
+	switch (token) {
+		/*
+		 * If we are called from the back end, we ignore this value.
+		 * However, if we are called from front end, we will use the
+		 * value left in yytext.
+		 */
+		case IF_SYS: 
+			tkn = get_value();
+			switch (tkn) {
+				case IF_IDENT: /* Do nothing */
+					break;
+				case IF_NEWLINE:
+					strcpy(yytext,hostname);
+					break;
+				default:
+					syntax_err(BAD_VALUE);
+					break;
+			}
+			sys_found = TRUE;
+			break;
+	        case IF_TGT_END:
+			/*
+			 * End of target section
+			 */
+			state = IF_NO_SEC;
+			sys_found = FALSE;
+			break;
+		case IF_NEWLINE: /* Ignore end of line */
+			break;
+	        default:
+			syntax_err(BAD_FILE);
+			break;
+	}
+}
+
+/*
+ * Called for each token present between the REQUEST_SEC start and end points
+ */
+void
+process_req_sec(int token, u_int *install_flag, REQ_PROPS *rp)
+{
+	switch (token) {
+		/*
+		 * Set the aplication basedir
+		 */
+	    	case  IF_APP_BASE:
+			process_str_2_ptr(&rp->appl_bdir,PATH_EXPECTED,TRUE,(char *)NULL,NULL);
+			break;
+		/*
+		 * Set the openwindows basedir
+		 */
+		case  IF_OW_BASE:
+			process_str_2_ptr(&rp->openwin_bdir,PATH_EXPECTED,TRUE,OPENWIN_PKG_BDIR,NULL);
+			break;
+		/*
+		 * Set the client usr basedir
+		 */
+	    	case  IF_CL_USR_BASE:
+			process_str_2_ptr(&rp->client_usr_bdir,PATH_EXPECTED,TRUE,(char *)NULL,NULL);
+			break;
+		/*
+		 * Set the client kvm basedir
+		 */
+	    	case  IF_CL_KVM_BASE:
+			process_str_2_ptr(&rp->client_kvm_bdir,PATH_EXPECTED,TRUE,(char *)NULL,NULL);
+			break;
+		/*
+		 * Set the architecture type
+		 */
+	    	case  IF_ARCHTYPE:
+			if (get_value() != IF_CHAR) {
+				syntax_err(CHAR_EXPECTED);
+			}
+			switch (yytext[0]) {
+				case AR_DEFAULT:
+				case AR_ALL:
+				case AR_LIST:
+					rp->Arch_type = atoi(yytext);
+					break;
+				default:
+					syntax_err(BAD_VALUE);
+					break;
+			}
+			break;
+		/*
+		 * Add an architecture to the list.  However, if the arch
+		 * type is not set to AR_LIST, then abort.
+		 */
+		case  IF_ARCH:
+			if (rp->Arch_type != LIST) {
+				syntax_err(WHY_LIST);
+			}
+			add_arch(get_value(),&rp->arch);
+			break;
+		/*
+		 * Set the locale type
+		 */
+		case  IF_LOCALETYPE:
+			if (get_value() != IF_CHAR) {
+				syntax_err(CHAR_EXPECTED);
+			}
+			switch (yytext[0]) {
+				case AR_DEFAULT:
+				case AR_ALL:
+				case AR_LIST:
+					rp->Locale_type = atoi(yytext);
+					break;
+				default:
+					syntax_err(BAD_VALUE);
+					break;
+			}
+			break;
+		/*
+		 * Add an architecture to the list.  However, if the arch
+		 * type is not set to AR_LIST, then abort.
+		 */
+		case  IF_LOCALE:
+			if (rp->Locale_type != LIST) {
+				syntax_err(WHY_LIST);
+			}
+			add_locale(get_value(),&rp->locale);
+			break;
+		/*
+		 * Set the Mail type
+		 */
+		case  IF_MAILTYPE:
+			if (get_value() != IF_CHAR) {
+				syntax_err(BAD_VALUE);
+			}
+			switch (yytext[0]) {
+				case AR_FALSE:
+					rp->Mail_type = DONT_SEND_PKG_LEVEL;
+					break;
+				case AR_TRUE:
+					rp->Mail_type = SEND_PKG_LEVEL;
+					break;
+				default:
+					syntax_err(BAD_VALUE);
+					break;
+			}
+			break;
+		/*
+		 * set the list of users to send mail to.
+		 */
+		case  IF_MAILUSERS:
+			process_str_2_ptr(&rp->Mail_users,BAD_MAIL,TRUE,NULL_STR,NULL);
+			break;
+		/*
+		 * Set the interactive flag
+		 */
+		case  IF_INTERACTIVE:
+			set_t_or_f(get_value(),install_flag,INTERACTIVE);
+			break;
+		/*
+		 * Set the multi-product flag
+		 */
+		case  IF_MULTIPRODUCT:
+			set_t_or_f(get_value(),install_flag,MULTI_PROD);
+			break;
+		/*
+		 * Set the run level flag
+		 */
+		case  IF_RUNLEVEL:
+			set_zero_2_four(get_value(),install_flag,
+						RUN_LEVEL_QUIT,0,0,
+						RUN_LEVEL_NOCHECK);
+			break;
+		/*
+		 * Set the conflict flag
+		 */
+		case  IF_CONFLICT:
+			set_zero_2_four(get_value(),install_flag,
+						CONFLICT_QUIT,0,
+						CONFLICT_NOCHANGE,
+						CONFLICT_NOCHECK);
+			break;
+		/*
+		 * Set the setuid flag
+		 */
+		case  IF_SETUID:
+			set_zero_2_four(get_value(),install_flag,
+						SETUID_QUIT,0,
+						SETUID_NOCHANGE,
+						SETUID_NOCHECK);
+			break;
+		/*
+		 * Set the action flag
+		 */
+		case  IF_ACTION:
+			set_zero_2_four(get_value(),install_flag,
+						ACTION_QUIT,0,0,
+						ACTION_NOCHECK);
+			break;
+		/*
+		 * Set the partial flag
+		 */
+		case  IF_PARTIAL:
+			set_zero_2_four(get_value(),install_flag,
+						PARTIAL_QUIT,0,0,
+						PARTIAL_NOCHECK);
+			break;
+		/*
+		 * Set the instance flag
+		 */
+		case  IF_INSTANCE:
+			set_zero_2_four(get_value(),install_flag,
+						INSTANCE_QUIT,
+						INSTANCE_UNIQUE, 0,
+						INSTANCE_NOCHECK);
+			break;
+		/*
+		 * Set the space flag
+		 */
+		case  IF_SPACE:
+			set_zero_2_four(get_value(),install_flag,
+						SPACE_QUIT,0,0,
+						SPACE_NOCHECK);
+			break;
+		/*
+		 * Set the depend flag
+		 */
+		case  IF_DEPEND:
+			set_zero_2_four(get_value(),install_flag,
+						DEPEND_QUIT,0,0,
+						DEPEND_NOCHECK);
+			break;
+		/*
+		 * Set the System type flag
+		 */
+		case  IF_SYSTYPE:
+			if (get_value() != IF_CHAR) {
+				syntax_err(BAD_SYSTYPE);
+			}
+			switch (yytext[0]) {
+				case AR_SERVER:
+					SET_BITS(*install_flag,SYS_IS_SERVER);
+					CLEAR_BITS(*install_flag,
+					      (SYS_IS_DATALESS | SYS_IS_STAND));
+					break;
+				case AR_STANDALONE:
+					SET_BITS(*install_flag,SYS_IS_STAND);
+					CLEAR_BITS(*install_flag,
+					     (SYS_IS_DATALESS | SYS_IS_SERVER));
+					break;
+				case AR_DATALESS:
+					SET_BITS(*install_flag,SYS_IS_DATALESS);
+					CLEAR_BITS(*install_flag,
+					     (SYS_IS_STAND | SYS_IS_SERVER));
+					break;
+				default:
+					syntax_err(BAD_SYSTYPE);
+					break;
+			}
+			break;
+		/*
+		 * End of request section, go back to no section and
+		 * see what section will come next.
+		 */
+		case IF_REQUEST_END:
+			state = IF_NO_SEC;
+			break;
+		case IF_NEWLINE: /* Ignore end of line */
+			break;
+	    	default:
+			syntax_err(BAD_FILE);
+			break;
+	}
+}
+
+/*
+ * Called for each token present between the PRODUCT_SEC start and end points
+ */
+void
+process_prod_sec(int token)
+{
+	switch (token) {
+		/* 
+		 * Get product name
+		 */
+		case IF_NAME:
+			if (wait_for_prod_end) {
+				syntax_err(BAD_FILE);
+			}
+			process_str_2_str(cur_prod->name,BAD_PROD_NAME);
+			break;
+		/* 
+		 * Get product id
+		 */
+		case IF_ID:
+			if (wait_for_prod_end) {
+				syntax_err(BAD_FILE);
+			}
+			process_str_2_str(cur_prod->id,BAD_PROD_ID);
+			break;
+		/* 
+		 * Get product version
+		 */
+		case IF_VERSION:
+			if (wait_for_prod_end) {
+				syntax_err(BAD_FILE);
+			}
+			process_str_2_str(cur_prod->version,BAD_PROD_VER);
+			break;
+		/*
+		 * Start of a package section.  Change states to start 
+		 * parsing a package.
+		 */
+		case IF_PACKAGE_HEAD:
+			state = IF_PKG_SEC;
+			if (cur_pkg == (PACKAGE_DEF *)NULL) {
+				cur_pkg = (PACKAGE_DEF *)xmalloc(sizeof(PACKAGE_DEF));
+				cur_prod->packages = cur_pkg;
+				init_pkg_def(cur_pkg);
+			} else {
+				cur_pkg->next = (PACKAGE_DEF *)xmalloc(sizeof(PACKAGE_DEF));
+				init_pkg_def(cur_pkg->next);
+				cur_pkg->next->prev = cur_pkg;
+				Next(cur_pkg);
+			}
+			wait_for_prod_end = TRUE;
+			we_have_pkgs = TRUE;
+			break;
+		/*
+		 * End of product section, go back to no section and
+		 * see what section will come next.
+		 */
+		case IF_PRODUCT_END:
+			state = IF_NO_SEC;
+			wait_for_prod_end = FALSE;
+			break;
+		case IF_NEWLINE: /* Ignore end of line */
+			break;
+		default:
+			syntax_err(BAD_FILE);
+			break;
+	}
+}
+
+/*
+ * Called for each token present between the PACKAGE_DEF start and end points
+ */
+void
+process_pkg_sec(int token, char *data_dir, LOP *lop)
+{
+u_int	x;
+
+	switch (token) {
+		/* 
+		 * Get package name
+		 */
+		case IF_NAME:
+			process_str_2_str(cur_pkg->name,BAD_PKG_NAME);
+			break;
+		/* 
+		 * Get package id
+		 */
+		case IF_ID:
+			process_str_2_str(cur_pkg->id,BAD_PKG_ID);
+			break;
+		/* 
+		 * Get package version
+		 */
+		case IF_VERSION:
+			process_str_2_str(cur_pkg->version,BAD_PKG_VER);
+			break;
+		/*
+		 * Get package type
+		 */
+		case IF_PKGTYPE:
+			if (get_value() != IF_CHAR) {
+				syntax_err(CHAR_EXPECTED);
+			}
+			switch (yytext[0]) {
+				case AR_ROOT:
+					cur_pkg->pkg_type = ROOT;
+					break;
+				case AR_USR:
+					cur_pkg->pkg_type = USR;
+					break;
+				case AR_KVM:
+					cur_pkg->pkg_type = KVM;
+					break;
+				case AR_APP:
+					cur_pkg->pkg_type = APP;
+					break;
+				case AR_OW:
+					cur_pkg->pkg_type = OPENWIN;
+					break;
+				default:
+					syntax_err(BAD_PKGTYPE);
+					break;
+			}
+			break;
+		/*
+		 * Get package LOP data
+		 */
+		case IF_LOP:
+			if (get_value() != IF_IDENT) {
+				syntax_err(BAD_LOP);
+			}
+			cur_pkg->lop_info = process_lop_data(lop);
+			break;
+		/*
+		 * Add an architecture to the list.  
+		 */
+		case  IF_ARCHAVAIL:
+			add_arch(get_value(),&cur_pkg->arch);
+			break;
+		/*
+		 * Add an Locale to the list. 
+		 */
+		case  IF_LOCAVAIL:
+			add_locale(get_value(),&cur_pkg->locale);
+			break;
+		/*
+		 * Get the default basedir for this package
+		 */
+		case IF_PKG_BASE:
+			process_str_2_ptr(&cur_pkg->def_basedir,BAD_BASEDIR,TRUE,NULL_STR,NULL);
+			break;
+		/*
+		 * Get the pacakge dir for this package
+		 */
+		case IF_PKG_DIR:
+			process_str_2_ptr(&cur_pkg->pkg_dir,BAD_PKGDIR,FALSE,NULL_STR,NULL);
+			break;
+		/*
+		 * Get the request dir for this package
+		 */
+		case IF_RESPONSE:
+			process_str_2_ptr(&cur_pkg->response_file,BAD_RFILE,TRUE,NULL_STR,data_dir);
+			break;
+		/*
+		 * Get the size of the package.
+		 */
+		case IF_PKGSIZE:
+			switch (get_value()) {
+				case IF_CHAR:
+				case IF_IDENT:
+					if ((x = (u_int)atoi(yytext)) != 0) {
+						cur_pkg->pkg_size = x;
+					} else {
+						syntax_err(BAD_PKG_SIZE);
+					}
+					break;
+				case IF_NEWLINE:
+					break;
+				default:
+					syntax_err(BAD_PKG_SIZE);
+					break;
+			}
+			break;
+		/*
+		 * End of package section, go back to product section 
+		 */
+		case IF_PACKAGE_END:
+			state = IF_PROD_SEC;
+			break;
+		case IF_NEWLINE: /* Ignore end of line */
+			break;
+		case IF_CURDIR: /* Ignore only used by request script stuff */
+			get_value();
+			break;
+		default:
+			syntax_err(BAD_FILE);
+			break;
+	}
+}
+
+void
+open_i_file(char *dir)
+{
+char	i_file[PATHNAMELENGTH+1];
+
+	sprintf(i_file,TWO_STR_FILE,dir,AR_INTERFACE_FILE);
+	if ((yyin=fopen(i_file,FOPEN_READ)) == (FILE *)NULL) {
+		call_exit(EXIT_NO_INIT,OPEN_I_FILE,NO_I_FILE);
+	}
+}
+
+void 
+load_install_data(char	*data_dir, u_int *install_flag,
+		   PRODUCT_DEF *pd, LOP *lop_info, REQ_PROPS *rp)
+{
+int	token;
+char	activity[2];
+
+	state = IF_BEGIN_SEC;
+	sys_found = FALSE;
+	req_type = FALSE;
+	we_have_pkgs = FALSE;
+	cur_prod = (PRODUCT_DEF *)NULL;
+	cur_pkg = (PACKAGE_DEF *)NULL;
+	lop_head = (LOP *)NULL;
+	wait_for_prod_end = FALSE;
+	activity[0] = AR_INSTALL;
+	activity[1] = NULL_CHAR;
+	open_i_file(data_dir);
+	while ((token=yylex()) > 0) {
+		switch (state) {
+		    case IF_NO_SEC:
+			switch (token) {
+			    	case IF_TGT_HEADER:
+					state = IF_TARGET_SEC;
+					break;
+			    	case IF_REQUEST_HEADER:
+					state = IF_REQ_PROP_SEC;
+					init_req_props(rp,install_flag);
+					break;
+			    	case IF_PRODUCT_HEAD:
+					state = IF_PROD_SEC;
+					cur_pkg = (PACKAGE_DEF *)NULL;
+					if (cur_prod == (PRODUCT_DEF *)NULL) {
+						cur_prod = pd;
+						init_prod_def(pd);
+					} else {
+						cur_prod->next=
+						   (PRODUCT_DEF *)xmalloc(sizeof(PRODUCT_DEF));
+						init_prod_def(cur_prod->next);
+						cur_prod->next->prev=cur_prod;
+						Next(cur_prod);
+					}
+					break;
+				case IF_NEWLINE: /* Ignore end of line */
+					break;
+			    	default:
+					syntax_err(BAD_FILE);
+					break;
+			}
+			break;
+		    case IF_BEGIN_SEC:
+			process_begin_sec(token,install_flag,activity);
+			break;
+		    case IF_TARGET_SEC:
+			process_target_sec(token);
+			break;
+		    case IF_REQ_PROP_SEC:
+			process_req_sec(token,install_flag,rp);
+			break;
+		    case IF_PROD_SEC:
+			process_prod_sec(token);
+			break;
+		    case IF_PKG_SEC:
+			process_pkg_sec(token,data_dir,lop_info);
+			break;
+		}
+
+	}
+	if ((we_have_pkgs) && (lop_info->data)) {
+		breakup_lop_data(lop_info);
+	} else {
+		call_exit(EXIT_OK,LOAD_DATA,IBE_NO_DATA);
+	}
+	fclose(yyin);
+#ifdef DEBUG
+	fprintf(debug_file,"install_flag=0x%X\n",*install_flag);
+#endif
+}

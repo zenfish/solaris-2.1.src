@@ -1,0 +1,230 @@
+.\" @(#)setjmp.3b 1.24 92/05/21 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright (c) 1988 Sun Microsystems, Inc. - All Rights Reserved.
+.\"
+.hw sigsetjmp
+.nr X
+.TH setjmp 3B "6 Jun 1991"
+.SH NAME
+setjmp, longjmp, _setjmp, _longjmp, sigsetjmp, siglongjmp \- non-local goto
+.SH SYNOPSIS
+.LP
+.B /usr/ucb/cc
+.RI "[ " "flag" " \|.\|.\|. ] " "file" " \|.\|.\|."
+.LP
+.B
+#include <setjmp.h>
+.LP
+.BI "int setjmp(jmp_buf " "env" );
+.LP
+.BI "void longjmp(jmp_buf " "env" ,
+.BI "int " "val" );
+.LP
+.BI "int _setjmp(jmp_buf " "env" );
+.LP
+.BI "void _longjmp(jmp_buf " "env" ,
+.BI "int " "val" );
+.LP
+.BI "int sigsetjmp(sigjmp_buf " "env" ,
+.BI "int " "savemask" );
+.LP
+.BI "void siglongjmp(sigjmp_buf " "env" ,
+.BI "int " "val" );
+.SH DESCRIPTION
+.B setjmp(\|)
+and
+.B longjmp(\|)
+are useful for dealing with errors and interrupts
+encountered in a low-level subroutine of a program.
+.LP
+.B setjmp(\|)
+saves its stack environment in
+.I env
+for later use by
+.BR longjmp(\|) .
+A normal call to
+.B setjmp(\|)
+returns zero.
+.B setjmp(\|)
+also saves the register environment.  If a
+.B longjmp(\|)
+call will be made, the routine which called
+.B setjmp(\|)
+should not return until after the
+.B longjmp(\|)
+has returned control (see below).
+.LP
+.B longjmp(\|)
+restores the environment saved by the last call of
+.BR setjmp(\|) ,
+and then returns in such a way that execution
+continues as if the call of
+.B setjmp(\|)
+had just returned the value
+.I val
+to the function that invoked
+.BR setjmp(\|) ;
+however, if
+.I val
+were zero, execution would continue as if the call of
+.B setjmp(\|)
+had returned one.  This ensures that a ``return'' from
+.B setjmp(\|)
+caused by a call to
+.B longjmp(\|)
+can be distinguished from a regular return from
+.BR setjmp(\|) .
+The calling function must not itself have returned in the interim,
+otherwise
+.B longjmp(\|)
+will be returning control to a possibly non-existent environment.
+All memory-bound data have values as of the time
+.B longjmp(\|)
+was called.  The
+.SM CPU
+and floating-point data registers are restored to the values they had at
+the time that
+.B setjmp(\|)
+was called.  But, because the
+\f4register\f1
+storage class is only a hint to the C compiler, variables declared as
+\f4register\f1
+variables may not necessarily be assigned to machine registers, so
+their values are unpredictable after a
+.BR longjmp(\|) .
+This is especially a problem for programmers trying to write
+machine-independent C routines.
+.LP
+.B setjmp(\|)
+and
+.B longjmp(\|)
+save and restore the signal mask 
+while
+.B _setjmp(\|)
+and
+.B _longjmp(\|)
+manipulate only the C stack and registers.
+If the
+.I savemask
+flag to
+.B sigsetjmp(\|)
+is non-zero, the signal mask is saved, and a subsequent
+.B siglongjmp(\|)
+using the same
+.I env
+will restore the signal mask.  If the
+.I savemask
+flag is zero, the signal mask is not saved, and a subsequent
+.B siglongjmp(\|)
+using the same
+.I env
+will not restore the signal mask.
+In all other ways,
+.B _setjmp(\|)
+and
+.B sigsetjmp(\|)
+function in the same way that
+.B setjmp(\|)
+does, and
+.B _longjmp(\|)
+and
+.B siglongjmp(\|)
+function in the same way that
+.B longjmp(\|)
+does.
+.LP
+None of these functions save or restore any floating-point status or control
+registers.
+.br
+.ne 5
+.SH EXAMPLE
+.LP
+The following code fragment indicates the flow of control of the
+.B setjmp(\|)
+and
+.B longjmp(\|)
+combination:
+.RS
+.LP
+.nf
+.I function declaration
+\&.\|.\|.
+.ft 4
+	jmp_buf	my_environment;
+	\f1\&.\|.\|.\fP
+	if (\|setjmp\|(\|my_environment\|)\|)  {
+	  /* register variables have unpredictable values */
+.I		code after the return from longjmp
+		\&.\|.\|.
+.ft 4
+	} else {
+	  /* do not modify register vars in this leg of code */
+.I		this is the return from setjmp
+		\&.\|.\|.
+.ft 4
+	}
+.ft 1
+.fi
+.RE
+.SH "SEE ALSO"
+.BR cc (1B),
+.BR signal (2),
+.BR setjmp (3C),
+.BR sigvec (3B) 
+.\".BR signal (3),
+.SH BUGS
+.B setjmp(\|)
+does not save the current notion of whether the process is
+executing on the signal stack.  The result is that a
+.B longjmp(\|)
+to some place on the signal stack leaves the signal stack state incorrect.
+.LP
+On some systems
+.B setjmp(\|)
+also saves the register environment.
+Therefore, all data that are bound to registers
+are restored to the values they had at the time that
+.B setjmp(\|)
+was called.
+All memory-bound data have values as of the time
+.B longjmp(\|)
+was called.  However, because the
+\f4register\f1
+storage class is only a hint to the C compiler, variables declared as
+\f4register\f1
+variables may not necessarily be assigned to machine registers, so
+their values are unpredictable after a
+.BR longjmp(\|) .
+When using compiler options that specify automatic register allocation (see
+.BR cc (1B)),
+the compiler will not attempt to assign variables to
+registers in routines that call
+.BR setjmp(\|) .
+.LP
+.B longjmp(\|)
+never causes
+.B setjmp(\|)
+to return zero, so programmers should
+not depend on
+.B longjmp(\|)
+being able to cause
+.B setjmp(\|)
+to return zero.
+.SH NOTES
+.LP
+In contrast to
+.B setjmp(3B),
+.B setjmp(3C) 
+does save its stack environment in
+.I env
+for later use by
+.B longjmp(\|).
+And, in contrast to 
+.B sigsetjmp(\|),
+saves the calling process's registers
+and stack environment (see
+.BR sigaltstack (2))
+in 
+.I env
+for later use by
+.B siglongjmp(\|).

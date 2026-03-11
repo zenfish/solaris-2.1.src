@@ -1,0 +1,277 @@
+.\" @(#)malloc.3c 1.20 92/05/21 SMI; from SVr4
+.\" Copyright 1989 AT&T
+.TH malloc 3C "16 Sep 1991"
+.SH NAME
+malloc, alloca, calloc, free, memalign, realloc, valloc \- memory allocator
+.SH SYNOPSIS
+.LP
+.B
+#include <stdlib.h>
+.LP
+.BI "void *malloc(size_t " "size" );
+.LP
+.BI "void *alloca(size_t " "size" );
+.LP
+.BI "void *calloc(size_t " "nelem" ,
+.BI "size_t " "elsize" );
+.LP
+.BI "void free(void *" "ptr" );
+.\".LP
+.\".BI "int malloc_debug(int " "level" );
+.\".LP
+.\".B "int malloc_verify(void);"
+.\".LP
+.\".B "void mallocmap(void);"
+.LP
+.BI "void *memalign(size_t " "alignment" ,
+.BI "size_t " "size" );
+.LP
+.BI "void *realloc(void *" "ptr" ,
+.BI "size_t " "size" );
+.LP
+.BI "void *valloc(size_t " "size" );
+.SH DESCRIPTION
+.IX "memory allocator" "malloc" "" "\(em \fLmalloc\fP"
+.IX "memory allocator" "alloca" "" "\(em \fLalloca\fP"
+.IX "memory allocator" "calloc" "" "\(em \fLcalloc\fP"
+.IX "memory allocator" "free" "" "\(em \fLfree\fP"
+.\".IX "memory allocator" "malloc_debug" "" "\(em \fLmalloc_debug\fP"
+.\".IX "memory allocator" "malloc_verify" "" "\(em \fLmalloc_verify\fP"
+.\".IX "memory allocator" "mallocmap" "" "\(em \fLmallocmap\fP"
+.IX "memory allocator" "memalign" "" "\(em \fLmemalign\fP"
+.IX "memory allocator" "realloc" "" "\(em \fLrealloc\fP"
+.IX "memory allocator" "valloc" "" "\(em \fLvalloc\fP"
+.LP
+.B malloc(\|)
+and
+.B free(\|)
+provide a simple general-purpose memory allocation package.
+.B malloc(\|)
+returns a pointer to a block of at least
+.I size
+bytes suitably aligned for any use.
+.LP
+The argument to
+.B free(\|)
+is a pointer to a block previously allocated by
+.B malloc(\|) ,
+.B calloc(\|)
+or
+.BR realloc(\|) .
+After
+.B free(\|)
+is performed this space is made available for further allocation.
+If 
+.I ptr
+is a
+.SB NULL
+pointer, no action occurs.
+.LP
+Undefined results will occur if the space
+assigned by
+.B malloc(\|)
+is overrun or if some random number is handed to
+.BR free(\|) .
+.LP
+.B alloca(\|)
+allocates
+.I size
+bytes of space in the stack frame of the caller,
+and returns a pointer to the allocated block.
+This temporary space is automatically freed
+when the caller returns.
+Note: if the allocated block is beyond the current stack limit,
+the resulting behavior is undefined.
+.LP
+.B calloc(\|)
+allocates space for
+an array of
+.I nelem
+elements of size
+.IR elsize .
+The space is initialized to zeros.
+.\".LP
+.\".B mallocmap(\|)
+.\"prints a map of the heap to the standard output.
+.\".B mallocmap(\|)
+.\"prints each block's address,
+.\"size (in bytes) and status (free or busy).
+.\"A block must have a size that is no larger than the current
+.\"extent of the heap.
+.LP
+.B memalign(\|)
+allocates
+.I size
+bytes on a specified alignment boundary,
+and returns a pointer to the allocated block.
+The value of the returned address is guaranteed to be
+an even multiple of
+.IR alignment .
+Note: the value of
+.I alignment
+must be a power of two, and must be greater than
+or equal to the size of a word.
+.LP
+.B realloc(\|)
+changes the size of the block pointed to by
+.I ptr
+to
+.I size
+bytes and returns a pointer to the (possibly moved)
+block.
+The contents will be unchanged up to the
+lesser of the new and old sizes.
+If 
+.I ptr
+is
+.BR \s-1NULL\s+1 ,
+.B realloc(\|)
+behaves like
+.B malloc(\|)
+for the specified size.
+If 
+.I size
+is zero and 
+.I ptr
+is not a null pointer,
+the object pointed to is freed.
+.LP
+.B valloc(\|)
+is equivalent to
+.BR memalign(sysconf(_SC_PAGESIZE),size) .
+.LP
+Each of the allocation routines returns a pointer
+to space suitably aligned (after possible pointer coercion)
+for storage of any type of object.
+.LP
+.BR malloc(\|) ,
+.BR realloc(\|) ,
+.BR memalign(\|) ,
+and 
+.BR valloc(\|)
+will fail if there is not enough available memory.
+.SH "RETURN VALUES"
+.LP
+If there is no available memory, 
+.BR malloc(\|) ,
+.BR realloc(\|) ,
+.BR memalign(\|) ,
+.BR valloc(\|) ,
+and
+.B calloc(\|)
+return a null pointer.
+When
+.B realloc(\|)
+returns
+.BR \s-1NULL\s+1 ,
+the block pointed to by 
+.I ptr
+is left intact.
+If 
+.IR size , 
+.IR nelem ,
+or 
+.I elsize
+is 0, a unique pointer
+to the arena is returned.
+.\".LP
+.\"More detailed diagnostics can be made available to programs using
+.\".BR malloc(\|) ,
+.\".BR calloc(\|) ,
+.\".BR realloc(\|) ,
+.\".BR valloc(\|) ,
+.\".BR memalign(\|) ,
+.\".BR cfree(\|) ,
+.\"and
+.\".BR free(\|) ,
+.\"by including a special relocatable object file at link time
+.\"(see
+.\".SM FILES\s0).
+.\"This file also provides routines for control
+.\"of error handling and diagnosis, as defined below.
+.\".\"Note: these routines are
+.\".\".I not
+.\".\"defined in the standard library.
+.\".LP
+.\".RS
+.\".BI "int malloc_debug(int " "level" );
+.\".LP
+.\".B
+.\"int malloc_verify(void);
+.\".RE
+.\".LP
+.\".B malloc_debug(\|)
+.\"sets the level of error diagnosis and reporting
+.\"during subsequent calls to
+.\".BR malloc(\|) ,
+.\".BR calloc(\|) ,
+.\".BR realloc(\|) ,
+.\".BR valloc(\|) ,
+.\".BR memalign(\|) ,
+.\".BR cfree(\|) ,
+.\"and
+.\".BR free(\|) .
+.\"The value of
+.\".I level
+.\"is interpreted as follows:
+.\".TP 20
+.\"Level 0
+.\".BR malloc(\|) ,
+.\".BR calloc(\|) ,
+.\".BR realloc(\|) ,
+.\".BR valloc(\|) ,
+.\".BR memalign(\|) ,
+.\".BR cfree(\|) ,
+.\"and
+.\".B free(\|)
+.\"behave the same as in the standard library.
+.\".TP
+.\"Level 1
+.\"The routines abort with a message to the standard error
+.\"if errors are detected in arguments or in the heap.
+.\"If a bad block is encountered,
+.\"its address and size are included in the message.
+.\".TP
+.\"Level 2
+.\"Same as level 1, except that the entire heap is
+.\"examined on every call to the above routines.
+.\".LP
+.\".B malloc_debug(\|)
+.\"returns the previous error diagnostic level.
+.\"The default level is 1.
+.\".LP
+.\".B malloc_verify(\|)
+.\"attempts to determine if the heap has been corrupted.
+.\"It scans all blocks in the heap (both free and allocated)
+.\"looking for strange addresses or absurd sizes,
+.\"and also checks for inconsistencies in the free
+.\"space table.
+.\".B malloc_verify(\|)
+.\"returns 1 if all checks pass without error, and otherwise
+.\"returns 0.
+.\"The checks can take a significant
+.\"amount of time, so it should not be used
+.\"indiscriminately.
+.\".SH FILES
+.\".PD 0
+.\".TP 25
+.\".B /usr/lib/debug/malloc.o
+.\"diagnostic versions of
+.\".B malloc(\|)
+.\"routines
+.\".TP 
+.\".B /usr/lib/debug/mallocmap.o
+.\"routines to print a map of the heap
+.\".PD
+.SH "SEE ALSO"
+.BR brk (2),
+.BR getrlimit (2),
+.BR malloc (3X)
+.SH WARNINGS
+.LP
+.B alloca(\|)
+is machine-,
+compiler-,
+and most of all,
+system-dependent.
+Its use is strongly discouraged.

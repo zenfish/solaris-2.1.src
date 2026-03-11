@@ -1,0 +1,199 @@
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.nr X
+.TH srv 9E "11 Apr 1991"
+.SH NAME
+srv \- service queued messages
+.SH SYNOPSIS
+.nf
+.na
+.ft 3
+#include <sys/types.h>
+#include <sys/stream.h>
+#include <sys/stropts.h>
+#include <sys/ddi.h>
+#include <sys/sunddi.h>
+.ft 1
+.sp 0.5
+.BI "void\0" prefix "rsrv(queue_t *" q "); /* read side */"
+.sp 0.5
+.BI "void\0" prefix "wsrv(queue_t *" q "); /* write side */"
+.ad
+.fi
+.SH ARGUMENTS
+.TP
+.I "q"
+Pointer to the 
+.BR queue (9S)
+structure.
+.SH "INTERFACE LEVEL"
+.LP
+Architecture independent level 1 (DDI/DKI).
+This entry point is
+.BR Required " for " STREAMS .
+.SH DESCRIPTION
+.IX "Driver entry point routines" "srv" "" "\(em \fLsrv\fP"
+.IX "STREAMS message queues" "service queued messages" "" "service queued messages \(em \fLsrv\fP"
+The optional service (\c
+.BR "srv" (\|))
+routine
+may be included in a STREAMS module or driver for
+many possible reasons, including:
+.TP
+\(bu 
+to provide greater control over the
+flow of messages in a stream
+.TP
+\(bu 
+to make it possible to defer the processing of some messages
+to avoid depleting system resources
+.TP
+\(bu 
+to combine small messages into larger ones, or break
+large messages into smaller ones
+.TP
+\(bu 
+to recover from resource allocation failure.
+A module's or driver's 
+.BR put (9E)
+routine can test for the
+availability of a resource, and if it is not available,
+enqueue the message for later processing by the 
+.B "srv"
+routine.
+.LP
+A message is first passed to a module's or driver's
+.BR put (9E)
+routine, which may or may not do some processing.
+It must then either:
+.TP
+\(bu 
+Pass the message to the next stream component
+with 
+.BR putnext (9F).
+.TP
+\(bu 
+If a 
+.B "srv"
+routine has been included, it may call
+the 
+.BR putq (9F)
+function to place the
+message on the queue
+.LP
+Once a message has been enqueued, the STREAMS scheduler 
+controls the service routine's invocation.
+The scheduler calls the service routines in FIFO order.
+The scheduler cannot guarantee a maximum delay
+.B "srv"
+routine to be called except that it will happen before
+any user level process are run.
+.LP
+Every stream component (stream head, module or driver) has limit
+values it uses to implement flow control.
+Each component should check the tunable high and low water marks 
+to stop and restart
+the flow of message processing.
+Flow control limits apply only between two adjacent components
+with 
+.B "srv"
+routines.
+.LP
+STREAMS messages can be defined to have up to 256 different
+priorities to support requirements
+for multiple bands of data flow.
+At a minimum, a stream must distinguish between normal (priority
+zero) messages and high priority messages (such as 
+.BR "M_IOCACK" ).
+High priority messages are always placed at the head of the 
+.B "srv"
+routine's queue, after any other enqueued high priority messages.
+Next are messages from all included priority bands,
+which are enqueued in decreasing
+order of priority.
+Each priority band has its own flow control limits.
+If a flow controlled band is stopped, all lower priority bands are
+also stopped.
+.LP
+Once the STREAMS scheduler calls a
+.B srv
+routine, it must
+process all messages on its queue.
+The following steps are general guidelines for processing messages.
+Keep in mind that many of the details of how a 
+.B "srv"
+routine
+should be written depend of the implementation, the direction of
+flow (upstream or downstream), and whether it is for a module or a
+driver.
+.LP
+.RS 2n
+.TP
+1.
+Use the 
+.BR getq (9F)
+function to get the next enqueued message.
+.TP
+2.
+If the message is high priority, process (if appropriate)
+and pass to the next stream
+component with the 
+.BR putnext (9F)
+function.
+.TP
+3.
+If it is not a high priority message (and therefore subject to
+flow control), attempt to send it to the next stream component 
+with a 
+.B "srv"
+routine.  
+Use 
+.BR bcanput (9F)
+to determine if this
+can be done.
+.TP
+4.
+If the message cannot be passed, put it back on the queue with
+.BR putbq (9F).
+If it can be passed, process (if appropriate) 
+and pass with 
+.BR "putnext" .
+.RE
+.LP
+.SH SEE ALSO
+.BR bcanput (9F),
+.BR canput (9F),
+.BR getq (9F),
+.BR put (9E),
+.BR putbq (9F),
+.BR putnext (9F),
+.BR putq (9F),
+.BR queue (9S)
+.LP
+.TZ DRIVER
+.br
+.TZ STREAMS
+.SH WARNINGS
+.LP
+Each stream module must specify a read and a write service (\c
+.BR "srv" (\|))
+routine.
+If a service routine is not needed (because the 
+.BR "put" (\|)
+routine
+processes all messages), a 
+.B "NULL"
+pointer should be placed
+in module's 
+.BR qinit (9S)
+structure.
+Do not use the 
+.BR "nulldev" (9F)
+routine instead of the 
+.B "NULL"
+pointer.  Use of 
+.BR "nulldev" (9F)
+for a 
+.BR "srv" (\|)
+routine 
+may result in flow control errors.

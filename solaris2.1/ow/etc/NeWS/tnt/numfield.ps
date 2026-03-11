@@ -1,0 +1,427 @@
+% Copyright (c) 1989, Sun Microsystems, Inc.  RESTRICTED RIGHTS LEGEND:
+% Use, duplication, or disclosure by the Government is subject to
+% restrictions as set forth in subparagraph (c)(1)(ii) of the Rights in
+% Technical Data and Computer Software clause at DFARS 52.227-7013 and
+% in similar clauses in the FAR and NASA FAR Supplement.
+%
+%      @(#) numfield.ps 1.22 92/09/03
+%
+
+% A control to display numbers.  Two arrows allow a client to increase and
+% decrease the value by discrete stepping.
+
+/ClassNumericField ClassTextField
+dictbegin
+
+    % Maximum range for the field.  Use hex to reduce chance of error, and
+    % to avoid bug in (at least one version of) X/NeWS parser (caused the
+    % token '2147483647' to create a realtype).
+    /Maximum	16#7fffffff def
+    /Minimum	16#80000000 def
+
+    % Increment/decrement quantum.  If 0, no buttons are displayed.
+    /Delta	1	def
+
+dictend
+classbegin
+
+    % Class variable; promoted if changed.
+    /Normalizer nullproc def		% how to constrain values
+
+    % Spacing between text portion and right edge of canvas.  Equals twice
+    % the width of a button, plus a small gap as dictated by OpenLook, plus
+    % 2 to avoid overlapping edges of buttons with each other and/or the gap.
+    %
+    /RightGap { % - => width
+	Delta 0 ne {ButtonWidth dup add InterGap add 2 add}{0} ifelse
+    } def
+
+    % Gap between text portion and incr/decr buttons.  Auto-promoted.
+    %
+    /InterGap { % - => width
+	TextFont fontscale 3 div ceiling cvi
+	/InterGap 1 index promote
+    } def
+
+    /invalidate { % - => -
+	/InterGap unpromote
+	/invalidate super send
+    } def
+
+    /MinSize { % - => minwidth minheight
+	/MinSize super send
+	exch RightGap add exch
+    } def
+
+    /CachedDims { % - => w h
+	/SelfSize self send exch RightGap sub 0 max exch
+	2 copy 2 array astore cvx
+	/CachedDims exch promote
+    } def
+
+    /PaintText { % n => -
+	0 0 CachedDims rectpath clip newpath
+	/PaintText super send
+	initclip
+    } def
+
+    /AnyArrows? { % - => bool
+	Delta 0 ne { true } { /AnyArrows? super send } ifelse
+    } def
+
+    /Paint { % - => -
+	TextBegin
+	    CachedDims 0
+	    /size self send pop 2 index sub
+	    3 -1 roll rectpath
+	    BackgroundColor setcolor fill
+	    /PaintArrows self send
+	TextEnd
+	/Paint super send
+    } def
+
+    /PaintArrows { % - => -
+	Delta 0 ne {
+	    3D? {
+		/ShowUpArrow self send
+		/ShowDownArrow self send
+	    } {
+		/ShowArrows self send
+	    } ifelse
+	} if
+    } def
+
+    /DimArrow { % x y limit => -
+	LastValue ne {pop pop} {
+	    cvi exch cvi exch
+%OLScaling: the mod blows up at odd scales, added cvi
+	    ButtonWidth cvi sub 2 copy add 2 mod		% x y0 offset
+	    % offset is to make this stipple and /Inactive visualstate
+	    % stipple have the same parity so button doesn't disappear!
+	    exch 1 index sub ButtonWidth dup 4 -1 roll add
+	    BackgroundColor setcolor StippleRect
+	} ifelse
+    } def
+
+    /ShowUpArrow { % - => -
+	gsave
+	    GraphicFont setfont
+	    CachedDims pop InterGap add ButtonTop
+	    2 copy /Up /PaintArrowBox self send
+	    2 copy moveto BG2 setcolor <cc> show
+	    2 copy moveto BG3 setcolor <ca> show
+		   moveto BG0 setcolor <cb> show
+	    Maximum /DimArrow self send
+	grestore
+    } def
+
+    /ShowDownArrow { % - => -
+	gsave
+	    GraphicFont setfont
+	    CachedDims pop InterGap add ButtonWidth add ButtonTop
+	    2 copy /Down /PaintArrowBox self send
+	    2 copy moveto BG2 setcolor <2f> show
+	    2 copy moveto BG3 setcolor <2d> show
+		   moveto BG0 setcolor <2e> show
+	    Minimum /DimArrow self send
+	grestore
+    } def
+
+    /ShowArrows { % - => -
+	gsave
+	    GraphicFont setfont
+	    CachedDims pop InterGap add		% x
+	    dup 0 /size self send		% x x 0 w h
+	    exch 3 index sub exch		% x x 0 w-x h
+	    rectpath				% x
+	    2DBG setcolor fill
+	    dup 1 add ButtonTop moveto
+	    ActiveButton /Up eq { <e9> } {
+	      ActiveButton /Down eq { <ea> } { <e8> } ifelse
+	    } ifelse				% x glyph
+	    InsideButton? not { pop <e8> } if
+	    2DFG setcolor show			% x
+	    ButtonTop				% x y
+	    2 copy Maximum /DimArrow self send
+	    exch ButtonWidth add 1 sub exch
+	    Minimum /DimArrow self send		%
+	grestore
+    } def
+
+    /ButtonForX { % x => x name|null
+	/ButtonForX super send				% x name|null
+	1 index CachedDims pop InterGap add 1 add sub	% x name|null x-x'
+	dup 0 ge {
+	    ButtonWidth sub 1 sub dup 0 lt {
+		pop pop
+		LastValue Maximum eq { null } { /Up } ifelse
+	    } {
+		dup ButtonWidth le {
+		    pop pop
+		    LastValue Minimum eq { null } { /Down } ifelse
+		} {
+		    pop
+		} ifelse
+	    } ifelse
+	} {
+	    pop
+	} ifelse
+    } def
+
+    /ShowNamedButton { % name => -
+	dup {
+	    /Up {
+	      pop 3D? { /ShowUpArrow self send }
+	      { /ShowArrows self send } ifelse
+	    }
+	    /Down {
+	      pop 3D? { /ShowDownArrow self send }
+	      { /ShowArrows self send } ifelse
+	    }
+	    /Default {/ShowNamedButton super send}
+	} case
+    } def
+
+    /TrackTimer { % event => -
+	/TrackTimer super send
+	ActiveButton /Up eq { LastValue Maximum eq } {
+	    ActiveButton /Down eq { LastValue Minimum eq } {
+		false
+	    } ifelse
+	} ifelse
+	{   /stoptracktimer self send
+	    /ActiveButton unpromote
+	    gsave /setdrawable self send
+		/PaintArrows self send
+	    grestore
+	} if
+    } def
+
+    /DoButtonAction { % name => -
+	dup {
+	    /Up {pop /increment self send /executenotifier self send}
+	    /Down {pop /decrement self send /executenotifier self send}
+	    /Default {/DoButtonAction super send}
+	} case
+    } def
+
+    % Set the minimum and maximum values for the field.  If the current
+    % value is out of range, change it to be in range.
+    %
+    /setrange {	% min max => -
+	/value self send 3 1 roll		% oldval min max
+	/Maximum exch def
+	/Minimum exch def			% oldval
+	dup Maximum min Minimum max		% oldval newval
+	dup 3 -1 roll ne {/setvalue self send} {pop} ifelse
+    } def
+
+    % Get the current min/max.
+    %
+    /range { % - => min max
+	Minimum Maximum
+    } def
+
+    % Set the delta.  A delta of 2, starting from a minimum value of 0,
+    % means the field only shows even numbers. The default delta is 1.
+    % An increment of 0 causes the arrows to disappear.
+    %
+    /setdelta { % delta => -
+	dup 0 eq Delta 0 eq ne		% incr bool
+	/Delta 3 -1 roll promote
+	{ /paint self send } if
+    } def
+
+    % Get the current delta.
+    %
+    /delta { % - => delta
+	Delta
+    } def
+
+    % Increment by one delta.  A negative delta will decrement the value.
+    %
+    /increment { % - => -
+	/value self send
+	/delta self send add
+	/setvalue self send
+    } def
+
+    % Decrement by one delta.  A negative delta will increment the value.
+    %
+    /decrement { % - => -
+	/value self send
+	/delta self send sub
+	/setvalue self send
+    } def
+
+    % Set the proc used to constrain to legal values.
+    %
+    /setnormalizer { % proc => -
+	/Normalizer exch promote
+    } def
+
+    % Return the proc used to constrain to legal values.
+    %
+    /normalizer { % - => proc
+	/Normalizer load
+    } def
+
+    % Override: Enforce min/max/normalizer; convert number into a string.
+    %
+    /setvalue { % number => -
+	BeginLocale	%++%
+	    LastValue dup Minimum eq exch Maximum eq or exch
+	    /normalizer self send exec
+	    Minimum max Maximum min
+	    /LastValue 1 index promote
+	    exch 1 index dup Minimum eq exch Maximum eq or or {
+		gsave /setdrawable self send
+		    /PaintArrows self send
+		    % do this before super send, since super will apply
+		    % visualstate stippling
+		grestore
+	    } if
+	    /NumberToString self send /setvalue super send
+	EndLocale	    %--%
+    } def
+
+    % Override: Return number instead of a string.
+    %
+    /value { % - => number
+	% enter a stopped loop with the idea that if we get an error we
+	% use the 2nd element on the stack as the final value; (the top
+	% element will typically be something that generated an error
+	% when we tried to convert it); earlier code using the 'token'
+	% operator was ripped out because 'token' can raise errors on
+	% bad syntax, and gets into a very bad state on certain input
+	% such as mismatched parentheses.  Further note: cvr sometimes
+	% consumes an element off the stack when there's an error (bug
+	% 1084246) so we have to be extra careful.
+
+	%   We put the BeginLocale outside the stopped to make sure
+	%   that the matching EndLocale will be executed.
+	BeginLocale	    %++%
+	    [ /value super send {			% [ string
+		locale_cvr				% [ value
+		/LastValue 1 index promote
+		/normalizer self send exec
+		Minimum max Maximum min
+		/LastValue 1 index promote
+		dup truncate eq {			% [
+		    /value super send
+		    locale_cvi % if rangecheck, use float value
+		    /normalizer self send exec
+		    Minimum max Maximum min
+		    /LastValue exch promote
+		} if					% [
+		pop
+	    } stopped {					% [ junk
+		cleartomark
+	    } if
+	EndLocale	%--%
+	LastValue
+    } def
+
+    /LastValue { Minimum } def
+
+
+    % override
+    %	When our locale changes, we should re-convert our value to
+    %	a string in case the numeric representation changed.
+    %
+    %	bool  =>  -
+    /LocaleChanged {	%   bool  =>  -
+	/value self send /setvalue self send
+	/LocaleChanged super send
+    } def
+
+    % Override: Store the value back into the string if it's different.
+    % The difference could be due to enforcing min/max/normalizer, or
+    % due to removing extraneous zeroes.
+    %
+    /executenotifier { % - => -
+	BeginLocale	%++%
+	    LastValue dup Minimum eq exch Maximum eq or	    %  bl
+	    /value self send				    %  bl num'
+	    dup /NumberToString self send		    %  bl num' str
+	    dup /value super send eq {pop} {		    %  bl num' str
+		/setvalue super send			    %  bl num'
+	    } ifelse					    %  bl num'
+
+	    exch LastValue dup Minimum eq exch Maximum eq or or { % num'
+		gsave /setdrawable self send		    %  num'
+		    /PaintArrows self send		    %  num'
+		grestore	%--%			    %  num'
+	    } if					    %  num'
+
+	    /notifier self send				    %  num' proc
+	    /ExecuteNotifier self send			    %
+	EndLocale	    %--%
+    } def
+
+    /NumberToString { % number => string
+	dup dup { cvi } stopped {pop 0} if eq { cvi } if
+	20 string locale_cvs
+    } def
+
+    IncludeDemos? {
+	%   Create a demonstration field on the framebuffer.
+	%
+	/demo { % - => window instance
+	    10 dict begin
+		/panel /Calculated framebuffer /new ClassPanel send def
+		/win panel framebuffer /new ClassBaseWindow send def
+		/BeginLocale win send
+		/num1 panel /new self send def
+
+		{   %	value  number  =>  -
+		    () (Value: %)			% val1 num1 left right
+		    { BeginLocale gettext EndLocale } 3 index send
+		    [5 -1 roll] sprintf			% num1 left right'
+		    /setfooter /sendtarget 5 -1 roll send
+		} /setnotifier num1 send
+		37 /setvalue num1 send
+		9 /setminimumvisible num1 send
+		win /settarget num1 send
+		/num1 num1 [/West {/West PARENT POSITION}]
+		    /addclient panel send
+
+		/num2 panel /new self send def
+		{
+		    /Parent 1 index send
+		    /num1 /client 3 -1 roll send {	% val2 num2 num1
+			2 index /setdelta 3 -1 roll send
+		    } if				% val2 num2
+		    () (Delta is now %)
+		    { BeginLocale gettext EndLocale }	% val2 num2 left right
+		    3 index send			% val2 num2 left right
+		    [5 -1 roll] sprintf			% num2 left right
+		    /setfooter /sendtarget 5 -1 roll send
+		} /setnotifier num2 send
+		1 /setvalue num2 send
+		0 10 /setrange num2 send
+		{floor} /setnormalizer num2 send
+		4 /setminimumvisible num2 send
+		win /settarget num2 send
+		/num2 num2 [/West {/East PREVIOUS POSITION 20 0 xyadd}]
+		    /addclient panel send
+
+		10 38 0 38 /setgaps win send
+		((Second value is the `delta' for the first.)) /tnt dgettext
+		() /setfooter win send
+		ClassName (% Demo) /tnt dgettext sprintf
+		/EndLocale win send
+		dup /setlabel win send
+		dup /seticonlabel win send
+		/new ClassEventMgr send
+		dup /ProcessName 4 -1 roll put
+		/place win send
+		/activate win send
+		/map win send
+
+		win [num1 num2]
+	    end
+	} def
+    } if
+
+classend def

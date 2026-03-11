@@ -1,0 +1,145 @@
+.\" @(#)group.4 1.20 92/09/18 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.nr X
+.TH group 4 "11 Dec 1991"
+.SH NAME
+group \- group file
+.SH DESCRIPTION
+.IX  "group file"  ""  "\fLgroup\fP \(em local source of group information"
+The
+.B group
+file is a local source of group information.
+The 
+.B group 
+file can be used in conjunction with
+other group sources, including the
+.SM NIS
+maps 
+.B group.byname
+and 
+.B group.bygid
+and the
+.SM NIS\s0+
+table 
+.BR group .
+Programs use the
+.BR getgrnam (3C)
+routines to access this information.
+.LP
+The 
+.B group 
+file contains a one-line entry for each group
+recognized by the system, of the form:
+.IP
+.IR groupname : password :
+.IR gid : user-list
+.TP 20
+.I groupname
+The name of the group.
+.TP
+.I gid
+The group's unique numerical ID within the system.
+.TP
+.I user-list
+A comma-separated list of users allowed in the group.
+.LP
+If the password field is empty, no password is demanded.
+During user identification and authentication, the supplementary group access
+list is initialized sequentially from information in this file. If a user is
+in more groups than the system is configured for, {\s-1NGROUPS_MAX\s0}, a warning
+will be given and subsequent group specifications will be ignored.
+.LP
+Malformed entries cause routines that read this file to
+halt, in which case group assignments specified further
+along are never made.  To prevent this from  happening,  use
+.BR grpck (1B)
+to check the
+.B /etc/group
+database from time to time.
+.LP
+Previous releases used a group entry beginning with a `\f4+\f1'
+(plus sign) or `\f4\-\f1' (minus sign) to selectively incorporate
+entries from NIS maps for group. If still required, this
+is supported by specifying 
+.B group:compat 
+in
+.BR nsswitch.conf (4).
+The ``compat'' source may not be supported in future releases.
+The preferred sources are, ``files'' followed by ``nisplus''.
+This has the effect of incorporating the entire contents of the
+.SM NIS\s0+
+.B group
+table after the 
+.B group 
+file.
+.SH EXAMPLES
+.LP
+Here is a sample 
+.B group 
+file:
+.RS
+.nf
+.ft 3
+root::0:root
+stooges:q.mJzTnu8icF.:10:larry,moe,curly
+.ft
+.fi
+.RE
+.LP
+and the sample group entry from nsswitch.conf:
+.RS
+.B
+group: files nisplus
+.RE
+.LP
+With these entries, the group
+.B stooges
+will have members
+.BR larry ,
+.BR moe ,
+and 
+.BR curly ,
+and all groups listed in the
+.SM NIS\s0+
+group table are effectively incorporated after the entry for 
+.BR stooges .
+.LP
+.br
+.ne 6
+If the 
+.B group 
+file was:
+.RS
+.ft 3
+.nf
+root::0:root
+stooges:q.mJzTnu8icF.:10:larry,moe,curly
++:
+.ft
+.fi
+.RE
+.LP
+and the group entry from nsswitch.conf:
+.RS
+.B
+group: compat
+.RE
+.LP
+all the groups listed in the
+.SM NIS
+.B group.bygid 
+and 
+.B group.byname 
+maps
+would be effectively incorporated after the entry for stooges.
+.SH "SEE ALSO"
+.BR groups (1),
+.BR grpck (1B),
+.BR newgrp (1M),
+.BR getgrnam (3C),
+.BR initgroups (3C),
+.BR nsswitch.conf (4),
+.BR unistd (4)
+.\"	@(#)group.4	6.2 of 10/20/83
+.\".Ee

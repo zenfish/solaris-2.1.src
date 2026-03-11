@@ -1,0 +1,144 @@
+.\" @(#)vsprintf.9f 1.11 92/05/29 SMI; new for 5.0
+.TH vsprintf 9F "27 Sep 1991"
+.SH NAME
+vsprintf \- format characters in memory
+.SH SYNOPSIS
+.LP
+.B #include <sys/ddi.h>
+.LP
+.BI "char\0*vsprintf(char *" buf ,
+.BI "const *" fmt ,
+.BI "va_list " ap );
+.SH ARGUMENTS
+.TP 15
+.I buf
+Pointer to a character string.
+.TP 15
+.I fmt
+Pointer to a character string.
+.TP 15
+.I ap
+Pointer to a variable argument list.
+.SH "INTERFACE LEVEL"
+.LP
+SPARC architecture specific (SPARC DDI).
+.SH DESCRIPTION
+.IX "vsprintf" "" "\fLvsprintf\fP \(em format characters in memory" ""
+.LP
+.B vsprintf(\|)
+builds a string in
+.I buf
+under the control of the format
+.IR fmt .
+The format is a character string with either plain characters,
+which are simply copied into
+.IR buf ,
+or conversion specifications, each of which converts zero
+or more arguments, again copied into
+.IR buf .
+The results are unpredictable if there are insufficient
+arguments for the format;  excess arguments are simply
+ignored.
+It is the user's responsibility to ensure that enough
+storage is available for
+.IR buf .
+.LP
+Each conversion specification is introduced by the
+.B %
+character,
+after which the following appear in sequence:
+.RS
+.LP
+An optional decimal digit specifying a minimum field width
+for numeric conversion.
+The converted value will be right-justified and padded with
+leading zeroes if it has fewer characters than the minimum.
+.LP
+An optional
+.B l
+.RB ( ll )
+specifying that a following
+.BR d ,
+.BR D ,
+.BR o ,
+.BR O ,
+.BR x ,
+.BR X ,
+or
+.B u
+conversion character applies to a
+.B long
+.RB ( "long long" )
+integer argument.
+An
+.B l
+.RB ( ll )
+before any other conversion character is ignored.
+.LP
+A character indicating the type of conversion to be applied:
+.TP
+\f4d\fP,\f4D\fP,\f4o\fP,\f4O\fP,\f4x\fP,\f4X\fP,\f4u\fP
+The integer argument is converted to signed decimal (\f4d\f1, \f4D\f1),
+unsigned octal (\f4o\f1, \f4O\f1), unsigned hexadecimal
+(\f4x\f1, \f4X\f1) or unsigned decimal (\f4u\f1), respectively,
+and copied.
+The letters \f4abcdef\f1 are used for \f4x\f1 and \f4X\f1 conversion.
+.TP
+\f4c\fP
+The character value of argument is copied.
+.TP
+\f4b\fP
+This conversion uses two additional arguments.
+The first is an integer, and is converted according
+to the base specified in the second argument.
+The second argument is a character string in the
+form
+.BI < base >[< arg >\|.\|.\|.\|]\f1.
+The base supplies the
+conversion base for the first argument as a binary
+value;  \\10 gives octal, \\20 gives hexadecimal.
+Each subsequent <arg> is a sequence of characters, the
+first of which is the bit number to be tested, and
+subsequent characters, up to the next bit number or
+terminating null, supply the name of the bit.
+.br
+.ne 5
+.IP
+A bit number is a binary-valued character in the
+range 1-32.
+For each bit set in the first argument, and named in
+the second argument, the bit names are copied,
+separated by commas, and bracketed by
+.B <
+and
+.BR > .
+Thus, the following function call
+would generate
+\f3reg=3<BitTwo,BitOne>\\n\f1
+in
+.IR buf .
+.IP
+\f3vsprintf(buf, "reg=%b\\n", 3, "\\10\\2BitTwo\\1BitOne")\f1
+.TP
+\f4s\fP
+The argument is taken to be a string (character pointer), and
+characters from the string are copied until a null character
+is encountered.  If the character pointer is
+.SM NULL\s0,
+the string
+.B <null string>
+is used in its place.
+.TP
+\f4%\fP
+Copy a
+.BR % ;
+no argument is converted.
+.RE
+.SH "RETURN VALUES"
+.B vsprintf(\|)
+returns its first argument,
+.IR buf .
+.SH "CONTEXT"
+.LP
+.BR vsprintf (\|)
+can be called from user or interrupt context.

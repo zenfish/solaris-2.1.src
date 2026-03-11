@@ -1,0 +1,89 @@
+.\" @(#)plock.2 1.15 92/05/21 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.nr X
+.TH plock 2 "5 Jul 1990"
+.SH NAME
+plock \- lock or unlock into memory process, text, or data
+.SH SYNOPSIS
+.LP
+.B
+#include <sys/lock.h>
+.LP
+.BI "int plock(int " "op" );
+.SH DESCRIPTION
+.IX "plock" "" "\fLplock\fP \(em lock or unlock into memory process, text, or data"
+.IX "processes" "memory lock or unlock" "" "memory lock or unlock \(em \fLplock\fP"
+.IX "memory lock or unlock" "calling process" "" "calling process \(em \fLplock\fP"
+.B plock(\|)
+allows the calling process to lock or unlock into memory its text segment (text lock),
+its data segment (data lock), or both its text and data segments (process lock).
+Locked segments are immune to all routine swapping.
+The effective user \s-1ID\s+1 of the calling process must be super-user to
+use this call.
+.B plock(\|)
+performs the function specified by
+.IR op :
+.RS
+.TP 15
+\f4PROCLOCK \f1
+Lock text and data segments into memory (process lock).
+.TP
+\f4TXTLOCK \f1
+Lock text segment into memory (text lock).
+.TP
+\f4DATLOCK \f1
+Lock data segment into memory (data lock).
+.TP
+\f4UNLOCK \f1
+Remove locks.
+.RE
+.SH "RETURN VALUES"
+Upon successful completion, a value of 0 is returned to the calling process.
+Otherwise, a value of \-1 is returned and
+\f4errno\fP is set to indicate the error.
+.SH ERRORS
+.PP
+.B plock(\|)
+fails and does not perform the requested operation if one or more of
+the following are true:
+.TP 15
+\f4EAGAIN\fP
+Not enough memory.
+.TP
+\f4EINVAL\fP
+.I op
+is equal to
+\f4PROCLOCK\f1
+and a process lock, a text lock, or a data lock already exists on the calling
+process.
+.TP
+\f4EINVAL\fP
+.I op
+is equal to
+\f4TXTLOCK\f1
+and a text lock, or a process lock already exists on the calling process.
+.TP
+\f4EINVAL\fP
+.I op
+is equal to
+\f4DATLOCK\f1
+and a data lock, or a process lock already exists on the calling
+process.
+.TP
+\f4EINVAL\fP
+.I op
+is equal to
+\f4UNLOCK\f1
+and no lock exists on the calling process.
+.TP
+\f4EPERM\fP
+The effective user of the calling process is not super-user.
+.SH SEE ALSO
+.BR exec (2),
+.BR exit (2),
+.BR fork (2),
+.BR memcntl (3)
+.SH NOTES
+.BR memcntl (3)
+is the preferred interface to process locking.

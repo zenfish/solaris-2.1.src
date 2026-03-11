@@ -1,0 +1,191 @@
+@(#)ccode	1.1 90/08/09
+
+Following is the current list of known coding problems found working on NeWS 
+ports.  Please use it as a reference as you're adding/changing NeWS code.
+
+--------------------------------------------------------------------------
+
+FILE NAMES
+==========
+
+	System V limits file names to 14 characters.  Because SCCS/RCS uses
+	two characters, limit ALL file names to a maximum of 12 characters.
+	You should also keep suffixes to 3 characters after the period.
+	For VMS & OS2 you should also only have one suffix.
+
+FUNCTION NAMES
+==============
+
+	Don't use $ in function names.  This seems to be a Sun feature.
+
+
+FUNCTION RETURN
+===============
+
+	ALL programs must terminate either (a) with an explicit exit(code)
+	statement, or (b) by returning a value from main() (which is now 
+	defined to return an int - the exit status) using an explicit 
+	return(value).  The value to be returned is 0 on success,  any non-
+	zero value will be interpreted as an error indictaion by the shell,  
+	make and other programs.
+
+	(b) is the preferred choice, so that the hello world program is now:
+
+	/*ARGSUSED*/
+	int
+	main(argc, argv)
+    	int	argc;
+    	char **argv;
+	{
+    	    (void) printf("Hello World\n");
+    	    return (0);
+	}
+
+
+C LANGUAGE
+==========
+
+Lexical elements:
+
+	1)  Identifier names 
+
+	    Should be unique within a minimum of the first 31 characters.
+
+Preprocessor:
+
+	1)  Macro expansion and parsing
+
+	    K&R defines macros as strings of tokens, but compilers differ 
+	    in how they treat macros.  When expanded and rescanned as 
+	    token sequences, a space separates the tokens.  When treated 
+	    as character sequences, implicit concatenation occurs bewteen 
+	    the characters.
+
+	    The Sun compiler processes macros as character strings and 
+	    performs this concatenation.  Much of the NeWS code relies on
+	    this feature.  Other compilers (particularly ones adhering to 
+	    the ANSI C draft) process macros as token strings.
+
+	    Where possible, don't rely on implicit string concatenation.
+	
+	2)  #else, #endif
+
+	    K&R does not state that an identifier is allowed after these
+	    control lines. If you need to use an identifer, place it in
+	    comments instead of by itself. Sun cpp will accept an
+	    identifier but SysV cpp will accept it but produces a
+	    warning.
+
+	3)  #.....
+
+	    Do not indent these control lines at all. Lots of compilers
+	    will not recognise them if they have white space before the
+	    '#'.
+
+Declarations:
+
+	1)  Register variable declarations
+	
+	    Many variables declared as "register" are actually used as 
+	    "unsigned long" or "unsigned short"; sign extension problems 
+	    then abound on non-Big Endian machines.  Be explicit.
+
+	2)  Explicitly initialize variables
+
+	    Register variables have been a particular problem.  The Sun 
+	    compiler does not automatically initialize variables to zero,
+	    but some compilers do.  Initialize variables.
+
+	3)  Function declarations
+
+	    Never leave a function without a type declaration. Use "void"
+	    if the function doesn't return anything. See Types (2) below.
+
+Types:
+
+	1)  Explicitly declare bit fields to be unsigned
+
+	    The Sun compiler considers the following declaration unsigned,
+	    but other compilers consider it signed:
+
+		int	name_match:2;
+	
+	    Be explicit:
+		
+		unsigned int	name_match:2;
+
+	2)  Don't assume that "int" is the same as "long". If you want
+	    32 bits it is safest to use "long". If you need 16 bits use
+	    "short". If you really don't care use "int".
+
+Expressions:
+
+	1)  Precedence 
+
+	    C doesn't specify the order in which operands of an operator 
+	    are evaluated; the order is determined by the compiler.  
+
+	    In the following examples, incrementing the variable may occur 
+	    before or after the variable is used to index into the array.  
+	    The examples should be coded to explicitly increment the 
+	    variable where desired.
+
+		*c++ = array[*c];		 array[i] = i++;
+
+	    Another place to be explicit about precedence is in statements
+	    containing the shift operator:
+
+		x = 1 + y + 1 >> 16;
+
+	    If the expectation in this case is to add 1>>16 to the sum of
+	    1 + y, that won't happen.  The shift operator has a LOWER 
+	    precedence than + so the sum of 1 + y + 1 is what gets shifted 
+	    right by 16.
+
+	    Use parentheses to make the code perform as expected:
+
+		x = 1 + y + (1 >> 16);
+
+	2)  Avoid casting on the left side of an assignment statement.
+
+	    While syntactically legal in C, 4.2/4.3 compilers don't
+	    allow it because it's not considered reasonable programming.
+	    The Sun compiler accepts it since it's part of the language.  
+
+		(int) src += (int)deltasrcp;
+
+	    where src can be pointer to long OR pointer to short, and 
+	    deltasrcp is pointer to char.
+
+	    Be explicit: 
+
+		src = (unsigned long *) ((int) src + (int)deltasrcp);
+
+	3)  Don't pre/post increment/decrement a cast pointer;
+
+	    K&R says only an lvalue can be pre/post incremented/decre-
+	    mented (the value pointed to by the cast pointer, not the
+	    cast pointer).
+
+	    The Sun compiler accepts the construct: it was felt it should
+	    operate like an equal sign (=).  Most compilers disallow it.
+
+	    Where p is a pointer to short, 
+
+	    this is ok: 	*((long *)p)++;  but still not wise (not all 
+                                                 compilers will increment p by
+                                                 the size of a long since it's
+                                                 declared to be short).
+	    but not:		((long *)p)++; 
+
+	4)  Avoid division of an unsigned int by a signed int.
+
+	    K&R says the result is unsigned; ANSI C draft says it's signed.
+
+		int	maxn = ((unsigned long) (1 << 31)) / 10;
+
+	    Declare max unsigned if the desired result is unsigned.
+
+MAKEFILES
+=========
+

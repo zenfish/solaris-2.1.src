@@ -1,0 +1,416 @@
+.\" @(#)at.1 1.26 92/09/26 SMI; from SVr4
+'\"macro stdmacro
+.\" Copyright 1989 AT&T
+.nr X
+.TH at 1 "26 Sep 1992"
+.tr ~
+.\" Copyright (c) 1988 Sun Microsystems, Inc - All Rights Reserved.
+.SH NAME
+at, batch \- execute commands at a later time
+.SH SYNOPSIS
+.LP
+\f4at\f1
+[\f4\-csm\f1]
+[\f4\-f\f1 \f2script\fP]
+[\f4\-q\f2queue\f1]
+\f2time\f1
+[\f2date\f1]
+[\f4+\f1 \f2increment\f1]
+.br
+.B at \-l
+[
+.IR job .\|.\|.\
+]
+.br
+.B at \-r
+.IR job .\|.\|.
+.LP
+.B batch
+.SH AVAILABILITY
+.LP
+SUNWcsu
+.SH DESCRIPTION
+.IX "at" "" "\fLat\fP \(em execute commands at a later time"
+.IX "batch" "" "\fLbatch\fP \(em execute commands at a later time"
+.IX "timed event services" "execute commands at a later time" "" "execute commands at a later time \(em \fLat, batch\fP"
+\f4at\fP and \f4batch\fP read commands from standard input to be
+executed at a later time.
+\f4at\fP allows you to specify when the commands should be executed,
+while 
+jobs queued with \f4batch\fP will execute
+when system load level permits.
+.PP
+Standard output and standard error output are
+mailed to the user unless they are redirected elsewhere.
+The shell environment variables (except
+.SB TERM
+and
+.BR \s-1TERMCAP\s0 ),
+current directory, umask, and ulimit are retained when the commands
+are executed.
+Open file descriptors, traps, and priority are lost.
+The
+.SM SHELL
+environment variable determines which shell is used.
+.PP
+Users are permitted to use
+\f4at\fP
+if their name appears in the file
+\f4/usr/sbin/cron.d/at.allow\f2.\f1
+If that file does not exist,
+the file
+\f4/usr/sbin/cron.d/at.deny\f1
+is checked to determine if the user
+should be denied access to
+.I at.
+If neither file exists, only root is allowed to
+submit a job.
+If only \f4at.deny\f1 exists and is empty, global usage is permitted.
+The allow/deny files consist of one user name
+per line.
+These files can only be modified by the privileged user.
+.P
+If the
+\f4DATEMSK\f1
+environment variable is set,
+it points to a template file that
+\f4at\f1
+will use to determine the valid
+\f2time\f1
+and
+\f2date\f1
+values
+instead of the values described below.
+For more information about using
+\f4DATEMSK\f1,
+see the last paragraph of the
+.B DESCRIPTION
+section.
+.PP
+.I time
+may be specified as follows, where
+.I h
+is hours and
+.I m
+is minutes:
+.IR h ,
+.IR hh ,
+.IR hhmm ,
+\f2h\f4:\f2m\f1,
+\f2h\f4:\f2mm\f1,
+\f2hh\f4:\f2m\f1,
+\f2hh\f4:\f2mm\f1.
+A 24-hour clock is assumed, unless
+\f4am\f1
+or
+\f4pm\f1
+is appended to
+.IR time .
+If
+\f4zulu\fP
+is appended to
+.IR time ,
+it means Greenwich Mean Time (GMT).
+.I time
+can also take on the values:
+\f4noon\f1,
+\f4midnight\f1,
+and
+\f4now\f1.
+\f4at now\f1
+responds with the error message
+\f4too late\f1;
+use \f4now\f1
+with the
+.I increment
+argument, such as:
+\f4at now + 1 minute\f1.
+.br
+.ne 8
+.PP
+An optional \f2date\fP may be specified as either
+a month name followed by a day number
+(and possibly a year number preceded by a comma)
+or
+a day of the week.
+(Both the month name and the day of the week may be spelled out or abbreviated to three characters.)
+Two special ``days'',
+\f4today\f1
+and
+\f4tomorrow\f1
+are recognized.
+If no
+.I date
+is given,
+\f4today\f1
+is assumed if the given hour is greater than the current hour
+and
+\f4tomorrow\f1
+is assumed if it is less.
+If the given month is less than the current month (and no year is
+given), next year is assumed.
+.PP
+The optional
+.I increment
+is simply
+a number
+suffixed by one of the following:
+\f4minutes\f1,
+\f4hours\f1,
+\f4days\f1,
+\f4weeks\f1,
+\f4months\f1,
+or
+\f4years\f1.
+(The singular form is also accepted.)
+The modifier
+\f4next\f1
+may precede the
+.I increment;
+it means ``+ 1.''
+.br
+.ne 6
+.PP
+Thus valid commands include:
+.PP
+.RS
+.ft 4
+.nf
+at 0815am Jan 24
+at 8:15am Jan 24
+at now + 1 day
+at now next day
+at 5 pm Friday
+.fi
+.ft 1
+.RE
+.PP
+\f4at\fP and \f4batch\fP write the job number and schedule time to standard
+error.
+.PP
+\f4at\fP
+\f4\-r\f1
+removes jobs previously scheduled by
+\f4at\fP
+or
+\f4batch\fP.
+The job number is the number returned to you previously by the
+\f4at\fP
+or
+\f4batch\fP
+command.
+You can also get job numbers by typing
+\f4at\fP
+\f4\-l\f1.
+You can only remove your own jobs unless you are the privileged user.
+.P
+If the environment variable
+\f4DATEMSK\f1
+is set,
+\f4at\fP
+will use its value as the full path name of a template file containing
+format strings.
+The strings consist of field descriptors and text characters
+and are used to provide a richer set of allowable date formats
+in different languages by appropriate settings of the environment
+variable
+\f4LANG\f1
+or
+\f4LC_TIME\f1
+(see 
+.BR environ (5)).
+(See
+.BR getdate (3C)
+for the allowable list of field descriptors;
+this list is a subset of the descriptors allowed by
+.BR calendar (1)
+that are listed on the
+.BR date (1)
+manual page.)
+The formats described above for
+the \f2time\f1
+and
+\f2date\f1 arguments,
+the special names \f4noon\f1, \f4midnight\f1,
+\f4now\f1, \f4next\f1, \f4today\f1,
+\f4tomorrow\f1, and the \f2increment\f1 argument are not
+recognized when
+\f4DATEMSK\f1
+is set.
+.SH OPTIONS
+.TP 10
+\f4\-c\f1
+C shell.
+.BR csh
+is used to execute
+.I script.
+By default, the
+.SM SHELL
+environment variable determines which shell to use.
+.TP 10
+\f4\-s\f1
+Standard (Bourne) shell.
+.BR sh
+is used to execute the job.
+.TP 10
+\f4\-m\f1
+Sends mail to the user after the job has been completed,
+indicating that the job is finished,
+even if the job produces no output.
+Mail is sent only if the job has not already
+generated a mail message.
+.TP 10
+\f4\-f\f1 \f2script\f1
+Reads commands to be executed from the named
+\f2script\fP
+file.
+.TP 10
+\f4\-q\f2queue\f1
+Submit the job in queue
+.I queue
+rather than the default queue
+.BR a .
+The valid
+.IR queue s
+are
+.B a
+through
+.BR z .
+.B batch
+submits jobs in queue
+.BR b .
+Queue
+.B c
+is reserved for
+.BR cron (1M)
+and jobs cannot be submitted to that queue.
+.TP
+\f4\-l\f1 [\f2job\f1]
+Reports all jobs scheduled for the invoking user,
+or just the
+\f2job\f1s specified.
+This option excludes the use of all other options.
+.TP
+\f4\-r\f1 \f2job\f1
+Removes specified \f2job\f1s previously scheduled using \f4at\fP.
+This option excludes the use of all other options.
+.SH EXAMPLES
+The \f4at\fP and \f4batch\fP commands read
+from standard input the commands to be executed
+at a later time.
+.BR sh (1)
+provides different ways of specifying standard input.
+Within your commands, it may be useful to redirect standard output.
+.PP
+This sequence can be used at a terminal:
+.PP
+.RS
+.ft 4
+.nf
+example% batch
+example% sort \f2filename\fP > \f2outfile\fP
+.ft 1
+<control-D> (hold down `control' and depress `d')
+.fi
+.RE
+.br
+.ne 8
+.PP
+This sequence, which shows redirecting standard
+error to a pipe, is useful in a shell procedure (the sequence of
+output redirection specifications is significant):
+.PP
+.RS
+.nf
+.ft 4
+example% batch <<!
+example% sort \f2filename\fP 2>&1 > \f2outfile\fP | mail \f2loginid\fP
+!
+.ft 1
+.fi
+.RE
+.br
+.ne 8
+.PP
+To have a job reschedule itself, invoke \f4at\fP from within the
+shell procedure, by including code similar to the following within the shell file:
+.PP
+.RS
+.nf
+.ft 4
+example% echo "sh \f2shellfile\fP" | at 1900 thursday next week
+.ft 1
+.fi
+.RE
+.PP
+The following example shows the possible contents of a
+template file \f4AT.TEMPL\fP in \f4/var/tmp\fP.
+.PP
+.RS
+.nf
+.ft 4
+%I %p, the %est of %B of the year %Y run the following job
+%I %p, the %end of %B of the year %Y run the following job
+%I %p, the %erd of %B of the year %Y run the following job
+%I %p, the %eth of %B of the year %Y run the following job
+%d/%m/%y
+%H:%M:%S
+%I:%M\&%p
+.ft 1
+.fi
+.RE
+.PP
+The following are examples of valid invocations if the
+environment variable
+\f4DATEMSK\f1
+is set to
+\f4/var/tmp/AT.TEMPL\f1.
+.PP
+.RS
+.nf
+.ft 4
+\f4at\fP 2 PM, the 3rd of July of the year 2000 run the following job
+\f4at\fP 3/4/99
+\f4at\fP 10:30:30
+\f4at\fP 2:30PM
+.ft 1
+.fi
+.RE
+.SH FILES
+.TP 25
+.PD 0
+.B /usr/sbin/cron.d
+main cron directory
+.TP
+.B /usr/sbin/cron.d/at.allow
+list of allowed users 
+.TP
+.B /usr/sbin/cron.d/at.deny
+list of denied users 
+.TP
+.B /usr/sbin/cron.d/queuedefs
+scheduling information
+.TP
+.B /var/spool/cron/atjobs
+spool area
+.PD
+.SH SEE ALSO
+.BR atq (1),
+.BR atrm (1),
+.BR calendar (1),
+.BR crontab (1),
+.BR date (1),
+.BR kill (1), 
+.BR mail (1),
+.BR nice (1),
+.BR ps (1),
+.BR sh (1),
+.BR sort (1),
+.BR cron (1M),
+.BR getdate (3C),
+.BR environ (5)
+.SH DIAGNOSTICS
+.LP
+Complains about various syntax errors and times out of range.
+.\"	@(#)at.1	6.3 of 4/2/84
+.\".Ee

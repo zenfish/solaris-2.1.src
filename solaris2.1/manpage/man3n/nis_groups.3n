@@ -1,0 +1,244 @@
+.\" @(#)nis_groups.3n 1.20 92/10/06 SMI; new for SunOS 5.0
+.TH nis_groups 3N "6 Oct 1992"
+.SH NAME
+nis_groups, nis_ismember, nis_addmember, nis_removemember, nis_creategroup, nis_destroygroup, nis_verifygroup, nis_print_group_entry \- NIS+ group manipulation functions
+.SH SYNOPSIS
+.LP
+.B
+#include <rpcsvc/nis.h>
+.LP
+.BI "bool_t nis_ismember(const nis_name " "principal" ,
+.if n .ti +5n
+.BI "const nis_name " "group" );
+.LP
+.BI "nis_error nis_addmember(const nis_name " "member" ,
+.if n .ti +5n
+.BI "const nis_name " "group" );
+.LP
+.BI "nis_error nis_removemember(const nis_name " "member" ,
+.if n .ti +5n
+.BI "const nis_name " "group" );
+.LP
+.BI "nis_error nis_creategroup(const nis_name " "group"  ,
+.if n .ti +5n
+.BI "const u_long " "flags" );
+.LP
+.BI "nis_error nis_destroygroup(const nis_name " "group" );
+.LP
+.BI "void nis_print_group_entry(const nis_name " "group" ); 
+.LP
+.BI "nis_error nis_verifygroup(const nis_name " "group" );
+.SH DESCRIPTION
+.IX "NIS+ group manipulation functions" "nis_groups" "" "\(em \fLnis_groups\fP"
+.IX "NIS+ group manipulation functions" "nis_ismember" "" "\(em \fLnis_ismember\fP"
+.IX "NIS+ group manipulation functions" "nis_addmember" "" "\(em \fLnis_addmember\fP"
+.IX "NIS+ group manipulation functions" "nis_removemember" "" "\(em \fLnis_removemember\fP"
+.IX "NIS+ group manipulation functions" "nis_creategroup" "" "\(em \fLnis_creategroup\fP"
+.IX "NIS+ group manipulation functions" "nis_destroygroup" "" "\(em \fLnis_destroygroup\fP"
+.IX "NIS+ group manipulation functions" "nis_print_group_entry" "" "\(em \fLnis_groups\fP"
+.IX "NIS+ group manipulation functions" "nis_verifygroup" "" "\(em \fLnis_verifygroup\fP"
+.LP
+These functions manipulate
+.SM NIS+
+groups. 
+They are used by
+.SM NIS+
+clients and servers,
+and are the interfaces to the 
+group authorization object.
+.LP
+The names of
+.SM NIS+
+groups are syntactically similar to names of 
+.SM NIS+
+objects but they occupy a separate namespace.  A group named
+\&"a.b.c.d.\&" is represented by a
+.SM NIS+
+group object named \&"a.groups_dir.b.c.d.\&";  the functions described
+here all expect the name of the group, not the name of the
+corresponding group object.
+.LP
+There are three types of group members:
+.TP 3
+\(bu
+An \f2explicit\f1 member is just a NIS+ principal-name, for example
+\&"wickedwitch.west.oz.\&"
+.TP
+\(bu
+An \f2implicit\f1 (\&"domain\&") member, written \&"*.west.oz.\&",
+means that all principals in the given domain belong to this member.  No other
+forms of wildcarding are allowed:  \&"wickedwitch.*.oz.\&" is invalid, as
+is \&"wickedwitch.west.*.\&".  Note that principals in subdomains of
+the given domain are \f2not\f1 included.
+.TP
+\(bu
+A \f2recursive\f1 (\&"group\&") member, written \&"\@cowards.oz.\&",
+refers to another group;  all principals that belong to that
+group are considered to belong here.
+.LP
+Any member may be made \f2negative\f1 by prefixing it with a
+minus sign ('\-').  A group may thus contain explicit, implicit,
+recursive, negative explicit, negative implicit, and negative
+recursive members.
+.LP
+A principal is considered to belong to a group if it belongs to at
+least one non-negative group member of the group and belongs to no negative
+group members.
+.LP
+The
+.BR nis_ismember(\|)
+function returns
+.SM TRUE
+if it can establish that 
+.I principal
+belongs to 
+.I group;
+otherwise it returns 
+.SM FALSE.
+.LP
+The
+.BR nis_addmember(\|)
+and 
+.BR nis_removemember(\)
+functions add or remove a member.
+They do not check whether the member is valid.
+The user must have read and modify rights for the group in question.
+.br
+.ne 5
+.LP
+The
+.BR nis_creategroup(\|)
+and 
+.BR nis_destroygroup(\|)
+functions create and destroy group objects.
+The user must have
+create or destroy
+rights, respectively, for the
+.I groups_dir
+directory in the appropriate domain.
+The parameter \f2flags\f1 to
+.B nis_creategroup(\|)
+is currently unused and should be set to zero.
+.LP
+The
+.BR nis_print_group_entry(\|)
+function lists a group's members on the standard output.
+.LP
+The
+.B nis_verifygroup(\|)
+function returns 
+.SB NIS_SUCCESS 
+if the given group exists, otherwise it returns an error code.
+.SH EXAMPLES
+.SS Simple Memberships
+.LP
+Given a group 
+.B sadsouls.oz.
+with members
+.BR tinman.oz.,
+.BR lion.oz. ,
+and
+.BR scarecrow.oz. ,
+the function call
+.IP
+.B bool_var = nis_ismember(\&"lion.oz.\&", \&"sadsouls.oz.\&");
+.LP
+will return 1 (TRUE) and the function call 
+.IP
+.B bool_var = nis_ismember(\&"toto.oz.\&", \&"sadsouls.oz.\&");
+.LP
+will return 0 (FALSE).
+.SS Implicit Memberships
+.LP
+Given a group 
+.BR baddies.oz. ,
+with members 
+.BR wickedwitch.west.oz.
+and
+.BR *.monkeys.west.oz. ,
+the function call
+.IP
+.B bool_var = nis_ismember(\&"hulkhogan.monkeys.west.oz\.\&", \&"baddies.oz\.\&");
+.LP
+will return 1 (TRUE) because any principal from the
+.B monkeys.west.oz.
+domain belongs to the implicit group
+.BR *.monkeys.west.oz. ,
+but the function call 
+.IP
+.B bool_var = nis_ismember(\&"hulkhogan.big.monkeys.west.oz\.\&", \&"baddies.oz\.\&");
+.LP
+will return 0 (FALSE).
+.SS Recursive Memberships
+.LP
+Given a group 
+.BR goodandbad.oz. ,
+with members 
+.BR toto.kansas ,
+.BR \@sadsouls.oz. ,
+and
+.BR \@baddies.oz. ,
+and the groups 
+.B sadsouls.oz.
+and 
+.B baddies.oz.
+defined above, the function call
+.IP
+.B bool_var = nis_ismember(\&"wickedwitch.west.oz\.\&", \&"goodandbad.oz\.\&");
+.LP
+will return 1 (TRUE), because 
+.B wickedwitch.west.oz.
+is a member of the 
+.B baddies.oz.
+group which is recursively included in the 
+.B goodandbad.oz.
+group.
+.SH "SEE ALSO"
+.BR nisgrpadm (1),
+.BR nis_objects (3N)
+.SH NOTES
+.LP
+These functions only accept fully-qualified
+.SM NIS+
+names.
+.LP
+A group is represented by a 
+.SM NIS+
+object (see
+.BR nis_objects (3N))
+with a variant part that is defined in the 
+.BR group_obj
+structure.
+It contains the following fields:
+.nf
+.ta .5i +.5i +.75i
+.ft 4
+.\"struct group_obj {
+	u_long	gr_flags;\f1	/* Interpretation Flags (currently unused) */\fP
+	struct {
+		u_int	gr_members_len;	
+		nis_name	*gr_members_val; 
+	} gr_members;\f1		/* Array of members */\fP
+.\"};
+.fi
+.ft
+.br
+.ne 6
+.LP
+.SM NIS+
+servers and clients maintain a local cache of expanded groups to
+enhance their 
+performance when checking for group membership.  Should the membership
+of a group change, servers and clients with that group cached will not
+see the change 
+until either the group cache has expired or it is explicitly flushed.
+A server's cache may be flushed programmatically by calling the
+.B nis_servstate(\|)
+function with tag
+.SB TAG_GCACHE
+and a value of 1 (see
+.BR nis_admin (3N)).
+.\"They may be flushed from the command line using the 
+.\".B nisctl
+.\"command (see
+.\".BR nisctl (1M)).

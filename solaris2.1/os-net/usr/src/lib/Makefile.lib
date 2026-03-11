@@ -1,0 +1,84 @@
+#
+#ident	"@(#)Makefile.lib	1.21	92/07/14 SMI"
+#
+# Copyright (c) 1989 by Sun Microsystems, Inc.
+#
+# lib/Makefile.lib
+# Definitions common to libraries.
+#
+# include global definitions; SRC should be defined in the shell.
+# SRC is needed until RFE 1026993 is implemented.
+#
+# Note that the building of profiled libraries is toggled under
+# the $(BUILD_PROFS) flag which defaults to $(CH) in Makefile.master.
+
+include $(SRC)/Makefile.master
+
+LORDER=		lorder
+TSORT=		tsort
+AWK=		awk
+LN=		ln
+CAT=		cat
+
+LIBS=		$(LIBRARY)
+MACHLIBS=	$(LIBS:%=$(MACH)/%)
+PLIB=
+$(BUILD_PROFS)PLIB=	libp/$(LIBRARY)
+DYNLIB=		$(LIBRARY:.a=.so$(VERS))
+LIBLINKS=	$(LIBRARY:.a=.so)
+LIBNAME=	$(LIBRARY:lib%.a=%)
+LIBLINKPATH=
+MACHPLIB=	$(MACH)/$(PLIB)
+ROOTLIBDIR=	$(ROOT)/usr/lib
+ROOTLIBS=	$(LIBS:%=$(ROOTLIBDIR)/%)
+ROOTLINKS=	$(ROOTLIBDIR)/$(LIBLINKS)
+ROOTPLIB=
+$(BUILD_PROFS)ROOTPLIB=	$(ROOTLIBDIR)/$(PLIB)
+LINTLIB=	llib-l$(LIBNAME).ln
+LINTFLAGS=	-uax
+LINTOUT=	lint.out
+ARFLAGS=	r
+SONAME=		$(DYNLIB)
+DYNFLAGS=	-ztext -h $(SONAME)
+
+# TXTS allows the AT&T makefile to be bootstrapped into the NSE.
+TXTS=	$(LIBRARY:.a=.mk)
+
+OBJS=	$(OBJECTS:%=objs/%)
+PROFS=	$(OBJECTS:%=profs/%)
+PICS=	$(OBJECTS:%=pics/%)
+
+# default value for "portable" source
+SRCS=	$(OBJECTS:.o=.c)
+
+# default build of an archive,
+# overridden locally when extra processing is needed
+BUILD.AR=	$(AR) $(ARFLAGS) $@ $(AROBJS)
+
+# default dynamic library symlink
+INS.liblink=		-$(RM) $@; $(LN) $(ROOTLIBDIR)/$(LIBLINKS)$(VERS) $@
+$(CH)INS.liblink=	-$(RM) $@; $(SYMLINK) $(LIBLINKPATH)$(LIBLINKS)$(VERS) $@
+
+# conditional assignments
+$(PROFS) :=	CFLAGS += -p
+$(PICS)  :=	CFLAGS += -K pic
+# should be -K pic but the CC driver is currently broken
+$(PICS)  :=	CCFLAGS += -pic
+$(PICS)  :=	CPPFLAGS += -DPIC
+$(PICS)  :=	CPPFLAGS.master += -DPIC
+$(LINTLIB):=	LOG = -DLOGGING
+$(LIBRARY):=	AROBJS = $(OBJS)
+$(BUILD_PROFS)$(PLIB):=	AROBJS = $(PROFS)
+$(LIBRARY):=	DIR = objs
+$(BUILD_PROFS)$(PLIB):=	DIR = profs
+$(DYNLIB):=	DIR = pics
+
+# build rule for "portable" source
+objs/%.o profs/%.o pics/%.o: %.c
+	$(COMPILE.c) -o $@ $<
+	$(POST_PROCESS_O)
+
+.PRECIOUS: $(LIBS) $(PLIB)
+
+# Define the majority text domain in this directory.
+TEXT_DOMAIN= SYS_OSLIB

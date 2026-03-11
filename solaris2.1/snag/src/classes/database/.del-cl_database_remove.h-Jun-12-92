@@ -1,0 +1,91 @@
+/*
+ * Copyright (c) 1991 by Sun Microsystems, Inc.
+ */
+
+#ifndef _CL_DATABASE_REMOVE_H
+#define _CL_DATABASE_REMOVE_H
+
+#pragma	ident	"@(#).del-cl_database_remove.h-Jun-12-92	1.1	91/11/14 SMI"
+
+/*
+ * Header to provide common useful macros for the remove methods.
+ */
+
+#include "cl_database_impl.h"
+
+#ifdef  __cplusplus
+extern "C" {
+#endif
+
+/*
+ * Macro to do a UFS remove for the remove methods.
+ */
+#define	do_ufs_remove(db, lp, s) {						\
+	if ((xx = remove_db_entry(db, lp)) != 0) {				\
+		if (xx == -ETXTBSY)						\
+			adm_err_setf(ADM_NOCATS, DB_ERR_DB_BUSY,		\
+			    DB_ERR_DB_BUSY_TXT, METHOD_NAME, db);		\
+		else if (xx == -ENOENT)						\
+			adm_err_setf(ADM_NOCATS, DB_ERR_NO_ENTRY,		\
+			    DB_ERR_NO_ENTRY_TXT, METHOD_NAME, s, db);		\
+		else if (xx == ENOENT)						\
+		        adm_err_setf(ADM_NOCATS, DB_ERR_NO_TABLE,		\
+		            DB_ERR_NO_TABLE_TXT, METHOD_NAME, db);		\
+		else								\
+			adm_err_setf(ADM_NOCATS, DB_ERR_IN_LIB,			\
+			    DB_ERR_IN_LIB_TXT, METHOD_NAME, 			\
+			    "remove_db_entry", strerror(xx));			\
+		free_col_list(&lp);						\
+		adm_err_cleanup(ADM_NOCATS, ADM_FAILCLEAN);			\
+		exit(ADM_FAILURE);						\
+	}									\
+}
+
+/*
+ * Macro to do a NIS+ list op for the remove methods.
+ */
+#define	do_nis_list(n, m, s, r) {						\
+	r = nis_list(n, FOLLOW_LINKS | EXPAND_NAME,				\
+		     NULL_FUN, (void *) NULL);					\
+	if ((NIS_RES_STATUS(r) != NIS_SUCCESS) &&				\
+		   (NIS_RES_STATUS(r) != NIS_S_SUCCESS)) {			\
+		if (NIS_RES_STATUS(r) == NIS_NOTFOUND)				\
+			adm_err_setf(ADM_NOCATS, DB_ERR_NO_ENTRY,		\
+			    DB_ERR_NO_ENTRY_TXT, METHOD_NAME, s, NIS_PLUS_DB);	\
+		else								\
+			adm_err_setf(ADM_NOCATS, DB_ERR_IN_LIB,			\
+				     DB_ERR_IN_LIB_TXT, METHOD_NAME,		\
+				     "nis_list", 				\
+				     nis_sperrno(NIS_RES_STATUS(r)));		\
+		if (m == NS_NIS_PLUS_BIT)					\
+			adm_err_cleanup(ADM_NOCATS, ADM_FAILCLEAN);		\
+		else								\
+			adm_err_cleanup(ADM_NOCATS, ADM_FAILDIRTY);		\
+		exit(ADM_FAILURE);						\
+	}									\
+}
+
+/*
+ * Macro to do an NIS+ remove operation for remove methods.
+ */
+#define	do_nis_remove(n, m, r) {						\
+	r = nis_remove_entry(n, NULL, REM_MULTIPLE);				\
+	if (NIS_RES_STATUS(r) != NIS_SUCCESS) {					\
+		adm_err_setf(ADM_NOCATS, DB_ERR_IN_LIB,				\
+			     DB_ERR_IN_LIB_TXT, METHOD_NAME,			\
+			     "nis_remove_entry",				\
+			     nis_sperrno(NIS_RES_STATUS(r)));			\
+		if (m == NS_NIS_PLUS_BIT)					\
+			adm_err_cleanup(ADM_NOCATS, ADM_FAILCLEAN);		\
+		else								\
+			adm_err_cleanup(ADM_NOCATS, ADM_FAILDIRTY);		\
+		exit(ADM_FAILURE);						\
+	}									\
+}
+
+
+#ifdef  __cplusplus
+}
+#endif
+
+#endif	/* !_CL_DATABASE_REMOVE_H */
